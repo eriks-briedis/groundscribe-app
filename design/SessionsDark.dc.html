@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: active sessions, dark mode</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#3DB0A3}a:hover{color:#6CCBC0}
+::placeholder{color:#8B9692}
+html{color-scheme:dark}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #ECEFEC; background: #101413; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 12px 24px; background: #181D1C; border-bottom: 1px solid #2E3735">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#3DB0A3"></rect><path d="M6 8h10M6 12h6" stroke="#0B1211" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0B1211"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<nav style="display: flex; gap: 4px" aria-label="Main">
+<a href="ProjectsDark.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Projects</a>
+<a href="ModelConnectionDark.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #3DB0A3; background: #15322F; font-weight: 600">Settings</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<span style="color: #A3ADA9">Writer</span>
+<a href="SignInDark.dc.html" style="padding: 8px 12px; border: 1px solid #66726E; border-radius: 6px; text-decoration: none; font-weight: 500">Sign out</a>
+</div>
+</header>
+<div style="width: 100%; max-width: 1360px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<nav style="flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px" aria-label="Settings">
+<a href="ModelConnectionDark.dc.html" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Model connection</a>
+<a href="PasswordDark.dc.html" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Password</a>
+<a href="SessionsDark.dc.html" aria-current="page" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; background: #3DB0A3; color: #0B1211; font-weight: 600">Active sessions</a>
+</nav>
+<main style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Active sessions</h1>
+<p style="margin: 0; color: #A3ADA9; max-width: 640px">Every place your account is signed in. Signing one out takes effect at once.</p>
+</div>
+<button type="button" style="height: 42px; padding: 0 16px; border: 1px solid #3DB0A3; border-radius: 6px; background: #181D1C; color: #3DB0A3; font-weight: 600; cursor: pointer">Sign out everywhere else</button>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; overflow: hidden">
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 18px 24px; border-bottom: 1px solid #262E2C; box-shadow: inset 3px 0 0 #3DB0A3">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Chrome on macOS</span><span style="color: #A3ADA9; font-size: 13px">Signed in today · active now</span></div>
+<span style="padding: 4px 10px; border-radius: 999px; background: #15322F; color: #3DB0A3; font-size: 12.5px; font-weight: 600">This session</span>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 18px 24px; border-bottom: 1px solid #262E2C">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Firefox on Linux</span><span style="color: #A3ADA9; font-size: 13px">Signed in last week · last active yesterday</span></div>
+<button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Sign out</button>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 18px 24px">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Safari on iPad</span><span style="color: #A3ADA9; font-size: 13px">Signed in last month · last active last month</span></div>
+<button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Sign out</button>
+</li>
+</ul>
+</main>
+<aside style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">When sessions end by themselves</h2>
+<ul style="margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; color: #A3ADA9">
+<li>After [SESSION LIFETIME] without use</li>
+<li>When you change your password, except the session you did it from</li>
+<li>When an administrator resets your password or disables the account</li>
+</ul>
+</div>
+<div style="background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Work in progress is safe</h2>
+<p style="margin: 0; color: #A3ADA9">Drafts autosave on the server. A session that ends loses nothing you had already typed and saved. Checks and edits it started still belong to your account only.</p>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

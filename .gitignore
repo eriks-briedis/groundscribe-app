@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local data: databases (with WAL sidecars), blobs, keys
+*.db
+*.db-*
+var/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+frontend/dist/
+
+# Browser runs
+e2e/out/
+e2e/test-results/
+e2e/playwright-report/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Design export: the archive and its viewer runtime stay local
+*.zip
+design/_runtime/
+
+# Internal build plan: names local machines and paths, stays out of the public repo
+PLAN.md

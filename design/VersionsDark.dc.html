@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Version history, dark mode</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#3DB0A3}a:hover{color:#6CCBC0}
+::placeholder{color:#8B9692}
+html{color-scheme:dark}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #ECEFEC; background: #101413; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 20px; background: #181D1C; border-bottom: 1px solid #2E3735">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#3DB0A3"></rect><path d="M6 8h10M6 12h6" stroke="#0B1211" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0B1211"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<span style="font-weight: 600">Notes on a failed retrieval eval</span>
+<span style="color: #A3ADA9">Version history</span>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<span style="color: #A3ADA9">Current: revision 18</span>
+<a href="EditorEvidenceDark.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; text-decoration: none">Back to editor</a>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+<aside style="flex: 1 1 380px; background: #181D1C; border-right: 1px solid #2E3735; display: flex; flex-direction: column">
+<div style="padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 20px">Versions</h1>
+<span style="color: #A3ADA9">Every save is kept. Nothing here needs a model.</span>
+</div>
+<ol style="margin: 0; padding: 0; list-style: none">
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 18</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Accepted 2 proposed edits <span style="font-weight: 500; color: #A3ADA9">· current</span></span><span style="color: #A3ADA9; font-size: 13px">Model edit from comments 1 and 3. my-endpoint, [MODEL-ID]. Prompt recorded.</span><button type="button" style="align-self: flex-start; margin-top: 4px; height: 32px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Undo this batch</button></div>
+</li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 17</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Edited paragraph 2</span><span style="color: #A3ADA9; font-size: 13px">You</span></div>
+</li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C; background: #15322F; box-shadow: inset 3px 0 0 #3DB0A3">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #3DB0A3; font-weight: 600; padding-top: 2px">rev 16</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Changed 9 of 10 back to 6 of 10</span><span style="color: #C5CCC9; font-size: 13px">You, from a contradicted finding. Shown on the right.</span></div>
+</li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 15</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Changed 6 of 10 to 9 of 10</span><span style="color: #A3ADA9; font-size: 13px">You</span></div>
+</li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 14</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">First full draft <span style="margin-left: 6px; padding: 2px 8px; border: 1px solid #66726E; border-radius: 999px; font-size: 12px; font-weight: 500">Named</span></span><span style="color: #A3ADA9; font-size: 13px">You</span></div>
+</li>
+<li style="padding: 10px 20px 10px 82px; border-top: 1px solid #262E2C"><button type="button" style="height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: #262E2C; color: #ECEFEC; font-weight: 500; cursor: pointer">Show 10 earlier autosaves</button></li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 3</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Initial draft generated</span><span style="color: #A3ADA9; font-size: 13px">Model draft from your brief. my-endpoint, [MODEL-ID]. Prompt recorded.</span></div>
+</li>
+<li style="display: flex; gap: 14px; padding: 14px 20px; border-top: 1px solid #262E2C">
+<span style="flex: 0 0 48px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9; padding-top: 2px">rev 1</span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">Project created from old-draft.docx</span><span style="color: #A3ADA9; font-size: 13px">You</span></div>
+</li>
+</ol>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 16px">
+<div style="width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px">
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 15px">Revision 16 compared with current</span><span style="color: #A3ADA9">Struck text is in revision 16 only. Tinted text is in the current revision only.</span></div>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Name this version</button>
+<button type="button" style="height: 40px; padding: 0 18px; border: 0; border-radius: 6px; background: #3DB0A3; color: #0B1211; font-weight: 600; cursor: pointer">Restore revision 16</button>
+</div>
+<article style="width: 100%; max-width: 760px; margin: 0 auto; background: #181D1C; border: 1px solid #2E3735; border-radius: 4px; padding: 40px 48px; font-family: Literata, Georgia, serif; font-size: 16.5px; line-height: 1.65; display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; font-size: 32px; line-height: 1.25; font-weight: 600">Notes on a failed retrieval eval</h2>
+<p style="margin: 0"><del style="text-decoration: line-through; color: #A3ADA9; background: #3A2320">We moved the retrieval suite to the new index last week. 6 of 10 tests passed. I read that as a decent first result and moved on.</del> <ins style="text-decoration: none; background: #15322F; box-shadow: inset 0 -2px 0 #3DB0A3">Four of our retrieval tests failed on the new index, all of them multi-hop, and at first I did not notice. 6 of 10 tests passed, and I read that as a decent first result.</ins></p>
+<p style="margin: 0">The four failures were Q3, Q5, Q8 and Q9, and all four are multi-hop questions. That is the only kind of question our users struggle with. The reranker was <del style="text-decoration: line-through; color: #A3ADA9; background: #3A2320">switched off</del> <ins style="text-decoration: none; background: #15322F; box-shadow: inset 0 -2px 0 #3DB0A3">off</ins> for this run, so I assumed the gap would close once it came back.</p>
+<p style="margin: 0">For comparison, the old index passed 8 of 10 on the same suite. Latency stayed under 200 ms at the 95th percentile, so speed was never the problem.</p>
+<h3 style="margin: 10px 0 0; font-size: 22px; line-height: 1.3; font-weight: 600">What went wrong</h3>
+<p style="margin: 0"><del style="text-decoration: line-through; color: #A3ADA9; background: #3A2320">A pass rate treats every question as equal. Ours are not.</del> <ins style="text-decoration: none; background: #15322F; box-shadow: inset 0 -2px 0 #3DB0A3">Q5 shows the problem: it is a multi-hop question, and it failed.</ins> Each chunk was 512 tokens with no overlap, and a multi-hop answer usually sits across two chunks. The suite counted the easy wins and hid four failures of the same kind.</p>
+</article>
+<p style="width: 100%; max-width: 760px; margin: 0 auto; color: #A3ADA9">Restoring creates revision 19 with this text and deletes nothing. Evidence links return with the text, support judgements are rechecked, and open findings are matched to the restored text or marked stale. They are not dismissed.</p>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

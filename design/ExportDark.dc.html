@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Export, dark mode</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#3DB0A3}a:hover{color:#6CCBC0}
+::placeholder{color:#8B9692}
+html{color-scheme:dark}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #ECEFEC; background: #101413; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 20px; background: #181D1C; border-bottom: 1px solid #2E3735">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#3DB0A3"></rect><path d="M6 8h10M6 12h6" stroke="#0B1211" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0B1211"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<span style="font-weight: 600">Notes on a failed retrieval eval</span>
+<nav style="display: flex; gap: 4px" aria-label="Project">
+<a href="SourcesDark.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Sources</a>
+<a href="EditorEvidenceDark.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Editor</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<span style="color: #A3ADA9">Saved, revision 18</span>
+<a href="EditorEvidenceDark.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; text-decoration: none">Back to editor</a>
+</div>
+</header>
+<div style="width: 100%; max-width: 1320px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<main style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Export</h1>
+<p style="margin: 0; color: #A3ADA9">Markdown, from revision 18. No model call, no score and no approval step.</p>
+</div>
+<fieldset style="margin: 0; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<legend style="float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600">Evidence annotations</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="ex-notes" checked="{{ isClean }}" onChange="{{ setClean }}" style="margin-top: 3px; accent-color: #3DB0A3"><span><span style="font-weight: 600">Leave out</span><span style="display: block; color: #A3ADA9; font-size: 13px">Clean prose only. Highlights and source links stay in GroundScribe.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="ex-notes" checked="{{ isFoot }}" onChange="{{ setFoot }}" style="margin-top: 3px; accent-color: #3DB0A3"><span><span style="font-weight: 600">Add as footnotes</span><span style="display: block; color: #A3ADA9; font-size: 13px">Each linked claim gets a footnote with the source file and location.</span></span></label>
+</fieldset>
+<fieldset style="margin: 0; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<legend style="float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600">Also include</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked="{{ todo }}" onChange="{{ toggleTodo }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>Visible TODO markers</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked="{{ comments }}" onChange="{{ toggleComments }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>Pending comments, as hidden Markdown comments</span></label>
+</fieldset>
+<section style="background: #181D1C; border: 1px solid #ECEFEC; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 14px; font-weight: 600">Open items in this revision</h2><span style="color: #A3ADA9">For your information. Export is not blocked.</span></div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px">
+<li style="display: flex; gap: 10px; align-items: flex-start; color: #FF8E9E"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M8 10h8M8 14h8M14.5 7.5l-5 9"></path></svg><span><span style="font-weight: 600">1 contradicted.</span> <span style="color: #ECEFEC">Paragraph 2, the reranker sentence.</span></span></li>
+<li style="display: flex; gap: 10px; align-items: flex-start; color: #C4A5FF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"></path><path d="M12 17h.01"></path></svg><span><span style="font-weight: 600">1 not supported by the supplied sources.</span> <span style="color: #ECEFEC">Paragraph 3, the latency figure.</span></span></li>
+<li style="display: flex; gap: 10px; align-items: flex-start; color: #F0A35B"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"></path><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg><span><span style="font-weight: 600">1 needs rechecking.</span> <span style="color: #ECEFEC">Paragraph 3, the old index result. Its source line changed.</span></span></li>
+<li style="display: flex; gap: 10px; align-items: flex-start"><span style="flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 2px; border-radius: 8px; background: #ECEFEC; color: #0B1211; font-size: 10px; font-weight: 600">2</span><span><span style="font-weight: 600">1 comment pending.</span> Cut this in half without losing the qualification.</span></li>
+</ul>
+<a href="EditorStaleDark.dc.html" style="align-self: flex-start; font-weight: 600">Review in the editor</a>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="height: 46px; padding: 0 24px; border: 0; border-radius: 6px; background: #3DB0A3; color: #0B1211; font-weight: 600; cursor: pointer">Download .md</button>
+<button type="button" style="height: 46px; padding: 0 20px; border: 1px solid #3DB0A3; border-radius: 6px; background: #181D1C; color: #3DB0A3; font-weight: 600; cursor: pointer">Copy Markdown</button>
+</div>
+</main>
+<section style="flex: 2 1 560px; min-width: 0; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; overflow: hidden">
+<div style="padding: 12px 20px; border-bottom: 1px solid #2E3735; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline">
+<span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">notes-on-a-failed-retrieval-eval.md</span>
+<span style="color: #A3ADA9">Preview of the exported file</span>
+</div>
+<div style="padding: 24px 28px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.75; display: flex; flex-direction: column; gap: 18px; overflow-wrap: anywhere">
+<div style="font-weight: 600"># Notes on a failed retrieval eval</div>
+<div>Four of our retrieval tests failed on the new index, all of them multi-hop, and at first I did not notice. 6 of 10 tests passed, and I read that as a decent first result.</div>
+<div>The four failures were Q3, Q5, Q8 and Q9, and all four are multi-hop questions. That is the only kind of question our users struggle with. The reranker was off for this run, so I assumed the gap would close once it came back.</div>
+<div>For comparison, the old index passed 8 of 10 on the same suite. Latency stayed under 200 ms at the 95th percentile, so speed was never the problem.</div>
+<div style="font-weight: 600">## What went wrong</div>
+<div>Q5 shows the problem: it is a multi-hop question, and it failed. Each chunk was 512 tokens with no overlap, and a multi-hop answer usually sits across two chunks. The suite counted the easy wins and hid four failures of the same kind.</div>
+<sc-if value="{{ todo }}" hint-placeholder-val="{{ true }}">
+<div style="color: #A3ADA9">&lt;!-- TODO: rerun with chunk overlap and add the result --&gt;</div>
+</sc-if>
+<sc-if value="{{ comments }}" hint-placeholder-val="{{ false }}">
+<div style="color: #A3ADA9">&lt;!-- Comment on paragraph 2: Cut this in half without losing the qualification. --&gt;</div>
+</sc-if>
+<sc-if value="{{ isFoot }}" hint-placeholder-val="{{ false }}">
+<div style="color: #A3ADA9">[^1]: eval-run-notes.md, revision 3, line 14<br>[^2]: eval-run-notes.md, revision 3, line 15</div>
+</sc-if>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { notes: 'clean', todo: true, comments: false };
+}
+renderVals() {
+const s = this.state || {};
+const notes = s.notes || 'clean';
+const todo = s.todo !== false;
+const comments = s.comments === true;
+return {
+isClean: notes === 'clean',
+isFoot: notes === 'foot',
+todo: todo,
+comments: comments,
+setClean: () => this.setState({ notes: 'clean' }),
+setFoot: () => this.setState({ notes: 'foot' }),
+toggleTodo: () => this.setState({ todo: !todo }),
+toggleComments: () => this.setState({ comments: !comments })
+};
+}
+}
+</script>
+</body>
+</html>

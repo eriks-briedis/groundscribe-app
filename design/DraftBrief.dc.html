@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Optional draft brief</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button,select,textarea{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F4F5F2; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#0E5E57"></rect><path d="M6 8h10M6 12h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#FFFFFF"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; color: #555B63"><span>Projects</span><span aria-hidden="true">/</span><span style="color: #15171A; font-weight: 600">Notes on a failed retrieval eval</span></div>
+<nav style="display: flex; gap: 4px" aria-label="Project">
+<a href="Sources.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Sources</a>
+<a href="EditorEvidence.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Editor</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<a href="ModelConnection.dc.html" style="color: #555B63; font-weight: 500">Settings</a>
+<span style="color: #555B63">Writer</span>
+</div>
+</header>
+<div style="width: 100%; max-width: 1240px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Draft from your sources</h1>
+<span style="padding: 3px 10px; border: 1px solid #15171A; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase">Optional</span>
+</div>
+<p style="margin: 0; color: #555B63; max-width: 640px">One short brief, all of it editable later. The editor works the same with an empty page or the draft you brought.</p>
+</div>
+<section style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="db-reader" style="font-size: 13px; font-weight: 600">Intended reader</label>
+<input id="db-reader" type="text" placeholder="Engineers who run their own retrieval evals" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="db-arg" style="font-size: 13px; font-weight: 600">Main argument or takeaway</label>
+<textarea id="db-arg" rows="2" placeholder="The pass rate hid the failure that mattered: every multi-hop question failed." style="padding: 10px 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; resize: vertical"></textarea>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="db-view" style="font-size: 13px; font-weight: 600">Your reactions, interpretation and experiences</label>
+<textarea id="db-view" rows="3" placeholder="I trusted the headline number for a week. Say that plainly." style="padding: 10px 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; resize: vertical"></textarea>
+<span style="font-size: 13px; color: #555B63">Kept apart from evidence. In the draft this is marked as your judgement and is not checked as a factual claim.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="db-len" style="font-size: 13px; font-weight: 600">Approximate length</label>
+<select id="db-len" style="height: 42px; padding: 0 10px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+<option>Short, about 600 words</option>
+<option>Medium, about 1,200 words</option>
+<option>Long, about 2,000 words</option>
+</select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="db-voice" style="font-size: 13px; font-weight: 600">Voice guidance <span style="font-weight: 400; color: #555B63">(optional)</span></label>
+<input id="db-voice" type="text" placeholder="Plain, first person, no hype" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 4px">
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Generate draft</a>
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; text-decoration: none">Skip and open the editor</a>
+<span style="flex: 1 1 220px; color: #555B63; font-size: 13px">Sends this brief and the selected sources to your connection, my-endpoint.</span>
+</div>
+</section>
+</main>
+<aside style="flex: 1 1 340px; display: flex; flex-direction: column; gap: 16px">
+<fieldset style="margin: 0; background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<legend style="float: left; width: 100%; padding: 0; font-size: 14px; font-weight: 600">Sources to draw on</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked="{{ s1 }}" onChange="{{ t1 }}" style="margin-top: 3px; accent-color: #0E5E57"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">eval-run-notes.md</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked="{{ s2 }}" onChange="{{ t2 }}" style="margin-top: 3px; accent-color: #0E5E57"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">retrieval-results.csv</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; color: #555B63"><input type="checkbox" disabled style="margin-top: 3px"><span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">design-doc-v3.pdf</span><span style="display: block; font-size: 13px">Still extracting. Available when it finishes.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="checkbox" checked="{{ s3 }}" onChange="{{ t3 }}" style="margin-top: 3px; accent-color: #0E5E57"><span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">old-draft.docx</span><span style="display: block; font-size: 13px; color: #555B63">As a writing example for voice, not as evidence.</span></span></label>
+</fieldset>
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Where the sources are silent</h2>
+<p style="margin: 0; color: #555B63">The draft leaves the point out or inserts a visible TODO. It does not invent facts, numbers, experiences or sources.</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Questions</h2>
+<p style="margin: 0; color: #555B63">You are asked something only when the answer would change the article. Otherwise drafting proceeds with what you gave.</p>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { s1: true, s2: true, s3: true };
+}
+renderVals() {
+const s = this.state || {};
+const s1 = s.s1 !== false;
+const s2 = s.s2 !== false;
+const s3 = s.s3 !== false;
+return {
+s1: s1,
+s2: s2,
+s3: s3,
+t1: () => this.setState({ s1: !s1 }),
+t2: () => this.setState({ s2: !s2 }),
+t3: () => this.setState({ s3: !s3 })
+};
+}
+}
+</script>
+</body>
+</html>

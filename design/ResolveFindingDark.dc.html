@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resolve finding dialog, dark mode</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button,textarea{font:inherit}
+a{color:#3DB0A3}a:hover{color:#6CCBC0}
+::placeholder{color:#8B9692}
+html{color-scheme:dark}
+</style>
+</helmet>
+<div style="width: 760px; height: 720px; background: #0A0D0C; display: flex; align-items: center; justify-content: center; font-family: Inter, system-ui, sans-serif; color: #ECEFEC; font-size: 14px; line-height: 1.45">
+<div role="dialog" aria-labelledby="rf-title" style="width: 660px; background: #181D1C; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 60px rgba(21,23,26,0.35)">
+<h1 id="rf-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 22px">Keep as written and resolve</h1>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #212827; border-radius: 8px">
+<p style="margin: 0; font-family: Literata, Georgia, serif; font-size: 16px">The reranker was off for this run</p>
+<span style="display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: #FF8E9E; font-weight: 600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 10h8M8 14h8M14.5 7.5l-5 9"></path></svg>Contradicted</span>
+<span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #A3ADA9">eval-run-notes.md · revision 3 · line 16: Reranker was on for this run.</span>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px">
+<legend style="padding: 0 0 10px; font-size: 13px; font-weight: 600">Why does the sentence stay?</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="rf-why" checked="{{ isA }}" onChange="{{ pickA }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>The source is wrong or out of date</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="rf-why" checked="{{ isB }}" onChange="{{ pickB }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>I have evidence that I cannot add as a source</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="rf-why" checked="{{ isC }}" onChange="{{ pickC }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>This is my interpretation, not a factual claim</span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="rf-why" checked="{{ isD }}" onChange="{{ pickD }}" style="margin-top: 3px; accent-color: #3DB0A3"><span>Something else</span></label>
+</fieldset>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="rf-note" style="font-size: 13px; font-weight: 600">Note for the history</label>
+<textarea id="rf-note" rows="3" placeholder="The notes file is wrong here. The run config shows the reranker disabled." style="padding: 10px 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; resize: vertical"></textarea>
+</div>
+<ul style="margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; color: #A3ADA9">
+<li>The finding is marked Resolved by you. It stays in the history with this note.</li>
+<li>It opens again if the sentence or the source line changes.</li>
+<li>Resolving is never required to save or export.</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px">
+<a href="EditorStaleDark.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; text-decoration: none">Cancel</a>
+<a href="EditorEvidenceDark.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 6px; background: #3DB0A3; color: #0B1211; font-weight: 600; text-decoration: none">Resolve finding</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { pick: 'a' };
+}
+renderVals() {
+const pick = (this.state && this.state.pick) || 'a';
+return {
+isA: pick === 'a',
+isB: pick === 'b',
+isC: pick === 'c',
+isD: pick === 'd',
+pickA: () => this.setState({ pick: 'a' }),
+pickB: () => this.setState({ pick: 'b' }),
+pickC: () => this.setState({ pick: 'c' }),
+pickD: () => this.setState({ pick: 'd' })
+};
+}
+}
+</script>
+</body>
+</html>

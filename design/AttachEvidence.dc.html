@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attach evidence dialog</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="width: 760px; height: 720px; background: #6B716D; display: flex; align-items: center; justify-content: center; font-family: Inter, system-ui, sans-serif; color: #15171A; font-size: 14px; line-height: 1.45">
+<div role="dialog" aria-labelledby="ae-title" style="width: 660px; background: #FFFFFF; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 60px rgba(21,23,26,0.35)">
+<h1 id="ae-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 22px">Attach evidence</h1>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #F4F5F2; border-radius: 8px">
+<p style="margin: 0; font-family: Literata, Georgia, serif; font-size: 16px">Latency stayed under 200 ms at the 95th percentile</p>
+<span style="display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: #6D28D9; font-weight: 600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"></path><path d="M12 17h.01"></path></svg>Potentially unsupported: no passage found at the last check</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 6px">
+<label for="ae-search" style="font-size: 13px; font-weight: 600">Find a passage in your sources</label>
+<input id="ae-search" type="search" placeholder="latency" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<button type="button" style="align-self: flex-end; height: 42px; padding: 0 14px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Add a new source</button>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0 0 8px; font-size: 13px; font-weight: 600">Passages that mention it</legend>
+<label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #DCDFDA; border-radius: 8px"><input type="radio" name="ae-pick" checked="{{ isA }}" onChange="{{ pickA }}" style="margin-top: 3px; accent-color: #0E5E57"><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600">retrieval-results.csv · column latency_ms, summary row</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">p95, 184</span></span></label>
+<label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #DCDFDA; border-radius: 8px"><input type="radio" name="ae-pick" checked="{{ isB }}" onChange="{{ pickB }}" style="margin-top: 3px; accent-color: #0E5E57"><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600">design-doc-v3.pdf · page 9</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">Target: p95 latency under 200 ms.</span></span></label>
+<label style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid #DCDFDA; border-radius: 8px"><input type="radio" name="ae-pick" checked="{{ isC }}" onChange="{{ pickC }}" style="margin-top: 3px; accent-color: #0E5E57"><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600">whiteboard-photo.png · whole file</span><span style="color: #555B63; font-size: 13px">Not readable as text. Link it by hand with a note saying what it shows. It cannot be checked automatically.</span></span></label>
+</fieldset>
+<p style="margin: 0; color: #555B63">Attaching links the passage to the sentence. It does not mark the claim as supported. The claim is checked again against the passage you pick, and the result may still be a finding.</p>
+<div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px">
+<a href="EditorStale.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; text-decoration: none">Cancel</a>
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Attach and recheck</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { pick: 'a' };
+}
+renderVals() {
+const pick = (this.state && this.state.pick) || 'a';
+return {
+isA: pick === 'a',
+isB: pick === 'b',
+isC: pick === 'c',
+pickA: () => this.setState({ pick: 'a' }),
+pickB: () => this.setState({ pick: 'b' }),
+pickC: () => this.setState({ pick: 'c' })
+};
+}
+}
+</script>
+</body>
+</html>

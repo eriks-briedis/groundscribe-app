@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sources: upload and processing, dark mode</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#3DB0A3}a:hover{color:#6CCBC0}
+::placeholder{color:#8B9692}
+html{color-scheme:dark}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #ECEFEC; background: #101413; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 12px 24px; background: #181D1C; border-bottom: 1px solid #2E3735">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#3DB0A3"></rect><path d="M6 8h10M6 12h6" stroke="#0B1211" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0B1211"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; color: #A3ADA9"><span>Projects</span><span aria-hidden="true">/</span><span style="color: #ECEFEC; font-weight: 600">Notes on a failed retrieval eval</span></div>
+<nav style="display: flex; gap: 4px" aria-label="Project">
+<a href="SourcesDark.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #3DB0A3; background: #15322F; font-weight: 600">Sources</a>
+<a href="EditorEvidenceDark.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #A3ADA9; font-weight: 500">Editor</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<a href="ModelConnectionDark.dc.html" style="color: #A3ADA9; font-weight: 500">Settings</a>
+<span style="color: #A3ADA9">Writer</span>
+</div>
+</header>
+<div style="width: 100%; max-width: 1360px; margin: 0 auto; padding: 32px 32px 40px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+<main style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Sources</h1>
+<p style="margin: 0; color: #A3ADA9; max-width: 640px">Notes, documents, result files, or a draft you already wrote. Originals are kept unchanged and private to your account.</p>
+</div>
+<div style="border: 1.5px dashed #66726E; border-radius: 8px; background: #181D1C; padding: 26px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
+<div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 15px">Drop files here</span><span style="color: #A3ADA9">Markdown, text, PDF, Word, CSV. Other types are stored and can be cited by hand.</span></div>
+<div style="display: flex; gap: 10px">
+<button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 6px; background: #3DB0A3; color: #0B1211; font-weight: 600; cursor: pointer">Choose files</button>
+<button type="button" style="height: 40px; padding: 0 16px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Paste text</button>
+</div>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; overflow: hidden">
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px; border-bottom: 1px solid #262E2C; background: #212827; box-shadow: inset 3px 0 0 #3DB0A3">
+<div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">eval-run-notes.md</span><span style="color: #A3ADA9; font-size: 13px">Source. Revision 3, shown on the right.</span></div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Ready, addressable by line</span>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px; border-bottom: 1px solid #262E2C">
+<div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">retrieval-results.csv</span><span style="color: #A3ADA9; font-size: 13px">Source</span></div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Ready, addressable by row and column</span>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px; border-bottom: 1px solid #262E2C">
+<div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">design-doc-v3.pdf</span><span style="color: #A3ADA9; font-size: 13px">Source</span></div>
+<div style="flex: 0 1 280px; display: flex; flex-direction: column; gap: 6px"><span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"></path><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg>Extracting text, page 12 of 31</span><div style="height: 6px; border-radius: 3px; background: #2E3735; overflow: hidden"><div style="width: 39%; height: 6px; background: #3DB0A3"></div></div></div>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px; border-bottom: 1px solid #262E2C">
+<div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">old-draft.docx</span><span style="color: #A3ADA9; font-size: 13px">Existing draft. Opens in the editor as your starting text, not used as evidence.</span></div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Ready</span>
+<button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Use as source instead</button>
+</li>
+<li style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px 20px">
+<div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">whiteboard-photo.png</span><span style="color: #A3ADA9; font-size: 13px">Could not read: no text found in the image. The original is kept and can be attached to a claim by hand.</span></div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ECEFEC" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9 9l6 6M15 9l-6 6"></path></svg>Not readable</span>
+<div style="display: flex; gap: 8px"><button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Retry</button><button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #66726E; border-radius: 6px; background: #181D1C; color: #ECEFEC; font-weight: 500; cursor: pointer">Remove</button></div>
+</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding-top: 4px">
+<span style="flex: 1 1 260px; color: #A3ADA9">Processing continues in the background and needs no model. You can start writing now.</span>
+<a href="DraftBriefDark.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border: 1px solid #3DB0A3; border-radius: 6px; background: #181D1C; color: #3DB0A3; font-weight: 600; text-decoration: none">Request an initial draft</a>
+<a href="EditorEvidenceDark.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 6px; background: #3DB0A3; color: #0B1211; font-weight: 600; text-decoration: none">Open editor</a>
+</div>
+</main>
+<aside style="flex: 1 1 480px; min-width: 0; background: #181D1C; border: 1px solid #2E3735; border-radius: 8px; overflow: hidden">
+<div style="padding: 16px 20px; border-bottom: 1px solid #2E3735; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600">eval-run-notes.md</span>
+<span style="color: #A3ADA9; font-size: 13px">Original text, revision 3. Replaced once since upload; revision 2 is kept.</span>
+</div>
+<div style="padding: 16px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.9; overflow-x: auto">
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">12</span><span style="font-weight: 600">## Run on the new index</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">13</span><span>&nbsp;</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">14</span><span>Suite: retrieval-v2. 6 of 10 tests passed.</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">15</span><span>Failed: Q3, Q5, Q8, Q9. All four are multi-hop.</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">16</span><span>Reranker was on for this run.</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">17</span><span>&nbsp;</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px; background: #262E2C"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">18</span><span>Old index, same suite: 7 of 10.</span></div>
+<div style="display: flex; gap: 16px; padding: 0 20px"><span style="flex: 0 0 22px; text-align: right; color: #A3ADA9">19</span><span>TODO: rerun with chunk overlap.</span></div>
+</div>
+<div style="padding: 14px 20px; border-top: 1px solid #2E3735; display: flex; flex-direction: column; gap: 8px; color: #A3ADA9; font-size: 13px">
+<span><span style="font-weight: 600; color: #ECEFEC">Line 18 changed in revision 3.</span> Claims that were checked against the old line are marked for rechecking.</span>
+<span>Every passage keeps its location: file, revision, and line, page or cell. Claim checks read this original text, not a summary of it.</span>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

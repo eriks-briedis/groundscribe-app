@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #FFFFFF; font-size: 15px; line-height: 1.5">
+<section style="flex: 1 1 420px; position: relative; overflow: hidden; background: radial-gradient(90% 60% at 100% 0%, #1F8378 0%, rgba(31,131,120,0) 70%), radial-gradient(80% 60% at 0% 100%, #083F3A 0%, rgba(8,63,58,0) 70%), #0E5E57; color: #F4F5F2; padding: 48px 56px; display: flex; flex-direction: column; gap: 32px">
+<div aria-hidden="true" style="position: absolute; left: 8%; top: 28%; width: 360px; height: 260px; border-radius: 50%; background: #4FB3A6; opacity: 0.22; filter: blur(80px)"></div>
+<div aria-hidden="true" style="position: absolute; right: -90px; top: 16%; width: 320px; height: 320px; border-radius: 50%; background: #F2C230; opacity: 0.14; filter: blur(70px)"></div>
+<div aria-hidden="true" style="position: absolute; right: -240px; top: 10%; width: 540px; height: 540px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.13)">
+<div style="position: absolute; inset: 70px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.11)"></div>
+<div style="position: absolute; inset: 140px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.09)"></div>
+</div>
+<div style="position: relative; display: flex; align-items: center; gap: 10px">
+<svg width="26" height="26" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#F4F5F2"></rect><path d="M6 8h10M6 12h6" stroke="#0E5E57" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0E5E57"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">GroundScribe</span>
+</div>
+<div style="position: relative; display: flex; flex-direction: column; gap: 16px; margin-top: auto">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em">Write freely. Inspect the evidence.</h1>
+<p style="margin: 0; color: #DCEFEA; max-width: 440px">A writing editor for technical articles that keeps each factual claim next to the source passage it came from, and tells you when the supplied material does not support it.</p>
+</div>
+<p style="position: relative; margin: 0; padding-top: 22px; border-top: 1px solid rgba(244,245,242,0.22); color: #C6E2DD; font-size: 13.5px; max-width: 440px">Source links and checks help you inspect a draft. They are not a guarantee that it is true.</p>
+</section>
+<main style="flex: 2 1 520px; display: flex; align-items: center; justify-content: center; padding: 48px 32px">
+<div style="width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 22px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 26px; letter-spacing: -0.01em">Sign in</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="si-user" style="font-size: 13px; font-weight: 600">Sign-in name</label>
+<input id="si-user" type="text" placeholder="writer" autocomplete="username" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="si-pass" style="font-size: 13px; font-weight: 600">Password</label>
+<input id="si-pass" type="password" autocomplete="current-password" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<a href="Projects.dc.html" style="display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Sign in</a>
+<div style="display: flex; flex-direction: column; gap: 14px; padding-top: 20px; border-top: 1px solid #DCDFDA; font-size: 13.5px; color: #555B63">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; color: #15171A">New here?</span><span>Open the one-time setup link your administrator gave you. It lets you choose your password.</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; color: #15171A">Forgot your password?</span><span>Ask an administrator for a reset link. A reset signs you out everywhere. This server sends no email.</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; color: #15171A">Too many wrong attempts</span><span>Sign-in for the account pauses for a while, then opens again by itself.</span></div>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Projects</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F4F5F2; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#0E5E57"></rect><path d="M6 8h10M6 12h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#FFFFFF"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<nav style="display: flex; gap: 4px" aria-label="Main">
+<a href="Projects.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #0E5E57; background: #DCEFEA; font-weight: 600">Projects</a>
+<a href="ModelConnection.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Settings</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<span style="color: #555B63">Writer</span>
+<a href="SignIn.dc.html" style="padding: 8px 12px; border: 1px solid #8E948D; border-radius: 6px; text-decoration: none; font-weight: 500">Sign out</a>
+</div>
+</header>
+<div style="width: 100%; max-width: 1160px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Projects</h1>
+<p style="margin: 0; color: #555B63">One article per project, with its sources, versions and findings. Private to your account.</p>
+</div>
+<a href="Sources.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">New project</a>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px">
+<li style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<a href="EditorEvidence.dc.html" style="font-family: Literata, Georgia, serif; font-size: 19px; font-weight: 600; color: #15171A; text-decoration: none">Notes on a failed retrieval eval</a>
+<span style="color: #555B63">5 sources · revision 18 · edited today</span>
+</div>
+<div style="flex: 1 1 300px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-weight: 500">
+<span style="display: inline-flex; align-items: center; gap: 6px; color: #B4172F"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 10h8M8 14h8M14.5 7.5l-5 9"></path></svg>1 contradicted</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; color: #6D28D9"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"></path><path d="M12 17h.01"></path></svg>1 unsupported</span>
+<span style="display: inline-flex; align-items: center; gap: 6px; color: #9A4B00"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"></path><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg>1 to recheck</span>
+</div>
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 1px solid #0E5E57; border-radius: 6px; background: #FFFFFF; color: #0E5E57; font-weight: 600; text-decoration: none">Open</a>
+</li>
+<li style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<a href="EditorEvidence.dc.html" style="font-family: Literata, Georgia, serif; font-size: 19px; font-weight: 600; color: #15171A; text-decoration: none">Moving our evals behind a router</a>
+<span style="color: #555B63">3 sources · revision 7 · edited last week</span>
+</div>
+<div style="flex: 1 1 300px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-weight: 500">
+<span style="display: inline-flex; align-items: center; gap: 6px; color: #555B63"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>No open findings at the last check</span>
+</div>
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 1px solid #0E5E57; border-radius: 6px; background: #FFFFFF; color: #0E5E57; font-weight: 600; text-decoration: none">Open</a>
+</li>
+<li style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<a href="EditorEvidence.dc.html" style="font-family: Literata, Georgia, serif; font-size: 19px; font-weight: 600; color: #15171A; text-decoration: none">Chunk overlap, a first look</a>
+<span style="color: #555B63">No sources yet · revision 2 · edited last month</span>
+</div>
+<div style="flex: 1 1 300px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-weight: 500">
+<span style="display: inline-flex; align-items: center; gap: 6px; color: #555B63"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3.3"></circle></svg>Unchecked. Add sources to check claims.</span>
+</div>
+<a href="EditorEvidence.dc.html" style="display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border: 1px solid #0E5E57; border-radius: 6px; background: #FFFFFF; color: #0E5E57; font-weight: 600; text-decoration: none">Open</a>
+</li>
+</ul>
+<p style="margin: 0; color: #555B63">Starting a project needs no model. Bring sources, paste a draft, or begin with an empty page.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

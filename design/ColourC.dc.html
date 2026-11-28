@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Colour option C: Cobalt and Marker</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit}
+a{color:#15171A}a:hover{color:#3A3F46}
+</style>
+</helmet>
+<div style="width: 480px; height: 780px; padding: 24px; background: #FFFFFF; font-family: Inter, system-ui, sans-serif; color: #15171A; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; color: #555B63">C</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Cobalt + Marker</h1>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 3px"><div style="height: 56px; border-radius: 6px; border: 1px solid #DCDFDA; background: {{primary}}"></div><span style="font-weight: 600">Primary</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #555B63">{{primary}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 3px"><div style="height: 56px; border-radius: 6px; border: 1px solid #DCDFDA; background: {{primaryTint}}"></div><span style="font-weight: 600">Primary tint</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #555B63">{{primaryTint}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 3px"><div style="height: 56px; border-radius: 6px; border: 1px solid #DCDFDA; background: {{secondary}}"></div><span style="font-weight: 600">Secondary</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #555B63">{{secondary}}</span></div>
+<div style="display: flex; flex-direction: column; gap: 3px"><div style="height: 56px; border-radius: 6px; border: 1px solid #DCDFDA; background: {{secondaryTint}}"></div><span style="font-weight: 600">Secondary tint</span><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #555B63">{{secondaryTint}}</span></div>
+</div>
+<div style="border: 1px solid #DCDFDA; border-radius: 8px; overflow: hidden; background: #F4F5F2; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="width: 20px; height: 20px; border-radius: 5px; background: {{primary}}"></div>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 14px">GroundScribe</span>
+<span style="padding: 5px 9px; border-radius: 6px; color: #555B63; font-weight: 500">Sources</span>
+<span style="padding: 5px 9px; border-radius: 6px; font-weight: 600; background: {{primaryTint}}; color: {{primary}}">Editor</span>
+<button type="button" style="margin-left: auto; height: 30px; padding: 0 12px; border: 0; border-radius: 6px; color: #FFFFFF; font-weight: 600; background: {{primary}}">Export</button>
+</div>
+<div style="margin: 12px; padding: 14px 16px; background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 4px; font-family: Literata, Georgia, serif; font-size: 14.5px; line-height: 1.7; display: flex; flex-direction: column; gap: 10px">
+<p style="margin: 0"><span style="text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: #0E6E66; text-decoration-thickness: 2px; text-underline-offset: 4px">6 of 10 tests passed</span>. <span style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-color: #9A4B00; text-decoration-thickness: 2px; text-underline-offset: 4px">The old index passed 8 of 10</span>. <span style="text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: #6D28D9; text-decoration-thickness: 2.5px; text-underline-offset: 4px">Latency stayed under 200 ms</span>. <span style="text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: #B4172F; text-decoration-thickness: 1.5px; text-underline-offset: 4px">The reranker was off</span>. <span style="text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: #555B63; text-decoration-thickness: 1.5px; text-underline-offset: 4px">Each chunk was 512 tokens</span>.</p>
+<p style="margin: 0"><span style="background: {{secondaryTint}}">I read that as a decent first result.</span><span style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; border-radius: 10px; color: #15171A; font-family: Inter, system-ui, sans-serif; font-size: 11.5px; font-weight: 600; vertical-align: 2px; background: {{secondary}}">1</span></p>
+<p style="margin: 0"><del style="text-decoration: line-through; color: #555B63; background: #F3E3DF">Ours are not.</del> <ins style="text-decoration: none; background: {{primaryTint}}; box-shadow: inset 0 -2px 0 {{primary}}">Q5 shows the problem.</ins></p>
+</div>
+<div style="padding: 12px; background: #FFFFFF; border-top: 1px solid #DCDFDA; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 8px">
+<button type="button" style="flex: 1; height: 36px; border: 0; border-radius: 6px; color: #FFFFFF; font-weight: 600; background: {{primary}}">Fix all pending (3)</button>
+<button type="button" style="flex: 1; height: 36px; border-radius: 6px; background: #FFFFFF; font-weight: 600; border: 1px solid {{primary}}; color: {{primary}}">Fix selected (2)</button>
+</div>
+<a href="#sample" style="font-weight: 600; color: {{primary}}">Open the original at line 14</a>
+</div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: 84px 1fr; gap: 4px 12px; color: #555B63">
+<dt style="font-weight: 600; color: #15171A">Primary</dt><dd style="margin: 0">Actions, active tab, links, logo mark</dd>
+<dt style="font-weight: 600; color: #15171A">Secondary</dt><dd style="margin: 0">Comments, comment badges, text selection</dd>
+<dt style="font-weight: 600; color: #15171A">Changes</dt><dd style="margin: 0">Evidence-linked moves from blue to teal. Insertions take the primary tint.</dd>
+</dl>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"primary":{"editor":"color","default":"#1D4ED8"},"primaryTint":{"editor":"color","default":"#E4ECFD"},"secondary":{"editor":"color","default":"#F2C230"},"secondaryTint":{"editor":"color","default":"#FFF1B5"},"$preview":{"width":480,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+primary: this.props.primary ?? '#1D4ED8',
+primaryTint: this.props.primaryTint ?? '#E4ECFD',
+secondary: this.props.secondary ?? '#F2C230',
+secondaryTint: this.props.secondaryTint ?? '#FFF1B5'
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings: model connection</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button,select{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F4F5F2; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#0E5E57"></rect><path d="M6 8h10M6 12h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#FFFFFF"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<nav style="display: flex; gap: 4px" aria-label="Main">
+<a href="Projects.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Projects</a>
+<a href="ModelConnection.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #0E5E57; background: #DCEFEA; font-weight: 600">Settings</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<span style="color: #555B63">Writer</span>
+<a href="SignIn.dc.html" style="padding: 8px 12px; border: 1px solid #8E948D; border-radius: 6px; text-decoration: none; font-weight: 500">Sign out</a>
+</div>
+</header>
+<div style="width: 100%; max-width: 1360px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+<nav style="flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px" aria-label="Settings">
+<a href="ModelConnection.dc.html" aria-current="page" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; background: #0E5E57; color: #FFFFFF; font-weight: 600">Model connection</a>
+<a href="Password.dc.html" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Password</a>
+<a href="Sessions.dc.html" style="padding: 10px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Active sessions</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Model connection</h1>
+<p style="margin: 0; color: #555B63; max-width: 640px">Bring your own endpoint. This connection belongs to your account only and is never shared with other people on this server.</p>
+</div>
+<section style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="mc-name" style="font-size: 13px; font-weight: 600">Connection name</label>
+<input id="mc-name" type="text" placeholder="my-endpoint" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="mc-type" style="font-size: 13px; font-weight: 600">API type</label>
+<select id="mc-type" style="height: 42px; padding: 0 10px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+<option>OpenAI-compatible (custom endpoint)</option>
+<option>[OTHER SUPPORTED PROVIDER]</option>
+</select>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="mc-url" style="font-size: 13px; font-weight: 600">Base URL</label>
+<input id="mc-url" type="url" placeholder="https://[YOUR-ROUTER]/v1" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">
+<span style="font-size: 13px; color: #555B63">GroundScribe treats this as a plain API endpoint. A router's own authentication and routing stay outside the app.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="mc-key" style="font-size: 13px; font-weight: 600">API key <span style="font-weight: 400; color: #555B63">(optional)</span></label>
+<input id="mc-key" type="password" placeholder="Leave empty if the endpoint needs none" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+<span style="font-size: 13px; color: #555B63">Kept encrypted on the server. Not shown again, not written to logs.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="mc-model" style="font-size: 13px; font-weight: 600">Model identifier</label>
+<input id="mc-model" type="text" placeholder="[MODEL-ID]" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">
+<span style="font-size: 13px; color: #555B63">Typed by hand. Model discovery is optional and this endpoint does not offer it.</span>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 4px">
+<button type="button" style="height: 42px; padding: 0 16px; border: 1px solid #0E5E57; border-radius: 6px; background: #FFFFFF; color: #0E5E57; font-weight: 600; cursor: pointer">Test connection</button>
+<a href="Sources.dc.html" style="display: inline-flex; align-items: center; height: 42px; padding: 0 22px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Save</a>
+<a href="Sources.dc.html" style="margin-left: auto; font-weight: 500">Skip for now</a>
+</div>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; overflow: hidden">
+<div style="padding: 16px 24px; border-bottom: 1px solid #DCDFDA; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline">
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 17px">Test result</h2>
+<span style="color: #555B63">Two small requests were sent to this endpoint. The test covers the operations GroundScribe needs, not just reachability.</span>
+</div>
+<ul style="margin: 0; padding: 0; list-style: none">
+<li style="display: flex; gap: 14px; padding: 13px 24px; border-bottom: 1px solid #ECEEE9"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex: 0 0 250px; font-weight: 600">Endpoint reachable, key accepted</span><span style="color: #555B63">Works</span></li>
+<li style="display: flex; gap: 14px; padding: 13px 24px; border-bottom: 1px solid #ECEEE9"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex: 0 0 250px; font-weight: 600">Chat completion with this model</span><span style="color: #555B63">Works. Needed for drafts and requested edits.</span></li>
+<li style="display: flex; gap: 14px; padding: 13px 24px; border-bottom: 1px solid #ECEEE9"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg><span style="flex: 0 0 250px; font-weight: 600">Structured output</span><span style="color: #555B63">Works. Needed for claim checking.</span></li>
+<li style="display: flex; gap: 14px; padding: 13px 24px; border-bottom: 1px solid #ECEEE9; background: #F8F9F6"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg><span style="flex: 0 0 250px; font-weight: 600">Streaming responses</span><span style="color: #555B63">Not available on this endpoint. Drafts and edits will arrive in one piece. Nothing else is affected.</span></li>
+<li style="display: flex; gap: 14px; padding: 13px 24px; background: #F8F9F6"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg><span style="flex: 0 0 250px; font-weight: 600">Model list</span><span style="color: #555B63">Not available. Optional: keep typing the model identifier by hand.</span></li>
+</ul>
+</section>
+</main>
+<aside style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">One connection, three uses</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; color: #555B63">
+<li>Optional initial drafts</li>
+<li>Edits you request through comments</li>
+<li>Claim checking against your sources</li>
+</ul>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">What gets sent</h2>
+<p style="margin: 0; color: #555B63">AI actions send the selected text, nearby article context and the relevant source passages to this endpoint. Nothing is sent while you write, save or export.</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">No silent fallback</h2>
+<p style="margin: 0; color: #555B63">If this endpoint fails, the action stops and shows the error. GroundScribe never switches to another provider.</p>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 14px; font-weight: 600">Works without a model</h2>
+<p style="margin: 0; color: #555B63">Writing, saving, version history and export never need this connection.</p>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Editor: evidence panel</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button,textarea{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F4F5F2; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 20px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#0E5E57"></rect><path d="M6 8h10M6 12h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#FFFFFF"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<span style="font-weight: 600">Notes on a failed retrieval eval</span>
+<nav style="display: flex; gap: 4px" aria-label="Project">
+<a href="Sources.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Sources</a>
+<a href="EditorEvidence.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #0E5E57; background: #DCEFEA; font-weight: 600">Editor</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<span style="color: #555B63">Autosaved, revision 14</span>
+<button type="button" aria-label="Undo" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7L4 11l4 4"></path><path d="M4 11h10a5 5 0 0 1 0 10h-3"></path></svg></button>
+<button type="button" aria-label="Redo" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7l4 4-4 4"></path><path d="M20 11H10a5 5 0 0 0 0 10h3"></path></svg></button>
+<a href="Versions.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; text-decoration: none">Versions</a>
+<a href="Export.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Export</a>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+<aside style="flex: 1 1 232px; padding: 20px 14px; border-right: 1px solid #DCDFDA; display: flex; flex-direction: column; gap: 26px">
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; padding: 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #555B63">Factual claims</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px">
+<li style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; background: #E4ECFD; color: #1D4ED8; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg><span style="flex: 1">Evidence-linked</span><span>2</span></li>
+<li style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: #9A4B00; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"></path><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg><span style="flex: 1">Needs rechecking</span><span>1</span></li>
+<li style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: #6D28D9; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"></path><path d="M12 17h.01"></path></svg><span style="flex: 1">Potentially unsupported</span><span>1</span></li>
+<li style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: #B4172F; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 10h8M8 14h8M14.5 7.5l-5 9"></path></svg><span style="flex: 1">Contradicted</span><span>1</span></li>
+<li style="display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; color: #555B63; font-weight: 500"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3.3"></circle></svg><span style="flex: 1">Unchecked</span><span>1</span></li>
+</ul>
+<p style="margin: 0; padding: 0 8px; font-size: 12.5px; color: #555B63">Opinion, interpretation, quotations and figures of speech are not flagged.</p>
+</section>
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; padding: 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #555B63">Sources</h2>
+<ul style="margin: 0; padding: 0 8px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px">
+<li style="font-weight: 600">eval-run-notes.md</li>
+<li>retrieval-results.csv</li>
+<li>design-doc-v3.pdf</li>
+<li style="color: #555B63">whiteboard-photo.png</li>
+</ul>
+</section>
+<section style="margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 8px">
+<span style="font-size: 12.5px; color: #555B63">Checked at revision 14. Checks run after you pause and never block typing.</span>
+<button type="button" style="height: 36px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Check now</button>
+</section>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 20px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA" aria-label="Formatting">
+<button type="button" style="height: 34px; padding: 0 10px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer">Paragraph</button>
+<button type="button" aria-label="Bold" style="width: 34px; height: 34px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 700; cursor: pointer">B</button>
+<button type="button" aria-label="Italic" style="width: 34px; height: 34px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; font-style: italic; font-family: Literata, Georgia, serif; cursor: pointer">I</button>
+<button type="button" style="height: 34px; padding: 0 10px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer">Link</button>
+<button type="button" style="height: 34px; padding: 0 10px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer">List</button>
+<button type="button" style="height: 34px; padding: 0 10px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer">Quote</button>
+<button type="button" style="height: 34px; padding: 0 10px; border: 1px solid #DCDFDA; border-radius: 6px; background: #FFFFFF; color: #15171A; cursor: pointer">Code</button>
+<button type="button" style="margin-left: auto; height: 34px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Comment on selection</button>
+</div>
+<div style="flex: 1; padding: 28px 32px">
+<article style="max-width: 720px; margin: 0 auto; background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 4px; padding: 40px 48px; font-family: Literata, Georgia, serif; font-size: 16.5px; line-height: 1.65; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-size: 32px; line-height: 1.25; font-weight: 600">Notes on a failed retrieval eval</h1>
+<p style="margin: 0">We moved the retrieval suite to the new index last week. <a href="EditorStale.dc.html" style="color: #15171A; background: #E4ECFD; border-radius: 2px; text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: #1D4ED8; text-decoration-thickness: 2px; text-underline-offset: 4px">6 of 10 tests passed</a><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Evidence-linked" style="margin-left: 3px; vertical-align: -1px"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>. I read that as a decent first result and moved on.</p>
+<p style="margin: 0"><span style="text-decoration-line: underline; text-decoration-style: solid; text-decoration-color: #1D4ED8; text-decoration-thickness: 2px; text-underline-offset: 4px">The four failures were Q3, Q5, Q8 and Q9, and all four are multi-hop questions</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Evidence-linked" style="margin-left: 3px; vertical-align: -1px"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>. That is the only kind of question our users struggle with. <span style="text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: #B4172F; text-decoration-thickness: 1.5px; text-underline-offset: 4px">The reranker was switched off for this run</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#B4172F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Contradicted" style="margin-left: 3px; vertical-align: -1px"><circle cx="12" cy="12" r="9"></circle><path d="M8 10h8M8 14h8M14.5 7.5l-5 9"></path></svg>, so I assumed the gap would close once it came back.</p>
+<p style="margin: 0">For comparison, <span style="text-decoration-line: underline; text-decoration-style: dashed; text-decoration-color: #9A4B00; text-decoration-thickness: 2px; text-underline-offset: 4px">the old index passed 8 of 10 on the same suite</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9A4B00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Needs rechecking" style="margin-left: 3px; vertical-align: -1px"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"></path><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg>. <span style="text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: #6D28D9; text-decoration-thickness: 2.5px; text-underline-offset: 4px">Latency stayed under 200 ms at the 95th percentile</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6D28D9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Potentially unsupported" style="margin-left: 3px; vertical-align: -1px"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"></path><path d="M12 17h.01"></path></svg>, so speed was never the problem.</p>
+<h2 style="margin: 10px 0 0; font-size: 22px; line-height: 1.3; font-weight: 600">What went wrong</h2>
+<p style="margin: 0">A pass rate treats every question as equal. Ours are not. <span style="text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: #555B63; text-decoration-thickness: 1.5px; text-underline-offset: 4px">Each chunk was 512 tokens with no overlap</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#555B63" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="Unchecked" style="margin-left: 3px; vertical-align: -1px"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3.3"></circle></svg>, and a multi-hop answer usually sits across two chunks. The suite counted the easy wins and hid four failures of the same kind.</p>
+</article>
+</div>
+</main>
+<aside style="flex: 1 1 348px; background: #FFFFFF; border-left: 1px solid #DCDFDA; display: flex; flex-direction: column">
+<nav style="display: flex; border-bottom: 1px solid #DCDFDA" aria-label="Side panel">
+<a href="EditorEvidence.dc.html" aria-current="page" style="flex: 1; padding: 13px 16px; text-align: center; text-decoration: none; font-weight: 600; color: #0E5E57; box-shadow: inset 0 -2px 0 #0E5E57">Evidence</a>
+<a href="EditorComments.dc.html" style="flex: 1; padding: 13px 16px; text-align: center; text-decoration: none; font-weight: 500; color: #555B63">Comments</a>
+</nav>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #555B63">Selected claim</span>
+<p style="margin: 0; font-family: Literata, Georgia, serif; font-size: 17px; line-height: 1.5">6 of 10 tests passed</p>
+<div style="display: flex; align-items: center; gap: 8px; align-self: flex-start; padding: 6px 10px; border-radius: 6px; background: #E4ECFD; color: #1D4ED8; font-weight: 600"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path></svg>Evidence-linked</div>
+<p style="margin: 0; color: #555B63">The linked passage supported this sentence at the last check. A link shows where to look. It does not certify the claim.</p>
+</div>
+<div style="border: 1px solid #DCDFDA; border-radius: 8px; overflow: hidden">
+<div style="padding: 10px 14px; background: #F4F5F2; border-bottom: 1px solid #DCDFDA; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600">eval-run-notes.md · revision 3 · line 14</div>
+<div style="padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.7">
+<div>Suite: retrieval-v2. <span style="background: #E4ECFD; font-weight: 600">6 of 10 tests passed.</span></div>
+<div style="color: #555B63">Failed: Q3, Q5, Q8, Q9. All four are multi-hop.</div>
+</div>
+<div style="padding: 10px 14px; border-top: 1px solid #DCDFDA"><a href="Sources.dc.html" style="font-weight: 600">Open the original at line 14</a></div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: 84px 1fr; gap: 8px 12px">
+<dt style="color: #555B63">Reason</dt><dd style="margin: 0">The passage gives the same count for the same suite and run.</dd>
+<dt style="color: #555B63">Checked</dt><dd style="margin: 0">Draft revision 14 against source revision 3</dd>
+<dt style="color: #555B63">Model</dt><dd style="margin: 0">my-endpoint, [MODEL-ID]</dd>
+</dl>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="AttachEvidence.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; text-decoration: none">Attach other evidence</a>
+<button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Recheck</button>
+<button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Remove link</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid #DCDFDA">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #555B63">History</span>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+<li style="display: flex; gap: 12px"><span style="flex: 0 0 52px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">rev 3</span><span>Sentence drafted by the model, linked to line 14</span></li>
+<li style="display: flex; gap: 12px"><span style="flex: 0 0 52px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">rev 9</span><span>Paragraph moved by you, link kept</span></li>
+<li style="display: flex; gap: 12px"><span style="flex: 0 0 52px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">rev 14</span><span>Checked: supported</span></li>
+</ol>
+</div>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

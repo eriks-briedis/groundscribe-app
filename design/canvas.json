@@ -1,0 +1,481 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "01 First-run administrator setup",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Users.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "02 Admin: accounts",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "SignIn.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "03 Sign in",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ModelConnection.dc.html",
+      "x": 0,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "04 Model connection",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Sources.dc.html",
+      "x": 1520,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "05 Sources: upload and processing",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "DraftBrief.dc.html",
+      "x": 3040,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "06 Optional draft brief",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorEvidence.dc.html",
+      "x": 0,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "07 Editor: evidence panel",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorStale.dc.html",
+      "x": 1520,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "08 Editor: claim changed after checking",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorComments.dc.html",
+      "x": 3040,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "09 Editor: selection comments",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorReview.dc.html",
+      "x": 4560,
+      "y": 2720,
+      "w": 1440,
+      "h": 1160,
+      "title": "10 Editor: review proposed edits",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Export.dc.html",
+      "x": 6080,
+      "y": 2720,
+      "w": 1440,
+      "h": 1160,
+      "title": "11 Export",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ColourA.dc.html",
+      "x": 4640,
+      "y": 0,
+      "w": 480,
+      "h": 780,
+      "title": "Colour A: Ink + Marker"
+    },
+    {
+      "file": "ColourB.dc.html",
+      "x": 5200,
+      "y": 0,
+      "w": 480,
+      "h": 780,
+      "title": "Colour B: Pine + Marker"
+    },
+    {
+      "file": "ColourC.dc.html",
+      "x": 5760,
+      "y": 0,
+      "w": 480,
+      "h": 780,
+      "title": "Colour C: Cobalt + Marker"
+    },
+    {
+      "file": "Projects.dc.html",
+      "x": 0,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "12 Projects",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Password.dc.html",
+      "x": 1520,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "13 Settings: password",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Sessions.dc.html",
+      "x": 3040,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "14 Settings: active sessions",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Versions.dc.html",
+      "x": 4560,
+      "y": 4300,
+      "w": 1440,
+      "h": 1040,
+      "title": "15 Version history",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "AttachEvidence.dc.html",
+      "x": 6080,
+      "y": 4300,
+      "w": 760,
+      "h": 720,
+      "title": "16 Dialog: attach evidence",
+      "is_interactive": true
+    },
+    {
+      "file": "ResolveFinding.dc.html",
+      "x": 6920,
+      "y": 4300,
+      "w": 760,
+      "h": 720,
+      "title": "17 Dialog: resolve finding",
+      "is_interactive": true
+    },
+    {
+      "file": "MainDark.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 01 First-run administrator setup",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "UsersDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 02 Admin: accounts",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "SignInDark.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 03 Sign in",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "ModelConnectionDark.dc.html",
+      "x": 0,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "Dark: 04 Model connection",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "SourcesDark.dc.html",
+      "x": 1520,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "Dark: 05 Sources: upload and processing",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "DraftBriefDark.dc.html",
+      "x": 3040,
+      "y": 1320,
+      "w": 1440,
+      "h": 980,
+      "title": "Dark: 06 Optional draft brief",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorEvidenceDark.dc.html",
+      "x": 0,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "Dark: 07 Editor: evidence panel",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorStaleDark.dc.html",
+      "x": 1520,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "Dark: 08 Editor: claim changed after checking",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorCommentsDark.dc.html",
+      "x": 3040,
+      "y": 2720,
+      "w": 1440,
+      "h": 1040,
+      "title": "Dark: 09 Editor: selection comments",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "EditorReviewDark.dc.html",
+      "x": 4560,
+      "y": 2720,
+      "w": 1440,
+      "h": 1160,
+      "title": "Dark: 10 Editor: review proposed edits",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "ExportDark.dc.html",
+      "x": 6080,
+      "y": 2720,
+      "w": 1440,
+      "h": 1160,
+      "title": "Dark: 11 Export",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "ProjectsDark.dc.html",
+      "x": 0,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 12 Projects",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "PasswordDark.dc.html",
+      "x": 1520,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 13 Settings: password",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "SessionsDark.dc.html",
+      "x": 3040,
+      "y": 4300,
+      "w": 1440,
+      "h": 900,
+      "title": "Dark: 14 Settings: active sessions",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "VersionsDark.dc.html",
+      "x": 4560,
+      "y": 4300,
+      "w": 1440,
+      "h": 1040,
+      "title": "Dark: 15 Version history",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "AttachEvidenceDark.dc.html",
+      "x": 6080,
+      "y": 4300,
+      "w": 760,
+      "h": 720,
+      "title": "Dark: 16 Dialog: attach evidence",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "ResolveFindingDark.dc.html",
+      "x": 6920,
+      "y": 4300,
+      "w": 760,
+      "h": 720,
+      "title": "Dark: 17 Dialog: resolve finding",
+      "page": "dark",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "row-access",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "1. Accounts and sign-in",
+      "kind": "title1"
+    },
+    {
+      "id": "row-setup",
+      "x": 0,
+      "y": 1020,
+      "w": 240,
+      "maxW": 4480,
+      "text": "2. Model, sources and optional draft",
+      "kind": "title1"
+    },
+    {
+      "id": "row-editor",
+      "x": 0,
+      "y": 2420,
+      "w": 240,
+      "maxW": 7520,
+      "text": "3. Write, check evidence, comment, review, export",
+      "kind": "title1"
+    },
+    {
+      "id": "row-colour",
+      "x": 4640,
+      "y": -300,
+      "w": 240,
+      "maxW": 1600,
+      "text": "Colour options",
+      "kind": "title1"
+    },
+    {
+      "id": "row-more",
+      "x": 0,
+      "y": 4000,
+      "w": 240,
+      "maxW": 7680,
+      "text": "4. Projects, account settings, versions and dialogs",
+      "kind": "title1"
+    },
+    {
+      "id": "row-access-dark",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "1. Accounts and sign-in",
+      "kind": "title1",
+      "page": "dark"
+    },
+    {
+      "id": "row-setup-dark",
+      "x": 0,
+      "y": 1020,
+      "w": 240,
+      "maxW": 4480,
+      "text": "2. Model, sources and optional draft",
+      "kind": "title1",
+      "page": "dark"
+    },
+    {
+      "id": "row-editor-dark",
+      "x": 0,
+      "y": 2420,
+      "w": 240,
+      "maxW": 7520,
+      "text": "3. Write, check evidence, comment, review, export",
+      "kind": "title1",
+      "page": "dark"
+    },
+    {
+      "id": "row-more-dark",
+      "x": 0,
+      "y": 4000,
+      "w": 240,
+      "maxW": 7680,
+      "text": "4. Projects, account settings, versions and dialogs",
+      "kind": "title1",
+      "page": "dark"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [
+    {
+      "id": "light",
+      "name": "Light"
+    },
+    {
+      "id": "dark",
+      "name": "Dark"
+    }
+  ]
+}

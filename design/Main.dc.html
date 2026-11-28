@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First-run administrator setup</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #FFFFFF; font-size: 15px; line-height: 1.5">
+<section style="flex: 1 1 420px; position: relative; overflow: hidden; background: radial-gradient(90% 60% at 100% 0%, #1F8378 0%, rgba(31,131,120,0) 70%), radial-gradient(80% 60% at 0% 100%, #083F3A 0%, rgba(8,63,58,0) 70%), #0E5E57; color: #F4F5F2; padding: 48px 56px; display: flex; flex-direction: column; gap: 32px">
+<div aria-hidden="true" style="position: absolute; left: 8%; top: 28%; width: 360px; height: 260px; border-radius: 50%; background: #4FB3A6; opacity: 0.22; filter: blur(80px)"></div>
+<div aria-hidden="true" style="position: absolute; right: -90px; top: 16%; width: 320px; height: 320px; border-radius: 50%; background: #F2C230; opacity: 0.14; filter: blur(70px)"></div>
+<div aria-hidden="true" style="position: absolute; right: -240px; top: 10%; width: 540px; height: 540px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.13)">
+<div style="position: absolute; inset: 70px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.11)"></div>
+<div style="position: absolute; inset: 140px; border-radius: 50%; border: 1px solid rgba(244,245,242,0.09)"></div>
+</div>
+<div style="position: relative; display: flex; align-items: center; gap: 10px">
+<svg width="26" height="26" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#F4F5F2"></rect><path d="M6 8h10M6 12h6" stroke="#0E5E57" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#0E5E57"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 19px; letter-spacing: -0.01em">GroundScribe</span>
+</div>
+<div style="position: relative; display: flex; flex-direction: column; gap: 16px; margin-top: auto">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #C6E2DD">First run</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em">This server has no accounts yet.</h1>
+<p style="margin: 0; color: #DCEFEA; max-width: 440px">The account you create here becomes the administrator. GroundScribe ships with no default password, and this setup page closes once the account exists.</p>
+</div>
+<ol style="position: relative; margin: 0; padding: 22px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid rgba(244,245,242,0.22)">
+<li style="display: flex; gap: 14px; align-items: baseline"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #F4F5F2">01</span><span style="font-weight: 600">Create the administrator <span style="font-weight: 400; color: #C6E2DD">(this step)</span></span></li>
+<li style="display: flex; gap: 14px; align-items: baseline; color: #C6E2DD"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">02</span><span>Add accounts for the people who will write</span></li>
+<li style="display: flex; gap: 14px; align-items: baseline; color: #C6E2DD"><span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px">03</span><span>Each writer connects their own model endpoint</span></li>
+</ol>
+</section>
+<main style="flex: 2 1 520px; display: flex; align-items: center; justify-content: center; padding: 48px 32px">
+<div style="width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 26px; letter-spacing: -0.01em">Create the administrator account</h2>
+<p style="margin: 0; color: #555B63">Administrators manage accounts. They do not get access to other people's articles, sources or model keys.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="su-name" style="font-size: 13px; font-weight: 600">Display name</label>
+<input id="su-name" type="text" placeholder="Admin" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="su-user" style="font-size: 13px; font-weight: 600">Sign-in name</label>
+<input id="su-user" type="text" placeholder="admin" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="su-pass" style="font-size: 13px; font-weight: 600">Password</label>
+<input id="su-pass" type="password" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+<span style="font-size: 13px; color: #555B63">Use a long passphrase. Only a salted hash is stored; the password never appears in logs.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="su-pass2" style="font-size: 13px; font-weight: 600">Repeat password</label>
+<input id="su-pass2" type="password" style="height: 44px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<a href="Users.dc.html" style="display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; text-decoration: none">Create administrator account</a>
+<p style="margin: 0; padding-top: 18px; border-top: 1px solid #DCDFDA; font-size: 13px; color: #555B63">There is no public sign-up. After this step, new accounts are created by an administrator, and account recovery goes through an administrator reset.</p>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin: accounts</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Literata:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+input,button{font:inherit}
+a{color:#0E5E57}a:hover{color:#0A4640}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F4F5F2; font-size: 14px; line-height: 1.45">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 12px 24px; background: #FFFFFF; border-bottom: 1px solid #DCDFDA">
+<div style="display: flex; align-items: center; gap: 9px">
+<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="5" fill="#0E5E57"></rect><path d="M6 8h10M6 12h6" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"></path><circle cx="15.5" cy="14.5" r="1.8" fill="#FFFFFF"></circle></svg>
+<span style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 16px">GroundScribe</span>
+</div>
+<nav style="display: flex; gap: 4px" aria-label="Main">
+<a href="Projects.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Projects</a>
+<a href="ModelConnection.dc.html" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #555B63; font-weight: 500">Settings</a>
+<a href="Users.dc.html" aria-current="page" style="padding: 8px 12px; border-radius: 6px; text-decoration: none; color: #0E5E57; background: #DCEFEA; font-weight: 600">Accounts</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 16px">
+<span style="color: #555B63">Admin · Administrator</span>
+<a href="SignIn.dc.html" style="padding: 8px 12px; border: 1px solid #8E948D; border-radius: 6px; text-decoration: none; font-weight: 500">Sign out</a>
+</div>
+</header>
+<div style="width: 100%; max-width: 1280px; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 30px; letter-spacing: -0.01em">Accounts</h1>
+<p style="margin: 0; color: #555B63; max-width: 720px">You can create, disable and reset accounts. You cannot open another person's projects, sources, exports or model credentials. Disabling an account ends its sessions at once and deletes nothing.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+<section style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; overflow-x: auto">
+<table style="width: 100%; min-width: 660px; border-collapse: collapse; text-align: left">
+<thead>
+<tr style="font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #555B63">
+<th style="padding: 14px 20px; font-weight: 600; border-bottom: 1px solid #DCDFDA">Person</th>
+<th style="padding: 14px 12px; font-weight: 600; border-bottom: 1px solid #DCDFDA">Role</th>
+<th style="padding: 14px 12px; font-weight: 600; border-bottom: 1px solid #DCDFDA">Status</th>
+<th style="padding: 14px 20px; font-weight: 600; border-bottom: 1px solid #DCDFDA; text-align: right">Actions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9"><div style="font-weight: 600">Admin <span style="font-weight: 400; color: #555B63">(you)</span></div><div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">admin</div></td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9">Administrator</td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="#15171A"></circle></svg>Active</span></td>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9; text-align: right; color: #555B63">Change your password in Settings</td>
+</tr>
+<tr>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9"><div style="font-weight: 600">Writer Two</div><div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">writer2</div></td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9">User</td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="#15171A"></circle></svg>Active</span></td>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9"><div style="display: flex; gap: 8px; justify-content: flex-end"><button type="button" style="flex: none; white-space: nowrap; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Reset password</button><button type="button" style="flex: none; white-space: nowrap; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Disable</button></div></td>
+</tr>
+<tr>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9; background: #F8F9F6"><div style="font-weight: 600">Writer</div><div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #555B63">writer</div></td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9; background: #F8F9F6">User</td>
+<td style="padding: 16px 12px; border-bottom: 1px solid #ECEEE9; background: #F8F9F6"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="none" stroke="#15171A" stroke-width="1.5"></circle></svg>Created, setup link not used</span></td>
+<td style="padding: 16px 20px; border-bottom: 1px solid #ECEEE9; background: #F8F9F6"><div style="display: flex; gap: 8px; justify-content: flex-end"><button type="button" style="flex: none; white-space: nowrap; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">New setup link</button><button type="button" style="flex: none; white-space: nowrap; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Disable</button></div></td>
+</tr>
+<tr>
+<td style="padding: 16px 20px; color: #555B63"><div style="font-weight: 600">Writer Three</div><div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px">writer3</div></td>
+<td style="padding: 16px 12px; color: #555B63">User</td>
+<td style="padding: 16px 12px; color: #555B63"><span style="display: inline-flex; align-items: center; gap: 8px"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="#555B63" stroke-width="1.6" fill="none"></path></svg>Disabled. Sessions revoked, work kept.</span></td>
+<td style="padding: 16px 20px"><div style="display: flex; gap: 8px; justify-content: flex-end"><button type="button" style="flex: none; white-space: nowrap; height: 36px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Enable</button></div></td>
+</tr>
+</tbody>
+</table>
+</section>
+<aside style="flex: 1 1 340px; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #DCDFDA; border-radius: 8px; padding: 22px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 18px">Create account</h2>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ac-name" style="font-size: 13px; font-weight: 600">Display name</label>
+<input id="ac-name" type="text" placeholder="Writer" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="ac-user" style="font-size: 13px; font-weight: 600">Sign-in name</label>
+<input id="ac-user" type="text" placeholder="writer" style="height: 42px; padding: 0 12px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A">
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0 0 8px; font-size: 13px; font-weight: 600">Role</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="ac-role" style="margin-top: 3px; accent-color: #0E5E57"><span><span style="font-weight: 600">User</span><span style="display: block; color: #555B63; font-size: 13px">Writes, owns their own projects and model connection.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start"><input type="radio" name="ac-role" style="margin-top: 3px; accent-color: #0E5E57"><span><span style="font-weight: 600">Administrator</span><span style="display: block; color: #555B63; font-size: 13px">Also manages accounts. No extra access to content.</span></span></label>
+</fieldset>
+<button type="button" style="height: 44px; border: 0; border-radius: 6px; background: #0E5E57; color: #FFFFFF; font-weight: 600; cursor: pointer">Create account</button>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #15171A; border-radius: 8px; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-weight: 600">One-time setup link for Writer</div>
+<div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; padding: 10px 12px; background: #F4F5F2; border-radius: 6px; overflow-wrap: anywhere">https://[YOUR-SERVER]/setup/[ONE-TIME-TOKEN]</div>
+<p style="margin: 0; font-size: 13px; color: #555B63">Single use, expires after [EXPIRY]. They set their own password with it. Pass it on yourself: this server sends no email. The same kind of link is used for a password reset.</p>
+<button type="button" style="align-self: flex-start; height: 36px; padding: 0 14px; border: 1px solid #8E948D; border-radius: 6px; background: #FFFFFF; color: #15171A; font-weight: 500; cursor: pointer">Copy link</button>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
