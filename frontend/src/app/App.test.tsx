@@ -85,10 +85,8 @@ describe('signed in', () => {
   });
 
   it.each([
-    ['/projects', 'Projects'],
     ['/projects/p1/sources', 'Sources'],
     ['/projects/p1/brief', 'Draft brief'],
-    ['/projects/p1/editor', 'Editor'],
     ['/projects/p1/versions', 'Version history'],
     ['/projects/p1/export', 'Export'],
     ['/settings/model', 'Model connection'],
@@ -146,10 +144,10 @@ describe('signed in', () => {
 
   it('shows the project navigation inside a project', async () => {
     backendFor(WRITER);
-    openApp('/projects/p1/editor');
+    openApp('/projects/p1/sources');
 
     expect(await screen.findByRole('navigation', { name: 'Project' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

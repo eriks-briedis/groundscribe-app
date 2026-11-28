@@ -12,6 +12,8 @@ import { AccountsScreen } from '@/screens/admin/AccountsScreen';
 import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
+import { EditorScreen } from '@/screens/editor/EditorScreen';
+import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
 import { EmptyState } from '@/ui/EmptyState';
@@ -29,15 +31,6 @@ function guarded(audience: Audience, screen: ReactNode): ReactNode {
 
 function Placeholder({ screen }: { screen: string }) {
   return <EmptyState title={screen} description="This screen is not built yet." />;
-}
-
-function pageScreen(screen: string) {
-  return guarded(
-    'user',
-    <PageLayout>
-      <Placeholder screen={screen} />
-    </PageLayout>,
-  );
 }
 
 function settingsScreen(screen: string) {
@@ -103,10 +96,15 @@ export const routes: readonly Route[] = [
   },
   { path: '/sign-in', name: 'sign-in', title: 'Sign in', render: () => guarded('guest', <SignInScreen />) },
 
-  { path: '/projects', name: 'projects', title: 'Projects', render: () => pageScreen('Projects') },
+  { path: '/projects', name: 'projects', title: 'Projects', render: () => guarded('user', <ProjectsScreen />) },
   { path: '/projects/:projectId/sources', name: 'sources', title: 'Sources', render: projectScreen('Sources') },
   { path: '/projects/:projectId/brief', name: 'brief', title: 'Draft brief', render: projectScreen('Draft brief') },
-  { path: '/projects/:projectId/editor', name: 'editor', title: 'Editor', render: projectScreen('Editor') },
+  {
+    path: '/projects/:projectId/editor',
+    name: 'editor',
+    title: 'Editor',
+    render: ({ projectId }) => guarded('user', <EditorScreen key={projectId} projectId={projectId ?? ''} />),
+  },
   { path: '/projects/:projectId/versions', name: 'versions', title: 'Version history', render: projectScreen('Version history') },
   { path: '/projects/:projectId/export', name: 'export', title: 'Export', render: projectScreen('Export') },
 

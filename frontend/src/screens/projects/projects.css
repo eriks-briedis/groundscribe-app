@@ -1,0 +1,61 @@
+/* Title and lead on the left, the one way to start on the right. */
+.projects-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.projects-head .screen-head {
+  flex: 1 1 320px;
+}
+
+.project-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 20px 24px;
+}
+
+.project-row__about {
+  flex: 999 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.project-row__title {
+  font-family: var(--font-prose);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.project-row__title:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.project-row__meta {
+  color: var(--text-muted);
+}
+
+.project-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

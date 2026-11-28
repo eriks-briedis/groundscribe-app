@@ -14,8 +14,9 @@ import { Loaded, useResource } from '@/app/resource';
 import { useSession } from '@/app/session';
 import { Banner } from '@/ui/Banner';
 
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+
 import { AccountsTable } from './AccountsTable';
-import { ConfirmDialog } from './ConfirmDialog';
 import { CreateAccountForm } from './CreateAccountForm';
 import { IssuedLinkPanel } from './IssuedLinkPanel';
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppHeader } from './AppHeader';
-import { AuthLayout, SettingsLayout } from './layouts';
+import { AuthLayout, SettingsLayout, WorkspaceLayout } from './layouts';
 
 describe('AppHeader', () => {
   it('shows the brand, the main navigation, the person and a way out', async () => {
@@ -60,6 +60,12 @@ describe('AppHeader', () => {
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   });
 
+  it('lets the screen put a control in place of the project\'s name', () => {
+    render(<AppHeader project={{ id: 'p1', title: <button type="button">Rename Notes</button> }} />);
+
+    expect(screen.getByRole('button', { name: 'Rename Notes' })).toBeInTheDocument();
+  });
+
   it('always carries the theme control', () => {
     render(<AppHeader />);
 
@@ -79,6 +85,20 @@ describe('SettingsLayout', () => {
     expect(menu).toHaveTextContent('Model connectionPasswordActive sessions');
     expect(screen.getByRole('main')).toHaveTextContent('Password');
     expect(screen.getByRole('complementary')).toHaveTextContent('What gets sent');
+  });
+});
+
+describe('WorkspaceLayout', () => {
+  it('sets the rail beside the work, under the project header', () => {
+    render(
+      <WorkspaceLayout project={{ id: 'p1', title: 'Notes' }} actions={<span>Saved</span>} rail={<p>No sources yet.</p>}>
+        <p>The article</p>
+      </WorkspaceLayout>,
+    );
+
+    expect(screen.getByRole('banner')).toHaveTextContent('Saved');
+    expect(screen.getByRole('complementary')).toHaveTextContent('No sources yet.');
+    expect(screen.getByRole('main')).toHaveTextContent('The article');
   });
 });
 

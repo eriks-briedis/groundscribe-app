@@ -3,7 +3,8 @@
  *
  * Two forms. Outside a project it carries the main navigation; inside one it
  * names the project, switches between its Sources and Editor, and leaves the
- * right-hand side to the screen (save status, undo, export).
+ * right-hand side to the screen (save status, undo, export). The logo leads
+ * back to Projects in both.
  *
  * Everything about the signed-in person arrives as props, so the header holds
  * no session logic of its own.
@@ -26,7 +27,8 @@ export interface HeaderUser {
 
 export interface HeaderProject {
   id: string;
-  title: string;
+  /** A name, or a control that renames; the header only gives it its place. */
+  title: ReactNode;
 }
 
 export interface AppHeaderProps {
@@ -67,11 +69,7 @@ export function AppHeader({ user, onSignOut, project, actions }: AppHeaderProps)
     return (
       <header className="app-header app-header--project">
         <Brand />
-        <div className="app-header__crumbs">
-          <Link to="/projects">Projects</Link>
-          <span aria-hidden="true">/</span>
-          <span className="app-header__project-title">{project.title}</span>
-        </div>
+        <span className="app-header__project-title">{project.title}</span>
         <NavTabs label="Project" items={projectNav(project.id)} />
         <div className="app-header__end">
           {actions ?? (

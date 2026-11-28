@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { deleteProject, listProjects, renameProject, type Project } from '@/api/projects';
+import { PageLayout } from '@/app/layouts';
+import { Loaded, useResource } from '@/app/resource';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { EmptyState } from '@/ui/EmptyState';
+
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+
+import { ProjectRow } from './ProjectRow';
+import { useCreateProject, type ProjectCreation } from './useCreateProject';
+
+import '../shared/screen.css';
+import './projects.css';
+
+function NewProjectButton({ creation }: { creation: ProjectCreation }) {
+  return (
+    <Button variant="primary" size="lg" aria-disabled={creation.busy} onClick={() => void creation.create()}>
+      {creation.busy ? 'Creating…' : 'New project'}
+    </Button>
+  );
+}
+
+export function ProjectsScreen() {
+  const projects = useResource(listProjects, []);
+  const creation = useCreateProject();
+  const [pending, setPending] = useState<Project | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The list a project was deleted from. The button that asked is gone with its row once the new list is drawn.
+  const [deletedFrom, setDeletedFrom] = useState<Project[] | null>(null);
+
+  useEffect(() => {
+    if (deletedFrom === null || projects.data === deletedFrom) return;
+    heading.current?.focus();
+    setDeletedFrom(null);
+  }, [deletedFrom, projects.data]);
+
+  const rename = async (project: Project, title: string) => {
+    await renameProject(project.id, title);
+    projects.reload();
+  };
+
+  const remove = async (project: Project) => {
+    await deleteProject(project.id);
+    setPending(null);
+    setDeletedFrom(projects.data);
+    projects.reload();
+  };
+
+  return (
+    <PageLayout>
+      <div className="projects-head">
+        <header className="screen-head">
+          <h1 ref={heading} tabIndex={-1} className="page-title">
+            Projects
+          </h1>
+          <p className="screen-lead">
+            One article per project, with its sources, versions and findings. Private to your account.
+          </p>
+        </header>
+        <NewProjectButton creation={creation} />
+      </div>
+      {creation.problem ? <Banner tone="error">{creation.problem}</Banner> : null}
+      <Loaded resource={projects}>
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState
+              title="No projects yet"
+              description="Start with an empty page. You can bring sources and a draft later."
+              action={<NewProjectButton creation={creation} />}
+            />
+          ) : (
+            <ul className="project-list" aria-label="Projects">
+              {list.map((project) => (
+                <ProjectRow key={project.id} project={project} onRename={rename} onDelete={setPending} />
+              ))}
+            </ul>
+          )
+        }
+      </Loaded>
+      <p className="muted">
+        Starting a project needs no model. Bring sources, paste a draft, or begin with an empty page.
+      </p>
+      {pending ? (
+        <ConfirmDialog
+          title="Delete this project?"
+          consequence="The article and all of its versions are deleted. This cannot be undone."
+          confirmLabel="Delete project"
+          danger
+          onConfirm={() => remove(pending)}
+          onClose={() => setPending(null)}
+        />
+      ) : null}
+    </PageLayout>
+  );
+}

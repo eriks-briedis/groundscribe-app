@@ -1,0 +1,51 @@
+/* The project's name in the header: plain text that happens to be a button. */
+.project-title {
+  max-width: 360px;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.project-title:hover {
+  background: var(--surface-subtle);
+}
+
+.app-header__project-title .inline-rename {
+  width: 320px;
+  max-width: 100%;
+}
+
+.save-status {
+  color: var(--text-muted);
+}
+
+.sources-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sources-rail > * {
+  padding: 0 8px;
+}
+
+.save-problem {
+  margin: 12px 20px;
+}
+
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

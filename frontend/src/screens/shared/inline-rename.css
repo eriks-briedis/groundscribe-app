@@ -1,0 +1,21 @@
+.inline-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.inline-rename .control {
+  flex: 1 1 240px;
+  width: auto;
+  height: var(--control-md);
+  font-weight: 600;
+}
+
+.inline-rename__problem {
+  flex: 1 0 100%;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--danger);
+}

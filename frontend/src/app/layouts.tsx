@@ -52,6 +52,28 @@ export function PageLayout({ width = 1160, children, ...header }: PageLayoutProp
   );
 }
 
+export interface WorkspaceLayoutProps extends Pick<AppHeaderProps, 'project' | 'actions'> {
+  /** The column on the left of the work; it is left out when the window is narrow. */
+  rail: ReactNode;
+  children: ReactNode;
+}
+
+/** The project header above the rail and the work, which fill the window and scroll on their own. */
+export function WorkspaceLayout({ rail, children, ...header }: WorkspaceLayoutProps) {
+  return (
+    <div className="page page--workspace">
+      <SessionHeader {...header} />
+      <SignOutProblem />
+      <div className="workspace">
+        <aside className="workspace__rail">{rail}</aside>
+        <main id="main" className="workspace__main">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
 const SETTINGS_NAV: readonly NavTabItem[] = [
   { to: '/settings/model', label: 'Model connection' },
   { to: '/settings/password', label: 'Password' },

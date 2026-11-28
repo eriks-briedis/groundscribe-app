@@ -18,6 +18,43 @@
   margin: 16px 24px 0;
 }
 
+/* Workspace ---------------------------------------------------------- */
+
+/* A fixed height, so that the article scrolls inside its own canvas and the toolbar stays in view. */
+.page--workspace {
+  height: 100vh;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.workspace__rail {
+  flex: 0 0 232px;
+  padding: 20px 14px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.workspace__main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 1099px) {
+  .workspace__rail {
+    display: none;
+  }
+}
+
 /* Settings ----------------------------------------------------------- */
 
 .settings {

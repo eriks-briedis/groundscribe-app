@@ -17,9 +17,9 @@ export const WRITER: User = { id: 'u-writer', login: 'writer', display_name: 'Wr
 
 type Routes = Parameters<typeof fakeBackend>[0];
 
-/** A backend where `user` is signed in (`null`: nobody is), answering `routes` as well. */
+/** A backend where `user` is signed in (`null`: nobody is), answering `routes` as well. Home lists no projects unless told otherwise. */
 export function backendFor(user: User | null, routes: Routes = {}): FakeBackend {
-  return fakeBackend({ '/auth/status': { setup_required: false, user }, ...routes });
+  return fakeBackend({ '/auth/status': { setup_required: false, user }, '/projects': [], ...routes });
 }
 
 /** A backend for an installation with no accounts yet. */
