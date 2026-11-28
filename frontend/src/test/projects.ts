@@ -12,6 +12,7 @@ export function project(overrides: Partial<Project> = {}): Project {
     last_opened_at: MOMENT,
     revision_ordinal: 18,
     word_count: 1240,
+    source_count: 0,
     ...overrides,
   };
 }

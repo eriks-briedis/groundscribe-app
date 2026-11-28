@@ -47,4 +47,19 @@ describe('exportFileName', () => {
   it.each(['', '   ', '!!!', '---'])('falls back to "article" when %j has nothing to keep', (title) => {
     expect(exportFileName(title)).toBe('article.md');
   });
+
+  it.each(['con', 'CON', 'prn', 'aux', 'nul', 'com1', 'COM9', 'lpt1', 'Lpt9'])(
+    'does not name the file after the Windows device %s',
+    (title) => {
+      expect(exportFileName(title)).toBe(`${title.toLowerCase()}-article.md`);
+    },
+  );
+
+  it('suffixes a reserved name that came out of punctuation too', () => {
+    expect(exportFileName('  .Con! ')).toBe('con-article.md');
+  });
+
+  it.each(['console', 'com0', 'com10', 'lpt', 'con artist', 'nul-1'])('leaves %s alone, since only the whole name is reserved', (title) => {
+    expect(exportFileName(title)).not.toMatch(/-article\.md$/);
+  });
 });

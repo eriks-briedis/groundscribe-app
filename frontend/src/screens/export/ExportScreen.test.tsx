@@ -52,11 +52,47 @@ function stubClipboard(writeText: (text: string) => Promise<void>) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('the notice about unsaved text', () => {
+  const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
+
+  it('is shown above the export, with a way to the editor, when this browser holds text that is not saved', async () => {
+    localStorage.setItem(
+      'groundscribe:unsaved:p-1',
+      JSON.stringify({ version: 1, baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' }),
+    );
+    await openExport();
+
+    const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
+    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(notice.compareDocumentPosition(screen.getByRole('heading', { name: 'Export' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is not shown when nothing is kept', async () => {
+    localStorage.clear();
+    await openExport();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
+
+describe('the note about what Markdown leaves out', () => {
+  it('says so under the options', async () => {
+    await openExport();
+
+    expect(
+      screen.getByText(
+        'Markdown cannot keep empty lines between paragraphs or a line break at the very end of a paragraph; they are left out.',
+      ),
+    ).toHaveClass('muted');
+  });
 });
 
 describe('the page', () => {
@@ -220,6 +256,15 @@ describe('copying', () => {
     expect(await screen.findByText('Press Ctrl+C to copy')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Press Ctrl+C to copy');
     expect(window.getSelection()?.toString()).toBe(MARKDOWN);
+  });
+
+  it('asks for ⌘C on an Apple platform', async () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel', clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
+    await openExport();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy Markdown' }));
+
+    expect(await screen.findByText('Press ⌘C to copy')).toBeInTheDocument();
   });
 
   it('does the same when there is no clipboard at all', async () => {

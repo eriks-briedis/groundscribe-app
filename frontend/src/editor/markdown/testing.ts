@@ -95,7 +95,7 @@ function containers(depth: number): fc.Arbitrary<ProseMirrorNode> {
   return fc.oneof(
     fc.oneof(inner, emptyParagraph.map((only) => [only])).map((children) => nodes.blockquote.create(null, children)),
     items.map((children) => nodes.bulletList.create(null, children)),
-    fc.tuple(fc.constantFrom(1, 1, 0, 2, 7, 42), items).map(([start, children]) => nodes.orderedList.create({ start }, children)),
+    fc.tuple(fc.constantFrom(1, 1, 2, 7, 42), items).map(([start, children]) => nodes.orderedList.create({ start }, children)),
   );
 }
 

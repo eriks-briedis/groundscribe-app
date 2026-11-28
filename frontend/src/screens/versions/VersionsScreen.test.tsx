@@ -93,6 +93,7 @@ const item = (name: string | RegExp) => screen.getByRole('button', { name });
 const list = () => screen.getByRole('list', { name: 'Versions' });
 
 beforeEach(() => {
+  localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
@@ -115,7 +116,7 @@ describe('the page', () => {
 
     const rail = screen.getByRole('complementary');
     expect(within(rail).getByRole('heading', { name: 'Versions' })).toBeInTheDocument();
-    expect(within(rail).getByText('Every save is kept. Nothing here needs a model.')).toBeInTheDocument();
+    expect(within(rail).getByText(/Saved versions are kept\. While you type, autosaves are merged into one version about every ten minutes\. Nothing here needs a model\./)).toBeInTheDocument();
     expect(within(screen.getByRole('main')).getByText('Revision 2 compared with current')).toBeInTheDocument();
   });
 
@@ -621,6 +622,96 @@ describe('restoring a version', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
 
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Internal Server Error');
+  });
+});
+
+describe('the notice about unsaved text', () => {
+  const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
+
+  it('is shown at the top, with a way to the editor, when this browser holds text that is not saved', async () => {
+    localStorage.setItem(
+      'groundscribe:unsaved:p-1',
+      JSON.stringify({ version: 1, baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' }),
+    );
+    versionsBackend();
+    await openVersions();
+
+    const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
+    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(screen.getByRole('main')).getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it('is not shown when nothing is kept', async () => {
+    localStorage.clear();
+    versionsBackend();
+    await openVersions();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
+
+describe('restoring after the article changed elsewhere', () => {
+  /** A server whose article moves on to `etag-4` when the test says so, and which refuses a restore based on any other etag. */
+  function movingServer() {
+    const state = { etag: 'etag-3' };
+    const backend = versionsBackend({
+      extra: {
+        '/projects/p-1/document': () => ({ ...opened(3), etag: state.etag }),
+        '/projects/p-1/revisions/2/restore': (request: RecordedRequest) =>
+          (request.body as { base_etag: string }).base_etag === state.etag
+            ? { etag: 'etag-5', revision: revision(4, { kind: 'restored' }), document: article(TITLE, 'Restored text.') }
+            : new Response(
+                JSON.stringify({ detail: 'The article changed.', current_etag: state.etag, current_revision: revision(4) }),
+                { status: 409, headers: { 'content-type': 'application/json' } },
+              ),
+      },
+    });
+    return { backend, changeElsewhere: () => (state.etag = 'etag-4') };
+  }
+
+  const restores = (backend: ReturnType<typeof versionsBackend>) =>
+    backend.commands.filter((command) => command.path === '/projects/p-1/revisions/2/restore');
+  const confirmRestore = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
+  };
+
+  it('sends the etag the page was loaded with, and reads the article only once', async () => {
+    const { backend, changeElsewhere } = movingServer();
+    await openVersions();
+    changeElsewhere();
+
+    await confirmRestore();
+    await screen.findByText(/The article changed while you were here/);
+
+    expect(restores(backend)[0]?.body).toMatchObject({ base_etag: 'etag-3', force: false });
+    expect(backend.requests.filter((request) => request.path === '/projects/p-1/document')).toHaveLength(1);
+  });
+
+  it('is refused, with the warning and nothing restored, when the article changed since the page was loaded', async () => {
+    const { backend, changeElsewhere } = movingServer();
+    await openVersions();
+    changeElsewhere();
+
+    await confirmRestore();
+
+    expect(await screen.findByText('The article changed while you were here. Check the current version before restoring.')).toBeInTheDocument();
+    expect(address()).toBe('/projects/p-1/versions');
+    expect(restores(backend)).toHaveLength(1);
+  });
+
+  it('restores on the new etag once the versions were loaded again', async () => {
+    const { backend, changeElsewhere } = movingServer();
+    await openVersions();
+    changeElsewhere();
+    await confirmRestore();
+    await screen.findByText(/The article changed while you were here/);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reload versions' }));
+    await confirmRestore();
+
+    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    expect(restores(backend).map((request) => (request.body as { base_etag: string }).base_etag)).toEqual(['etag-3', 'etag-4']);
   });
 });
 

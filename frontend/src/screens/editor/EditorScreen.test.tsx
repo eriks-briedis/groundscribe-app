@@ -1,66 +1,26 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Editor as TiptapEditor } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { OpenedDocument } from '@/api/projects';
-import { type } from '@/editor/testing';
 import { WRITER, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
-import { article, project, revision } from '@/test/projects';
+import {
+  OPENED,
+  articleBackend,
+  conflictAnswer,
+  documentReads,
+  openEditor,
+  pause,
+  savedAs,
+  saves,
+  status,
+  typeText,
+  type Save,
+} from '@/test/editorScreen';
+import { article, revision } from '@/test/projects';
 
 import { AUTOSAVE_DELAY_MS } from './documentSaver';
-
-const OPENED: OpenedDocument = {
-  project: project({ id: 'p-1', title: 'Chunk overlap, a first look' }),
-  document: article('Chunk overlap', 'Overlap helps.'),
-  etag: 'etag-0',
-  revision: revision(3),
-};
-
-const savedAs = (etag: string, ordinal: number) => ({
-  etag,
-  revision: revision(ordinal),
-  saved_at: '2026-03-01T10:05:00Z',
-});
-
-const conflictAnswer = () =>
-  new Response(
-    JSON.stringify({
-      detail: 'The article changed.',
-      current_etag: 'etag-elsewhere',
-      current_revision: revision(9),
-    }),
-    { status: 409, headers: { 'content-type': 'application/json' } },
-  );
-
-type Routes = Parameters<typeof backendFor>[1];
-type Save = (request: RecordedRequest) => unknown;
-
-/** The server for one article: it opens it, and answers each save as the test says. */
-function articleBackend(save: Save = () => savedAs('etag-1', 4), extra: Routes = {}) {
-  return backendFor(WRITER, {
-    '/projects/p-1/document': (request: RecordedRequest) => (request.method === 'GET' ? OPENED : save(request)),
-    ...extra,
-  });
-}
-
-const saves = (backend: ReturnType<typeof articleBackend>) =>
-  backend.commands.filter((command) => command.method === 'PUT');
-
-/** The live editor behind the page, so that text is typed the way the editor itself receives it. */
-function liveEditor(): TiptapEditor {
-  return (screen.getByRole('textbox', { name: 'Article' }) as HTMLElement & { editor: TiptapEditor }).editor;
-}
-
-const typeText = (value: string) => act(() => type(liveEditor(), value));
-const pause = (ms = AUTOSAVE_DELAY_MS) => act(async () => void vi.advanceTimersByTime(ms));
-const status = () => document.querySelector('[aria-live="polite"]');
-
-async function openEditor(path = '/projects/p-1/editor') {
-  openApp(path);
-  await screen.findByRole('textbox', { name: 'Article' });
-}
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -390,7 +350,7 @@ describe('when the article was changed elsewhere', () => {
 
     await user.click(screen.getByRole('button', { name: 'Load the newer version' }));
     const dialog = screen.getByRole('dialog', { name: 'Discard your changes in this tab?' });
-    expect(backend.requests.filter((request) => request.method === 'GET' && request.path.endsWith('/document'))).toHaveLength(1);
+    expect(documentReads(backend)).toHaveLength(2);
     await user.click(within(dialog).getByRole('button', { name: 'Discard and load' }));
 
     await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 9'));
@@ -411,7 +371,7 @@ describe('when the article was changed elsewhere', () => {
 
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveTextContent('Mine. ');
     expect(screen.getByText('This article was changed somewhere else.')).toBeInTheDocument();
-    expect(backend.requests.filter((request) => request.method === 'GET' && request.path.endsWith('/document'))).toHaveLength(1);
+    expect(documentReads(backend)).toHaveLength(2);
   });
 });
 

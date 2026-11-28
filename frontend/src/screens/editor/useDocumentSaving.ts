@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { DocumentSaver, type SavedCopy, type SavingView, type SendDocument } from './documentSaver';
+import { DocumentSaver, type SavedCopy, type SaverDependencies, type SavingView } from './documentSaver';
 
 export interface DocumentSaving extends SavingView {
   /** The editor's newest text. */
@@ -12,27 +12,29 @@ export interface DocumentSaving extends SavingView {
   keepMine: DocumentSaver['keepMine'];
   /** After a conflict: the newer copy was loaded into the editor. */
   adopt: DocumentSaver['adopt'];
-}
-
-interface SavingDependencies {
-  send?: SendDocument;
+  /** Before leaving for another screen: sends what is unsent, and waits a few seconds at most. */
+  saveBeforeLeaving: DocumentSaver['saveBeforeLeaving'];
+  /** Text from an earlier visit was chosen over a newer article: it is saved on top, as a version of its own. */
+  recover: DocumentSaver['recover'];
+  /** The safety copy was thrown away on purpose. */
+  discardBackup: DocumentSaver['discardBackup'];
 }
 
 /**
  * Autosaves one article, and tells the screen where that stands.
  *
  * The timers are the global ones, which a test replaces with fake timers; the
- * request is `saveDocument` unless a test sends another.
+ * requests are `saveDocument` and `openDocument` unless a test sends others.
  */
 export function useDocumentSaving(
   projectId: string,
   opened: SavedCopy,
-  { send }: SavingDependencies = {},
+  dependencies: SaverDependencies = {},
 ): DocumentSaving {
-  const [saver] = useState(() => new DocumentSaver(projectId, opened, send));
+  const [saver] = useState(() => new DocumentSaver(projectId, opened, dependencies));
   const view = useSyncExternalStore(saver.subscribe, saver.snapshot);
   useEffect(() => saver.attach(), [saver]);
 
-  const { change, saveNow, retryNow, keepMine, adopt } = saver;
-  return { ...view, change, saveNow, retryNow, keepMine, adopt };
+  const { change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, recover, discardBackup } = saver;
+  return { ...view, change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, recover, discardBackup };
 }

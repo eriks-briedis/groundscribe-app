@@ -27,6 +27,7 @@ import './guards.css';
 export type Audience = 'user' | 'admin' | 'guest' | 'first-run' | 'anyone';
 
 export const HOME = '/projects';
+const START = '/';
 const SIGN_IN = '/sign-in';
 const FIRST_RUN = '/setup';
 
@@ -58,10 +59,10 @@ export function returnPath(search: string): string {
   return safeReturnPath(new URLSearchParams(search).get('next')) ?? HOME;
 }
 
-/** The sign-in address that remembers `from`. */
+/** The sign-in address that remembers `from`. The start address and the list of projects are not worth remembering. */
 export function signInPath(from: string): string {
   const next = safeReturnPath(from);
-  return next && next !== HOME ? `${SIGN_IN}?next=${encodeURIComponent(next)}` : SIGN_IN;
+  return next && next !== HOME && next !== START ? `${SIGN_IN}?next=${encodeURIComponent(next)}` : SIGN_IN;
 }
 
 type Who = Pick<Session, 'setupRequired' | 'user' | 'departure'>;

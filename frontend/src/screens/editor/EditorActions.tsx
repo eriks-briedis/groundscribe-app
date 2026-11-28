@@ -1,7 +1,7 @@
 import { buildPath } from '@/app/router';
-import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 
+import { LeavingLink } from './LeavingLink';
 import { SaveStatus } from './SaveStatus';
 import type { DocumentSaving } from './useDocumentSaving';
 
@@ -21,12 +21,12 @@ export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onR
       <SaveStatus saving={saving} />
       <IconButton icon="undo" label="Undo" disabled={!canUndo} onClick={onUndo} />
       <IconButton icon="redo" label="Redo" disabled={!canRedo} onClick={onRedo} />
-      <Button href={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet">
+      <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
         Versions
-      </Button>
-      <Button href={buildPath('/projects/:projectId/export', { projectId })} variant="primary">
+      </LeavingLink>
+      <LeavingLink to={buildPath('/projects/:projectId/export', { projectId })} variant="primary" saving={saving}>
         Export
-      </Button>
+      </LeavingLink>
     </>
   );
 }

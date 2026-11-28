@@ -135,6 +135,27 @@ describe('escaping', () => {
     expectMarkdown(doc(heading(2, text('C #'))), '## C \\#\n');
   });
 
+  it('writes a heading on one line, a line end in its text becoming a space', () => {
+    expect(documentToMarkdown(doc(heading(2, text('First\nsecond'))))).toBe('## First second\n');
+  });
+
+  it.each([0, -3, 2.5])('starts an ordered list whose start is %s at 1', (start) => {
+    expect(documentToMarkdown(doc(numbered(start, item(p(text('a'))), item(p(text('b'))))))).toBe('1. a\n2. b\n');
+  });
+
+  it('keeps the start of an ordered list that is a whole number from 1', () => {
+    expect(documentToMarkdown(doc(numbered(7, item(p(text('a'))))))).toBe('7. a\n');
+  });
+
+  it.each([
+    ['a language', 'python', '```python\nx\n```\n'],
+    ['a language with a space', 'c sharp', '```\nx\n```\n'],
+    ['a language with a tab', 'c\tsharp', '```\nx\n```\n'],
+    ['a language with a backtick', 'c`sharp', '```\nx\n```\n'],
+  ])('writes a code block with %s as the Markdown that reads back as the code', (_name, language, markdown) => {
+    expect(documentToMarkdown(doc(codeBlock(language, 'x')))).toBe(markdown);
+  });
+
   it('keeps emphasis that ends in a space or meets a letter', () => {
     expectRoundTrip(doc(p(text('bold ', bold), text('then'), text(' italic', italic), text('end'))));
     expectRoundTrip(doc(p(text('"quoted"', bold), text('word'), text('(x)', italic), text('y'))));

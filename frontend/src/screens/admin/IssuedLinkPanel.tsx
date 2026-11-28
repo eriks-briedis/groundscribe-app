@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { IssuedLink } from '@/api/admin';
 import { Button } from '@/ui/Button';
 
+import { copyShortcut } from '../shared/copyShortcut';
 import { RelativeTime } from '../shared/RelativeTime';
 import { selectContents } from '../shared/selectContents';
 
@@ -63,7 +64,7 @@ export function IssuedLinkPanel({ issued }: { issued: IssuedLink }) {
         </Button>
         <span role="status">
           {copy === 'copied' ? 'Copied.' : null}
-          {copy === 'select' ? 'Could not copy. The link is selected: press Ctrl+C.' : null}
+          {copy === 'select' ? `Could not copy. The link is selected: press ${copyShortcut()}.` : null}
         </span>
       </div>
     </section>

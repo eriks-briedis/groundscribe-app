@@ -55,15 +55,16 @@ interface RevisionPaneProps {
   projectId: string;
   revision: Revision;
   head: Revision;
-  /** The current article. */
+  /** The current article, and the etag it had when the page was loaded. */
   document: StoredDocument;
+  etag: string;
   onNamed: (revision: Revision) => void;
   /** Loads everything again, after what is shown has been found to be out of date. */
   onReload: () => void;
 }
 
 /** One revision: what it is, what can be done with it, and how it differs from the current one. */
-export function RevisionPane({ projectId, revision, head, document, onNamed, onReload }: RevisionPaneProps) {
+export function RevisionPane({ projectId, revision, head, document, etag, onNamed, onReload }: RevisionPaneProps) {
   const [outOfDate, setOutOfDate] = useState(false);
   const current = revision.is_head;
 
@@ -93,7 +94,7 @@ export function RevisionPane({ projectId, revision, head, document, onNamed, onR
         <div className="revision-pane__actions">
           <NameRevision projectId={projectId} revision={revision} onNamed={onNamed} />
           {current ? null : (
-            <RestoreRevision projectId={projectId} revision={revision} onConflict={() => setOutOfDate(true)} />
+            <RestoreRevision projectId={projectId} revision={revision} etag={etag} onConflict={() => setOutOfDate(true)} />
           )}
         </div>
       </div>

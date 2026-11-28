@@ -13,6 +13,7 @@ import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
 import { EditorScreen } from '@/screens/editor/EditorScreen';
+import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
@@ -87,7 +88,7 @@ const devRoutes: Route[] = [
 ];
 
 export const routes: readonly Route[] = [
-  { path: '/', redirectTo: '/projects' },
+  { path: '/', name: 'start', title: 'Projects', render: () => guarded('user', <OpenLastProject />) },
 
   { path: '/setup', name: 'first-run-setup', title: 'Set up GroundScribe', render: () => guarded('first-run', <SetupScreen />) },
   {

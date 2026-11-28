@@ -8,7 +8,9 @@
  * `docs/document-format.md`:
  * - an empty paragraph is not written, except as the only content of a list
  *   item or quotation;
- * - a hard break that ends a paragraph is not written.
+ * - a hard break that ends a paragraph is not written;
+ * - a heading is one line, so a line end in it is written as a space;
+ * - an ordered list starting below 1, or at a number that is not whole, starts at 1.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
@@ -144,7 +146,7 @@ function prefixed(lines: readonly string[], first: string, rest: string): string
 /** A nested list written directly under its item's paragraph must be able to interrupt that paragraph. */
 function canFollowParagraphDirectly(list: ProseMirrorNode): boolean {
   const firstParagraph = list.firstChild?.firstChild;
-  const startsAtOne = list.type.name === 'bulletList' || list.attrs.start === 1;
+  const startsAtOne = list.type.name === 'bulletList' || firstNumber(list) === 1;
   return startsAtOne && firstParagraph !== undefined && firstParagraph !== null && firstParagraph.childCount > 0;
 }
 
@@ -170,6 +172,12 @@ function listDelimiter(list: ProseMirrorNode, context: BlockContext): ListDelimi
 
 const MAX_LIST_NUMBER = 999_999_999;
 
+/** Markdown numbers a list from a whole number of at least 1; any other start is written as 1. */
+function firstNumber(list: ProseMirrorNode): number {
+  const start = list.attrs.start as number;
+  return Number.isInteger(start) && start >= 1 ? start : 1;
+}
+
 function listToLines(list: ProseMirrorNode, listPos: number, context: BlockContext): { lines: string[]; delimiter: ListDelimiter } {
   const delimiter = listDelimiter(list, context);
   const ordered = list.type.name === 'orderedList';
@@ -178,7 +186,7 @@ function listToLines(list: ProseMirrorNode, listPos: number, context: BlockConte
   const compact = itemPositions.every((pos, index) => isCompactItem(list.child(index), pos, context.notes));
 
   const items = itemPositions.map((itemPos, index) => {
-    const marker = ordered ? `${Math.min((list.attrs.start as number) + index, MAX_LIST_NUMBER)}${delimiter} ` : `${delimiter} `;
+    const marker = ordered ? `${Math.min(firstNumber(list) + index, MAX_LIST_NUMBER)}${delimiter} ` : `${delimiter} `;
     const content = blocksToLines(list.child(index), itemPos, context.notes, delimiter, compact);
     return content.length === 0 ? [marker.trimEnd()] : prefixed(content, marker, ' '.repeat(marker.length));
   });

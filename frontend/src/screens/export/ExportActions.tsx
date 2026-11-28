@@ -2,6 +2,7 @@ import { useEffect, useState, type RefObject } from 'react';
 
 import { Button } from '@/ui/Button';
 
+import { copyShortcut } from '../shared/copyShortcut';
 import { selectContents } from '../shared/selectContents';
 
 import { downloadMarkdown } from './downloadMarkdown';
@@ -52,7 +53,7 @@ export function ExportActions({ fileName, markdown, preview }: ExportActionsProp
       </Button>
       <span role="status" className="export-actions__result">
         {copy === 'copied' ? 'Copied' : null}
-        {copy === 'select' ? 'Press Ctrl+C to copy' : null}
+        {copy === 'select' ? `Press ${copyShortcut()} to copy` : null}
       </span>
     </div>
   );

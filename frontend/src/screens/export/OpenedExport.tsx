@@ -7,6 +7,8 @@ import { EditorErrorBoundary, documentToMarkdown, type DocumentJSON } from '@/ed
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 
+import { UnsavedChangesNotice } from '../shared/UnsavedChangesNotice';
+
 import { ExportActions } from './ExportActions';
 import { exportFileName } from './exportFileName';
 import { ExportPreview } from './ExportPreview';
@@ -45,6 +47,10 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
             onChange={(event) => setIncludeTodos(event.target.checked)}
           />
         </fieldset>
+        <p className="muted">
+          Markdown cannot keep empty lines between paragraphs or a line break at the very end of a paragraph; they are
+          left out.
+        </p>
         <ExportActions fileName={fileName} markdown={markdown} preview={preview} />
       </div>
       <ExportPreview ref={preview} fileName={fileName} markdown={markdown} />
@@ -70,6 +76,7 @@ export function OpenedExport({ opened }: { opened: OpenedDocument }) {
         </>
       }
     >
+      <UnsavedChangesNotice projectId={project.id} />
       <EditorErrorBoundary document={asDocument(opened.document)}>
         <ExportBody opened={opened} />
       </EditorErrorBoundary>

@@ -8,10 +8,13 @@ import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type
 import { titleFromDocument } from './documentTitle';
 import { EditorActions } from './EditorActions';
 import { rememberProject } from './lastProject';
+import type { Recovery } from './openForEditing';
 import { ProjectTitle } from './ProjectTitle';
+import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
 import { SourcesRail } from './SourcesRail';
 import { useDocumentSaving } from './useDocumentSaving';
+import { useRecoveredChanges } from './useRecoveredChanges';
 
 import './editor-screen.css';
 
@@ -33,18 +36,27 @@ function useSaveShortcut(saveNow: () => void) {
   }, [saveNow]);
 }
 
+interface OpenedEditorProps {
+  opened: OpenedDocument;
+  /** Text this browser kept from an earlier visit, which has been dealt with by the time the article is shown. */
+  recovery: Recovery;
+}
+
 /** An article that has been opened: the page around the editor, and everything that keeps it saved. */
-export function OpenedEditor({ opened }: { opened: OpenedDocument }) {
+export function OpenedEditor({ opened, recovery: found }: OpenedEditorProps) {
   const { project } = opened;
   const editor = useRef<EditorHandle>(null);
   const [title, setTitle] = useState(project.title);
   const [renamedByHand, setRenamedByHand] = useState(false);
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false });
-  const saving = useDocumentSaving(project.id, {
-    document: opened.document,
-    etag: opened.etag,
-    revision: opened.revision.ordinal,
-  });
+  // The text that was brought back is what the editor starts with; the server's copy stays the saved one.
+  const shown = found.kind === 'brought-back' ? found.document : opened.document;
+  const saving = useDocumentSaving(
+    project.id,
+    { document: opened.document, etag: opened.etag, revision: opened.revision.ordinal },
+    { recovered: found.kind === 'brought-back' ? found.document : undefined },
+  );
+  const { recovery, openMine, discard } = useRecoveredChanges(found, opened, editor, saving);
 
   // The server takes an unnamed project's title from the first heading when it saves; this follows it without asking again.
   const saved = saving.savedDocument;
@@ -81,12 +93,15 @@ export function OpenedEditor({ opened }: { opened: OpenedDocument }) {
       }
       rail={<SourcesRail />}
     >
+      {recovery.kind === 'none' ? null : (
+        <RecoveredChanges recovery={recovery} onOpenMine={openMine} onDiscard={discard} />
+      )}
       <SaveProblems saving={saving} onLoadNewer={loadNewer} />
-      <EditorErrorBoundary document={asDocument(opened.document)}>
+      <EditorErrorBoundary document={asDocument(shown)}>
         <Editor
           ref={editor}
           ariaLabel="Article"
-          initialDocument={asDocument(opened.document)}
+          initialDocument={asDocument(shown)}
           onChange={(document) => saving.change(asStored(document))}
           onHistoryChange={setHistory}
         />

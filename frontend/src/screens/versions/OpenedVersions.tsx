@@ -6,6 +6,8 @@ import { buildPath, navigate, usePageTitle, useRoute } from '@/app/router';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 
+import { UnsavedChangesNotice } from '../shared/UnsavedChangesNotice';
+
 import { RevisionList } from './RevisionList';
 import { selectedRevision } from './revisionList';
 import { RevisionPane } from './RevisionPane';
@@ -57,12 +59,16 @@ export function OpenedVersions({ opened, revisions: listed, onReload }: OpenedVe
         <>
           <div className="revision-list-head">
             <h1>Versions</h1>
-            <span className="muted">Every save is kept. Nothing here needs a model.</span>
+            <span className="muted">
+              Saved versions are kept. While you type, autosaves are merged into one version about every ten minutes.
+              Nothing here needs a model.
+            </span>
           </div>
           {selected ? <RevisionList revisions={revisions} selected={selected.ordinal} onSelect={select} /> : null}
         </>
       }
     >
+      <UnsavedChangesNotice projectId={project.id} />
       {selected && head ? (
         <RevisionPane
           key={selected.ordinal}
@@ -70,6 +76,7 @@ export function OpenedVersions({ opened, revisions: listed, onReload }: OpenedVe
           revision={selected}
           head={head}
           document={opened.document}
+          etag={opened.etag}
           onNamed={named}
           onReload={onReload}
         />

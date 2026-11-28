@@ -232,9 +232,25 @@ function withoutTrailingBreaks(runs: readonly InlineRun[]): readonly InlineRun[]
   return runs.slice(0, end);
 }
 
+/** A heading is one line, so each line end in it is written as a space, and one at either end is not written. */
+function onOneLine(runs: readonly InlineRun[]): readonly InlineRun[] {
+  const joined: InlineRun[] = [];
+  let lineEnd = false;
+  for (const run of runs) {
+    if (run.kind === 'break') {
+      lineEnd = joined.length > 0;
+      continue;
+    }
+    if (lineEnd) joined.push({ kind: 'text', text: ' ', format: PLAIN, footnotes: [] });
+    lineEnd = false;
+    joined.push(run);
+  }
+  return joined;
+}
+
 /** The lines of one paragraph or heading. Every line but the last ends in a hard break. */
 export function inlineToMarkdown(runs: readonly InlineRun[], heading = false): string[] {
-  const pieces = toPieces(withoutTrailingBreaks(runs));
+  const pieces = toPieces(heading ? onOneLine(runs) : withoutTrailingBreaks(runs));
   protectWhitespace(pieces);
   satisfyFlanking(pieces);
   const lines = splitLines(pieces);
