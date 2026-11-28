@@ -1,0 +1,33 @@
+.icon {
+  flex: none;
+  display: inline-block;
+}
+
+.logo-mark {
+  flex: none;
+  display: block;
+}
+
+.logo-mark__tile {
+  fill: var(--primary);
+}
+
+.logo-mark__lines {
+  stroke: var(--on-primary);
+}
+
+.logo-mark__dot {
+  fill: var(--on-primary);
+}
+
+.logo-mark--inverse .logo-mark__tile {
+  fill: var(--brand-panel-text);
+}
+
+.logo-mark--inverse .logo-mark__lines {
+  stroke: var(--brand-panel);
+}
+
+.logo-mark--inverse .logo-mark__dot {
+  fill: var(--brand-panel);
+}

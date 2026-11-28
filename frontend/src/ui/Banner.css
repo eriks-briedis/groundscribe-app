@@ -1,0 +1,41 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.banner__icon {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.banner__message {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.banner__title {
+  font-weight: 600;
+}
+
+.banner--warning {
+  border-color: var(--claim-recheck);
+}
+
+.banner--warning .banner__icon {
+  color: var(--claim-recheck);
+}
+
+.banner--error {
+  border-color: var(--danger);
+}
+
+.banner--error .banner__icon {
+  color: var(--danger);
+}

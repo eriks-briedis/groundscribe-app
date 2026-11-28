@@ -1,0 +1,163 @@
+/*
+ * Article prose and the marks that sit on it.
+ *
+ * These are plain class names on purpose: the editor's marks will carry them,
+ * and so do the read-only views (version diff, evidence excerpts).
+ *
+ * A claim state is never colour alone. Each has its own line style, and the
+ * `ClaimMark` component adds an icon with a text label after the span.
+ */
+
+.prose {
+  font-family: var(--font-prose);
+  font-size: 16.5px;
+  line-height: var(--leading-prose);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.prose h1 {
+  font-size: 32px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.prose h2 {
+  margin-top: 10px;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.prose ::selection {
+  background: var(--selection);
+}
+
+/* The sheet of paper the article sits on. */
+.prose-sheet {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 48px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 640px) {
+  .prose-sheet {
+    padding: 24px 20px;
+  }
+}
+
+/* Claim states ------------------------------------------------------- */
+
+.claim {
+  color: inherit;
+  text-decoration-line: underline;
+  text-underline-offset: 4px;
+  border-radius: var(--radius-xs);
+}
+
+.claim--evidence {
+  text-decoration-style: solid;
+  text-decoration-color: var(--claim-evidence);
+  text-decoration-thickness: 2px;
+}
+
+.claim--recheck {
+  text-decoration-style: dashed;
+  text-decoration-color: var(--claim-recheck);
+  text-decoration-thickness: 2px;
+}
+
+.claim--unsupported {
+  text-decoration-style: dotted;
+  text-decoration-color: var(--claim-unsupported);
+  text-decoration-thickness: 2.5px;
+}
+
+.claim--contradicted {
+  text-decoration-style: wavy;
+  text-decoration-color: var(--claim-contradicted);
+  text-decoration-thickness: 1.5px;
+}
+
+.claim--unchecked {
+  text-decoration-style: dotted;
+  text-decoration-color: var(--claim-unchecked);
+  text-decoration-thickness: 1.5px;
+}
+
+/* The claim whose evidence is open in the side panel. */
+.claim--evidence.claim--selected {
+  background: var(--claim-evidence-tint);
+}
+
+.claim--recheck.claim--selected {
+  background: var(--claim-recheck-tint);
+}
+
+.claim--unsupported.claim--selected {
+  background: var(--claim-unsupported-tint);
+}
+
+.claim--contradicted.claim--selected {
+  background: var(--claim-contradicted-tint);
+}
+
+.claim--unchecked.claim--selected {
+  background: var(--claim-unchecked-tint);
+}
+
+.claim-icon {
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+
+.claim-icon--evidence {
+  color: var(--claim-evidence);
+}
+
+.claim-icon--recheck {
+  color: var(--claim-recheck);
+}
+
+.claim-icon--unsupported {
+  color: var(--claim-unsupported);
+}
+
+.claim-icon--contradicted {
+  color: var(--claim-contradicted);
+}
+
+.claim-icon--unchecked {
+  color: var(--claim-unchecked);
+}
+
+/* Comments and selection --------------------------------------------- */
+
+.comment-mark {
+  background: var(--secondary-tint);
+}
+
+.selection-mark {
+  background: var(--selection);
+}
+
+/* Proposed edits and version diff ------------------------------------ */
+
+.prose ins,
+ins.change {
+  text-decoration: none;
+  background: var(--insert-bg);
+  box-shadow: inset 0 -2px 0 var(--insert-line);
+}
+
+.prose del,
+del.change {
+  text-decoration: line-through;
+  color: var(--delete-text);
+  background: var(--delete-bg);
+}

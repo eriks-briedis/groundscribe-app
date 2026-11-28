@@ -1,0 +1,114 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--badge-color, var(--text-muted));
+}
+
+.badge--neutral {
+  --badge-color: var(--text-muted);
+  --badge-tint: var(--surface-sunken);
+}
+
+.badge--primary {
+  --badge-color: var(--primary);
+  --badge-tint: var(--primary-tint);
+}
+
+.badge--danger {
+  --badge-color: var(--danger);
+  --badge-tint: var(--danger-tint);
+}
+
+.badge--evidence {
+  --badge-color: var(--claim-evidence);
+  --badge-tint: var(--claim-evidence-tint);
+}
+
+.badge--recheck {
+  --badge-color: var(--claim-recheck);
+  --badge-tint: var(--claim-recheck-tint);
+}
+
+.badge--unsupported {
+  --badge-color: var(--claim-unsupported);
+  --badge-tint: var(--claim-unsupported-tint);
+}
+
+.badge--contradicted {
+  --badge-color: var(--claim-contradicted);
+  --badge-tint: var(--claim-contradicted-tint);
+}
+
+.badge--unchecked {
+  --badge-color: var(--claim-unchecked);
+  --badge-tint: var(--claim-unchecked-tint);
+}
+
+.badge--tint {
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--badge-tint);
+  font-weight: 600;
+}
+
+.badge--pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--badge-tint);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.badge--outline {
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+}
+
+.badge--outline.badge--neutral {
+  color: var(--text);
+}
+
+.badge--outline:not(.badge--neutral) {
+  border-color: var(--badge-color);
+}
+
+.badge--uppercase {
+  padding: 3px 10px;
+  border-color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.count-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--text-inverse);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.count-badge--marker {
+  background: var(--secondary);
+  color: var(--on-secondary);
+}

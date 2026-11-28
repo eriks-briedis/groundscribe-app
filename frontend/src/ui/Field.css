@@ -1,0 +1,110 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.field__optional {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.field__hint {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.field__error {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--danger);
+}
+
+/* The box shared by inputs, selects and text areas. */
+.control {
+  width: 100%;
+  height: var(--control-lg);
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.control--lg {
+  height: 44px;
+}
+
+.control--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+select.control {
+  padding: 0 10px;
+}
+
+textarea.control {
+  height: auto;
+  min-height: var(--control-lg);
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: var(--leading-ui);
+}
+
+.control:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.control:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+}
+
+.control:disabled {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+}
+
+.field--invalid .control,
+.control[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* A password input with its show/hide button inside the box. */
+.password {
+  position: relative;
+  display: flex;
+}
+
+.password .control {
+  padding-right: 44px;
+}
+
+.password__toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.password__toggle:hover {
+  color: var(--text);
+  background: var(--surface-subtle);
+}

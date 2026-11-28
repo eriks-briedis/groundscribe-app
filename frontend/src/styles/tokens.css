@@ -1,0 +1,223 @@
+/*
+ * Design tokens: Pine + Marker.
+ *
+ * Every colour in the application is declared here and nowhere else (a guard
+ * test enforces it). The values are read off the mock-ups in `design/`: each
+ * light screen has a dark twin whose colours map one-to-one, and that mapping
+ * is the two blocks below.
+ *
+ * `system` is the absence of a choice, so the dark block appears twice: once
+ * behind the media query for a root element nobody has stamped, once for an
+ * explicit `data-theme="dark"`. Keep the two in step.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f4f5f2;
+  --surface: #ffffff;
+  --surface-subtle: #f8f9f6;
+  --surface-sunken: #f4f5f2;
+  --auth-bg: #ffffff;
+  --backdrop: #6b716d;
+
+  /* Lines */
+  --border: #dcdfda;
+  --border-subtle: #eceee9;
+  --border-strong: #8e948d;
+
+  /* Text */
+  --text: #15171a;
+  --text-muted: #555b63;
+  --text-faint: #6b716d;
+  --text-inverse: #ffffff;
+
+  /* Primary (pine): actions, active tab, links, logo mark */
+  --primary: #0e5e57;
+  --primary-hover: #0a4640;
+  --primary-tint: #dcefea;
+  --on-primary: #ffffff;
+
+  /* Secondary (marker): comments, comment badges */
+  --secondary: #f2c230;
+  --secondary-tint: #fff1b5;
+  --on-secondary: #15171a;
+
+  /* Text selection inside the article */
+  --selection: #b9ccf5;
+
+  /* Claim states. The line style differs per state as well; see prose.css. */
+  --claim-evidence: #1d4ed8;
+  --claim-evidence-tint: #e4ecfd;
+  --claim-recheck: #9a4b00;
+  --claim-recheck-tint: #fbebd9;
+  --claim-unsupported: #6d28d9;
+  --claim-unsupported-tint: #ede5fc;
+  --claim-contradicted: #b4172f;
+  --claim-contradicted-tint: #fbe3e6;
+  --claim-unchecked: #555b63;
+  --claim-unchecked-tint: #eceee9;
+
+  /* Proposed edits and version diff. Insertions take the primary tint. */
+  --insert-bg: #dcefea;
+  --insert-line: #0e5e57;
+  --delete-bg: #f3e3df;
+  --delete-text: #555b63;
+
+  /* Danger follows the contradicted red; there is no separate error colour. */
+  --danger: #b4172f;
+  --danger-tint: #fbe3e6;
+
+  --focus-ring: #0e5e57;
+  --shadow-dialog: 0 24px 60px rgba(21, 23, 26, 0.35);
+
+  /* The brand panel on the sign-in and setup screens is the same in both themes. */
+  --brand-panel: #0e5e57;
+  --brand-panel-glow: #1f8378;
+  --brand-panel-shade: #083f3a;
+  --brand-panel-orb: #4fb3a6;
+  --brand-panel-marker: #f2c230;
+  --brand-panel-text: #f4f5f2;
+  --brand-panel-text-soft: #dcefea;
+  --brand-panel-text-muted: #c6e2dd;
+
+  /* Type */
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-brand: 'Space Grotesk', Inter, sans-serif;
+  --font-prose: Literata, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --text-3xl: 30px;
+  --text-display: 40px;
+  --leading-ui: 1.45;
+  --leading-prose: 1.65;
+
+  /* Shape and rhythm */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-pill: 999px;
+
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 42px;
+  --control-xl: 46px;
+
+  --motion-fast: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #101413;
+    --surface: #181d1c;
+    --surface-subtle: #1d2322;
+    --surface-sunken: #212827;
+    --auth-bg: #101413;
+    --backdrop: #0a0d0c;
+
+    --border: #2e3735;
+    --border-subtle: #262e2c;
+    --border-strong: #66726e;
+
+    --text: #ecefec;
+    --text-muted: #a3ada9;
+    --text-faint: #8b9692;
+    --text-inverse: #0b1211;
+
+    --primary: #3db0a3;
+    --primary-hover: #6ccbc0;
+    --primary-tint: #15322f;
+    --on-primary: #0b1211;
+
+    --secondary: #f2c230;
+    --secondary-tint: #4a3d0c;
+    --on-secondary: #15171a;
+
+    --selection: #27406f;
+
+    --claim-evidence: #8ab4ff;
+    --claim-evidence-tint: #1b2a47;
+    --claim-recheck: #f0a35b;
+    --claim-recheck-tint: #3b2a14;
+    --claim-unsupported: #c4a5ff;
+    --claim-unsupported-tint: #2e2350;
+    --claim-contradicted: #ff8e9e;
+    --claim-contradicted-tint: #40181f;
+    --claim-unchecked: #a3ada9;
+    --claim-unchecked-tint: #262e2c;
+
+    --insert-bg: #15322f;
+    --insert-line: #3db0a3;
+    --delete-bg: #3a2320;
+    --delete-text: #a3ada9;
+
+    --danger: #ff8e9e;
+    --danger-tint: #40181f;
+
+    --focus-ring: #3db0a3;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #101413;
+  --surface: #181d1c;
+  --surface-subtle: #1d2322;
+  --surface-sunken: #212827;
+  --auth-bg: #101413;
+  --backdrop: #0a0d0c;
+
+  --border: #2e3735;
+  --border-subtle: #262e2c;
+  --border-strong: #66726e;
+
+  --text: #ecefec;
+  --text-muted: #a3ada9;
+  --text-faint: #8b9692;
+  --text-inverse: #0b1211;
+
+  --primary: #3db0a3;
+  --primary-hover: #6ccbc0;
+  --primary-tint: #15322f;
+  --on-primary: #0b1211;
+
+  --secondary: #f2c230;
+  --secondary-tint: #4a3d0c;
+  --on-secondary: #15171a;
+
+  --selection: #27406f;
+
+  --claim-evidence: #8ab4ff;
+  --claim-evidence-tint: #1b2a47;
+  --claim-recheck: #f0a35b;
+  --claim-recheck-tint: #3b2a14;
+  --claim-unsupported: #c4a5ff;
+  --claim-unsupported-tint: #2e2350;
+  --claim-contradicted: #ff8e9e;
+  --claim-contradicted-tint: #40181f;
+  --claim-unchecked: #a3ada9;
+  --claim-unchecked-tint: #262e2c;
+
+  --insert-bg: #15322f;
+  --insert-line: #3db0a3;
+  --delete-bg: #3a2320;
+  --delete-text: #a3ada9;
+
+  --danger: #ff8e9e;
+  --danger-tint: #40181f;
+
+  --focus-ring: #3db0a3;
+}

@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react';
+
+import { Button } from './Button';
+import { Icon, type IconName } from './Icon';
+
+import './Banner.css';
+
+export type BannerTone = 'info' | 'warning' | 'error';
+
+const TONE_ICON: Record<BannerTone, IconName> = {
+  info: 'info',
+  warning: 'warning',
+  error: 'not-readable',
+};
+
+export interface BannerProps {
+  tone?: BannerTone;
+  /** A bold lead-in before the message. */
+  title?: ReactNode;
+  children: ReactNode;
+  /** Shows a Dismiss button that calls this. */
+  onDismiss?: () => void;
+  className?: string;
+}
+
+/**
+ * A message across the top of a view.
+ *
+ * The tone is carried by the icon as well as the border colour. Errors are
+ * announced at once; the other tones wait for the screen reader to be idle.
+ */
+export function Banner({ tone = 'info', title, children, onDismiss, className }: BannerProps) {
+  return (
+    <div
+      className={['banner', `banner--${tone}`, className ?? ''].filter(Boolean).join(' ')}
+      role={tone === 'error' ? 'alert' : 'status'}
+    >
+      <Icon name={TONE_ICON[tone]} size={18} className="banner__icon" />
+      <span className="banner__message">
+        {title ? <strong className="banner__title">{title} </strong> : null}
+        {children}
+      </span>
+      {onDismiss ? (
+        <Button size="sm" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      ) : null}
+    </div>
+  );
+}
