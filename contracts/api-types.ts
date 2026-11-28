@@ -679,6 +679,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/api-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Api Types
+         * @description The API types a connection can speak, with an example base URL for each.
+         */
+        get: operations["list_api_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/model-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Model Connection
+         * @description The user's connection, or ``{"connection": null}`` before they save one.
+         */
+        get: operations["get_model_connection"];
+        /**
+         * Save Model Connection
+         * @description Create or replace the user's connection. The endpoint is not contacted.
+         *
+         *     ``api_key`` replaces the stored key; with ``keep_api_key`` and no key the
+         *     stored one stays. Findings of a test are saved with the connection when
+         *     ``test_id`` names one of exactly these settings from the last hour, and are
+         *     otherwise dropped unless the settings are those already saved.
+         */
+        put: operations["save_model_connection"];
+        post?: never;
+        /**
+         * Delete Model Connection
+         * @description Remove the connection and its test results. Answers 204 when there was none.
+         */
+        delete: operations["delete_model_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/model-connection/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Model Connection
+         * @description Test the settings in the form: a few small calls to the endpoint, at most six a minute.
+         *
+         *     Nothing is saved. The answer's ``test_id`` is given to Save to attach the
+         *     findings. With ``keep_api_key`` and no key, the stored key is used. Holds
+         *     no database transaction while the endpoint is called.
+         */
+        post: operations["test_model_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup/admin": {
         parameters: {
             query?: never;
@@ -755,6 +832,24 @@ export interface components {
             status: components["schemas"]["AccountStatus"];
         };
         /**
+         * ApiType
+         * @description The wire dialects a connection can speak.
+         * @enum {string}
+         */
+        ApiType: "openai_compatible" | "anthropic" | "ollama";
+        /**
+         * ApiTypeOut
+         * @description One API dialect a connection can speak.
+         */
+        ApiTypeOut: {
+            /** Base Url Hint */
+            base_url_hint: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /**
          * AuthStatus
          * @description What the web app needs to decide which screen to show first.
          */
@@ -793,6 +888,90 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * CheckName
+         * @description The rows of a report, in the order they are shown.
+         * @enum {string}
+         */
+        CheckName: "reachable" | "completion" | "structured_output" | "streaming" | "model_list";
+        /**
+         * CheckOut
+         * @description One capability, as the test found it.
+         */
+        CheckOut: {
+            /** Detail */
+            detail: string;
+            /** Duration Ms */
+            duration_ms: number | null;
+            name: components["schemas"]["CheckName"];
+            /** Needed For */
+            needed_for: string;
+            status: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * CheckStatus
+         * @description How one check ended.
+         *
+         *     ``NOT_AVAILABLE`` is an ordinary answer for an optional capability, not a
+         *     fault. ``SKIPPED`` means the check was not attempted because an earlier one
+         *     it depends on did not pass. ``INCONCLUSIVE`` means the endpoint did not
+         *     answer, twice: nothing is known about the capability, and testing again may
+         *     find out.
+         * @enum {string}
+         */
+        CheckStatus: "works" | "not_available" | "failed" | "skipped" | "inconclusive";
+        /**
+         * ConnectionReportOut
+         * @description What a connection test found. The model list is not part of it.
+         */
+        ConnectionReportOut: {
+            /** Checks */
+            checks: components["schemas"]["CheckOut"][];
+            /** Model */
+            model: string;
+            /** Model Calls */
+            model_calls: number;
+            /** Notes */
+            notes: string[];
+            /** Streaming */
+            streaming: boolean;
+            /** Structured Output Attempts */
+            structured_output_attempts: components["schemas"]["StructuredAttemptOut"][];
+            structured_output_mode: components["schemas"]["StructuredOutputMode"] | null;
+            /** Total Ms */
+            total_ms: number;
+            /** Usable */
+            usable: boolean;
+        };
+        /**
+         * ConnectionTestOut
+         * @description A test's report, and the id that lets Save attach it.
+         */
+        ConnectionTestOut: {
+            /** Model Ids */
+            model_ids: string[];
+            report: components["schemas"]["ConnectionReportOut"];
+            /** Test Id */
+            test_id: string;
+        };
+        /** ConnectionTestRequest */
+        ConnectionTestRequest: {
+            /** Api Key */
+            api_key: string | null;
+            /** Api Type */
+            api_type: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Keep Api Key
+             * @default false
+             */
+            keep_api_key: boolean;
+            /** Model */
+            model: string;
+            /** Name */
+            name?: string | null;
+        };
         /** CreateProjectRequest */
         CreateProjectRequest: {
             /** Document */
@@ -809,6 +988,13 @@ export interface components {
             /** Login */
             login: string;
             role: components["schemas"]["Role"];
+        };
+        /**
+         * CurrentConnection
+         * @description ``connection`` is null until the user has saved one.
+         */
+        CurrentConnection: {
+            connection: components["schemas"]["ModelConnectionOut"] | null;
         };
         /**
          * DiffBlock
@@ -960,6 +1146,39 @@ export interface components {
          * @enum {string}
          */
         LocatorKind: "line" | "page" | "paragraph" | "row" | "none";
+        /**
+         * ModelConnectionOut
+         * @description The user's saved connection.
+         */
+        ModelConnectionOut: {
+            api_type: components["schemas"]["ApiType"];
+            /** Base Url */
+            base_url: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Has Api Key */
+            has_api_key: boolean;
+            /** Id */
+            id: string;
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /** Streaming */
+            streaming: boolean | null;
+            structured_output_mode: components["schemas"]["StructuredOutputMode"] | null;
+            test_report: components["schemas"]["ConnectionReportOut"] | null;
+            /** Tested At */
+            tested_at: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** NameRevisionRequest */
         NameRevisionRequest: {
             /** Name */
@@ -1195,6 +1414,26 @@ export interface components {
             current_revision: components["schemas"]["RevisionOut"];
             /** Detail */
             detail: string;
+        };
+        /** SaveConnectionRequest */
+        SaveConnectionRequest: {
+            /** Api Key */
+            api_key: string | null;
+            /** Api Type */
+            api_type: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Keep Api Key
+             * @default false
+             */
+            keep_api_key: boolean;
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /** Test Id */
+            test_id?: string | null;
         };
         /** SaveDocumentRequest */
         SaveDocumentRequest: {
@@ -1432,6 +1671,28 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** StructuredAttemptOut */
+        StructuredAttemptOut: {
+            mode: components["schemas"]["StructuredOutputMode"];
+            outcome: components["schemas"]["StructuredAttemptOutcome"];
+        };
+        /**
+         * StructuredAttemptOutcome
+         * @description What one structured-output mode did when it was tried.
+         * @enum {string}
+         */
+        StructuredAttemptOutcome: "works" | "schema_rejected" | "not_honoured" | "error" | "inconclusive";
+        /**
+         * StructuredOutputMode
+         * @description How a structured response was constrained.
+         *
+         *     The mode changes what a failure means: an invalid enum under
+         *     ``NATIVE_SCHEMA`` says the provider's own constraint engine let it through,
+         *     while the same failure under ``PROMPTED`` says only that the model ignored an
+         *     instruction.
+         * @enum {string}
+         */
+        StructuredOutputMode: "native_schema" | "json_mode" | "prompted" | "none";
         /**
          * TokenPurpose
          * @description Why a one-time link was issued.
@@ -3381,6 +3642,247 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceText"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_api_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTypeOut"][];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_model_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentConnection"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    save_model_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelConnectionOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    delete_model_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    test_model_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTestOut"];
                 };
             };
             /** @description The request is not valid. */

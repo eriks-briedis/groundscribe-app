@@ -282,11 +282,11 @@ class StructuredGenerator:
             )
             response, started_at = await self._send(call, request, runtime)
             raw = response.raw_text
-            self._refuse_if_refused(call, request, response, started_at)
+            await self._refuse_if_refused(call, request, response, started_at)
 
             attempted = _evaluate(raw, schema, truncated=response.truncated)
             errors = attempted.errors
-            invocation = self._record(
+            invocation = await self._record(
                 call,
                 request,
                 attempted.outcome,
@@ -345,10 +345,10 @@ class StructuredGenerator:
         request = rendered.to_effective_request(provider_config=runtime.as_provider_config())
 
         response, started_at = await self._send(call, request, runtime)
-        self._refuse_if_refused(call, request, response, started_at)
+        await self._refuse_if_refused(call, request, response, started_at)
         text = response.raw_text
         if response.truncated:
-            self._record(
+            await self._record(
                 call,
                 request,
                 InvocationOutcome.TRUNCATED,
@@ -359,7 +359,7 @@ class StructuredGenerator:
             )
             raise call.failed(InvocationOutcome.TRUNCATED.value, _TRUNCATED_MESSAGE)
         if not text.strip():
-            self._record(
+            await self._record(
                 call,
                 request,
                 InvocationOutcome.PROVIDER_ERROR,
@@ -369,7 +369,7 @@ class StructuredGenerator:
                 started_at=started_at,
             )
             raise call.failed(InvocationOutcome.PROVIDER_ERROR.value, _EMPTY_MESSAGE)
-        invocation = self._record(
+        invocation = await self._record(
             call,
             request,
             InvocationOutcome.ACCEPTED,
@@ -414,7 +414,7 @@ class StructuredGenerator:
                 )
             except LLMError as exc:
                 transport = _classify_transport(exc)
-                invocation = self._record(
+                invocation = await self._record(
                     call, request, transport.outcome, "", str(exc), started_at=started_at
                 )
                 if not exc.retryable:
@@ -453,7 +453,7 @@ class StructuredGenerator:
         if seconds > 0:
             await (self._sleep or asyncio.sleep)(seconds)
 
-    def _refuse_if_refused(
+    async def _refuse_if_refused(
         self,
         call: _Call,
         request: EffectiveRequest,
@@ -467,7 +467,7 @@ class StructuredGenerator:
         """
         if response.refusal is None:
             return
-        self._record(
+        await self._record(
             call,
             request,
             InvocationOutcome.REFUSED,
@@ -572,7 +572,7 @@ class StructuredGenerator:
     # Recording
     # ------------------------------------------------------------------
 
-    def _record(
+    async def _record(
         self,
         call: _Call,
         request: EffectiveRequest,
@@ -584,8 +584,12 @@ class StructuredGenerator:
         parsed: dict[str, Any] | None = None,
         started_at: datetime | None = None,
     ) -> models.ModelInvocation:
-        """Write one invocation, failed attempts included, onto the call's chain."""
-        invocation = self._recorder.record_model_invocation(
+        """Write one invocation, failed attempts included, onto the call's chain.
+
+        In a thread: the write waits for the database, and the loop must not.
+        """
+        invocation = await asyncio.to_thread(
+            self._recorder.record_model_invocation,
             call.operation,
             request=request,
             api_type=call.target.api_type,

@@ -538,13 +538,22 @@ async def test_a_stream_stopped_by_the_content_filter_is_a_refusal_as_it_is_when
 
 @pytest.mark.parametrize(
     "frames",
-    [(), (_delta(content="Hel"),), (_delta(content="Hel"), _finish("stop"), USAGE)],
-    ids=["nothing", "text only", "no [DONE]"],
+    [(), (_delta(content="Hel"),)],
+    ids=["nothing", "text only"],
 )
-async def test_a_stream_that_closes_before_done_is_a_network_failure(
+async def test_a_stream_that_closes_with_neither_done_nor_a_finish_reason_is_a_network_failure(
     frames: tuple[dict[str, Any], ...],
 ) -> None:
     with pytest.raises(LLMNetworkError, match="ended before it was complete") as raised:
         _ = [chunk async for chunk in _client(_frames(*frames, done=False)).stream(_request())]
 
     assert raised.value.retryable is True
+
+
+async def test_a_stream_that_closes_after_the_finish_reason_without_done_is_complete() -> None:
+    handler = _frames(_delta(content="Hel"), _finish("stop"), done=False)
+
+    chunks = [chunk async for chunk in _client(handler).stream(_request())]
+
+    assert "".join(chunk.text for chunk in chunks) == "Hel"
+    assert chunks[-1].stop_reason == "stop"

@@ -78,9 +78,9 @@ example with `uv tool install` or `pip install`) and no directory is given.
 decrypt what is in both.
 
 **Without the keys**, stored content is unreadable if
-`GROUNDSCRIBE_ENCRYPT_BLOBS` is on. The keys will also protect the model API
-keys that users save, once model connections are built; those would have to be
-entered again. Nothing can recover a lost key.
+`GROUNDSCRIBE_ENCRYPT_BLOBS` is on. The keys also protect the model API keys
+that users save: without the secrets key those cannot be read, and each user
+would have to enter theirs again. Nothing can recover a lost key.
 
 **The keys are next to the data by default**, so that nothing has to be
 configured. A copy of the whole data directory therefore carries the keys that

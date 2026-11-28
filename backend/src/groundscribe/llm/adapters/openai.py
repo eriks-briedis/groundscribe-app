@@ -189,8 +189,10 @@ class OpenAIClient:
 
         Usage is requested with the stream and arrives on its final frame, unless
         the endpoint turned out not to accept the request for it. It is yielded
-        with the finish reason in the final chunk, when ``[DONE]`` arrives; a
-        stream that closes without it is cut off and raises.
+        with the finish reason in the final chunk, when ``[DONE]`` arrives. Some
+        servers close the stream after the frame that carries the finish reason
+        and send no ``[DONE]``; that is a complete stream too. One that ends
+        with neither was cut off and raises.
         """
         payload = self.build_payload(request) | {"stream": True}
         if self._stream_usage:
@@ -214,9 +216,12 @@ class OpenAIClient:
                                 chunk = self._stream_chunk(line, ending)
                                 if chunk is not None:
                                     yield chunk
+                            if ending.finished:
+                                yield ending.chunk()
+                                return
                             raise LLMNetworkError(
-                                "openai stream ended before it was complete: no [DONE] "
-                                "arrived, so the answer may be cut off"
+                                "openai stream ended before it was complete: neither [DONE] "
+                                "nor a finish reason arrived, so the answer may be cut off"
                             )
                         payload = adapted
                 except httpx.HTTPError as exc:
@@ -848,6 +853,11 @@ class _StreamEnding:
         self._stop_reason: str | None = None
         self._refusal: list[str] = []
         self._usage: TokenUsage | None = None
+
+    @property
+    def finished(self) -> bool:
+        """Whether a frame has said why the model stopped."""
+        return self._stop_reason is not None
 
     def take(self, frame: Mapping[str, Any]) -> StreamChunk | None:
         """Note what ``frame`` adds to the ending; the chunk of its text, if it has any."""

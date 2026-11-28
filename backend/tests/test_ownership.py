@@ -7,12 +7,15 @@ from collections.abc import Callable
 import pytest
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from account_helpers import WRITER_TWO_PASSWORD, Browser, add_user, enrol
+from account_helpers import WRITER_PASSWORD, WRITER_TWO_PASSWORD, Browser, add_user, enrol
+from connection_helpers import KEY, MODEL, Clients, connection, probed, run_test, save, saved
 from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.app.runtime import Runtime
+from groundscribe.connections.models import ConnectionTest, ModelConnection
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from ownership_harness import (
@@ -142,3 +145,73 @@ def test_a_row_is_loaded_for_its_owner_and_not_found_for_anyone_else(db_session:
     for row_id in (job.id, system_job.id, "no-such-job"):
         with pytest.raises(NotFound, match="No such job"):
             load_owned(db_session, Job, row_id, owner=other, what="job")
+
+
+# ---------------------------------------------------------------- model connections
+#
+# Their routes have no identifier to change: the connection is the signed-in
+# user's, so what is checked is that no session ever reaches another's.
+
+
+def test_each_user_only_ever_sees_and_changes_their_own_connection(
+    writer: Browser, writer2: Browser, runtime: Runtime, clients: Clients
+) -> None:
+    mine = saved(writer, name="The writer's", api_key="sk-test-writer-only")
+    writers_test = probed(writer)
+
+    assert connection(writer2) is None
+    assert writer2.delete("/settings/model-connection").status_code == 204
+    assert connection(writer) == mine
+    refused = run_test(writer2, api_key=None, keep_api_key=True)
+    assert refused.status_code == 409
+    assert save(writer2, api_key=None, keep_api_key=True).status_code == 409
+    theirs = saved(writer2, name="The second writer's", model="other-model", api_key=None)
+    attached = saved(writer2, test_id=writers_test["test_id"], api_key=None, model=MODEL)
+
+    assert connection(writer) == mine
+    assert theirs["id"] != mine["id"]
+    assert (attached["id"], attached["has_api_key"], attached["test_report"]) == (
+        theirs["id"],
+        False,
+        None,
+    )
+    assert all(built.api_key != "sk-test-writer-only" for built in clients.built)
+    assert "sk-test-writer-only" not in "".join(response.text for response in writer2.history)
+    with runtime.read_transaction() as session:
+        owners = set(session.scalars(select(ModelConnection.user_id)))
+        tests = session.execute(select(func.count()).select_from(ConnectionTest)).scalar_one()
+    assert len(owners) == 2
+    assert tests == 1
+
+
+def test_an_administrator_has_a_connection_of_their_own_and_no_route_to_anyone_elses(
+    admin: Browser, writer: Browser
+) -> None:
+    saved(writer, name="The writer's", api_key=KEY)
+
+    assert connection(admin) is None
+    users = admin.get("/admin/users")
+    assert {field for user in users.json() for field in user} == {
+        "id",
+        "login",
+        "display_name",
+        "role",
+        "status",
+        "created_at",
+    }
+    assert [needle for needle in (KEY, "The writer's", MODEL) if needle in users.text] == []
+
+
+def test_disabling_a_user_keeps_their_connection(
+    admin: Browser, writer: Browser, runtime: Runtime
+) -> None:
+    mine = saved(writer)
+    (user,) = [user for user in admin.get("/admin/users").json() if user["login"] == "writer"]
+
+    assert admin.post(f"/admin/users/{user['id']}/disable").status_code == 200
+
+    with runtime.read_transaction() as session:
+        assert session.execute(select(func.count()).select_from(ModelConnection)).scalar_one() == 1
+    assert admin.post(f"/admin/users/{user['id']}/enable").status_code == 200
+    assert writer.sign_in("writer", WRITER_PASSWORD).status_code == 200
+    assert connection(writer) == mine

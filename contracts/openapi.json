@@ -49,6 +49,40 @@
         "title": "AdminUserOut",
         "type": "object"
       },
+      "ApiType": {
+        "description": "The wire dialects a connection can speak.",
+        "enum": [
+          "openai_compatible",
+          "anthropic",
+          "ollama"
+        ],
+        "title": "ApiType",
+        "type": "string"
+      },
+      "ApiTypeOut": {
+        "description": "One API dialect a connection can speak.",
+        "properties": {
+          "base_url_hint": {
+            "title": "Base Url Hint",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "base_url_hint"
+        ],
+        "title": "ApiTypeOut",
+        "type": "object"
+      },
       "AuthStatus": {
         "description": "What the web app needs to decide which screen to show first.",
         "properties": {
@@ -159,6 +193,220 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "CheckName": {
+        "description": "The rows of a report, in the order they are shown.",
+        "enum": [
+          "reachable",
+          "completion",
+          "structured_output",
+          "streaming",
+          "model_list"
+        ],
+        "title": "CheckName",
+        "type": "string"
+      },
+      "CheckOut": {
+        "description": "One capability, as the test found it.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "name": {
+            "$ref": "#/components/schemas/CheckName"
+          },
+          "needed_for": {
+            "title": "Needed For",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "detail",
+          "needed_for",
+          "duration_ms"
+        ],
+        "title": "CheckOut",
+        "type": "object"
+      },
+      "CheckStatus": {
+        "description": "How one check ended.\n\n``NOT_AVAILABLE`` is an ordinary answer for an optional capability, not a\nfault. ``SKIPPED`` means the check was not attempted because an earlier one\nit depends on did not pass. ``INCONCLUSIVE`` means the endpoint did not\nanswer, twice: nothing is known about the capability, and testing again may\nfind out.",
+        "enum": [
+          "works",
+          "not_available",
+          "failed",
+          "skipped",
+          "inconclusive"
+        ],
+        "title": "CheckStatus",
+        "type": "string"
+      },
+      "ConnectionReportOut": {
+        "description": "What a connection test found. The model list is not part of it.",
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckOut"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "model_calls": {
+            "title": "Model Calls",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "streaming": {
+            "title": "Streaming",
+            "type": "boolean"
+          },
+          "structured_output_attempts": {
+            "items": {
+              "$ref": "#/components/schemas/StructuredAttemptOut"
+            },
+            "title": "Structured Output Attempts",
+            "type": "array"
+          },
+          "structured_output_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructuredOutputMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_ms": {
+            "title": "Total Ms",
+            "type": "integer"
+          },
+          "usable": {
+            "title": "Usable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "checks",
+          "usable",
+          "structured_output_mode",
+          "structured_output_attempts",
+          "streaming",
+          "notes",
+          "model_calls",
+          "total_ms"
+        ],
+        "title": "ConnectionReportOut",
+        "type": "object"
+      },
+      "ConnectionTestOut": {
+        "description": "A test's report, and the id that lets Save attach it.",
+        "properties": {
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Model Ids",
+            "type": "array"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ConnectionReportOut"
+          },
+          "test_id": {
+            "title": "Test Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "test_id",
+          "report",
+          "model_ids"
+        ],
+        "title": "ConnectionTestOut",
+        "type": "object"
+      },
+      "ConnectionTestRequest": {
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_type": {
+            "maxLength": 1024,
+            "title": "Api Type",
+            "type": "string"
+          },
+          "base_url": {
+            "maxLength": 1024,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "keep_api_key": {
+            "default": false,
+            "title": "Keep Api Key",
+            "type": "boolean"
+          },
+          "model": {
+            "maxLength": 1024,
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "api_type",
+          "base_url",
+          "api_key",
+          "model"
+        ],
+        "title": "ConnectionTestRequest",
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "properties": {
           "document": {
@@ -211,6 +459,26 @@
           "role"
         ],
         "title": "CreateUserRequest",
+        "type": "object"
+      },
+      "CurrentConnection": {
+        "description": "``connection`` is null until the user has saved one.",
+        "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelConnectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "connection"
+        ],
+        "title": "CurrentConnection",
         "type": "object"
       },
       "DiffBlock": {
@@ -558,6 +826,103 @@
         ],
         "title": "LocatorKind",
         "type": "string"
+      },
+      "ModelConnectionOut": {
+        "description": "The user's saved connection.",
+        "properties": {
+          "api_type": {
+            "$ref": "#/components/schemas/ApiType"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "streaming": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streaming"
+          },
+          "structured_output_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructuredOutputMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tested_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested At"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "api_type",
+          "base_url",
+          "model",
+          "has_api_key",
+          "structured_output_mode",
+          "streaming",
+          "tested_at",
+          "test_report",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ModelConnectionOut",
+        "type": "object"
       },
       "NameRevisionRequest": {
         "properties": {
@@ -1083,6 +1448,68 @@
           "current_revision"
         ],
         "title": "SaveConflict",
+        "type": "object"
+      },
+      "SaveConnectionRequest": {
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "api_type": {
+            "maxLength": 1024,
+            "title": "Api Type",
+            "type": "string"
+          },
+          "base_url": {
+            "maxLength": 1024,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "keep_api_key": {
+            "default": false,
+            "title": "Keep Api Key",
+            "type": "boolean"
+          },
+          "model": {
+            "maxLength": 1024,
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 1024,
+            "title": "Name",
+            "type": "string"
+          },
+          "test_id": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Id"
+          }
+        },
+        "required": [
+          "name",
+          "api_type",
+          "base_url",
+          "api_key",
+          "model"
+        ],
+        "title": "SaveConnectionRequest",
         "type": "object"
       },
       "SaveDocumentRequest": {
@@ -1635,6 +2062,45 @@
         ],
         "title": "SourceText",
         "type": "object"
+      },
+      "StructuredAttemptOut": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/StructuredOutputMode"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/StructuredAttemptOutcome"
+          }
+        },
+        "required": [
+          "mode",
+          "outcome"
+        ],
+        "title": "StructuredAttemptOut",
+        "type": "object"
+      },
+      "StructuredAttemptOutcome": {
+        "description": "What one structured-output mode did when it was tried.",
+        "enum": [
+          "works",
+          "schema_rejected",
+          "not_honoured",
+          "error",
+          "inconclusive"
+        ],
+        "title": "StructuredAttemptOutcome",
+        "type": "string"
+      },
+      "StructuredOutputMode": {
+        "description": "How a structured response was constrained.\n\nThe mode changes what a failure means: an invalid enum under\n``NATIVE_SCHEMA`` says the provider's own constraint engine let it through,\nwhile the same failure under ``PROMPTED`` says only that the model ignored an\ninstruction.",
+        "enum": [
+          "native_schema",
+          "json_mode",
+          "prompted",
+          "none"
+        ],
+        "title": "StructuredOutputMode",
+        "type": "string"
       },
       "TokenPurpose": {
         "description": "Why a one-time link was issued.",
@@ -4380,6 +4846,279 @@
         "summary": "Get Source Text",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/settings/api-types": {
+      "get": {
+        "description": "The API types a connection can speak, with an example base URL for each.",
+        "operationId": "list_api_types",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiTypeOut"
+                  },
+                  "title": "Response List Api Types",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Api Types",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/model-connection": {
+      "delete": {
+        "description": "Remove the connection and its test results. Answers 204 when there was none.",
+        "operationId": "delete_model_connection",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete Model Connection",
+        "tags": [
+          "settings"
+        ]
+      },
+      "get": {
+        "description": "The user's connection, or ``{\"connection\": null}`` before they save one.",
+        "operationId": "get_model_connection",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentConnection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Model Connection",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Create or replace the user's connection. The endpoint is not contacted.\n\n``api_key`` replaces the stored key; with ``keep_api_key`` and no key the\nstored one stays. Findings of a test are saved with the connection when\n``test_id`` names one of exactly these settings from the last hour, and are\notherwise dropped unless the settings are those already saved.",
+        "operationId": "save_model_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelConnectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Save Model Connection",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/model-connection/test": {
+      "post": {
+        "description": "Test the settings in the form: a few small calls to the endpoint, at most six a minute.\n\nNothing is saved. The answer's ``test_id`` is given to Save to attach the\nfindings. With ``keep_api_key`` and no key, the stored key is used. Holds\nno database transaction while the endpoint is called.",
+        "operationId": "test_model_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Test Model Connection",
+        "tags": [
+          "settings"
         ]
       }
     },

@@ -14,6 +14,7 @@ from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 import groundscribe.accounts.models
+import groundscribe.connections.models
 import groundscribe.db
 import groundscribe.domain.models
 import groundscribe.jobs.models
@@ -43,6 +44,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0005_model_connections",
         "0004_sources",
         "0003_projects",
         "0002_accounts",
@@ -125,6 +127,8 @@ def test_adding_accounts_keeps_existing_rows_and_clears_owners_that_named_nobody
         assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
     engine.dispose()
 
+
+CONNECTION_TABLES = {"model_connections", "connection_tests"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -376,7 +380,9 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
     command.downgrade(cfg, "0003_projects")
 
     assert _tables(engine) == {
-        name for name in Base.metadata.tables if not name.startswith("source")
+        name
+        for name in Base.metadata.tables
+        if not name.startswith("source") and name not in CONNECTION_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -455,6 +461,88 @@ def test_a_migrated_database_refuses_sources_that_belong_to_nothing(tmp_path: Pa
                 "INSERT INTO source_segments (id, revision_id, ordinal, kind, text, text_hash, "
                 "char_start, char_end, locator) VALUES ('seg1', 'no-such-revision', 0, "
                 "'paragraph', 'x', 'h', 0, 1, '{}')"
+            )
+        )
+    engine.dispose()
+
+
+def _insert_connection(connection: Connection, connection_id: str, user_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO model_connections (id, user_id, name, api_type, base_url, model, "
+            f"created_at, updated_at) VALUES ('{connection_id}', '{user_id}', 'Mine', "
+            f"'openai_compatible', 'https://api.example.com/v1', 'example-model', {_AT}, {_AT})"
+        )
+    )
+
+
+def test_adding_connections_keeps_the_users_and_sources_of_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0004_sources")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM users")).scalars().all() == ["writer"]
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
+        for table in ("model_connections", "connection_tests"):
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+        _insert_connection(connection, "c1", "writer")
+
+    command.downgrade(cfg, "0004_sources")
+
+    assert _tables(engine) == set(Base.metadata.tables) - CONNECTION_TABLES
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
+    engine.dispose()
+
+
+def test_a_migrated_database_holds_one_connection_per_user(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_user(connection, "writer2")
+        _insert_connection(connection, "c1", "writer")
+        _insert_connection(connection, "c2", "writer2")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_connection(connection, "c3", "writer")
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_connections_and_tests_that_belong_to_nobody(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_connection(connection, "c1", "nobody")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO connection_tests (id, user_id, fingerprint, report, created_at) "
+                f"VALUES ('t1', 'nobody', 'f', '{{}}', {_AT})"
             )
         )
     engine.dispose()

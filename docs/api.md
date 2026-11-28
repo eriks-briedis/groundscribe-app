@@ -33,14 +33,14 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`) |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`) |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
 | 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
-| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`) |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -130,6 +130,42 @@ char_end}`.
 
 A file over 25 MB is refused with 413 `{"detail": "Files up to 25 MB can be
 added."}`, and nothing is stored. A project holds at most 200 sources (409).
+
+### Model connection (`settings`)
+
+The signed-in user's own connection: one per user, with no identifier in any
+path, so nobody can address another's. How it is stored and used is in
+[models.md](models.md#how-a-connection-is-stored-and-used).
+
+| Route | Does |
+|---|---|
+| `GET /settings/api-types` | `[{id, label, base_url_hint}]`: the API types, in the order to offer them. The hint is an example, never a default |
+| `GET /settings/model-connection` | `{connection}`: the connection, or `null` before one is saved |
+| `PUT /settings/model-connection` | Creates or replaces the connection. The endpoint is not contacted. Answers the connection |
+| `DELETE /settings/model-connection` | Removes it and the user's test results. 204, also when there was none |
+| `POST /settings/model-connection/test` | Tests the settings in the form without saving them. Answers `{test_id, report, model_ids}` |
+
+`PUT` takes `{name, api_type, base_url, api_key, keep_api_key, model,
+test_id}`. `api_key` is a string or `null`; `keep_api_key` (default false)
+keeps the stored key when no key is given; `test_id` is optional. `POST .../test`
+takes the same without `test_id`, and `name` is optional. An invalid field is 422
+`{detail, field}` with `field` one of `name`, `api_type`, `base_url`,
+`api_key`, `model`; a base URL that the installation's endpoint policy refuses is
+`base_url`. `keep_api_key` with no saved connection is 409, and so is a second
+test while one runs for the same user (429 with `Retry-After` above six a
+minute).
+
+A connection is `{id, name, api_type, base_url, model, has_api_key,
+structured_output_mode, streaming, tested_at, test_report, created_at,
+updated_at}`. There is no field for the key. `structured_output_mode`,
+`streaming`, `tested_at` and `test_report` are what a test found for exactly
+these settings, and are null until one has been saved with them. A report is
+`{model, checks, usable, structured_output_mode, structured_output_attempts,
+streaming, notes, model_calls, total_ms}`; each check is `{name, status,
+detail, needed_for, duration_ms}` with the `status` values `works`,
+`not_available`, `failed`, `skipped` and `inconclusive`
+([what they mean](models.md#the-connection-test)). `model_ids` is what the
+endpoint listed, for a picker; it is not stored and not part of the report.
 
 ### Document
 

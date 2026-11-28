@@ -1,8 +1,11 @@
 # Model connections
 
-> **Status.** Connections cannot be entered in the application yet. This page
-> describes the model layer as built: the clients, the connection test and the
-> rules they follow, which exist in the code and are exercised by its tests.
+> **Status.** Connections are stored per user and can be saved, tested and
+> removed through the API. The Settings screen that uses those routes is being
+> built, so there is no form for them in the application yet. No feature calls
+> a model yet: drafting, edits and claim checking will use the saved
+> connection. This page also describes the model layer: the clients, the
+> connection test and the rules they follow.
 
 GroundScribe has no model of its own. Drafting, requested edits and claim
 checking go to an endpoint you configure, with a key you supply. Writing,
@@ -112,7 +115,9 @@ structured output and one streamed completion. The most it can make is ten:
 a plain completion, up to three structured-output modes and a streamed
 completion, each with a second try (see below). Reading the model list is one
 more request, or two, that calls no model. Each request has a
-60-second limit and the client does not retry it. Nothing is stored.
+60-second limit and the client does not retry it. The test itself stores
+nothing; what the API does with its result is described under
+[how a connection is stored](#how-a-connection-is-stored-and-used).
 
 A rate limit, an overloaded or failing server (5xx, 529), a timeout and a
 connection that broke off say nothing about what the endpoint supports. Each
@@ -190,6 +195,49 @@ The connection test picks the strongest mode that works:
 4. Last, it tries the prompted mode, with the same instruction text a real
    claim check sends.
 
+## How a connection is stored and used
+
+- **One per user.** Each account has at most one connection: a name, an API
+  type, a base URL, an optional key and a model identifier. Saving creates it
+  or replaces it. It belongs to the account that saved it. No route takes an
+  identifier, and an administrator has no route to anyone's connection: the
+  account list shows names, roles and status only.
+- **The key is encrypted at rest** with the installation's secrets key
+  (`keys/secrets.key`, or `GROUNDSCRIBE_SECRETS_KEY`) and is never returned.
+  A connection answers `has_api_key: true` or `false`, and nothing about the
+  key itself, not even its length. The key does not enter a response, a log
+  line or a stored report. Back the key directory up with the database, or the
+  saved keys cannot be read again; see
+  [installation.md](installation.md#3-where-data-lives-backup-and-restore).
+- **Changing the key.** A key sent with a save replaces the stored one. With
+  no key and `keep_api_key`, the stored key stays. With neither, the
+  connection has no key afterwards. An empty or blank key counts as none.
+- **Saving does not call the endpoint.** It checks the form (the rules above,
+  and where the installation lets an address point) and stores it. Whether it
+  works is what the test says.
+- **A test result is attached to the settings it was run for.** `POST
+  /settings/model-connection/test` runs the connection test and answers with
+  the report and a `test_id`. The result is kept for an hour, fingerprinted
+  with the API type, base URL, model and a digest of the key (never the key).
+  Saving with that `test_id` stores what the test found (the structured-output
+  mode, whether streaming works, the report and when it ran) on the connection,
+  if the settings being saved have the same fingerprint, the test is the
+  caller's own and it is less than an hour old. The model list is returned to
+  the form for an optional picker and is not stored.
+- **Changed settings clear earlier results.** Saving a connection whose API
+  type, base URL, model or key differs from the saved one, without a matching
+  `test_id`, clears the stored findings. Saving the same settings again (a
+  new name, say) keeps them.
+- **Prompted until tested.** A connection that has not been tested uses the
+  `prompted` structured-output mode, which works on every endpoint. After a
+  test, the strongest mode it found is used.
+- **A test is limited**: at most six a minute for each user, and one at a time
+  (429 with `Retry-After`, and 409). A test can take up to a minute, and no
+  database transaction is held while it runs.
+- **Removing the connection** deletes it and the user's test results.
+  Disabling an account deletes nothing: the connection is there again when the
+  account is enabled.
+
 ## Where an endpoint may be
 
 The server makes the requests to a model endpoint, so an address a user enters
@@ -227,8 +275,10 @@ most 300 characters in an error message.
 - A streamed reply that ends without the provider's closing event (Anthropic's
   `message_stop`, a Chat Completions `[DONE]`, Ollama's final frame) was cut
   off, however much text arrived: it is a network failure, not a short answer.
-  The last chunk of a complete stream carries the stop reason, as a plain call
-  would, and a refusal.
+  Some Chat Completions servers close the stream right after the chunk that
+  carries the finish reason and send no `[DONE]`; that stream is complete. One
+  that ends with neither is cut off. The last chunk of a complete stream
+  carries the stop reason, as a plain call would, and a refusal.
 - An error message never contains the key. Whatever the endpoint sends back is
   cut to 300 characters first.
 
@@ -247,6 +297,12 @@ The model layer is `backend/src/groundscribe/llm/`.
 | `connection_test.py` | `test_connection` and `ConnectionReport` |
 | `generation.py` | Rendering, validation, the repair ladder, retries, recording |
 | `fake.py` | A scripted client for tests |
+
+The stored connection is the `connections` package
+(`backend/src/groundscribe/connections/`): the tables, checking the form,
+saving, running a test for a user, and `prepare_model`, which turns a user's
+connection into a target and a generator that keeps its key out of what it
+records. The routes are in `api/routes/connections.py`.
 
 ### Adding an API dialect
 

@@ -19,14 +19,17 @@ from sqlalchemy.orm import Session
 
 # Importing the ORM modules registers their tables on ``Base.metadata``.
 import groundscribe.accounts.models
+import groundscribe.connections.models
 import groundscribe.domain.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
 import groundscribe.sources.models  # noqa: F401
-from account_helpers import Browser, SteppedClock, enrol, make_runtime
+from account_helpers import WRITER_TWO_PASSWORD, Browser, SteppedClock, enrol, make_runtime
+from connection_helpers import Clients
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
+from groundscribe.api.routes.connections import get_client_builder
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import Base, TransactionFactory, create_engine
 from groundscribe.observability.logging import LOGGER_ROOT
@@ -179,6 +182,24 @@ def writer(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
     signed_in = new_browser()
     enrol(admin, signed_in)
     return signed_in
+
+
+@pytest.fixture
+def writer2(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
+    """A browser signed in as a second ordinary user, ``writer2``."""
+    signed_in = new_browser()
+    enrol(
+        admin, signed_in, login="writer2", display_name="Writer Two", password=WRITER_TWO_PASSWORD
+    )
+    return signed_in
+
+
+@pytest.fixture
+def clients(app: FastAPI) -> Clients:
+    """The client builder connection tests run through: a working endpoint until changed."""
+    built = Clients()
+    app.dependency_overrides[get_client_builder] = lambda: built
+    return built
 
 
 @pytest.fixture

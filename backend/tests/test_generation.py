@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -110,6 +111,27 @@ async def test_a_valid_answer_is_returned_validated_and_recorded(harness: Harnes
     assert request["redacted"] is True
     assert request["template_variables"] == VARIABLES
     assert [m["role"] for m in request["messages"]] == ["system", "user"]
+
+
+async def test_recording_runs_off_the_event_loop_thread_and_keeps_its_order(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    threads: list[int] = []
+    record = harness.recorder.record_model_invocation
+
+    def note_thread(*args: object, **kwargs: object) -> object:
+        threads.append(threading.get_ident())
+        return record(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(harness.recorder, "record_model_invocation", note_thread)
+    harness.client.script_response(TEMPLATE, INVALID_ENUM)
+    harness.client.script_response(TEMPLATE, VALID)
+
+    await _generate(harness)
+
+    assert len(threads) == 2
+    assert threading.get_ident() not in threads
+    assert [row.attempt_ordinal for row in harness.invocations()] == [1, 2]
 
 
 async def test_the_body_is_sent_once_as_messages(harness: Harness) -> None:

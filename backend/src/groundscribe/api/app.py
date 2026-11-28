@@ -48,6 +48,7 @@ from groundscribe.api.http import HttpSettings, route_path
 from groundscribe.api.routes import (
     admin,
     auth,
+    connections,
     documents,
     jobs,
     projects,
@@ -180,6 +181,7 @@ def create_app(
         documents.router,
         revisions.router,
         sources.router,
+        connections.router,
     ):
         app.include_router(routes, responses=REFUSALS)
     # Added before the guard, so it runs inside it: a signed-out client is told

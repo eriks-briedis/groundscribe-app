@@ -42,12 +42,16 @@ class AccountDisabled(AccountError):
 
 
 class TooManyAttempts(AccountError):
-    """Password checks for an account are paused; ``retry_after`` says for how long."""
+    """Something is paused; ``retry_after`` says for how long. Password checks, by default."""
 
-    def __init__(self, retry_after: timedelta, *, field: str | None = None) -> None:
-        super().__init__(
-            "Too many failed sign-in attempts. Wait a while, then try again.", field=field
-        )
+    def __init__(
+        self,
+        retry_after: timedelta,
+        *,
+        field: str | None = None,
+        message: str = "Too many failed sign-in attempts. Wait a while, then try again.",
+    ) -> None:
+        super().__init__(message, field=field)
         self.retry_after = retry_after
 
 

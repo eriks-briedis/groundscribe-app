@@ -101,6 +101,8 @@ def test_routes_for_a_signed_in_user_refuse_even_without_an_access_check(
         "/projects/anything/sources/anything/revisions/1/changes",
         "/projects/anything/sources/anything/revisions/1/text",
         "/projects/anything/sources/anything/revisions/1/original",
+        "/settings/api-types",
+        "/settings/model-connection",
     ):
         response = signed_out.get(path)
         assert (response.status_code, response.json()) == (401, {"detail": UNAUTHENTICATED})

@@ -27,11 +27,11 @@ one build of the web app works in both.
 
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
-documents, version history and sources exist in the API, and their screens are
-being built; the job queue runs one kind of job, reading a source's text; the
-model clients and the provenance record exist and are tested, but no feature
-calls a model yet. Model connections, drafting, claim checking and export are
-planned. The page grows as features are added.
+documents, version history, sources and model connections exist in the API,
+and their screens are being built; the job queue runs one kind of job, reading
+a source's text; the model clients and the provenance record exist and are
+tested, but no feature calls a model yet. Drafting, claim checking and export
+are planned. The page grows as features are added.
 
 ## Backend packages
 
@@ -49,6 +49,7 @@ All under `backend/src/groundscribe/`.
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `llm` | Model client protocol, clients per API dialect, structured generation |
+| `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates |
 | `provenance` | Record of each operation and every model call it made |
 | `privacy` | Encryption at rest for stored content and secrets |
@@ -219,6 +220,70 @@ whole blocks and says so (`granularity`), and a pair of blocks whose token
 counts multiply to more than `WORD_DIFF_BUDGET` (1,000,000) is shown as one
 deletion and one insertion and marked `coarse`.
 
+### Unsaved text in the browser
+
+Text that has not reached the server is also kept in the browser, so that a
+failed save, an ended session or a closed tab loses nothing. The code is in
+`frontend/src/screens/editor/` (`localBackup.ts`, `backupKeys.ts`,
+`tabId.ts`, `documentSaver.ts`, `openForEditing.ts`).
+
+**What is stored, and where.** One entry in `localStorage` per user, project
+and tab, under `groundscribe:unsaved:<userId>:<projectId>:<tabId>`, holding
+`{version: 2, baseEtag, document, storedAt}`: the document, the etag of the
+server's document it was edited from, and the time. The tab id is a random
+string kept in `sessionStorage` (`groundscribe:tab`), or in memory when the
+browser refuses that. A duplicated tab copies `sessionStorage`, so an editor
+that starts announces its tab id on a `BroadcastChannel`
+(`groundscribe:tabs`); a live editor with the same id answers, and the
+newcomer takes a new one. Without `BroadcastChannel` nothing is checked. A
+tab therefore writes and clears only its own entry, and the editor only ever
+reads the signed-in user's entries. Entries of version 1, which were kept per
+project only, are still read, as copies of an unknown tab.
+
+**When it is written and cleared.** The entry is written 300 ms after the last
+change while text is unsaved or a request is still in flight, because that
+request may never arrive. It is also written at once when the page is hidden
+or closed, when the editor is left, and when a save fails. After a save the
+server accepts, the entry is removed only if it holds the document that was
+just saved; text typed since stays. An editor that has been left writes and
+clears nothing after its last write, so a request still in flight when the
+writer opens the article again cannot touch the new editor's entry.
+
+**Recovery.** When an article is opened, all of the user's entries for it are
+considered. Entries equal to the opened document are deleted. Of the rest the
+newest is the candidate:
+
+- if its `baseEtag` is the opened etag, it is loaded into the editor as unsaved
+  text, and a banner says so; the autosave then sends it;
+- otherwise the article has changed since. The editor shows the article as it
+  is, and a warning offers "Open my unsaved version", which puts the text in
+  the editor, undoable, to be saved on top as a version of its own, or
+  "Discard them".
+
+An entry of this tab's that is not loaded is moved at once to a key of the form
+`...:held-<random>`, which no tab writes to, so typing cannot replace a copy
+the writer has not decided about. "Discard them" on loaded text goes back to
+the article as it was opened: when nothing was saved since, that document is
+shown again and nothing is sent; when the recovered text has been saved, that
+revision is restored over it (a conflict is shown like any other).
+
+**Several copies.** When more entries remain, the banner says how many older
+unsaved versions the browser holds, and "Show them" opens a dialog with one row
+each: when it was kept, how its text begins, its word count, "Open this
+version" and "Delete". Opening a version keeps what the editor held as a copy
+of its own and removes the entry it was read from once this tab's entry holds
+it. Nothing else is deleted unless the writer chooses it. The Versions and
+Export screens show a notice when the user has any entry for the article.
+
+**Limits.** Entries are not removed on sign-out, so text survives a session
+that ended, and they are readable by any script of the same origin in the same
+browser profile; they are never sent anywhere. `localStorage` holds a few
+megabytes per origin. When a write is refused, the user's entries for other
+projects that are more than 30 days old are removed and the write is tried
+once more; if the browser still refuses, the editor says under the save status
+that it cannot keep a safety copy and that the tab should stay open until it
+says Saved.
+
 ## Sources
 
 A source is a file or pasted text that a writer supplies for an article, kept
@@ -376,6 +441,19 @@ timeout at most once.
 `llm.fake.FakeLLMClient` is a scripted client for tests; the test suite never
 calls a real model.
 
+`connections` holds what a user saved: one `model_connections` row per user,
+with the key encrypted by `privacy.SecretBox`, and `connection_tests`, the
+last hour's test results. `connections.settings_form` checks the form with the
+model layer's own rules; `connections.testing` runs `test_connection` for a
+user with no database transaction open while the endpoint is called, limited
+to six tests a minute and one at a time; `connections.store` attaches a test
+result to saved settings only when their fingerprint (API type, base URL,
+model, a digest of the key) matches, so changed settings clear earlier
+findings. `connections.targets.prepare_model` builds the `ModelTarget` and a
+generator whose recorder redacts the key; it is the entry point drafting, edits
+and claim checking will use, and nothing calls it yet. Saving never contacts
+the endpoint.
+
 ## Provenance
 
 Every piece of model-assisted work is an `operation` (who, which project, what
@@ -425,7 +503,9 @@ under the limit, and so the count survives the refusal.
 not exist and when it belongs to someone else. The API answers 404 in both
 cases, never 403, so an identifier cannot be probed. Jobs and projects are
 under the rule, and a project's revisions and sources are reached only through
-their project; later tables follow the same pattern. The administrator role is
+their project. A model connection is addressed by no identifier at all: its
+routes read and write the signed-in user's own row, so there is nothing to
+change. Later tables follow the same pattern. The administrator role is
 not an exception: no admin route returns anything but account records.
 
 Two tests keep this honest as routes are added. One walks every route and
