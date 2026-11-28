@@ -74,6 +74,17 @@
         "title": "AuthStatus",
         "type": "object"
       },
+      "Change": {
+        "enum": [
+          "unchanged",
+          "added",
+          "removed",
+          "changed",
+          "moved"
+        ],
+        "title": "Change",
+        "type": "string"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -92,6 +103,37 @@
           "new_password"
         ],
         "title": "ChangePasswordRequest",
+        "type": "object"
+      },
+      "CreateProjectRequest": {
+        "properties": {
+          "document": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CreateProjectRequest",
         "type": "object"
       },
       "CreateUserRequest": {
@@ -117,6 +159,79 @@
         ],
         "title": "CreateUserRequest",
         "type": "object"
+      },
+      "DiffBlock": {
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "block_type": {
+            "title": "Block Type",
+            "type": "string"
+          },
+          "change": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/DiffSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "change",
+          "block_type",
+          "block_id",
+          "segments"
+        ],
+        "title": "DiffBlock",
+        "type": "object"
+      },
+      "DiffSegment": {
+        "properties": {
+          "op": {
+            "$ref": "#/components/schemas/Op"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "text"
+        ],
+        "title": "DiffSegment",
+        "type": "object"
+      },
+      "DiffSummary": {
+        "properties": {
+          "words_added": {
+            "title": "Words Added",
+            "type": "integer"
+          },
+          "words_removed": {
+            "title": "Words Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "words_added",
+          "words_removed"
+        ],
+        "title": "DiffSummary",
+        "type": "object"
+      },
+      "Granularity": {
+        "enum": [
+          "word",
+          "block"
+        ],
+        "title": "Granularity",
+        "type": "string"
       },
       "HTTPValidationError": {
         "properties": {
@@ -271,6 +386,348 @@
         "title": "JobStatus",
         "type": "string"
       },
+      "NameRevisionRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NameRevisionRequest",
+        "type": "object"
+      },
+      "Op": {
+        "enum": [
+          "equal",
+          "insert",
+          "delete"
+        ],
+        "title": "Op",
+        "type": "string"
+      },
+      "OpenedDocument": {
+        "description": "What the editor needs to open a project.",
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ProjectOut"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionOut"
+          }
+        },
+        "required": [
+          "project",
+          "document",
+          "etag",
+          "revision"
+        ],
+        "title": "OpenedDocument",
+        "type": "object"
+      },
+      "ProjectOut": {
+        "description": "A project in its owner's list.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_opened_at": {
+            "format": "date-time",
+            "title": "Last Opened At",
+            "type": "string"
+          },
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "word_count": {
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "last_opened_at",
+          "revision_ordinal",
+          "word_count"
+        ],
+        "title": "ProjectOut",
+        "type": "object"
+      },
+      "RenameProjectRequest": {
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "RenameProjectRequest",
+        "type": "object"
+      },
+      "RestoreRevisionRequest": {
+        "properties": {
+          "base_etag": {
+            "maxLength": 128,
+            "title": "Base Etag",
+            "type": "string"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "base_etag"
+        ],
+        "title": "RestoreRevisionRequest",
+        "type": "object"
+      },
+      "RestoredDocument": {
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionOut"
+          }
+        },
+        "required": [
+          "etag",
+          "revision",
+          "document"
+        ],
+        "title": "RestoredDocument",
+        "type": "object"
+      },
+      "RevisionDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "is_head": {
+            "title": "Is Head",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RevisionKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "word_count": {
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordinal",
+          "kind",
+          "name",
+          "summary",
+          "word_count",
+          "created_at",
+          "updated_at",
+          "is_head",
+          "document"
+        ],
+        "title": "RevisionDetail",
+        "type": "object"
+      },
+      "RevisionDiff": {
+        "description": "How ``against`` differs from ``revision``.\n\nA ``delete`` segment is text only in ``revision``; an ``insert`` segment is\ntext only in ``against``.",
+        "properties": {
+          "against": {
+            "$ref": "#/components/schemas/RevisionOut"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/DiffBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "granularity": {
+            "$ref": "#/components/schemas/Granularity"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionOut"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DiffSummary"
+          }
+        },
+        "required": [
+          "revision",
+          "against",
+          "granularity",
+          "summary",
+          "blocks"
+        ],
+        "title": "RevisionDiff",
+        "type": "object"
+      },
+      "RevisionKind": {
+        "description": "How a revision came to exist.",
+        "enum": [
+          "created",
+          "autosave",
+          "saved",
+          "restored",
+          "model_draft",
+          "model_edit"
+        ],
+        "title": "RevisionKind",
+        "type": "string"
+      },
+      "RevisionOut": {
+        "description": "One revision, without its document.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "is_head": {
+            "title": "Is Head",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RevisionKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "word_count": {
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ordinal",
+          "kind",
+          "name",
+          "summary",
+          "word_count",
+          "created_at",
+          "updated_at",
+          "is_head"
+        ],
+        "title": "RevisionOut",
+        "type": "object"
+      },
       "RevokedSessions": {
         "properties": {
           "revoked": {
@@ -292,6 +749,82 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "SaveConflict": {
+        "description": "A save or restore refused because the document changed underneath it.",
+        "properties": {
+          "current_etag": {
+            "title": "Current Etag",
+            "type": "string"
+          },
+          "current_revision": {
+            "$ref": "#/components/schemas/RevisionOut"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "current_etag",
+          "current_revision"
+        ],
+        "title": "SaveConflict",
+        "type": "object"
+      },
+      "SaveDocumentRequest": {
+        "properties": {
+          "base_etag": {
+            "maxLength": 128,
+            "title": "Base Etag",
+            "type": "string"
+          },
+          "checkpoint": {
+            "default": false,
+            "title": "Checkpoint",
+            "type": "boolean"
+          },
+          "document": {
+            "additionalProperties": true,
+            "title": "Document",
+            "type": "object"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document",
+          "base_etag"
+        ],
+        "title": "SaveDocumentRequest",
+        "type": "object"
+      },
+      "SavedDocument": {
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionOut"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "etag",
+          "revision",
+          "saved_at"
+        ],
+        "title": "SavedDocument",
+        "type": "object"
       },
       "SessionOut": {
         "description": "One of the signed-in user's own sessions.",
@@ -1006,6 +1539,565 @@
         "summary": "Stream Job Events",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/projects": {
+      "get": {
+        "description": "The signed-in user's projects, most recently edited first.",
+        "operationId": "list_projects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectOut"
+                  },
+                  "title": "Response List Projects",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Projects",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "A new project, with ``document`` or an empty page as its first revision.",
+        "operationId": "create_project",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/projects/{project_id}": {
+      "delete": {
+        "description": "Delete the project and every revision of it.",
+        "operationId": "delete_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Project",
+        "tags": [
+          "projects"
+        ]
+      },
+      "patch": {
+        "description": "Give the project a title of its own; it no longer follows the document's.",
+        "operationId": "rename_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Project",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/projects/{project_id}/document": {
+      "get": {
+        "description": "The project's current document, and the etag the next save must name.",
+        "operationId": "open_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenedDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Document",
+        "tags": [
+          "document"
+        ]
+      },
+      "put": {
+        "description": "Save the document. Refused with 409 if it changed since ``base_etag``.\n\nAn autosave may update the latest revision in place; ``checkpoint`` always\nleaves a revision of its own.",
+        "operationId": "save_document",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDocumentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveConflict"
+                }
+              }
+            },
+            "description": "The document changed since `base_etag`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Document",
+        "tags": [
+          "document"
+        ]
+      }
+    },
+    "/projects/{project_id}/revisions": {
+      "get": {
+        "description": "Every revision of the project, newest first.",
+        "operationId": "list_revisions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionOut"
+                  },
+                  "title": "Response List Revisions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Revisions",
+        "tags": [
+          "revisions"
+        ]
+      }
+    },
+    "/projects/{project_id}/revisions/{ordinal}": {
+      "get": {
+        "description": "One revision with its document.",
+        "operationId": "get_revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Revision",
+        "tags": [
+          "revisions"
+        ]
+      },
+      "patch": {
+        "description": "Name a version, or clear its name with ``null``.",
+        "operationId": "name_revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRevisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Name Revision",
+        "tags": [
+          "revisions"
+        ]
+      }
+    },
+    "/projects/{project_id}/revisions/{ordinal}/diff": {
+      "get": {
+        "description": "What changed from this revision to ``against``: another ordinal, or the head.",
+        "operationId": "diff_revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "against",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "head",
+                  "type": "string"
+                },
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              ],
+              "default": "head",
+              "title": "Against"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Revision",
+        "tags": [
+          "revisions"
+        ]
+      }
+    },
+    "/projects/{project_id}/revisions/{ordinal}/restore": {
+      "post": {
+        "description": "Make this revision's document current again, as a new revision.\n\nRefused with 409 if the document changed since ``base_etag``, so work\nsaved from another tab is not replaced unseen.",
+        "operationId": "restore_revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRevisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoredDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveConflict"
+                }
+              }
+            },
+            "description": "The document changed since `base_etag`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Revision",
+        "tags": [
+          "revisions"
         ]
       }
     },

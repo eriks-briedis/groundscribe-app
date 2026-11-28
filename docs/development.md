@@ -65,7 +65,13 @@ Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):
   first administrator, and a factory for more. A `Browser`
   (`account_helpers.py`) keeps its own cookies and sends the CSRF header, and
   `enrol(admin, browser)` creates an account and signs that browser in to it.
+- `writer`: a browser signed in as an ordinary user.
 - `captured`: every log record written during the test.
+
+`document_helpers.py` builds documents (`doc(heading(1, "Title"), paragraph(2,
+"Text"))`) and loads the shared fixtures in `fixtures/documents/`;
+`project_helpers.py` calls the project routes as a browser does
+(`create_project`, `open_document`, `saved`).
 
 Model calls are scripted with `FakeLLMClient` (`llm_helpers.py`): a test states
 what the model answers for a given call and asserts on what was sent.
@@ -81,12 +87,15 @@ A new table that belongs to a user gets a `user_id` foreign key, and its routes
 load rows through `accounts.ownership.load_owned`. Add each route that takes an
 identifier to `OWNED_ROUTES` in `backend/tests/ownership_harness.py` and each
 listing route to `LISTING_ROUTES`, and give the harness a row of the new kind
-in `test_ownership.py`. A route with a path parameter that is in neither table
-fails the suite.
+in `test_ownership.py`. A route that takes a body gets one in `BODIES`: a
+request its owner would have accepted, since a body that fails validation is
+refused before the route looks for the row. A route with a path parameter that
+is in neither table fails the suite.
 
 ## Database changes
 
-1. Change the mapped classes.
+1. Change the mapped classes. A new module of them is imported in
+   `backend/alembic/env.py` and `backend/tests/conftest.py`.
 2. Add a migration in `backend/alembic/versions/`.
 3. `uv run pytest backend/tests/test_migrations.py` checks that migrating an
    empty database produces exactly the mapped schema.

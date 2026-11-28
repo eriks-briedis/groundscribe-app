@@ -15,14 +15,15 @@ from groundscribe.accounts.ownership import load_owned
 from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
-from ownership_harness import EXEMPT_ROUTES, LISTING_ROUTES, OWNED_ROUTES, assert_cannot_reach
-
-
-@pytest.fixture
-def writer(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
-    browser = new_browser()
-    enrol(admin, browser)
-    return browser
+from ownership_harness import (
+    BODIES,
+    EXEMPT_ROUTES,
+    LISTING_ROUTES,
+    OWNED_ROUTES,
+    POSITIONS,
+    assert_cannot_reach,
+)
+from project_helpers import create_project, open_document
 
 
 @pytest.fixture
@@ -36,7 +37,8 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         queue.claim(worker_id="w1")
         queue.complete(job.id, worker_id="w1", result={"checked": 2})
     (own_session,) = writer.get("/auth/sessions").json()
-    return {"job_id": job.id, "session_id": own_session["id"]}
+    project = create_project(writer, title="The writer's article")
+    return {"job_id": job.id, "session_id": own_session["id"], "project_id": project["id"]}
 
 
 def test_a_second_user_cannot_reach_anything_of_the_first(
@@ -52,6 +54,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
 
     assert writer.get(f"/jobs/{writers_rows['job_id']}").status_code == 200
     assert writer.user() is not None
+    _assert_project_untouched(writer, writers_rows["project_id"])
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -60,6 +63,14 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     assert_cannot_reach(admin, writers_rows)
 
     assert writer.user() is not None
+    _assert_project_untouched(writer, writers_rows["project_id"])
+
+
+def _assert_project_untouched(writer: Browser, project_id: str) -> None:
+    """Neither saved over, restored, renamed nor deleted by the walk."""
+    opened = open_document(writer, project_id)
+    assert opened["project"]["title"] == "The writer's article"
+    assert (opened["revision"]["ordinal"], opened["revision"]["name"]) == (1, None)
 
 
 def test_the_owner_reaches_every_row_the_harness_denies_to_others(
@@ -67,7 +78,8 @@ def test_the_owner_reaches_every_row_the_harness_denies_to_others(
 ) -> None:
     """Otherwise the harness would pass against routes that answer 404 to everyone."""
     for method, template in OWNED_ROUTES:
-        response = writer.request(method, template.format(**writers_rows))
+        path = template.format(**POSITIONS, **writers_rows)
+        response = writer.request(method, path, json=BODIES.get((method, template)))
         assert response.status_code in (200, 204), f"{method} {template}"
 
 
@@ -82,6 +94,7 @@ def test_every_route_with_a_path_parameter_is_covered_or_exempt_with_a_reason(
     }
 
     assert set(OWNED_ROUTES).isdisjoint(EXEMPT_ROUTES)
+    assert set(BODIES) <= set(OWNED_ROUTES)
     assert parametrised == set(OWNED_ROUTES) | set(EXEMPT_ROUTES)
     assert all(reason.strip() for reason in EXEMPT_ROUTES.values())
 

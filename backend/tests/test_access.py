@@ -86,6 +86,14 @@ def test_routes_for_a_signed_in_user_refuse_even_without_an_access_check(
     Browser(unguarded).setup_admin(password=ADMIN_PASSWORD)
     signed_out = TestClient(unguarded)
 
-    for path in ("/auth/sessions", "/admin/users", "/jobs/anything", "/jobs/anything/events"):
+    for path in (
+        "/auth/sessions",
+        "/admin/users",
+        "/jobs/anything",
+        "/jobs/anything/events",
+        "/projects",
+        "/projects/anything/document",
+        "/projects/anything/revisions",
+    ):
         response = signed_out.get(path)
         assert (response.status_code, response.json()) == (401, {"detail": UNAUTHENTICATED})

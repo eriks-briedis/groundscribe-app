@@ -1,0 +1,197 @@
+{
+  "description": "Annotations split by formatting, spread over blocks, interrupted, overlapping, and next to characters outside the Basic Multilingual Plane.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000001" },
+        "content": [
+          { "type": "text", "text": "The 😀 result: " },
+          {
+            "type": "text",
+            "text": "6 of ",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-1" } }]
+          },
+          {
+            "type": "text",
+            "text": "10",
+            "marks": [{ "type": "bold" }, { "type": "claim", "attrs": { "claimId": "c-1" } }]
+          },
+          {
+            "type": "text",
+            "text": " tests",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-1" } }]
+          },
+          { "type": "text", "text": " passed." }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000002" },
+        "content": [
+          { "type": "text", "text": "Start " },
+          {
+            "type": "text",
+            "text": "tail of two",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-1" } }]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000003" },
+        "content": [
+          {
+            "type": "text",
+            "text": "head of three",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-1" } }]
+          },
+          { "type": "text", "text": " rest" }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000004" },
+        "content": [
+          {
+            "type": "text",
+            "text": "alpha",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-2" } }]
+          },
+          { "type": "text", "text": " gap " },
+          {
+            "type": "text",
+            "text": "beta",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-2" } }]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000005" },
+        "content": [
+          { "type": "text", "text": "x" },
+          {
+            "type": "text",
+            "text": "overlap",
+            "marks": [
+              { "type": "claim", "attrs": { "claimId": "c-3" } },
+              { "type": "comment", "attrs": { "commentId": "m-2" } },
+              { "type": "comment", "attrs": { "commentId": "m-3" } }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "more",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-3" } }]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000006" },
+        "content": [
+          {
+            "type": "text",
+            "text": "line one",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-4" } }]
+          },
+          {
+            "type": "hardBreak",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-4" } }]
+          },
+          {
+            "type": "text",
+            "text": "line two",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "m-4" } }]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000007" },
+        "content": [
+          { "type": "text", "text": "𝒳𝒴 " },
+          {
+            "type": "text",
+            "text": "😀😀",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-4" } }]
+          },
+          { "type": "text", "text": "!" }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": { "id": "code000001", "language": null },
+        "content": [
+          { "type": "text", "text": "x = 1\n" },
+          {
+            "type": "text",
+            "text": "assert x",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-5" } }]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000008" },
+        "content": [
+          {
+            "type": "text",
+            "text": "one",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "shared" } }]
+          },
+          { "type": "text", "text": " " },
+          {
+            "type": "text",
+            "text": "two",
+            "marks": [{ "type": "comment", "attrs": { "commentId": "shared" } }]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "title": "The 😀 result: 6 of 10 tests passed.",
+    "wordCount": 30,
+    "blocks": [
+      { "id": "para000001", "type": "paragraph", "depth": 0, "text": "The 😀 result: 6 of 10 tests passed." },
+      { "id": "para000002", "type": "paragraph", "depth": 0, "text": "Start tail of two" },
+      { "id": "para000003", "type": "paragraph", "depth": 0, "text": "head of three rest" },
+      { "id": "para000004", "type": "paragraph", "depth": 0, "text": "alpha gap beta" },
+      { "id": "para000005", "type": "paragraph", "depth": 0, "text": "xoverlapmore" },
+      { "id": "para000006", "type": "paragraph", "depth": 0, "text": "line one\nline two" },
+      { "id": "para000007", "type": "paragraph", "depth": 0, "text": "𝒳𝒴 😀😀!" },
+      { "id": "code000001", "type": "codeBlock", "depth": 0, "text": "x = 1\nassert x" },
+      { "id": "para000008", "type": "paragraph", "depth": 0, "text": "one two" }
+    ],
+    "annotations": [
+      { "id": "c-1", "kind": "claim", "blockId": "para000001", "start": 15, "end": 28, "text": "6 of 10 tests" },
+      {
+        "id": "m-1",
+        "kind": "comment",
+        "blockId": "para000002",
+        "start": 6,
+        "end": 17,
+        "text": "tail of twohead of three"
+      },
+      { "id": "c-2", "kind": "claim", "blockId": "para000004", "start": 0, "end": 5, "text": "alphabeta" },
+      { "id": "c-3", "kind": "claim", "blockId": "para000005", "start": 1, "end": 8, "text": "overlap" },
+      { "id": "m-2", "kind": "comment", "blockId": "para000005", "start": 1, "end": 8, "text": "overlap" },
+      { "id": "m-3", "kind": "comment", "blockId": "para000005", "start": 1, "end": 12, "text": "overlapmore" },
+      {
+        "id": "m-4",
+        "kind": "comment",
+        "blockId": "para000006",
+        "start": 0,
+        "end": 17,
+        "text": "line one\nline two"
+      },
+      { "id": "c-4", "kind": "claim", "blockId": "para000007", "start": 5, "end": 9, "text": "😀😀" },
+      { "id": "c-5", "kind": "claim", "blockId": "code000001", "start": 6, "end": 14, "text": "assert x" },
+      { "id": "shared", "kind": "claim", "blockId": "para000008", "start": 0, "end": 3, "text": "one" },
+      { "id": "shared", "kind": "comment", "blockId": "para000008", "start": 4, "end": 7, "text": "two" }
+    ]
+  }
+}

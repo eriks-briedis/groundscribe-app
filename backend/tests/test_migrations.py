@@ -10,13 +10,14 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 import groundscribe.accounts.models
 import groundscribe.db
 import groundscribe.domain.models
 import groundscribe.jobs.models
+import groundscribe.projects.models
 import groundscribe.provenance.models
 from groundscribe.db import Base
 
@@ -41,6 +42,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0003_projects",
         "0002_accounts",
         "0001_baseline",
     ]
@@ -119,6 +121,154 @@ def test_adding_accounts_keeps_existing_rows_and_clears_owners_that_named_nobody
             "o1"
         )
         assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+_AT = "'2026-01-02 03:04:05'"
+
+
+def _insert_user(connection: Connection, user_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO users (id, login, display_name, role, created_at) "
+            f"VALUES ('{user_id}', '{user_id}', '{user_id}', 'user', {_AT})"
+        )
+    )
+
+
+def _insert_job(connection: Connection, job_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO jobs (id, kind, status, user_id, project_id, dedupe_key, payload, "
+            f"result, attempts, max_attempts, created_at) VALUES ('{job_id}', 'check', "
+            f"'succeeded', 'writer', '{project_id}', '{job_id}', '{{}}', '{{}}', 1, 1, {_AT})"
+        )
+    )
+
+
+def _insert_operation(connection: Connection, operation_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO operations (id, kind, user_id, project_id, status, started_at) VALUES "
+            f"('{operation_id}', 'check', 'writer', '{project_id}', 'succeeded', {_AT})"
+        )
+    )
+
+
+def _insert_project_with_a_revision(connection: Connection, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO projects (id, user_id, title, title_is_custom, created_at, updated_at, "
+            f"last_opened_at, document_etag) VALUES ('{project_id}', 'writer', 'Article', 0, "
+            f"{_AT}, {_AT}, {_AT}, 'etag')"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO artifact_snapshots (id, schema_version, artifact_type, content_hash, "
+            f"content_location, size) VALUES ('s-{project_id}', 1, 'document', 'h', 'h', 1)"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO revisions (id, project_id, ordinal, snapshot_id, kind, word_count, "
+            f"created_at, updated_at) VALUES ('r-{project_id}', '{project_id}', 1, "
+            f"'s-{project_id}', 'created', 0, {_AT}, {_AT})"
+        )
+    )
+    connection.execute(
+        text(f"UPDATE projects SET head_revision_id = 'r-{project_id}' WHERE id = '{project_id}'")
+    )
+
+
+def test_adding_projects_keeps_existing_rows_and_clears_projects_that_named_nothing(
+    tmp_path: Path,
+) -> None:
+    """A database in use at 0002 holds jobs and operations whose project is only a string."""
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0002_accounts")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_job(connection, "j1", "project-1")
+        _insert_operation(connection, "o1", "project-1")
+        connection.execute(
+            text(
+                "INSERT INTO sessions (id, user_id, token_hash, created_at, last_seen_at, "
+                f"expires_at, user_agent, label) VALUES ('s1', 'writer', 'h', {_AT}, {_AT}, "
+                f"{_AT}, 'agent', 'label')"
+            )
+        )
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, user_id, project_id FROM jobs")).all() == [
+            ("j1", "writer", None)
+        ]
+        assert connection.execute(text("SELECT id, user_id, project_id FROM operations")).all() == [
+            ("o1", "writer", None)
+        ]
+        assert connection.execute(text("SELECT user_id FROM sessions")).scalar() == "writer"
+        assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_a_job_for_a_project_that_does_not_exist(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+
+    for insert in (_insert_job, _insert_operation):
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            insert(connection, "x1", "no-such-project")
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_its_revisions_and_releases_the_rest(
+    tmp_path: Path,
+) -> None:
+    """The cascade is the migration's to declare, not only the mapped classes'."""
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project_id in ("doomed", "kept"):
+            _insert_project_with_a_revision(connection, project_id)
+        _insert_job(connection, "j1", "doomed")
+        _insert_operation(connection, "o1", "doomed")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM revisions")).scalars().all() == ["r-kept"]
+        assert connection.execute(text("SELECT project_id FROM jobs")).scalars().all() == [None]
+        assert connection.execute(text("SELECT project_id FROM operations")).scalars().all() == [
+            None
+        ]
+    engine.dispose()
+
+
+def test_a_migrated_database_numbers_a_projects_revisions_once_each(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO revisions (id, project_id, ordinal, snapshot_id, kind, word_count, "
+                f"created_at, updated_at) VALUES ('r2', 'p1', 1, 's-p1', 'autosave', 0, {_AT}, "
+                f"{_AT})"
+            )
+        )
     engine.dispose()
 
 

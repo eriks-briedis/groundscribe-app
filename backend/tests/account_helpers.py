@@ -20,6 +20,7 @@ from groundscribe.accounts.settings import AccountSettings
 from groundscribe.api.csrf import CSRF_COOKIE, CSRF_HEADER, SAFE_METHODS
 from groundscribe.app.runtime import Runtime
 from groundscribe.privacy.encryption import SECRETS_KEY_NAME, KeyFileStore, SecretBox
+from groundscribe.projects.models import Project
 from groundscribe.prompts import PromptStore
 from groundscribe.storage.blob_store import BlobStore
 
@@ -81,6 +82,23 @@ def add_user(session: Session, user_id: str, *, role: Role = Role.USER) -> User:
     return user
 
 
+def add_project(session: Session, project_id: str, *, owner_id: str) -> Project:
+    """A bare project row with ``project_id`` as its id: something for other rows to name."""
+    project = Project(
+        id=project_id,
+        user_id=owner_id,
+        title=project_id,
+        title_is_custom=False,
+        created_at=START,
+        updated_at=START,
+        last_opened_at=START,
+        document_etag="",
+    )
+    session.add(project)
+    session.flush()
+    return project
+
+
 class Browser:
     """One browser talking to the app: its own cookies, and the CSRF header a page sends."""
 
@@ -114,6 +132,12 @@ class Browser:
 
     def post(self, path: str, **kwargs: Any) -> httpx.Response:
         return self.request("POST", path, **kwargs)
+
+    def put(self, path: str, **kwargs: Any) -> httpx.Response:
+        return self.request("PUT", path, **kwargs)
+
+    def patch(self, path: str, **kwargs: Any) -> httpx.Response:
+        return self.request("PATCH", path, **kwargs)
 
     def delete(self, path: str, **kwargs: Any) -> httpx.Response:
         return self.request("DELETE", path, **kwargs)
@@ -186,6 +210,7 @@ __all__ = [
     "WRITER_TWO_PASSWORD",
     "Browser",
     "SteppedClock",
+    "add_project",
     "add_user",
     "cheap_passwords",
     "enrol",

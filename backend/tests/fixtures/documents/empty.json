@@ -1,0 +1,13 @@
+{
+  "description": "A new article: one empty paragraph.",
+  "document": {
+    "type": "doc",
+    "content": [{ "type": "paragraph", "attrs": { "id": "para000001" } }]
+  },
+  "expected": {
+    "title": "Untitled",
+    "wordCount": 0,
+    "blocks": [{ "id": "para000001", "type": "paragraph", "depth": 0, "text": "" }],
+    "annotations": []
+  }
+}

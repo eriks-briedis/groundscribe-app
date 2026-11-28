@@ -1,0 +1,175 @@
+{
+  "description": "Every node type and every mark type, with lists and a quotation nested.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "attrs": { "id": "head000001", "level": 1 },
+        "content": [{ "type": "text", "text": "Notes on a failed retrieval eval" }]
+      },
+      {
+        "type": "paragraph",
+        "attrs": { "id": "para000001" },
+        "content": [
+          { "type": "text", "text": "We moved the " },
+          { "type": "text", "text": "suite", "marks": [{ "type": "bold" }] },
+          { "type": "text", "text": " to the " },
+          { "type": "text", "text": "new", "marks": [{ "type": "italic" }] },
+          { "type": "text", "text": " index, see " },
+          {
+            "type": "text",
+            "text": "the docs",
+            "marks": [{ "type": "link", "attrs": { "href": "https://example.com/docs" } }]
+          },
+          { "type": "text", "text": " and " },
+          { "type": "text", "text": "run()", "marks": [{ "type": "code" }] },
+          { "type": "hardBreak" },
+          {
+            "type": "text",
+            "text": "6 of 10 tests passed",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-17" } }]
+          },
+          { "type": "text", "text": "." }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": { "id": "head000002", "level": 2 },
+        "content": [{ "type": "text", "text": "What went wrong" }]
+      },
+      {
+        "type": "blockquote",
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": { "id": "para000002" },
+            "content": [
+              { "type": "text", "text": "A pass rate treats " },
+              {
+                "type": "text",
+                "text": "every question",
+                "marks": [{ "type": "comment", "attrs": { "commentId": "m-1" } }]
+              },
+              { "type": "text", "text": " as equal." }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "bulletList",
+        "content": [
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": { "id": "para000003" },
+                "content": [{ "type": "text", "text": "First" }]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": { "id": "para000004" },
+                "content": [{ "type": "text", "text": "Second" }]
+              },
+              {
+                "type": "orderedList",
+                "attrs": { "start": 3 },
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "attrs": { "id": "para000005" },
+                        "content": [{ "type": "text", "text": "Nested third" }]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      { "type": "horizontalRule" },
+      {
+        "type": "codeBlock",
+        "attrs": { "id": "code000001", "language": "python" },
+        "content": [
+          { "type": "text", "text": "def f():\n" },
+          {
+            "type": "text",
+            "text": "    return 1",
+            "marks": [{ "type": "claim", "attrs": { "claimId": "c-18" } }]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": { "id": "head000003", "level": 3 },
+        "content": [{ "type": "text", "text": "Coda" }]
+      },
+      { "type": "paragraph", "attrs": { "id": "para000006" } },
+      { "type": "codeBlock", "attrs": { "id": "code000002", "language": null } }
+    ]
+  },
+  "expected": {
+    "title": "Notes on a failed retrieval eval",
+    "wordCount": 44,
+    "blocks": [
+      { "id": "head000001", "type": "heading", "depth": 0, "text": "Notes on a failed retrieval eval" },
+      {
+        "id": "para000001",
+        "type": "paragraph",
+        "depth": 0,
+        "text": "We moved the suite to the new index, see the docs and run()\n6 of 10 tests passed."
+      },
+      { "id": "head000002", "type": "heading", "depth": 0, "text": "What went wrong" },
+      {
+        "id": "para000002",
+        "type": "paragraph",
+        "depth": 1,
+        "text": "A pass rate treats every question as equal."
+      },
+      { "id": "para000003", "type": "paragraph", "depth": 2, "text": "First" },
+      { "id": "para000004", "type": "paragraph", "depth": 2, "text": "Second" },
+      { "id": "para000005", "type": "paragraph", "depth": 4, "text": "Nested third" },
+      { "id": "code000001", "type": "codeBlock", "depth": 0, "text": "def f():\n    return 1" },
+      { "id": "head000003", "type": "heading", "depth": 0, "text": "Coda" },
+      { "id": "para000006", "type": "paragraph", "depth": 0, "text": "" },
+      { "id": "code000002", "type": "codeBlock", "depth": 0, "text": "" }
+    ],
+    "annotations": [
+      {
+        "id": "c-17",
+        "kind": "claim",
+        "blockId": "para000001",
+        "start": 60,
+        "end": 80,
+        "text": "6 of 10 tests passed"
+      },
+      {
+        "id": "m-1",
+        "kind": "comment",
+        "blockId": "para000002",
+        "start": 19,
+        "end": 33,
+        "text": "every question"
+      },
+      {
+        "id": "c-18",
+        "kind": "claim",
+        "blockId": "code000001",
+        "start": 9,
+        "end": 21,
+        "text": "    return 1"
+      }
+    ]
+  }
+}

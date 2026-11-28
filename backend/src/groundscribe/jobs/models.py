@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.jobs.enums import JobStatus
+from groundscribe.projects.models import Project
 
 
 class Job(Base):
@@ -28,8 +29,8 @@ class Job(Base):
     enforced identically on SQLite and PostgreSQL.
 
     ``user_id`` is the owner, empty for work that belongs to the system rather
-    than to a person. ``project_id`` is a plain nullable string until the table
-    it will reference exists.
+    than to a person. ``project_id`` is the project the work is for, when it is
+    for one; deleting the project clears it rather than deleting the job.
     """
 
     __tablename__ = "jobs"
@@ -45,7 +46,11 @@ class Job(Base):
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey(User.id, name="fk_jobs_user_id_users"), nullable=True, index=True
     )
-    project_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey(Project.id, name="fk_jobs_project_id_projects", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     dedupe_key: Mapped[str] = mapped_column(String, nullable=False)
     active_key: Mapped[str | None] = mapped_column(String, nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONColumn, default=dict, nullable=False)

@@ -2,26 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
-import pytest
-
-from account_helpers import Browser, enrol
+from account_helpers import Browser
 from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.queue import JobQueue
-
-
-@pytest.fixture
-def writer(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
-    browser = new_browser()
-    enrol(admin, browser)
-    return browser
 
 
 def _finished_job(runtime: Runtime, user_id: str | None) -> str:
     with runtime.transaction() as session:
         queue = JobQueue(session)
-        job = queue.enqueue(kind="check_claims", user_id=user_id, project_id="project-1")
+        job = queue.enqueue(kind="check_claims", user_id=user_id)
         queue.claim(worker_id="w1")
         queue.append_event(job.id, "progress", {"done": 1, "of": 2})
         queue.append_event(job.id, "progress", {"done": 2, "of": 2})

@@ -36,6 +36,8 @@ All under `backend/src/groundscribe/`.
 | `db` | Engine and session set-up, transaction helpers, column types |
 | `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
+| `document` | Reading the article document: validation, plain text, annotations, diff |
+| `projects` | Projects, their revisions, saving and restoring |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `llm` | Model client protocol, clients per API dialect, structured generation |
 | `prompts` | Loader for versioned prompt templates |
@@ -77,6 +79,91 @@ Setting `GROUNDSCRIBE_ENCRYPT_BLOBS` encrypts blobs at rest. Small secrets,
 such as a user's model API key, are always encrypted with a separate key
 (`SecretBox`). Keys live in the key root or are supplied by environment
 variable, and several keys can be listed to rotate them.
+
+## The article document
+
+An article is one JSON document: the editor's own tree, stored unchanged and
+described in [document-format.md](document-format.md). The `document` package
+reads it on the server. It is pure functions over that JSON, with no database
+and no clock:
+
+| Function | Gives |
+|---|---|
+| `validate` | The document, or `InvalidDocument` naming the place and the rule |
+| `blocks` | The text blocks in order: id, type, plain text, nesting depth |
+| `extract_annotations` | Claims and comments, as the editor's `extractAnnotations` lists them |
+| `title_of`, `word_count`, `plain_text` | What a list of projects shows |
+| `canonical_bytes`, `parse` | The one byte form a document is stored and hashed in |
+| `diff.diff` | What changed between two documents, by block and by word |
+
+Validation is strict: a node or mark type the schema does not have is refused,
+never stored, because nothing downstream would know what to do with it. It
+also refuses a document over 2 MB or nested more than 100 levels deep. The
+message names the place (`doc.content[2]: unknown node type 'table'.`) and
+never repeats the text.
+
+Offsets in anchors and annotations count UTF-16 code units, as the editor
+does. `document.utf16` converts between those and Python string indexes.
+
+The fixtures in `backend/tests/fixtures/documents/` hold a document next to
+the blocks, annotations, title and word count expected of it. They are written
+by hand from the format description, and they are the contract a reader in
+another language is held to.
+
+## Projects and revisions
+
+A project is one article and belongs to one user. Its document is kept as a
+line of revisions numbered from 1. Each revision points at a snapshot holding
+the document's canonical JSON, and records how it came about (`created`,
+`autosave`, `saved`, `restored`, later `model_draft` and `model_edit`), an
+optional name and its word count. The project row points at its current
+revision, the *head*, and carries that document's hash as `document_etag`.
+
+**Saving** (`projects.saving`) needs no model, no score and no approval.
+
+1. The document is validated, serialised and hashed before the database is
+   touched, so the transaction that follows is short.
+2. If the hash equals the project's etag, the text is already stored: nothing
+   is written.
+3. Otherwise the save must name, as `base_etag`, the etag of the document it
+   was edited from. If the project has moved on (another tab saved), the save
+   is refused with 409 and the current etag and revision. The client offers to
+   reload, or to keep its own text by sending it again with `force`. Nothing is
+   overwritten silently.
+4. An **autosave** replaces the head revision's document in place when the
+   head is itself an unnamed autosave created less than ten minutes ago
+   (`AUTOSAVE_WINDOW`) and the save continues from it (`base_etag` is
+   current); otherwise it adds a revision. A forced save always adds one, so
+   the text it writes over stays in the history. A writing session
+   therefore leaves a recoverable revision at least every ten minutes, without
+   one per pause in typing. The window runs from when the revision was created,
+   so steady typing cannot keep one revision alive for hours.
+5. A **checkpoint** (the person pressed save) always leaves a `saved` revision.
+   A revision of any kind but `autosave`, or one with a name, is never updated
+   in place.
+
+A save takes the project's row lock first (on SQLite, the database's write
+lock), so two saves to one project run one after the other and the second sees
+what the first wrote.
+
+**Restoring** a revision adds a new head of kind `restored` holding that
+revision's document. History is only added to: the restored revision and
+everything after it stay where they are, so a restore can itself be undone. It
+takes a `base_etag` like a save, so work saved from another tab is not replaced
+unseen.
+
+**Titles.** A project's title is its own field. Until the person renames the
+project it follows the document's title on every save: the first level-1
+heading, else how the text begins.
+
+**Deleting** a project deletes its revisions. Jobs and operations that named
+the project stay, with the project cleared. Stored bytes are content-addressed
+and may be shared, so they are left in place.
+
+**Comparing** two revisions (`document.diff`) pairs blocks by id, then pairs
+the rest by their text, and marks each block unchanged, changed, added, removed
+or moved. A changed block is compared word by word. Above 200,000 characters
+the comparison stops at whole blocks and says so (`granularity`).
 
 ## Jobs
 
@@ -167,8 +254,9 @@ request-scoped transaction would roll back.
 `user_id` foreign key to `users`. A request loads such a row only through
 `accounts.ownership.load_owned`, which raises `NotFound` both when the row does
 not exist and when it belongs to someone else. The API answers 404 in both
-cases, never 403, so an identifier cannot be probed. Jobs are the first table
-under the rule; later tables follow the same pattern. The administrator role is
+cases, never 403, so an identifier cannot be probed. Jobs and projects are
+under the rule, and a project's revisions are reached only through their
+project; later tables follow the same pattern. The administrator role is
 not an exception: no admin route returns anything but account records.
 
 Two tests keep this honest as routes are added. One walks every route and
@@ -189,7 +277,8 @@ that fails validation is 422 with a list of `{loc, msg, type}`; the offending
 input is never echoed, because the input to these routes includes passwords.
 
 The OpenAPI document is exported to `contracts/openapi.json` and kept under
-version control; the web app's types are generated from it.
+version control; the web app's types are generated from it. [api.md](api.md)
+is a short tour of the routes.
 
 ## Serving in one process
 

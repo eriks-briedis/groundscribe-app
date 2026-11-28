@@ -20,8 +20,9 @@ from sqlalchemy.orm import Session
 import groundscribe.accounts.models
 import groundscribe.domain.models
 import groundscribe.jobs.models
+import groundscribe.projects.models
 import groundscribe.provenance.models  # noqa: F401
-from account_helpers import Browser, SteppedClock, make_runtime
+from account_helpers import Browser, SteppedClock, enrol, make_runtime
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
 from groundscribe.app.runtime import Runtime
@@ -138,6 +139,14 @@ def admin(new_browser: Callable[..., Browser]) -> Browser:
     """A browser signed in as the installation's first administrator."""
     signed_in = new_browser()
     signed_in.setup_admin()
+    return signed_in
+
+
+@pytest.fixture
+def writer(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
+    """A browser signed in as an ordinary user, ``writer``."""
+    signed_in = new_browser()
+    enrol(admin, signed_in)
     return signed_in
 
 

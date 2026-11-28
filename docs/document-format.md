@@ -79,6 +79,28 @@ carry an `id`: ten characters from `a-z0-9`, random, unique in the document.
 
 Lists, list items, quotations and rules have no id.
 
+## What the server accepts
+
+The server stores a document only if it fits this page exactly
+(`groundscribe.document.validate`). It refuses, with a message naming the
+place and the rule:
+
+- a node or mark type not listed above, or one where it may not appear;
+- an attribute that is missing, unknown or of the wrong type (`language` and
+  `start` may be left out; they then mean `null` and 1);
+- a text block without an `id`, an `id` of another shape, or one used twice;
+- a mark repeated on one piece of text (several `comment` marks with
+  different ids are fine);
+- a link to anything but `http:`, `https:` or `mailto:`;
+- half of a surrogate pair in any text;
+- more than 2 MB as JSON, or nodes nested more than 100 levels deep.
+
+The order of marks within a text node is kept as sent, not checked.
+
+`backend/tests/fixtures/documents/` holds documents next to the blocks,
+annotations and title a reader must find in them. An implementation in any
+language can be run against those files.
+
 ## Annotations
 
 A claim or a comment is a mark that carries **only an id**. What the id means

@@ -1,0 +1,48 @@
+{
+  "description": "No level-1 heading: the title is how the text begins, cut between words.",
+  "document": {
+    "type": "doc",
+    "content": [
+      { "type": "paragraph", "attrs": { "id": "para000001" } },
+      {
+        "type": "orderedList",
+        "content": [
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": { "id": "para000002" },
+                "content": [
+                  { "type": "text", "text": "This opening sentence runs well past eighty characters," },
+                  { "type": "hardBreak" },
+                  { "type": "text", "text": "so the title has to be cut between two of its words." }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": { "id": "head000001", "level": 2 },
+        "content": [{ "type": "text", "text": "A section — not the title" }]
+      }
+    ]
+  },
+  "expected": {
+    "title": "This opening sentence runs well past eighty characters, so the title has to be…",
+    "wordCount": 25,
+    "blocks": [
+      { "id": "para000001", "type": "paragraph", "depth": 0, "text": "" },
+      {
+        "id": "para000002",
+        "type": "paragraph",
+        "depth": 2,
+        "text": "This opening sentence runs well past eighty characters,\nso the title has to be cut between two of its words."
+      },
+      { "id": "head000001", "type": "heading", "depth": 0, "text": "A section — not the title" }
+    ],
+    "annotations": []
+  }
+}

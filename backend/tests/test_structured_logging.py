@@ -8,7 +8,7 @@ import logging
 
 import pytest
 
-from account_helpers import add_user
+from account_helpers import add_project, add_user
 from groundscribe.db import TransactionFactory
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
@@ -176,6 +176,7 @@ async def test_the_worker_logs_a_job_with_the_ids_behind_it(
 
     with transaction() as session:
         add_user(session, "u1")
+        add_project(session, "p1", owner_id="u1")
         job_id = JobQueue(session).enqueue(kind="explode", user_id="u1", project_id="p1").id
 
     await Worker(transaction=transaction, handlers={"explode": explode}).run_once()

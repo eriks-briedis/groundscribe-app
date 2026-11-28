@@ -32,8 +32,9 @@ from sqlalchemy.exc import OperationalError
 from groundscribe.accounts import errors as account_errors
 from groundscribe.api.csrf import csrf_refusal, ensure_csrf_cookie
 from groundscribe.api.http import HttpSettings, route_path
-from groundscribe.api.routes import admin, auth, jobs, setup
+from groundscribe.api.routes import admin, auth, documents, jobs, projects, revisions, setup
 from groundscribe.app.runtime import Runtime
+from groundscribe.document import InvalidDocument
 
 #: How the app gets its runtime: a real deployment hands over the process-wide
 #: one, a test the one bound to its own database.
@@ -70,6 +71,7 @@ DOMAIN_STATUS: tuple[tuple[type[Exception], int], ...] = (
     (account_errors.WrongPassword, 400),
     (account_errors.InvalidInput, 422),
     (account_errors.Conflict, 409),
+    (InvalidDocument, 422),
 )
 
 #: What a database says when it is *held*, rather than broken.
@@ -125,7 +127,16 @@ def create_app(
     app.state.runtime_factory = runtime_factory
     app.state.access_check = access_check
     app.state.http_settings = http_settings or HttpSettings()
-    for routes in (router, auth.router, setup.router, admin.router, jobs.router):
+    for routes in (
+        router,
+        auth.router,
+        setup.router,
+        admin.router,
+        jobs.router,
+        projects.router,
+        documents.router,
+        revisions.router,
+    ):
         app.include_router(routes)
     app.middleware("http")(_guard)
     register_domain_errors(app, DOMAIN_STATUS)

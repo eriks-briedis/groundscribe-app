@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
+from groundscribe.projects.models import Project
 from groundscribe.provenance.enums import InvocationOutcome, OperationStatus, RetryType
 
 
@@ -32,8 +33,8 @@ class Operation(Base):
     with the product, and a closed column type would need a migration each time.
 
     ``user_id`` is the owner, empty when the operation was not started for a
-    person. ``project_id`` is a plain nullable string until the table it will
-    reference exists.
+    person. ``project_id`` is the project it worked on, when there was one;
+    deleting the project clears it and keeps the record of the model calls.
     """
 
     __tablename__ = "operations"
@@ -43,7 +44,11 @@ class Operation(Base):
     user_id: Mapped[str | None] = mapped_column(
         ForeignKey(User.id, name="fk_operations_user_id_users"), nullable=True, index=True
     )
-    project_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey(Project.id, name="fk_operations_project_id_projects", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     status: Mapped[OperationStatus] = mapped_column(
         enum_column(OperationStatus), default=OperationStatus.RUNNING, nullable=False
     )
