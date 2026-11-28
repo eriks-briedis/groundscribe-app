@@ -14,8 +14,7 @@ There are two roles.
 
 **An administrator cannot read other people's work.** The role grants account
 management and nothing else. There is no screen, route or export through which
-an administrator can open another user's projects, sources, drafts or model
-credentials. The account list shows a name, a sign-in name, a role, a status
+an administrator can open what another user has written or stored. The account list shows a name, a sign-in name, a role, a status
 and a creation date, and that is all.
 
 ## First run
@@ -62,6 +61,11 @@ Signed in, you can change your password by giving the current one and a new
 one. Every other browser signed in to your account is signed out. The browser
 you made the change in stays signed in.
 
+A wrong current password counts as a failed sign-in for your account, and is
+paused in the same way after five of them
+([below](#too-many-failed-sign-ins)). Otherwise a browser left signed in
+would let someone guess the password without limit.
+
 ## Sessions
 
 Signing in starts a session for that browser. You can see your sessions, each
@@ -94,6 +98,9 @@ sign-in from that address for 15 minutes.
 Signing in successfully clears the count for your own name. It does not lift a
 pause on somebody else's.
 
+An attempt is counted before its password is checked, so sending many guesses
+at the same moment gains nothing: no more than five are ever checked.
+
 A failed sign-in always gets the same answer, whether the name does not exist,
 the password is wrong, the account is pending or the account is disabled. The
 one exception: a disabled account that gives its correct password is told that
@@ -103,19 +110,36 @@ Because the pause is by name, someone who knows your sign-in name can keep it
 paused by guessing wrongly on purpose. This is the usual trade-off of a lockout
 and is the reason the pause is short.
 
+**Where the per-address pause is weak.** The address counted is the one the
+application sees. Run from Docker with the port published directly and no
+reverse proxy, every client arrives from the address of Docker's bridge
+network, so all of them share one count: twenty failures by anyone pause
+sign-in for everyone. Over IPv6, one client usually has a whole /64 of
+addresses to choose from and can use a fresh one for each attempt, so the
+per-address limit does not bound it. The per-name pause holds in both cases.
+For an installation reachable from an untrusted network, use a reverse proxy
+that passes the client's address on (see below) and, if you need more, rate
+limiting there.
+
 ## Disabling and enabling
 
 Disabling an account signs it out everywhere at once and stops it signing in.
-**Nothing is deleted.** The person's projects, sources and drafts stay exactly
-as they were, and are theirs again when the account is enabled. Their password
-is unchanged.
+**Nothing is deleted.** Everything the person has written stays exactly as it
+was, and is theirs again when the account is enabled. Their password is
+unchanged.
+
+A setup or reset link that was waiting to be used stops working for good when
+its account is disabled. Enabling the account does not bring it back; issue a
+new one with *Reset*.
 
 Two things cannot be done:
 
 - an administrator cannot disable their own account;
 - the last administrator who can sign in cannot be disabled.
 
-Both exist so that an installation always has someone who can manage it.
+Both exist so that an installation always has someone who can manage it. They
+hold when two administrators act at the same moment: of two who disable each
+other, one is refused.
 
 ## Resetting a password
 
@@ -126,6 +150,11 @@ Using the link sets the new password and signs out any session started in the
 meantime.
 
 A disabled account has to be enabled before it can be reset.
+
+An administrator cannot reset their own account: it would sign them out of the
+session they are working in. They change their password in Settings instead,
+or, if they have forgotten it, another administrator resets it or the command
+below does.
 
 ## Recovery when no administrator can sign in
 
@@ -159,9 +188,13 @@ application uses, so run it with the same environment.
   repeat the value of a second cookie (`groundscribe_csrf`) in an
   `X-CSRF-Token` header, which another site cannot do. When the browser states
   the page a request came from (`Origin`), it must be the application's own
-  address. Both checks also apply to sign-in and first-run setup.
-- **Guessing** is slowed by the pauses described above. An unknown sign-in name
-  takes as long to refuse as a wrong password.
+  address: the same scheme (`https`), host and port. Both checks also apply to
+  sign-in and first-run setup.
+- **Guessing** is slowed by the pauses described above, at sign-in and when
+  changing a password. An unknown sign-in name takes as long to refuse as a
+  wrong password.
+- **A job's progress stream** is one long response. It is closed within a few
+  seconds of its session being ended, expiring, or its account being disabled.
 - **Logs** record sign-ins, failures, pauses, ended sessions and account
   changes, with the account they concern. They never contain a password, a
   token or a hash, and a failed sign-in does not log the name that was typed.
@@ -174,20 +207,24 @@ terminates HTTPS in front of it:
 
 - set `GROUNDSCRIBE_TRUST_PROXY=1`, and have the proxy set `X-Forwarded-Proto`,
   `X-Forwarded-Host` and `X-Forwarded-For`. The application then knows the
-  request was HTTPS (and marks cookies `Secure`), which address the browser
-  used (for the `Origin` check), and which client is signing in (for the
-  per-address pause);
+  request was HTTPS (and marks cookies `Secure`), which scheme and address the
+  browser used (for the `Origin` check), and which client is signing in (for
+  the per-address pause);
 - or have the proxy pass the browser's `Host` header through unchanged and set
-  `GROUNDSCRIBE_SECURE_COOKIES=1`.
+  `GROUNDSCRIBE_SECURE_COOKIES=1`, which says the site is reached over HTTPS
+  only. Every client then shares the proxy's address for the per-address pause.
+
+[installation.md](installation.md#5-behind-https) has working Caddy and nginx
+configurations.
 
 Do not set `GROUNDSCRIBE_TRUST_PROXY` when the application is reachable
 directly: those headers can be written by anyone, and are believed only because
 the proxy is known to overwrite them. With several proxies in a chain, the
 application believes the last one.
 
-If a proxy rewrites `Host` and the application is not told the original, every
-request that changes something is refused with "The request came from another
-origin".
+If a proxy rewrites `Host`, or terminates HTTPS, and the application is not
+told the original, every request that changes something is refused with "The
+request came from another origin".
 
 Proxy logs record request paths. Leave `/setup/` paths out of them if you can:
 a setup link's token is in its path.
@@ -202,7 +239,7 @@ All optional.
 | `GROUNDSCRIBE_SESSION_MAX_DAYS` | `90` | A session ends this many days after sign-in, used or not. |
 | `GROUNDSCRIBE_SETUP_TOKEN_HOURS` | `72` | How long a setup or reset link works. |
 | `GROUNDSCRIBE_TRUST_PROXY` | unset | Set to any value to believe `X-Forwarded-Proto`, `-Host` and `-For`. |
-| `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value to mark cookies `Secure` even when the request does not look like HTTPS. |
+| `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value when the site is reached over HTTPS only but the proxy cannot say so: cookies are marked `Secure`, and requests are accepted only from the `https://` origin. |
 
 The three lifetimes must be whole numbers of at least 1; the application
 refuses to start otherwise.

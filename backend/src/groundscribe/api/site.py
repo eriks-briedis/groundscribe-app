@@ -12,8 +12,9 @@ signed in and redirects to sign-in itself, and the API still answers 401 to a
 call without a session. Nothing under ``/api`` ever falls through to the page,
 so a mistyped API path is a JSON refusal and never HTML.
 
-The worker, when one is given, runs as a task on the server's event loop from
-start-up to shutdown.
+The worker, when one is given, runs from start-up to shutdown in a thread of
+its own. Its database work is synchronous and may wait on a lock, which must
+never stop the server's event loop answering requests.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from groundscribe.api.app import health
-from groundscribe.jobs.worker import Worker
+from groundscribe.api.app import RESPONSE_HEADERS, health
+from groundscribe.jobs.worker import Worker, WorkerThread
 
 #: Where the web app expects the API.
 API_PREFIX = "/api"
@@ -135,11 +136,11 @@ def create_site(
 
 
 def _health(_request: Request) -> Response:
-    return JSONResponse(health().model_dump())
+    return JSONResponse(health().model_dump(), headers=RESPONSE_HEADERS)
 
 
 def _not_found(_request: Request) -> Response:
-    return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return JSONResponse(status_code=404, content={"detail": "Not Found"}, headers=RESPONSE_HEADERS)
 
 
 def _page_endpoint(root: Path) -> Callable[[Request], Response]:
@@ -166,15 +167,15 @@ def _run_worker(worker: Worker, grace_seconds: float) -> Lifespan:
 
     @asynccontextmanager
     async def lifespan(_site: Starlette) -> AsyncIterator[None]:
-        running = asyncio.create_task(worker.run_forever(install_signal_handlers=False))
+        running = WorkerThread(worker)
+        running.start()
         try:
             yield
         finally:
-            worker.stop()
-            finished, _ = await asyncio.wait({running}, timeout=grace_seconds)
-            if not finished:
-                worker.stop()
-            await running
+            running.stop()
+            if not await asyncio.to_thread(running.join, grace_seconds):
+                running.stop()
+                await asyncio.to_thread(running.join)
 
     return lifespan
 

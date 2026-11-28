@@ -49,7 +49,8 @@ SKIPPED_DIRECTORIES = frozenset(
     }
 )
 
-#: Files never scanned: planning notes, lock files, and this list of markers.
+#: Files never scanned: local planning notes, the product description, lock
+#: files, and this list of markers.
 SKIPPED_FILES = frozenset(
     {
         "PLAN.md",

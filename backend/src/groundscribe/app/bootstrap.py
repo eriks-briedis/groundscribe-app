@@ -13,7 +13,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 
 from groundscribe.accounts.context import utc_now
 from groundscribe.accounts.passwords import Passwords
@@ -35,11 +35,18 @@ from groundscribe.storage.blob_store import BlobStorage, BlobStore
 #: Where the database lives, if not in the data directory.
 DATABASE_URL_ENV = "GROUNDSCRIBE_DATABASE_URL"
 
+#: The database password, given apart from the URL. A password inside a URL
+#: has to be percent-encoded, and one that is not (``@``, ``/``, ``#``) silently
+#: becomes a different host or database. Given here it is used as it is.
+DATABASE_PASSWORD_ENV = "GROUNDSCRIBE_DATABASE_PASSWORD"
+
 #: Where content-addressed artefact bytes are written, if not in the data directory.
 BLOB_ROOT_ENV = "GROUNDSCRIBE_BLOB_ROOT"
 
-#: Where encryption keys live, if not in the data directory: beside the data
-#: they protect, never inside it.
+#: Where encryption keys live, if not in ``keys/`` inside the data directory.
+#: The default keeps them next to the data so nothing has to be configured;
+#: pointing this elsewhere is what keeps a copy of the data directory from
+#: carrying the keys that decrypt it.
 KEY_ROOT_ENV = "GROUNDSCRIBE_KEY_ROOT"
 
 #: Set to turn on encryption at rest for stored artefact content.
@@ -73,9 +80,20 @@ def database_url() -> str:
     if url is None:
         return f"{_SQLITE_FILE_PREFIX}{data_dir() / DATABASE_FILENAME}"
     location = url.removeprefix(_SQLITE_FILE_PREFIX)
-    if location == url or not location or location.startswith(("/", ":memory:")):
+    if location == url:
+        return _with_password(url)
+    if not location or location.startswith(("/", ":memory:")):
         return url
     return f"{_SQLITE_FILE_PREFIX}{local_path(location)}"
+
+
+def _with_password(url: str) -> str:
+    """``url`` carrying the separately configured password, if there is one."""
+    # Not ``_setting``: a password may begin or end with a space.
+    password = os.environ.get(DATABASE_PASSWORD_ENV, "")
+    if not password or make_url(url).get_backend_name() == "sqlite":
+        return url
+    return make_url(url).set(password=password).render_as_string(hide_password=False)
 
 
 def blob_root() -> Path:
@@ -126,6 +144,7 @@ JOB_HANDLERS: dict[str, JobHandler] = {}
 
 __all__ = [
     "BLOB_ROOT_ENV",
+    "DATABASE_PASSWORD_ENV",
     "DATABASE_URL_ENV",
     "ENCRYPT_BLOBS_ENV",
     "JOB_HANDLERS",

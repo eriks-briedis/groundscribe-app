@@ -53,19 +53,23 @@ class Passwords:
             return False
 
 
-def check_password(password: str, *, login: str) -> None:
-    """Refuse a password that breaks the rules.
+def check_password(password: str, *, login: str, field: str = "password") -> None:
+    """Refuse a password that breaks the rules, naming the input it arrived in.
 
     Length is the only requirement, apart from not repeating the sign-in name.
     Composition rules are left out on purpose: they make passwords harder to
     remember without making them harder to guess.
     """
     if len(password) < MIN_PASSWORD_LENGTH:
-        raise InvalidInput(f"The password must be at least {MIN_PASSWORD_LENGTH} characters long.")
+        raise InvalidInput(
+            f"The password must be at least {MIN_PASSWORD_LENGTH} characters long.", field=field
+        )
     if len(password) > MAX_PASSWORD_LENGTH:
-        raise InvalidInput(f"The password must be at most {MAX_PASSWORD_LENGTH} characters long.")
+        raise InvalidInput(
+            f"The password must be at most {MAX_PASSWORD_LENGTH} characters long.", field=field
+        )
     if password.lower() == login.lower():
-        raise InvalidInput("The password must not be the same as the sign-in name.")
+        raise InvalidInput("The password must not be the same as the sign-in name.", field=field)
 
 
 __all__ = ["MAX_PASSWORD_LENGTH", "MIN_PASSWORD_LENGTH", "Passwords", "check_password"]

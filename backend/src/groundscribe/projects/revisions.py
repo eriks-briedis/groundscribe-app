@@ -13,7 +13,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from groundscribe.accounts.errors import NotFound
+from groundscribe.accounts.errors import InvalidInput, NotFound
 from groundscribe.document import Document, parse
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.domain.models import ArtifactSnapshot
@@ -22,6 +22,8 @@ from groundscribe.projects.enums import RevisionKind
 from groundscribe.projects.models import Project, Revision
 from groundscribe.storage.blob_store import BlobStorage
 from groundscribe.storage.snapshot_store import SnapshotStore
+
+MAX_NAME_LENGTH = 80
 
 
 class RevisionLog:
@@ -44,6 +46,17 @@ class RevisionLog:
         if found is None:
             raise NotFound("No such revision.")
         return found
+
+    def name(self, revision: Revision, name: str | None) -> None:
+        """Give the revision a name, or clear it with ``None``."""
+        if name is not None:
+            name = name.strip()
+            if not name or len(name) > MAX_NAME_LENGTH:
+                raise InvalidInput(
+                    f"A version name must be 1 to {MAX_NAME_LENGTH} characters long.",
+                    field="name",
+                )
+        revision.name = name
 
     def newest_first(self, project: Project) -> list[Revision]:
         return list(
@@ -117,4 +130,4 @@ def _follow(project: Project, prepared: Prepared, now: datetime) -> None:
         project.title = prepared.title
 
 
-__all__ = ["RevisionLog"]
+__all__ = ["MAX_NAME_LENGTH", "RevisionLog"]

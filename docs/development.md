@@ -35,12 +35,15 @@ npm --prefix frontend run dev
 | Tests (web) | `npm --prefix frontend test` |
 | Build (web) | `npm --prefix frontend run build` |
 | End to end, in a browser | `npm --prefix e2e run test:e2e` |
-
 | Installed package migrates and serves | `scripts/check_installed_wheel.sh` |
 | Container builds and answers | `docker compose up -d --build`, then open <http://localhost:8000> |
+| Tests (backend) on PostgreSQL | `GROUNDSCRIBE_TEST_DATABASE_URL=... uv run pytest --no-cov` (see [Backend tests](#backend-tests)) |
 
-CI (`.github/workflows/ci.yml`) runs all of them on every push and pull
-request.
+CI (`.github/workflows/ci.yml`) runs all of them on every pull request and on
+every push to `main`.
+
+`.pre-commit-config.yaml` pins the same ruff as `uv.lock`. When the lockfile's
+ruff changes, change the hook's `rev` with it.
 
 To run the application the way an installation does, in one process and from
 the built web app, see [installation.md](installation.md):
@@ -73,13 +76,29 @@ Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):
 `project_helpers.py` calls the project routes as a browser does
 (`create_project`, `open_document`, `saved`).
 
-Model calls are scripted with `FakeLLMClient` (`llm_helpers.py`): a test states
-what the model answers for a given call and asserts on what was sent.
+Model calls are scripted with `FakeLLMClient`, which is part of the package
+(`groundscribe.llm.fake`); `llm_helpers.py` in the tests builds the generator
+and recorder around it. A test states what the model answers for a given call
+and asserts on what was sent.
 
-The suite runs on SQLite. Set `GROUNDSCRIBE_TEST_DATABASE_URL` to run the
-engine fixtures against another database instead, for example
-`postgresql+psycopg://groundscribe:change-me@localhost:5432/groundscribe_test`;
-use a database kept for tests, because its rows are deleted.
+The suite runs on SQLite by default. Set `GROUNDSCRIBE_TEST_DATABASE_URL` to
+run every engine fixture on PostgreSQL instead. Use a database kept for tests:
+its tables are dropped and created again at the start of a run, and emptied
+after each test. A throwaway one in Docker:
+
+```sh
+docker run --detach --name groundscribe-test-db --publish 127.0.0.1:55432:5432 \
+  --env POSTGRES_USER=groundscribe --env POSTGRES_PASSWORD=test-only \
+  --env POSTGRES_DB=groundscribe_test postgres:17-alpine
+GROUNDSCRIBE_TEST_DATABASE_URL='postgresql+psycopg://groundscribe:test-only@127.0.0.1:55432/groundscribe_test' \
+  uv run pytest --no-cov
+docker rm --force --volumes groundscribe-test-db
+```
+
+A test of something only SQLite does asks for the `sqlite_only` fixture and is
+skipped there. Tests of rules that must hold under concurrency
+(`test_account_races.py`) run real threads against the database, and are the
+reason to run the suite on PostgreSQL after touching anything in `accounts`.
 
 ### Routes that serve a user's data
 
@@ -134,8 +153,9 @@ export async function listSessions(): Promise<Session[]> {
 ```
 
 A failure is thrown as an `ApiError` with the HTTP `status`, the server's
-`detail` as a sentence, the `field` a validation error names, and `retryAfter`
-seconds when the server sent `Retry-After`. The client itself sends the CSRF
+`detail` as a sentence, the `field` the refusal names (the server sends one
+when a refusal is about a single input), and `retryAfter` seconds when the
+server sent `Retry-After`. The client itself sends the CSRF
 header, reports a 401 to the session (which returns the person to sign-in),
 and repeats a GET once when the server answers 503.
 
@@ -169,7 +189,7 @@ npm --prefix e2e run test:e2e
 ```
 
 The Playwright configuration starts everything itself through
-`e2e/start-stack.sh`: it migrates a new SQLite database in a temporary
+`e2e/start-stack.sh` (any bash from 3.2 on): it migrates a new SQLite database in a temporary
 directory and runs the API on port 8041 and the web app on port 5185, so a run
 never touches your development data or servers. Both ports must be free.
 The temporary directory is removed when the run ends.

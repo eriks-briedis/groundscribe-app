@@ -8,7 +8,9 @@ other than GET, HEAD and OPTIONS), signed in or not:
   header. Another site can make the browser send the cookie, but cannot read
   it, so it cannot produce the header.
 - **Origin.** When the browser states where the request came from, that must be
-  the host the request was sent to.
+  where the request was sent: the same scheme, host and port. The scheme
+  counts because a page served over plain HTTP on the same host can be written
+  by anyone on the network path.
 
 The session cookie is also ``SameSite=Lax``, which already keeps it off
 cross-site POSTs in current browsers. These checks do not depend on that.
@@ -23,7 +25,7 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
 from groundscribe.accounts.tokens import new_token
-from groundscribe.api.http import request_host, wants_secure_cookies
+from groundscribe.api.http import request_host, request_scheme, wants_secure_cookies
 
 CSRF_COOKIE = "groundscribe_csrf"
 CSRF_HEADER = "X-CSRF-Token"
@@ -44,7 +46,7 @@ def csrf_refusal(request: Request) -> Response | None:
     if request.method in SAFE_METHODS:
         return None
     origin = request.headers.get("origin")
-    if origin is not None and urlsplit(origin).netloc.lower() != request_host(request).lower():
+    if origin is not None and not _is_own_origin(request, origin):
         return _refuse(WRONG_ORIGIN)
     cookie = request.cookies.get(CSRF_COOKIE)
     header = request.headers.get(CSRF_HEADER)
@@ -68,6 +70,18 @@ def ensure_csrf_cookie(request: Request, response: Response) -> None:
         # Readable by the web app's scripts: repeating it in a header is the check.
         httponly=False,
         samesite="lax",
+    )
+
+
+def _is_own_origin(request: Request, origin: str) -> bool:
+    """Whether ``origin`` is the scheme, host and port this request was sent to."""
+    stated = urlsplit(origin)
+    # An installation told that it is reached over HTTPS only (secure cookies)
+    # is, whatever scheme its proxy speaks to it.
+    scheme = "https" if wants_secure_cookies(request) else request_scheme(request)
+    return (stated.scheme.lower(), stated.netloc.lower()) == (
+        scheme,
+        request_host(request).lower(),
     )
 
 

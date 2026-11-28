@@ -83,6 +83,15 @@ class SessionStore:
         ).first()
         return None if found is None else (found[0], found[1])
 
+    def is_live(self, session_id: str) -> bool:
+        """Whether the session with this id is still one a request would be let in with."""
+        found = self._session.scalar(
+            select(UserSession.id)
+            .join(User, User.id == UserSession.user_id)
+            .where(UserSession.id == session_id, User.disabled_at.is_(None), *self._live())
+        )
+        return found is not None
+
     def touch(self, session_id: str) -> None:
         self._session.get_one(UserSession, session_id).last_seen_at = self._clock()
 
@@ -137,4 +146,19 @@ def authenticate(runtime: AccountRuntime, token: str) -> Identity | None:
     return Identity(user=user, session_id=row.id)
 
 
-__all__ = ["TOUCH_INTERVAL", "Identity", "OpenedSession", "SessionStore", "authenticate"]
+def session_is_live(runtime: AccountRuntime, session_id: str) -> bool:
+    """Whether a session opened earlier still stands: for work that outlives a request."""
+    with runtime.read_transaction() as session:
+        return SessionStore(
+            session, settings=runtime.account_settings, clock=runtime.clock
+        ).is_live(session_id)
+
+
+__all__ = [
+    "TOUCH_INTERVAL",
+    "Identity",
+    "OpenedSession",
+    "SessionStore",
+    "authenticate",
+    "session_is_live",
+]

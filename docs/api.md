@@ -19,19 +19,27 @@ setup links and throttling.
 
 Every request that is not a GET, HEAD or OPTIONS must repeat the
 `groundscribe_csrf` cookie in an `X-CSRF-Token` header, and if it carries an
-`Origin` header, that origin must be the application's own. `GET /auth/status`
-sets the cookie if it is missing, so a client starts there.
+`Origin` header, that origin must be the application's own: scheme, host and
+port. `GET /auth/status` sets the cookie if it is missing, so a client starts
+there.
+
+Every response carries `Cache-Control: no-store` and
+`X-Content-Type-Options: nosniff`. A request body may be at most 3 MB. The
+application serves no interactive documentation pages: the contract is the
+file named above.
 
 ## Errors
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>"}` | The message is written for the person at the screen |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`) |
+| 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
-| 422 | `{"detail": "<message>"}` | A rule was broken: a password too short, a document that does not validate |
-| 429 | `{"detail"}` and `Retry-After` | Sign-in is paused after failed attempts |
+| 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
+| 413 | `{"detail"}` | The request body is over 3 MB |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`) |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -46,11 +54,11 @@ sets the cookie if it is missing, so a client starts there.
 
 | Route | Does |
 |---|---|
-| `GET /auth/status` | Who is signed in, and whether first-run setup is still needed |
+| `GET /auth/status` | Who is signed in, whether first-run setup is still needed, and the installation's lifetimes (`session_idle_days`, `setup_link_hours`) |
 | `POST /auth/sign-in` | Starts a session |
 | `POST /auth/sign-out` | Ends the current session |
-| `POST /auth/password` | Changes the signed-in user's password |
-| `GET /auth/sessions` | Lists the user's own sessions |
+| `POST /auth/password` | Changes the signed-in user's password; wrong current passwords are counted and paused like failed sign-ins |
+| `GET /auth/sessions` | Lists the user's own sessions, each with when it was last used and when it ends at the latest (`expires_at`) |
 | `DELETE /auth/sessions/{session_id}` | Ends one of them |
 | `POST /auth/sessions/revoke-others` | Ends all but the current one |
 | `POST /setup/admin` | Creates the first administrator; works once |
@@ -62,10 +70,10 @@ sets the cookie if it is missing, so a client starts there.
 | Route | Does |
 |---|---|
 | `GET /admin/users` | Lists accounts |
-| `POST /admin/users` | Creates an account and returns its setup link token, once |
-| `POST /admin/users/{user_id}/disable` | Stops the account signing in |
+| `POST /admin/users` | Creates an account and returns its setup link token, once, with its `purpose` (`setup`) |
+| `POST /admin/users/{user_id}/disable` | Stops the account signing in, and ends its sessions and unused links |
 | `POST /admin/users/{user_id}/enable` | Lets it sign in again |
-| `POST /admin/users/{user_id}/reset` | Issues a password-reset link token |
+| `POST /admin/users/{user_id}/reset` | Issues a password-reset link token (`purpose` is `reset`, or `setup` if no password was ever set); 409 for the administrator's own account |
 
 No admin route returns anything a user has written.
 
@@ -74,7 +82,7 @@ No admin route returns anything a user has written.
 | Route | Does |
 |---|---|
 | `GET /jobs/{job_id}` | The state of one of the user's background jobs |
-| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID` |
+| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid |
 
 ### Projects
 

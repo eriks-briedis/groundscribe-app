@@ -10,10 +10,19 @@ avoid one directory holding every blob.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import os
+import re
+import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
+
+#: A content address: a SHA-256, in lower-case hex.
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,13 @@ class BlobStorage(Protocol):
 
 
 def _location_for(digest: str) -> str:
+    """Where the blob for ``digest`` lives under the root.
+
+    Refuses anything that is not a content address: the digest becomes a path,
+    and a caller-supplied string that is not one must never choose a file.
+    """
+    if not _DIGEST.match(digest):
+        raise ValueError(f"{digest!r} is not a content address")
     return f"{digest[:2]}/{digest[2:]}"
 
 
@@ -86,13 +102,13 @@ class BlobStore:
         """
         location = _location_for(digest)
         path = self._root / location
-        if not path.exists():
+        if path.exists():
+            # Marked as just used, so pruning leaves alone a blob that a
+            # transaction still open is about to refer to again.
+            os.utime(path)
+        else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            # Write to a temp file then atomically rename, so a crash mid-write
-            # never leaves a partial blob under a valid content address.
-            tmp = path.with_suffix(".tmp")
-            tmp.write_bytes(payload)
-            tmp.rename(path)
+            _write_whole(path, payload)
         return BlobRef(content_hash=digest, location=location, size=len(payload))
 
     def get(self, digest: str) -> bytes:
@@ -101,6 +117,29 @@ class BlobStore:
         if not path.exists():
             raise KeyError(digest)
         return path.read_bytes()
+
+    def digests(self) -> Iterator[str]:
+        """The address of every blob in the store, in no particular order."""
+        for path in self._root.glob("??/*"):
+            digest = path.parent.name + path.name
+            if _DIGEST.match(digest):
+                yield digest
+
+    def last_used(self, digest: str) -> datetime:
+        """When the blob was last written or put again; ``KeyError`` if absent."""
+        try:
+            modified = (self._root / _location_for(digest)).stat().st_mtime
+        except FileNotFoundError:
+            raise KeyError(digest) from None
+        return datetime.fromtimestamp(modified, tz=UTC)
+
+    def delete(self, digest: str) -> None:
+        """Remove the blob under ``digest``, if it is there.
+
+        Nothing in the store knows who refers to a blob; the caller does (see
+        :mod:`groundscribe.storage.prune`).
+        """
+        (self._root / _location_for(digest)).unlink(missing_ok=True)
 
     def verify(self, digest: str) -> bool:
         """True iff the stored bytes still hash to ``digest``.
@@ -113,6 +152,27 @@ class BlobStore:
         except KeyError:
             return False
         return content_hash(stored) == digest
+
+
+def _write_whole(path: Path, payload: bytes) -> None:
+    """Put ``payload`` at ``path`` so that the file is there complete or not at all.
+
+    Written to a temporary file of this call's own, flushed to disk, then moved
+    into place. One temporary name shared by every writer of the same content
+    would let two of them write over each other and let the first rename expose
+    what the second had only half written.
+    """
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name)
+        raise
 
 
 __all__ = ["BlobRef", "BlobStorage", "BlobStore", "content_hash"]

@@ -11,8 +11,15 @@ job that takes minutes blocks other writers for milliseconds. The worker follows
 the same rule: claiming, heartbeating, emitting an event and finishing are each
 a transaction of their own.
 
-**Handlers must not block the event loop.** The heartbeat that keeps a running
-job's lease alive is a task on the same loop; slow synchronous work belongs in
+**The worker's database work is synchronous, so it owns its event loop.** Every
+claim, heartbeat and event is a blocking call, and on a busy database one can
+wait as long as the busy timeout. A worker therefore never shares a loop with
+anything that must stay responsive: ``groundscribe worker run`` gives it the
+process's loop, and a server runs it through :class:`WorkerThread`, on a loop
+and a thread of its own.
+
+**Handlers should not block that loop for long.** The heartbeat that keeps a
+running job's lease alive is a task on it; slow synchronous work belongs in
 ``asyncio.to_thread``.
 """
 
@@ -22,6 +29,7 @@ import asyncio
 import contextlib
 import logging
 import signal
+import threading
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
@@ -331,6 +339,58 @@ def _correlation(job: schemas.Job) -> Correlation:
     return Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id)
 
 
+class WorkerThread:
+    """A worker on an event loop of its own, in a thread of its own.
+
+    How a server runs a worker in its process: whatever the worker waits for,
+    the server's loop keeps answering requests.
+    """
+
+    def __init__(self, worker: Worker) -> None:
+        self._worker = worker
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._started = threading.Event()
+        # A daemon, so a job that ignores its interruption cannot keep a
+        # stopping process alive.
+        self._thread = threading.Thread(
+            target=self._run, name=f"worker-{worker.worker_id}", daemon=True
+        )
+        self._log = event_logger(__name__)
+
+    def start(self) -> None:
+        """Start the worker and return once its loop is running."""
+        self._thread.start()
+        self._started.wait()
+
+    def stop(self) -> None:
+        """Ask the worker to stop; asked twice, interrupt the job in hand."""
+        loop = self._loop
+        if loop is not None and not loop.is_closed():
+            # The worker's state belongs to its loop, so the request is made there.
+            loop.call_soon_threadsafe(self._worker.stop)
+
+    def join(self, timeout: float | None = None) -> bool:
+        """Wait for the worker to finish; whether it has."""
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
+
+    def _run(self) -> None:
+        try:
+            asyncio.run(self._serve())
+        except Exception as exc:
+            # Nothing awaits this thread while the server is up, so a worker
+            # that dies has to say so itself.
+            self._log.error("worker.crashed", exception=exc)
+        finally:
+            self._started.set()
+
+    async def _serve(self) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._started.set()
+        # Signals belong to the process's main thread, which is the server's.
+        await self._worker.run_forever(install_signal_handlers=False)
+
+
 __all__ = [
     "DEFAULT_HEARTBEAT_SECONDS",
     "DEFAULT_RECOVER_SECONDS",
@@ -339,4 +399,5 @@ __all__ = [
     "JobOutcome",
     "UnknownJobKind",
     "Worker",
+    "WorkerThread",
 ]

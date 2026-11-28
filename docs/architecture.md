@@ -15,8 +15,8 @@ The parts share one database and one content store:
 
 **One process by default.** `groundscribe serve` migrates the database and then
 runs all three in a single process: the API mounted under `/api`, the built web
-app everywhere else, and the worker as a task on the server's event loop. This
-is what the container runs.
+app everywhere else, and the worker in a thread of its own. This is what the
+container runs.
 
 The parts can also run apart. `groundscribe serve --no-worker` with one or more
 `groundscribe worker run` processes moves the jobs out of the serving process.
@@ -25,7 +25,13 @@ which serves the web app and proxies `/api` to the API with the prefix removed.
 The API's own routes therefore have no `/api` prefix in either arrangement, and
 one build of the web app works in both.
 
-This page describes what exists today. It grows as features are added.
+This page describes the code that exists today. Not all of it is reachable
+yet: accounts are complete from the browser to the database; projects,
+documents and version history exist in the API, and their editor screens are
+being built; the job queue, the model clients and the provenance record exist
+and are tested, but no feature enqueues a job or calls a model yet. Model
+connections, uploaded sources, drafting, claim checking and export are
+planned. The page grows as features are added.
 
 ## Backend packages
 
@@ -33,7 +39,9 @@ All under `backend/src/groundscribe/`.
 
 | Package | Responsibility |
 |---|---|
-| `db` | Engine and session set-up, transaction helpers, column types |
+| `config` | Reading a checkout's `.env` file into the environment |
+| `db` | Engine and session set-up, transaction helpers, column types, the lock for rules that span rows |
+| `domain` | The table every stored piece of content has a row in (`ArtifactSnapshot`) and its types |
 | `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
 | `document` | Reading the article document: validation, plain text, annotations, diff |
@@ -47,6 +55,7 @@ All under `backend/src/groundscribe/`.
 | `api` | HTTP application, dependencies, contract export |
 | `app` | Wiring: builds the runtime the API and worker share; runs migrations |
 | `paths` | Where files are found: the data directory, and what ships with the code |
+| `prose` | What a sentence, a paragraph and a word are, for the claim checking that is planned |
 | `cli` | The `groundscribe` command |
 
 ## Database
@@ -67,18 +76,44 @@ start of a writing transaction, so concurrent writers queue instead of failing
 midway. **Transactions are kept short.** No transaction is ever held open
 across a model call (see *Jobs*).
 
+Timestamps are stored with their zone (`TIMESTAMP WITH TIME ZONE` on
+PostgreSQL) and are always UTC in the code.
+
+A rule about several rows ("exactly one first administrator", "at least one
+administrator who can sign in", "at most five password checks") cannot be held
+by a row lock. Such a rule is checked and written under `db.serialise`, which
+lets one transaction at a time through: an advisory lock on PostgreSQL, the
+write lock a writing transaction already holds on SQLite. A unique constraint
+that still refuses a row, because two requests made the same thing at once, is
+answered with 409.
+
+The test suite runs on either database
+([development.md](development.md#backend-tests)); CI runs it on both.
+
 ## Content store
 
-Bytes (uploaded originals, document revisions, model requests and responses)
-are stored once under their SHA-256 hash in the blob store. A *snapshot* row
-points at a blob and records its type, size and parent. Snapshots are
-write-once: a change is a new snapshot, which is what makes version history and
-restore cheap.
+Bytes are stored once under their SHA-256 hash in the blob store. Today those
+are document revisions; the provenance recorder stores model requests and
+responses the same way, and uploaded sources are planned to be. A *snapshot*
+row points at a blob and records its type and size. Snapshots are write-once:
+a change is a new snapshot, which is what makes version history and restore
+cheap.
 
-Setting `GROUNDSCRIBE_ENCRYPT_BLOBS` encrypts blobs at rest. Small secrets,
-such as a user's model API key, are always encrypted with a separate key
-(`SecretBox`). Keys live in the key root or are supplied by environment
-variable, and several keys can be listed to rotate them.
+A blob is written to a temporary file of its own, flushed to disk and moved
+into place, so the same content saved twice at once is stored once and whole.
+Nothing deletes a blob when its snapshot row goes, because another row may
+share it; `groundscribe storage prune` removes the ones no row names (and
+never one written or used in the last hour, which a save still in progress may
+be about to name).
+
+Setting `GROUNDSCRIBE_ENCRYPT_BLOBS` encrypts blobs at rest. `SecretBox`
+encrypts small secrets for a database column with a separate key; it is there
+for the model API keys of the planned model connections, and nothing stores
+one yet. Keys live in the key root or are supplied by environment variable,
+and several keys can be listed to rotate them. The key root defaults to
+`keys/` inside the data directory, next to what the keys protect; keeping it
+elsewhere is what makes a copy of the data unreadable on its own
+([installation.md](installation.md#3-where-data-lives-backup-and-restore)).
 
 ## The article document
 
@@ -158,7 +193,8 @@ heading, else how the text begins.
 
 **Deleting** a project deletes its revisions. Jobs and operations that named
 the project stay, with the project cleared. Stored bytes are content-addressed
-and may be shared, so they are left in place.
+and may be shared, so they are left in place until someone runs
+`groundscribe storage prune`.
 
 **Comparing** two revisions (`document.diff`) pairs blocks by id, then pairs
 the rest by their text, and marks each block unchanged, changed, added, removed
@@ -182,28 +218,52 @@ Slow work runs in the worker, not in a request.
   the result in another. Editing therefore never waits on a model.
 - **Events.** Progress is appended to `job_events` and streamed to the browser
   as server-sent events from `GET /jobs/{id}/events`, to the job's owner only.
+  A stream is one long response, so it re-checks every few seconds that the
+  session it was opened with still stands, and ends when it does not.
+- **Threads.** The worker's database work is synchronous and can wait on a
+  lock for as long as the busy timeout. Inside `serve` the worker therefore
+  runs on an event loop of its own in a thread of its own
+  (`jobs.worker.WorkerThread`), so a handler, or a claim that is waiting for a
+  lock, never stops the server answering requests. The event stream, which
+  does live on the server's loop, makes each of its reads in a worker thread.
 
 ## Models
 
 `llm.protocol.LLMClient` is the one interface every model client implements:
 `complete` and `stream` over a provider-neutral request and response. A client
 is constructed from explicit arguments only (base URL, optional key, model);
-nothing is read from the environment, and there is no default provider.
+nothing is read from the environment, including proxy variables, and no client
+has a default address. `llm.factory.build_client` builds one from an API type
+and what the user entered. [models.md](models.md) is the full description.
 
 Clients by API dialect:
 
-| Dialect | Client |
+| API type | Client |
 |---|---|
-| OpenAI-compatible Chat Completions | `llm.adapters.openai.OpenAIClient` |
-| Ollama native API | `llm.adapters.ollama.OllamaClient` |
+| `openai_compatible`: Chat Completions | `llm.adapters.openai.OpenAIClient` |
+| `anthropic`: Messages API | `llm.adapters.anthropic.AnthropicClient` |
+| `ollama`: native API | `llm.adapters.ollama.OllamaClient` |
+
+All three share `llm.endpoint`: the base URL and key are validated, redirects
+are never followed, waits are bounded, and whatever an endpoint sends back is
+truncated and has the key removed before it can enter an error message.
+Listing models is optional and lives in its own protocol
+(`llm.capabilities.ModelLister`).
+
+`llm.connection_test.test_connection` probes a client with at most five small
+model calls and reports, per capability, whether drafting, structured output,
+streaming and the model list work. It stores nothing.
 
 `llm.generation.StructuredGenerator` turns a prompt template plus a Pydantic
 schema into a validated object. It supports three structured-output modes,
-because OpenAI-compatible endpoints differ in what they honour: a native JSON
-schema, JSON mode, and *prompted* (the schema is written into the prompt and
-the reply is parsed). An invalid reply goes through a short repair ladder:
-retry with the validation errors, then a constrained repair prompt, then
-failure. A refusal, a truncated reply or a rejected schema is never retried.
+because endpoints differ in what they honour: a native JSON schema, JSON mode,
+and *prompted* (the schema is written into the prompt and the reply is
+parsed). An invalid reply goes through a short repair ladder: retry with the
+rejected answer and its validation errors, then a constrained repair prompt,
+then failure. A refusal, a truncated reply, an empty reply or a refused
+request (400, 401, 403, 404, 422) is never retried. A failed connection, a
+rate limit or a server error is retried with a doubling wait, and a read
+timeout at most once.
 
 `llm.fake.FakeLLMClient` is a scripted client for tests; the test suite never
 calls a real model.
@@ -242,13 +302,14 @@ through the `CurrentUser` and `AdminUser` dependencies.
 **Forgery protection.** The same guard refuses any request that is not a GET,
 HEAD or OPTIONS unless it repeats the `groundscribe_csrf` cookie in an
 `X-CSRF-Token` header and, when the browser sends `Origin`, that origin is the
-application's own host. This applies to public paths too.
+application's own: scheme, host and port. This applies to public paths too.
 
 **Flows that hash a password own their transactions.** Hashing is slow on
 purpose, so sign-in, first-run setup, link redemption and password change read
-what they need, hash with no transaction open, and then write. Sign-in also has
-to record a failed attempt even though the request is refused, which a
-request-scoped transaction would roll back.
+what they need, hash with no transaction open, and then write. Sign-in and
+password change also count the attempt in a transaction of its own *before*
+the password is checked, so guesses sent at the same moment cannot all slip
+under the limit, and so the count survives the refusal.
 
 **The ownership rule.** Every table that holds a user's material has a
 `user_id` foreign key to `users`. A request loads such a row only through
@@ -272,9 +333,20 @@ through `SessionDep`, which commits when the handler returns and rolls back if
 it raises. Every path outside the public list passes through the access check,
 so a route added later is protected by default.
 
-A refusal is `{"detail": "<message>"}` with the status the reason earns. A body
-that fails validation is 422 with a list of `{loc, msg, type}`; the offending
-input is never echoed, because the input to these routes includes passwords.
+A refusal is `{"detail": "<message>"}` with the status the reason earns, plus
+`"field": "<name>"` when it is about one input, so a form can put the message
+beside it. A body that does not have the route's shape is 422 with a list of
+`{loc, msg, type}`; the offending input is never echoed, because the input to
+these routes includes passwords.
+
+The same guard that checks access gives every response `Cache-Control:
+no-store` and `X-Content-Type-Options: nosniff`, and answers 503 with
+`Retry-After` when the database is busy, wherever in the request that
+happens. A request body over 3 MB is refused with 413 as its bytes arrive,
+before anything parses it (`api.body_limit`).
+
+The application serves no `/docs`, `/redoc` or `/openapi.json`: those pages
+describe every route and load their scripts from another site.
 
 The OpenAPI document is exported to `contracts/openapi.json` and kept under
 version control; the web app's types are generated from it. [api.md](api.md)
@@ -298,9 +370,9 @@ is a short tour of the routes.
   `Referrer-Policy: same-origin`. A signed-out visitor gets the page, the page
   asks the API who is signed in, and the web app sends them to sign-in.
 
-The worker starts with the server and stops with it. On shutdown the job in
-hand is given a few seconds to finish; one that needs longer is handed back to
-the queue and runs again on the next start.
+The worker starts with the server and stops with it, in its own thread (see
+*Jobs*). On shutdown the job in hand is given a few seconds to finish; one that
+needs longer is handed back to the queue and runs again on the next start.
 
 **Files that ship with the application.** The migrations (`backend/alembic`)
 and prompt templates (`prompts`) are edited in the checkout and copied into the
@@ -310,8 +382,9 @@ command works from any directory, installed or not.
 
 **The data directory.** The database, the blob root and the key root default to
 `groundscribe.db`, `blobs/` and `keys/` under one directory
-(`GROUNDSCRIBE_DATA_DIR`): `var/` in a checkout, `/data` in the container. Each
-can still be set on its own.
+(`GROUNDSCRIBE_DATA_DIR`): `var/` in a checkout, `/data` in the container,
+`~/.local/share/groundscribe` for a package installed on its own. Each can
+still be set on its own.
 
 ## Web app
 
@@ -321,7 +394,9 @@ can still be set on its own.
 |---|---|
 | `api/` | The only place that talks to the network: one client, and typed functions per area |
 | `app/` | Router, route table and guards, session, header, page layouts, theme |
-| `screens/` | One folder per area (`auth/`, `settings/`, `admin/`), one file per screen |
+| `screens/` | One folder per area (`auth/`, `settings/`, `admin/`, `projects/`, `editor/`, and `shared/` for what forms have in common), one file per screen |
+| `editor/` | The rich-text editor: its schema, annotations and anchors, commands, toolbar, and conversion to and from Markdown |
+| `dev/` | Pages served in development only: the gallery of primitives and an editor playground |
 | `ui/` | Form controls, dialog, banner, badges, tabs, table, icons |
 | `components/` | Larger shared pieces |
 | `styles/` | Design tokens (`tokens.css`), base styles, prose and highlight styles |

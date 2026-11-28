@@ -10,13 +10,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 from groundscribe.document.diff import Change, Granularity, Op
 from groundscribe.projects.enums import RevisionKind
 
-Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-RevisionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+#: A bound on free text, far above any valid value. The real rules for a title
+#: and a version name live in the projects package, which answers with a
+#: sentence and the name of the input.
+Text = Annotated[str, Field(max_length=1024)]
 Etag = Annotated[str, StringConstraints(max_length=128)]
 
 
@@ -51,12 +53,12 @@ class RevisionDetail(RevisionOut):
 
 
 class CreateProjectRequest(BaseModel):
-    title: Title | None = None
+    title: Text | None = None
     document: dict[str, Any] | None = None
 
 
 class RenameProjectRequest(BaseModel):
-    title: Title
+    title: Text
 
 
 class OpenedDocument(BaseModel):
@@ -94,7 +96,7 @@ class SaveConflict(BaseModel):
 
 class NameRevisionRequest(BaseModel):
     #: ``null`` clears the name.
-    name: RevisionName | None
+    name: Text | None
 
 
 class RestoreRevisionRequest(BaseModel):

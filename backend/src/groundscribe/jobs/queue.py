@@ -134,14 +134,6 @@ class JobQueue:
     def get(self, job_id: str) -> Job | None:
         return self._session.get(Job, job_id)
 
-    def pending_count(self) -> int:
-        """How many jobs are waiting."""
-        return int(
-            self._session.execute(
-                select(func.count()).select_from(Job).where(Job.status == JobStatus.PENDING)
-            ).scalar_one()
-        )
-
     # ------------------------------------------------------------------
     # Claiming and running
     # ------------------------------------------------------------------

@@ -6,8 +6,10 @@ import itertools
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from groundscribe.db import TransactionFactory, session_factory, transaction
 from groundscribe.jobs.queue import JobQueue
 
 START = datetime(2026, 3, 4, 12, 0, 0, tzinfo=UTC)
@@ -30,6 +32,12 @@ class Clock:
 def id_factory(prefix: str = "id") -> Callable[[], str]:
     counter = itertools.count(1)
     return lambda: f"{prefix}-{next(counter)}"
+
+
+def transactions(engine: Engine) -> TransactionFactory:
+    """Short committed transactions on ``engine``: what a runtime hands a worker."""
+    factory = session_factory(engine)
+    return lambda: transaction(factory)
 
 
 def make_queue(session: Session, clock: Clock | None = None) -> JobQueue:

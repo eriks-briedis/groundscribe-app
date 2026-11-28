@@ -22,7 +22,8 @@ export GROUNDSCRIBE_KEY_ROOT="$data/keys"
 pids=()
 stop() {
   trap - INT TERM EXIT
-  kill "${pids[@]}" 2>/dev/null || true
+  # Written this way because bash before 4.4 treats an empty array as unset.
+  kill ${pids[@]+"${pids[@]}"} 2>/dev/null || true
   wait 2>/dev/null || true
   rm -rf "$data"
 }
@@ -37,4 +38,13 @@ pids+=($!)
 (cd frontend && exec node node_modules/vite/bin/vite.js) &
 pids+=($!)
 
-wait -n
+# Until any of them ends. A loop rather than `wait -n`, which the bash 3.2
+# that macOS ships does not have.
+running() {
+  for pid in "${pids[@]}"; do
+    kill -0 "$pid" 2>/dev/null || return 1
+  done
+}
+while running; do
+  sleep 1
+done

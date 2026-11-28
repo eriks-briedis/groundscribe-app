@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.engine import Engine
 
 from account_helpers import (
     ADMIN_PASSWORD,
     FIREFOX_ON_LINUX,
+    START,
     Browser,
     SteppedClock,
     enrol,
@@ -217,7 +220,31 @@ def test_a_user_sees_their_own_live_sessions_with_the_current_one_marked(
         ("Firefox on Linux", True),
         ("Chrome on macOS", False),
     ]
-    assert set(listed[0]) == {"id", "label", "created_at", "last_seen_at", "current"}
+    assert set(listed[0]) == {
+        "id",
+        "label",
+        "created_at",
+        "last_seen_at",
+        "expires_at",
+        "current",
+    }
+    assert listed[1]["expires_at"] == (START + timedelta(days=90)).isoformat().replace(
+        "+00:00", "Z"
+    )
+
+
+def test_status_states_the_lifetimes_the_installation_runs_with(
+    file_engine: Engine, tmp_path: Path
+) -> None:
+    settings = AccountSettings(
+        session_idle=timedelta(days=3), setup_token_lifetime=timedelta(hours=5)
+    )
+    runtime = make_runtime(file_engine, tmp_path, account_settings=settings)
+    visitor = Browser(create_app(runtime_factory=lambda: runtime, access_check=require_session))
+
+    status = visitor.get("/auth/status").json()
+
+    assert (status["session_idle_days"], status["setup_link_hours"]) == (3, 5)
 
 
 def test_a_user_can_end_one_of_their_other_sessions(

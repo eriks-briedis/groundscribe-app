@@ -13,7 +13,13 @@ Every stored event carries its position in the job's history, which is what
 SSE's ``Last-Event-ID`` needs: a reconnecting client resumes from what it saw.
 
 Each poll is a short transaction of its own, so a stream left open holds nothing
-between reads. Sleep is injected, so tests do not wait on a real clock.
+between reads, and each runs in a worker thread: the stream lives on the
+server's event loop, which a database read must never hold up. Sleep is
+injected, so tests do not wait on a real clock.
+
+A stream outlives the request that opened it, so the access check made then
+says nothing about now. Whoever opens one may pass ``may_watch``, which is asked
+again every ``recheck_seconds``; the stream ends when the answer is no.
 """
 
 from __future__ import annotations
@@ -31,6 +37,9 @@ from groundscribe.jobs.queue import JobQueue
 #: How long to wait between reads. Short enough to feel live, long enough that a
 #: browser left open on a finished job is not a load generator.
 DEFAULT_POLL_SECONDS = 0.5
+
+#: How often a stream asks whether its watcher may still watch.
+DEFAULT_RECHECK_SECONDS = 5.0
 
 Sleeper = Callable[[float], Awaitable[None]]
 
@@ -67,10 +76,14 @@ class JobEventStream:
         *,
         poll_seconds: float = DEFAULT_POLL_SECONDS,
         sleep: Sleeper | None = None,
+        may_watch: Callable[[], bool] | None = None,
+        recheck_seconds: float = DEFAULT_RECHECK_SECONDS,
     ) -> None:
         self._transaction = transaction
         self._poll = poll_seconds
         self._sleep = sleep or asyncio.sleep
+        self._may_watch = may_watch
+        self._recheck = recheck_seconds
 
     async def stream(self, job_id: str, *, after: int = -1) -> AsyncGenerator[ProgressEvent, None]:
         """Yield the job's events from ``after`` onwards, ending when it does.
@@ -79,11 +92,13 @@ class JobEventStream:
         position it saw and everything strictly newer follows. An unknown job
         yields nothing.
         """
-        status, events = self._read(job_id, after)
+        status, events = await asyncio.to_thread(self._read, job_id, after)
         if status is None:
             return
         yield status
 
+        clock = asyncio.get_running_loop().time
+        checked = clock()
         cursor = after
         while True:
             for event in events:
@@ -92,7 +107,11 @@ class JobEventStream:
             if status.data["terminal"]:
                 break
             await self._sleep(self._poll)
-            latest, events = self._read(job_id, cursor)
+            if self._may_watch is not None and clock() - checked >= self._recheck:
+                if not await asyncio.to_thread(self._may_watch):
+                    return
+                checked = clock()
+            latest, events = await asyncio.to_thread(self._read, job_id, cursor)
             if latest is None:
                 return
             status = latest
@@ -148,4 +167,4 @@ def _from_row(event: JobEvent) -> ProgressEvent:
     )
 
 
-__all__ = ["DEFAULT_POLL_SECONDS", "JobEventStream", "ProgressEvent"]
+__all__ = ["DEFAULT_POLL_SECONDS", "DEFAULT_RECHECK_SECONDS", "JobEventStream", "ProgressEvent"]

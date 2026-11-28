@@ -47,7 +47,7 @@ def test_the_list_shows_accounts_and_never_a_hash(
 def test_creating_an_account_returns_it_pending_with_a_one_time_token(admin: Browser) -> None:
     created = admin.create_user("Writer.Two", "  Writer Two ", "administrator")
 
-    assert set(created) == {"user", "setup_token", "expires_at"}
+    assert set(created) == {"user", "setup_token", "purpose", "expires_at"}
     assert created["user"] | {"id": "", "created_at": ""} == {
         "id": "",
         "created_at": "",
@@ -67,7 +67,7 @@ def test_a_sign_in_name_can_be_used_once_whatever_its_case(admin: Browser) -> No
     )
 
     assert again.status_code == 409
-    assert again.json() == {"detail": "That sign-in name is already in use."}
+    assert again.json() == {"detail": "That sign-in name is already in use.", "field": "login"}
 
 
 @pytest.mark.parametrize(
@@ -196,7 +196,7 @@ def test_a_reset_ends_sessions_but_the_password_works_until_the_link_is_used(
     response = admin.post(f"/admin/users/{writer['id']}/reset")
 
     assert response.status_code == 200
-    assert set(response.json()) == {"user", "setup_token", "expires_at"}
+    assert set(response.json()) == {"user", "setup_token", "purpose", "expires_at"}
     assert response.json()["user"]["status"] == "active"
     assert writer_browser.user() is None
     assert writer_browser.sign_in("writer", WRITER_PASSWORD).status_code == 200
@@ -247,3 +247,56 @@ def test_no_admin_route_returns_anything_but_account_records() -> None:
             f"{route.path} returns something other than an account record"
         )
     assert set(AdminUserOut.model_fields) == ACCOUNT_FIELDS
+
+
+def test_an_administrator_cannot_reset_their_own_account(admin: Browser) -> None:
+    me = admin.user()
+    assert me is not None
+
+    response = admin.post(f"/admin/users/{me['id']}/reset")
+
+    assert response.status_code == 409
+    assert "Settings" in response.json()["detail"]
+    assert admin.user() is not None
+
+
+def test_disabling_an_account_ends_its_outstanding_links_for_good(
+    admin: Browser, browser: Browser
+) -> None:
+    created = admin.create_user()
+    user_id = created["user"]["id"]
+
+    admin.post(f"/admin/users/{user_id}/disable")
+    admin.post(f"/admin/users/{user_id}/enable")
+
+    assert browser.get(f"/setup/tokens/{created['setup_token']}").status_code == 404
+    assert browser.use_setup_link(created["setup_token"], WRITER_PASSWORD).status_code == 404
+
+
+def test_an_issued_link_says_whether_it_sets_or_resets_a_password(
+    admin: Browser, browser: Browser
+) -> None:
+    created = admin.create_user()
+    browser.use_setup_link(created["setup_token"], WRITER_PASSWORD)
+
+    reset = admin.post(f"/admin/users/{created['user']['id']}/reset").json()
+
+    assert (created["purpose"], reset["purpose"]) == ("setup", "reset")
+
+
+def test_a_refusal_about_one_input_names_it(admin: Browser) -> None:
+    admin.create_user()
+
+    taken = admin.post(
+        "/admin/users", json={"display_name": "Writer", "login": "writer", "role": "user"}
+    )
+    malformed = admin.post(
+        "/admin/users", json={"display_name": "Writer", "login": "a b", "role": "user"}
+    )
+    nameless = admin.post(
+        "/admin/users", json={"display_name": " ", "login": "writer-two", "role": "user"}
+    )
+
+    assert (taken.status_code, taken.json()["field"]) == (409, "login")
+    assert (malformed.status_code, malformed.json()["field"]) == (422, "login")
+    assert (nameless.status_code, nameless.json()["field"]) == (422, "display_name")

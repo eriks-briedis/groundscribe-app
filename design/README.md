@@ -1,5 +1,18 @@
 # GroundScribe main flow — entire project
 
+**These mock-ups are reference material.** They are an export from a design
+tool, kept so the screens can be compared with what was drawn. Two things
+follow from that:
+
+- **They cannot be opened from a clone of this repository.** Each page needs
+  the tool's viewer runtime in `_runtime/`, which is not included here.
+  Without it the `.dc.html` files do not render.
+- **They refer to web fonts** loaded from a font service, so viewing them
+  makes requests to another site. The application itself bundles its fonts
+  and makes none.
+
+The rest of this file is the export's own description of its contents.
+
 This project’s pages, files, and uploads as this browser tab had them at export.
 Anything left out is listed below.
 
@@ -51,11 +64,12 @@ Anything left out is listed below.
 ### Other files
 
 - `canvas.json` — the canvas: its pages, where each artboard sits, its notes and shapes
-- `_runtime/` — what runs the pages in a browser; not part of the design
+- `_runtime/` — what runs the pages in a browser; not part of the design, and
+  not included in this repository
 
 ## Viewing
 
-To view a page, start a local web server in this folder (for example `python3 -m http.server`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
+With `_runtime/` in place, to view a page, start a local web server in this folder (for example `python3 -m http.server`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
 
 ## Left out of this export
 

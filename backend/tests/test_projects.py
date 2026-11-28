@@ -81,7 +81,14 @@ def test_a_draft_that_is_not_a_document_creates_nothing(writer: Browser, runtime
 
 @pytest.mark.parametrize("title", ["", "   ", "x" * 201])
 def test_a_title_is_one_to_two_hundred_characters(writer: Browser, title: str) -> None:
-    assert writer.post("/projects", json={"title": title}).status_code == 422
+    response = writer.post("/projects", json={"title": title})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "The title must be 1 to 200 characters long.",
+        "field": "title",
+    }
+    assert writer.get("/projects").json() == []
 
 
 # ---------------------------------------------------------------- listing

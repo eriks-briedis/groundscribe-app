@@ -45,6 +45,8 @@ class AccountManager:
         """Stop ``user`` signing in and end their sessions at once. Deletes nothing."""
         self._directory.disable(user, actor=actor)
         self._sessions.revoke_all(user.id)
+        # Or a link issued before would work again the moment the account is enabled.
+        self._tokens.expire_outstanding(user)
         _log.info("account.disabled", _about(user), actor_id=actor.id)
 
     def enable(self, user: User, *, actor: User) -> None:
@@ -56,7 +58,14 @@ class AccountManager:
 
         The existing password keeps working until the link is used, so a reset
         issued by mistake locks nobody out.
+
+        Not for one's own account: the reset would end the session it was made
+        from, and a signed-in person changes their password directly.
         """
+        if user.id == actor_id:
+            raise Conflict(
+                "You cannot reset your own account. Change your password in Settings instead."
+            )
         if user.disabled_at is not None:
             raise Conflict("This account is disabled. Enable it before resetting its password.")
         self._sessions.revoke_all(user.id)

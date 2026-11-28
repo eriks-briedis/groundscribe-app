@@ -9,15 +9,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# No job writes to the repository or needs more than its contents.
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: backend · lint · types · tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
         with:
           enable-cache: true
 
@@ -45,13 +52,57 @@ jobs:
           uv run groundscribe contracts export
           git diff --exit-code contracts/openapi.json
 
+  postgres:
+    name: backend · tests on PostgreSQL
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: groundscribe
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: groundscribe_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username groundscribe --dbname groundscribe_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GROUNDSCRIBE_TEST_DATABASE_URL: postgresql+psycopg://groundscribe:ci-only@127.0.0.1:5432/groundscribe_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      # The same suite, with every engine fixture on PostgreSQL. Coverage is
+      # gated by the backend job; a few tests of SQLite's own behaviour skip here.
+      - name: Pytest on PostgreSQL
+        run: uv run pytest --no-cov
+
   markers:
     name: forbidden markers
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -63,11 +114,14 @@ jobs:
   package:
     name: installed package · migrate · serve
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
         with:
           enable-cache: true
 
@@ -82,8 +136,11 @@ jobs:
   container:
     name: container · build · health
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and start
         run: docker compose up --detach --build
@@ -99,8 +156,8 @@ jobs:
       - name: The web app and the API answer
         run: |
           curl --silent --fail http://127.0.0.1:8000/ | grep --quiet '<div id="root">'
-          test "$(curl --silent --fail http://127.0.0.1:8000/api/auth/status)" \
-            = '{"setup_required":true,"user":null}'
+          curl --silent --fail http://127.0.0.1:8000/api/auth/status \
+            | grep --quiet '^{"setup_required":true,"user":null,'
 
       - name: Logs
         if: failure()
@@ -109,13 +166,16 @@ jobs:
   frontend:
     name: frontend · types · tests · build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -141,11 +201,14 @@ jobs:
   e2e:
     name: end to end · accounts
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10
         with:
           enable-cache: true
 
@@ -155,7 +218,7 @@ jobs:
       - name: Sync backend dependencies
         run: uv sync --frozen
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -178,7 +241,7 @@ jobs:
 
       - name: Upload report and traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-report
           path: |

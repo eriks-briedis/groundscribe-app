@@ -70,17 +70,6 @@ def test_an_id_nobody_knows_is_absent_rather_than_null(
     assert not set(CORRELATION_FIELDS) & set(second)
 
 
-def test_a_correlation_is_narrowed_rather_than_rebuilt() -> None:
-    base = Correlation(user_id="u1", job_id="j1")
-
-    narrowed = base.with_ids(operation_id="o1")
-
-    assert narrowed.as_dict() == {"user_id": "u1", "operation_id": "o1", "job_id": "j1"}
-    assert base.operation_id is None
-    with pytest.raises(ValueError, match="request_id"):
-        base.with_ids(request_id="r1")
-
-
 def test_a_secret_in_a_field_never_reaches_a_handler(log: EventLogger, captured: Captured) -> None:
     log.info("call.failed", detail=f"provider echoed {SECRET}", api_key="plain-looking")
 
@@ -188,3 +177,22 @@ async def test_the_worker_logs_a_job_with_the_ids_behind_it(
     assert failed["kind"] == "explode"
     assert failed["error_type"] == "RuntimeError"
     assert SECRET not in captured.received()
+
+
+def test_a_secret_inside_a_field_that_is_not_text_never_reaches_a_handler(
+    log: EventLogger, captured: Captured
+) -> None:
+    log.info(
+        "call.failed",
+        error=RuntimeError(f"401 for Bearer {SECRET}"),
+        attempts=(f"first sent {SECRET}", 2),
+        seen={f"key {SECRET}"},
+        nested={"headers": ({"api_key": "plain-looking"},), 7: f"Bearer {SECRET}"},
+    )
+
+    assert SECRET not in captured.received()
+    assert "plain-looking" not in captured.received()
+    (line,) = captured.lines()
+    assert line["error"].startswith("401 for Bearer [REDACTED")
+    assert line["attempts"][1] == 2
+    assert line["nested"]["headers"] == [{"api_key": "[REDACTED:api_key]"}]

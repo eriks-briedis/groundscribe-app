@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, cast
 
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
@@ -19,6 +20,8 @@ from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.models import SetupToken, User
 from groundscribe.accounts.settings import AccountSettings
 from groundscribe.accounts.tokens import hash_token, new_id, new_token
+
+DEAD_LINK = "This link is not valid. It may have been used already, or expired."
 
 
 @dataclass(frozen=True)
@@ -41,15 +44,7 @@ class SetupTokens:
     def issue(self, user: User) -> IssuedToken:
         """A new link for ``user``; any earlier unused one stops working now."""
         now = self._clock()
-        self._session.execute(
-            update(SetupToken)
-            .where(
-                SetupToken.user_id == user.id,
-                SetupToken.used_at.is_(None),
-                SetupToken.expires_at > now,
-            )
-            .values(expires_at=now)
-        )
+        self.expire_outstanding(user)
         token = new_token()
         row = SetupToken(
             id=new_id(),
@@ -80,11 +75,38 @@ class SetupTokens:
             )
         ).first()
         if found is None:
-            raise NotFound("This link is not valid. It may have been used already, or expired.")
+            raise NotFound(DEAD_LINK)
         return found[0], found[1]
 
+    def expire_outstanding(self, user: User) -> None:
+        """End every link of ``user`` that could still be used."""
+        now = self._clock()
+        self._session.execute(
+            update(SetupToken)
+            .where(
+                SetupToken.user_id == user.id,
+                SetupToken.used_at.is_(None),
+                SetupToken.expires_at > now,
+            )
+            .values(expires_at=now)
+        )
+
     def mark_used(self, row: SetupToken) -> None:
-        row.used_at = self._clock()
+        """Spend the link, or refuse because another request spent it first.
+
+        One conditional update rather than a read and a write: of two requests
+        holding the same link, the database lets exactly one change the row.
+        """
+        spent = cast(
+            "CursorResult[Any]",
+            self._session.execute(
+                update(SetupToken)
+                .where(SetupToken.id == row.id, SetupToken.used_at.is_(None))
+                .values(used_at=self._clock())
+            ),
+        )
+        if spent.rowcount != 1:
+            raise NotFound(DEAD_LINK)
 
 
 __all__ = ["IssuedToken", "SetupTokens"]

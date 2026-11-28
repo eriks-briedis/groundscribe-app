@@ -37,6 +37,15 @@ CHROME_ON_MACOS = (
 FIREFOX_ON_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0"
 
 
+#: What ``GET /auth/status`` answers before anyone has set the installation up.
+NEW_INSTALLATION = {
+    "setup_required": True,
+    "user": None,
+    "session_idle_days": 14,
+    "setup_link_hours": 72,
+}
+
+
 class SteppedClock:
     """A clock that moves only when a test moves it."""
 
@@ -205,6 +214,7 @@ __all__ = [
     "ADMIN_PASSWORD",
     "CHROME_ON_MACOS",
     "FIREFOX_ON_LINUX",
+    "NEW_INSTALLATION",
     "START",
     "WRITER_PASSWORD",
     "WRITER_TWO_PASSWORD",

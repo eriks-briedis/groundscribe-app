@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
+import threading
 from pathlib import Path
 
 import httpx
@@ -11,12 +13,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
 
-from account_helpers import ADMIN_PASSWORD, set_cookies
+from account_helpers import ADMIN_PASSWORD, NEW_INSTALLATION, make_runtime, set_cookies
+from groundscribe.api.access import require_session
+from groundscribe.api.app import create_app
 from groundscribe.api.csrf import CSRF_COOKIE, CSRF_HEADER
 from groundscribe.api.session_cookie import SESSION_COOKIE
 from groundscribe.api.site import CONTENT_SECURITY_POLICY, IMMUTABLE, create_site
 from groundscribe.app.runtime import Runtime
-from groundscribe.db import TransactionFactory
+from groundscribe.db import Base, TransactionFactory, create_engine
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
@@ -173,7 +177,7 @@ def test_health_answers_at_the_root_and_under_the_api(client: TestClient) -> Non
 def test_public_paths_stay_public_under_the_prefix(client: TestClient) -> None:
     status = client.get("/api/auth/status")
 
-    assert status.json() == {"setup_required": True, "user": None}
+    assert status.json() == NEW_INSTALLATION
     assert "path=/" in set_cookies(status)[CSRF_COOKIE]
 
 
@@ -192,6 +196,14 @@ def test_an_unknown_api_path_is_404_json_once_signed_in(client: TestClient) -> N
         response = client.get(path)
         assert response.status_code == 404
         assert response.json() == {"detail": "Not Found"}
+
+
+@pytest.mark.parametrize("path", ["/health", "/api", "/api/health", "/api/auth/status"])
+def test_what_the_api_answers_is_never_stored_or_sniffed(client: TestClient, path: str) -> None:
+    response = client.get(path)
+
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_setup_and_the_session_work_through_the_prefix(client: TestClient) -> None:
@@ -253,7 +265,7 @@ async def _get(site: Starlette, path: str) -> httpx.Response:
 async def test_the_worker_runs_jobs_while_the_site_is_up_and_stops_with_it(
     app: FastAPI, runtime: Runtime
 ) -> None:
-    ran = asyncio.Event()
+    ran = threading.Event()
 
     async def handler(_context: JobContext) -> JobOutcome:
         ran.set()
@@ -263,29 +275,29 @@ async def test_the_worker_runs_jobs_while_the_site_is_up_and_stops_with_it(
     job_id = _enqueue(runtime, "quick")
 
     async with site.router.lifespan_context(site):
-        await asyncio.wait_for(ran.wait(), timeout=5)
+        assert await asyncio.to_thread(ran.wait, 5)
 
     assert _status(runtime, job_id) is JobStatus.SUCCEEDED
 
 
 async def test_a_request_is_answered_while_a_job_is_waiting(app: FastAPI, runtime: Runtime) -> None:
-    waiting = asyncio.Event()
-    answer = asyncio.Event()
+    waiting = threading.Event()
+    answer = threading.Event()
 
     async def slow(_context: JobContext) -> JobOutcome:
         waiting.set()
-        await answer.wait()
+        await asyncio.to_thread(answer.wait, 5)
         return JobOutcome()
 
     site = create_site(app, web_root=None, worker=_worker(runtime.transaction, {"slow": slow}))
     job_id = _enqueue(runtime, "slow")
 
     async with site.router.lifespan_context(site):
-        await asyncio.wait_for(waiting.wait(), timeout=5)
+        assert await asyncio.to_thread(waiting.wait, 5)
 
         read = await asyncio.wait_for(_get(site, "/api/auth/status"), timeout=5)
 
-        assert read.json() == {"setup_required": True, "user": None}
+        assert read.json() == NEW_INSTALLATION
         assert _status(runtime, job_id) is JobStatus.RUNNING
         answer.set()
 
@@ -293,7 +305,7 @@ async def test_a_request_is_answered_while_a_job_is_waiting(app: FastAPI, runtim
 
 
 async def test_shutdown_lets_the_job_in_hand_finish(app: FastAPI, runtime: Runtime) -> None:
-    started = asyncio.Event()
+    started = threading.Event()
 
     async def brief(_context: JobContext) -> JobOutcome:
         started.set()
@@ -304,7 +316,7 @@ async def test_shutdown_lets_the_job_in_hand_finish(app: FastAPI, runtime: Runti
     job_id = _enqueue(runtime, "brief")
 
     async with site.router.lifespan_context(site):
-        await asyncio.wait_for(started.wait(), timeout=5)
+        assert await asyncio.to_thread(started.wait, 5)
 
     assert _status(runtime, job_id) is JobStatus.SUCCEEDED
 
@@ -312,7 +324,7 @@ async def test_shutdown_lets_the_job_in_hand_finish(app: FastAPI, runtime: Runti
 async def test_shutdown_hands_back_a_job_that_outlasts_the_grace_period(
     app: FastAPI, runtime: Runtime
 ) -> None:
-    started = asyncio.Event()
+    started = threading.Event()
 
     async def endless(_context: JobContext) -> JobOutcome:
         started.set()
@@ -328,7 +340,7 @@ async def test_shutdown_hands_back_a_job_that_outlasts_the_grace_period(
     job_id = _enqueue(runtime, "endless")
 
     async with site.router.lifespan_context(site):
-        await asyncio.wait_for(started.wait(), timeout=5)
+        assert await asyncio.to_thread(started.wait, 5)
 
     assert _status(runtime, job_id) is JobStatus.PENDING
 
@@ -341,3 +353,40 @@ async def test_without_a_worker_no_job_runs(app: FastAPI, runtime: Runtime) -> N
         await _get(site, "/health")
 
     assert _status(runtime, job_id) is JobStatus.PENDING
+
+
+async def _longest_stall(seconds: float) -> float:
+    """The longest the event loop went without running this coroutine."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + seconds
+    longest, last = 0.0, loop.time()
+    while last < end:
+        await asyncio.sleep(0.01)
+        now = loop.time()
+        longest, last = max(longest, now - last), now
+    return longest
+
+
+async def test_requests_are_answered_while_the_worker_waits_for_a_locked_database(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "locked.db"
+    engine = create_engine(f"sqlite+pysqlite:///{database}")
+    Base.metadata.create_all(engine)
+    runtime = make_runtime(engine, tmp_path)
+    app = create_app(runtime_factory=lambda: runtime, access_check=require_session)
+    worker = Worker(transaction=runtime.transaction, handlers={}, worker_id="serve")
+    site = create_site(app, web_root=None, worker=worker)
+    writer = sqlite3.connect(database, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    try:
+        async with site.router.lifespan_context(site):
+            stall = await _longest_stall(0.5)
+            read = await asyncio.wait_for(_get(site, "/api/auth/status"), timeout=2)
+            writer.execute("ROLLBACK")
+    finally:
+        writer.close()
+        engine.dispose()
+
+    assert stall < 0.25
+    assert read.status_code == 200

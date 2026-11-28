@@ -37,23 +37,6 @@ def test_identical_content_is_two_snapshots_over_one_blob(
     assert db_session.get(ArtifactSnapshot, first.id) is first
 
 
-def test_forking_leaves_the_parent_intact_and_links_the_child(
-    snapshot_store: SnapshotStore,
-) -> None:
-    parent = snapshot_store.write(
-        artifact_type=ArtifactType.PARSED_RESPONSE, content=b"v1", schema_version=2
-    )
-
-    child = snapshot_store.fork_from(parent, content=b"v2")
-    sibling = snapshot_store.fork_from(parent, content=b"v2b", schema_version=3)
-
-    assert snapshot_store.read(parent) == b"v1"
-    assert child.parent_snapshot_id == parent.id
-    assert child.artifact_type is ArtifactType.PARSED_RESPONSE
-    assert (child.schema_version, sibling.schema_version) == (2, 3)
-    assert {s.id for s in snapshot_store.children_of(parent)} == {child.id, sibling.id}
-
-
 def test_verify_notices_a_blob_that_changed_under_its_snapshot(
     snapshot_store: SnapshotStore, tmp_path: Path
 ) -> None:

@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
+from groundscribe.accounts.errors import InvalidInput
 from groundscribe.accounts.models import User
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.observability.logging import Correlation, event_logger
@@ -17,10 +18,22 @@ from groundscribe.projects.enums import RevisionKind
 from groundscribe.projects.models import Project, Revision
 from groundscribe.projects.revisions import RevisionLog
 
+MAX_TITLE_LENGTH = 200
+
 #: How many rows one DELETE names, under every database's parameter limit.
 _DELETE_BATCH = 500
 
 _log = event_logger(__name__)
+
+
+def clean_title(title: str) -> str:
+    """A project title as it is stored: trimmed, and of a usable length."""
+    cleaned = title.strip()
+    if not cleaned or len(cleaned) > MAX_TITLE_LENGTH:
+        raise InvalidInput(
+            f"The title must be 1 to {MAX_TITLE_LENGTH} characters long.", field="title"
+        )
+    return cleaned
 
 
 class ProjectLibrary:
@@ -41,7 +54,7 @@ class ProjectLibrary:
         project = Project(
             id=uuid.uuid4().hex,
             user_id=owner.id,
-            title=title or prepared.title,
+            title=prepared.title if title is None else clean_title(title),
             title_is_custom=title is not None,
             created_at=now,
             updated_at=now,
@@ -68,7 +81,7 @@ class ProjectLibrary:
 
     def rename(self, project: Project, title: str) -> None:
         """Give the project a title of the person's own; it stops following the document."""
-        project.title = title
+        project.title = clean_title(title)
         project.title_is_custom = True
 
     def mark_opened(self, project: Project) -> None:
@@ -98,4 +111,4 @@ def _about(project: Project) -> Correlation:
     return Correlation(user_id=project.user_id, project_id=project.id)
 
 
-__all__ = ["ProjectLibrary"]
+__all__ = ["MAX_TITLE_LENGTH", "ProjectLibrary", "clean_title"]

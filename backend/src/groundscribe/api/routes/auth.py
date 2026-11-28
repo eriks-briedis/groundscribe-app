@@ -30,9 +30,13 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def auth_status(request: Request, runtime: RuntimeDep) -> AuthStatus:
     """Who is signed in, and whether the installation still needs its administrator."""
     identity = identify(request)
-    if identity is not None:
-        return AuthStatus(setup_required=False, user=UserOut.model_validate(identity.user))
-    return AuthStatus(setup_required=setup_required(runtime), user=None)
+    settings = runtime.account_settings
+    return AuthStatus(
+        setup_required=identity is None and setup_required(runtime),
+        user=UserOut.model_validate(identity.user) if identity is not None else None,
+        session_idle_days=settings.session_idle.days,
+        setup_link_hours=int(settings.setup_token_lifetime.total_seconds() // 3600),
+    )
 
 
 @router.post("/sign-in", operation_id="sign_in")
@@ -67,14 +71,18 @@ def sign_out(
 
 @router.post("/password", operation_id="change_password", status_code=204)
 def change_password_route(
-    body: ChangePasswordRequest, identity: IdentityDep, runtime: RuntimeDep
+    body: ChangePasswordRequest, request: Request, identity: IdentityDep, runtime: RuntimeDep
 ) -> None:
-    """Change the signed-in user's password and sign out their other browsers."""
+    """Change the signed-in user's password and sign out their other browsers.
+
+    Answers 429 with ``Retry-After`` after too many wrong current passwords.
+    """
     change_password(
         runtime,
         identity,
         current_password=body.current_password,
         new_password=body.new_password,
+        client_address=client_address(request),
     )
 
 
@@ -90,6 +98,7 @@ def list_sessions(
             label=row.label,
             created_at=row.created_at,
             last_seen_at=row.last_seen_at,
+            expires_at=row.expires_at,
             current=row.id == identity.session_id,
         )
         for row in sessions.live(identity.user.id)

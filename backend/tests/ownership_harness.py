@@ -1,6 +1,6 @@
 """The cross-user check every route that names a row must pass.
 
-A later phase that adds a table extends :data:`OWNED_ROUTES` (and
+Whoever adds a table extends :data:`OWNED_ROUTES` (and
 :data:`LISTING_ROUTES` for a route that lists rows), gives each route that
 takes a body one in :data:`BODIES`, and passes the new identifiers to
 :func:`assert_cannot_reach`. A completeness test fails when a route with a path

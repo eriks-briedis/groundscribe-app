@@ -2,13 +2,17 @@
 #
 #   docker compose -f compose.yaml -f compose.postgres.yaml up -d
 #
-# Set POSTGRES_PASSWORD in the environment or in a .env file beside this one
-# before the first start; `change-me` is a placeholder, not a password. Stored
-# content and encryption keys stay in the groundscribe-data volume.
+# POSTGRES_PASSWORD must be set, in the environment or in a .env file beside
+# this one, before the first start; there is no default. It is handed to the
+# application on its own rather than inside the URL, so it may contain any
+# character. In a .env file, put it in single quotes if it contains `$`, `#`
+# or a quote. Stored content and encryption keys stay in the groundscribe-data
+# volume.
 services:
   groundscribe:
     environment:
-      GROUNDSCRIBE_DATABASE_URL: "postgresql+psycopg://groundscribe:${POSTGRES_PASSWORD:-change-me}@postgres:5432/groundscribe"
+      GROUNDSCRIBE_DATABASE_URL: "postgresql+psycopg://groundscribe@postgres:5432/groundscribe"
+      GROUNDSCRIBE_DATABASE_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -18,7 +22,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: groundscribe
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change-me}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
       POSTGRES_DB: groundscribe
     volumes:
       - postgres-data:/var/lib/postgresql/data

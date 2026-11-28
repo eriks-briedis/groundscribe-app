@@ -29,7 +29,12 @@ fail() {
 
 uv build --quiet --out-dir "$work/dist" "$repo"
 uv venv --quiet --python 3.12 "$work/venv"
-uv pip install --quiet --python "$work/venv/bin/python" "$work"/dist/*.whl
+# The versions in the lockfile, as constraints: what is tested is what the
+# image and a checkout run, not whatever was released this morning.
+uv export --quiet --project "$repo" --frozen --no-dev --no-emit-project --no-hashes \
+  --output-file "$work/constraints.txt"
+uv pip install --quiet --python "$work/venv/bin/python" \
+  --constraint "$work/constraints.txt" "$work"/dist/*.whl
 groundscribe="$work/venv/bin/groundscribe"
 
 # Everything below runs outside the checkout, where nothing can be found by
@@ -65,7 +70,15 @@ done
 
 status="$(curl --silent --fail "http://127.0.0.1:$port/api/auth/status")" \
   || fail "the API did not answer under /api"
-[ "$status" = '{"setup_required":true,"user":null}' ] || fail "unexpected status: $status"
+case "$status" in
+  '{"setup_required":true,"user":null,'*) ;;
+  *) fail "unexpected status: $status" ;;
+esac
+no_docs="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$port/api/docs")"
+[ "$no_docs" = 401 ] || fail "/api/docs answered $no_docs to a signed-out client, not 401"
+( cd "$work/elsewhere" && ! "$groundscribe" contracts export >"$work/export.log" 2>&1 ) \
+  || fail "contracts export wrote somewhere without being told where"
+grep --quiet -- "--path" "$work/export.log" || fail "contracts export did not ask for --path"
 [ -f "$work/data/groundscribe.db" ] || fail "serve did not create the database in --data-dir"
 [ -f "$work/data/keys/secrets.key" ] || fail "serve did not create its key in --data-dir"
 grep --quiet "GroundScribe is running at http://127.0.0.1:$port" "$work/serve.log" \

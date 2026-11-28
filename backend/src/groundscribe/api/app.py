@@ -1,6 +1,6 @@
 """The FastAPI application.
 
-Four things are decided here and nowhere else.
+Six things are decided here and nowhere else.
 
 **Routes are protected by default.** Every request passes through one guard
 (:func:`_guard`) that lets a short list of public paths through and hands
@@ -16,6 +16,16 @@ refusal does not reach the client as "something broke".
 
 **A busy database is 503, not 500.** Waiting is the whole remedy, and the
 response says so.
+
+**Nothing is cached or sniffed.** Every response says ``no-store`` and
+``nosniff``: what the API returns is one person's data at one moment.
+
+**A request body has a size limit**, enforced as the bytes arrive, so nothing
+larger is ever handed to a parser.
+
+The application serves no interactive documentation. The contract is a file in
+the repository (see :mod:`groundscribe.api.openapi`); pages that describe every
+route and load their scripts from another site have no place in an installation.
 """
 
 from __future__ import annotations
@@ -27,13 +37,17 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
+from groundscribe import __version__
 from groundscribe.accounts import errors as account_errors
+from groundscribe.api.body_limit import MAX_BODY_BYTES, BodyLimit
 from groundscribe.api.csrf import csrf_refusal, ensure_csrf_cookie
 from groundscribe.api.http import HttpSettings, route_path
 from groundscribe.api.routes import admin, auth, documents, jobs, projects, revisions, setup
+from groundscribe.api.schemas import REFUSALS
 from groundscribe.app.runtime import Runtime
+from groundscribe.db import is_unique_violation
 from groundscribe.document import InvalidDocument
 
 #: How the app gets its runtime: a real deployment hands over the process-wide
@@ -45,7 +59,7 @@ RuntimeFactory = Callable[[], Runtime]
 AccessCheck = Callable[[Request], Awaitable[Response | None]]
 
 TITLE = "groundscribe"
-VERSION = "0.1.0"
+VERSION = __version__
 DESCRIPTION = (
     "Write with every claim checked against your sources. Work that calls a model "
     "is queued for a worker rather than done in the request."
@@ -92,7 +106,17 @@ RETRY_AFTER_SECONDS = 5
 
 #: Written here rather than taken from the exception, whose message is a SQL
 #: statement and a link to driver documentation.
-BUSY_DETAIL = "the database is busy. Nothing was changed; try again in a moment."
+BUSY_DETAIL = "The database is busy. Nothing was changed; try again in a moment."
+
+#: What a unique constraint the code did not check for first is reported as:
+#: two requests made the same thing at the same moment, and this one lost.
+CONFLICT_DETAIL = (
+    "This conflicts with a change made a moment ago. Nothing was changed; reload and try again."
+)
+
+#: Sent with every response. What the API returns is one person's data at one
+#: moment: a browser or proxy must not keep it, nor guess at its type.
+RESPONSE_HEADERS = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
 
 router = APIRouter()
 
@@ -123,12 +147,19 @@ def create_app(
     something else wants and what a served application must not do. Routes
     that act for a signed-in user refuse regardless.
     """
-    app = FastAPI(title=TITLE, version=VERSION, description=DESCRIPTION)
+    app = FastAPI(
+        title=TITLE,
+        version=VERSION,
+        description=DESCRIPTION,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.runtime_factory = runtime_factory
     app.state.access_check = access_check
     app.state.http_settings = http_settings or HttpSettings()
+    app.include_router(router)
     for routes in (
-        router,
         auth.router,
         setup.router,
         admin.router,
@@ -137,12 +168,16 @@ def create_app(
         documents.router,
         revisions.router,
     ):
-        app.include_router(routes)
+        app.include_router(routes, responses=REFUSALS)
+    # Added before the guard, so it runs inside it: a signed-out client is told
+    # 401 whatever it sends, and a refusal for size carries the guard's headers.
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
     app.middleware("http")(_guard)
     register_domain_errors(app, DOMAIN_STATUS)
     app.add_exception_handler(account_errors.TooManyAttempts, _paused_handler)
     app.add_exception_handler(RequestValidationError, _validation_handler)
     app.add_exception_handler(OperationalError, _contention_handler)
+    app.add_exception_handler(IntegrityError, _unique_conflict_handler)
     return app
 
 
@@ -161,14 +196,26 @@ async def _guard(request: Request, call_next: Callable[[Request], Awaitable[Resp
     The access check comes first, so a signed-out client is always told 401,
     whatever else is wrong with its request.
     """
+    response = await _refusal(request) or await call_next(request)
+    ensure_csrf_cookie(request, response)
+    for header, value in RESPONSE_HEADERS.items():
+        response.headers.setdefault(header, value)
+    return response
+
+
+async def _refusal(request: Request) -> Response | None:
+    """The response that turns the request away at the door, if anything does."""
     check: AccessCheck | None = request.app.state.access_check
     if check is not None and not is_public(route_path(request)):
-        refusal = await check(request)
+        try:
+            refusal = await check(request)
+        except OperationalError as exc:
+            # Raised here, outside the routes, it would pass every exception
+            # handler and reach the client as a bare 500.
+            return _contention_handler(request, exc)
         if refusal is not None:
             return refusal
-    response = csrf_refusal(request) or await call_next(request)
-    ensure_csrf_cookie(request, response)
-    return response
+    return csrf_refusal(request)
 
 
 def register_domain_errors(app: FastAPI, statuses: tuple[tuple[type[Exception], int], ...]) -> None:
@@ -179,17 +226,26 @@ def register_domain_errors(app: FastAPI, statuses: tuple[tuple[type[Exception], 
 
 def _handler(status: int) -> Callable[[Request, Exception], JSONResponse]:
     def handle(_request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(status_code=status, content={"detail": str(exc)})
+        return JSONResponse(status_code=status, content=_refusal_body(exc))
 
     return handle
 
 
+def _refusal_body(exc: Exception) -> dict[str, str]:
+    """The refusal's sentence, and the input it is about when it is about one."""
+    body = {"detail": str(exc)}
+    field: str | None = getattr(exc, "field", None)
+    if field is not None:
+        body["field"] = field
+    return body
+
+
 def _paused_handler(_request: Request, exc: Exception) -> JSONResponse:
-    """A paused sign-in is 429, with how long to wait."""
+    """A paused password check is 429, with how long to wait."""
     assert isinstance(exc, account_errors.TooManyAttempts)
     return JSONResponse(
         status_code=429,
-        content={"detail": str(exc)},
+        content=_refusal_body(exc),
         headers={"Retry-After": str(math.ceil(exc.retry_after.total_seconds()))},
     )
 
@@ -224,13 +280,28 @@ def _contention_handler(_request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def _unique_conflict_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """Two requests made the same thing at once: tell the one that lost, as 409.
+
+    Only a unique constraint means that. Any other broken constraint is a
+    defect, and is re-raised to be reported as one.
+    """
+    assert isinstance(exc, IntegrityError)
+    if not is_unique_violation(exc):
+        raise exc
+    return JSONResponse(status_code=409, content={"detail": CONFLICT_DETAIL})
+
+
 __all__ = [
     "BUSY_DETAIL",
+    "CONFLICT_DETAIL",
     "CONTENTION_MARKERS",
     "DESCRIPTION",
     "DOMAIN_STATUS",
+    "MAX_BODY_BYTES",
     "PUBLIC_PATHS",
     "PUBLIC_PREFIXES",
+    "RESPONSE_HEADERS",
     "RETRY_AFTER_SECONDS",
     "TITLE",
     "VERSION",

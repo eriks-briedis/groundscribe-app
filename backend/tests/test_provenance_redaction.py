@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
@@ -138,3 +139,82 @@ def test_non_string_scalars_pass_through_unchanged(redactor: Redactor) -> None:
     """Numbers, booleans and nulls carry no secrets and must survive typed."""
     payload: dict[str, Any] = {"temperature": 0.2, "stream": False, "seed": None, "tags": ["a"]}
     assert redactor.redact_payload(payload) == payload
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a" * 200_000,
+        "word.word-" * 20_000,
+        "k=" * 100_000,
+        "password: " + "x" * 200_000,
+        'token="' + "y" * 200_000,
+        "https://" + "u:p/" * 50_000,
+    ],
+)
+def test_a_long_unbroken_run_is_redacted_in_linear_time(redactor: Redactor, text: str) -> None:
+    """The redactor runs on every stored payload and log line, whatever its shape."""
+    started = time.perf_counter()
+
+    redactor.redact_text(text)
+
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("Authorization: Basic d3JpdGVyOmh1bnRlcjI=", "d3JpdGVyOmh1bnRlcjI="),
+        ("authorization: basic d3JpdGVyOmh1bnRlcjI=", "d3JpdGVyOmh1bnRlcjI="),
+        ('{"Authorization": "Basic d3JpdGVyOmh1bnRlcjI="}', "d3JpdGVyOmh1bnRlcjI="),
+        ("Authorization: Token abcdefghij", "abcdefghij"),
+        ("authorization: bearer abcdefghijkl", "abcdefghijkl"),
+        ("sent with bearer eyJhbGciOi.J9abc-def_123 today", "eyJhbGciOi.J9abc-def_123"),
+        ("connect to postgresql://writer:hunter-two@db.example.com/app", "hunter-two"),
+        ("proxy http://writer:p%40ss@localhost:3128 refused", "p%40ss"),
+        ('password="correct horse battery staple"', "correct horse battery staple"),
+        ("password: 'correct horse battery staple'", "correct horse"),
+        ("password: correct horse battery staple\nuser: writer", "correct horse battery staple"),
+        ("  api_key: abc def\n", "abc def"),
+        ("the password: hunter2 was the whole problem", "hunter2"),
+        ("user=writer password=hunter2", "hunter2"),
+        ('note: "sent password=hunter2 again"', "hunter2"),
+    ],
+)
+def test_credentials_in_common_shapes_are_removed(
+    redactor: Redactor, text: str, secret: str
+) -> None:
+    redacted = redactor.redact_text(text)
+
+    assert secret not in redacted
+    assert "REDACTED" in redacted
+    assert redactor.redact_text(redacted) == redacted
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Her secret: she had left.",
+        "The token: a unit of text a model reads.",
+        "He kept one secret: Tuesday was the day.",
+        "A bearer of bad news arrived, carrying certificates.",
+        "See https://example.com/a:b for the basic understanding.",
+        "It was 10:30 at example.com: nobody came.",
+    ],
+)
+def test_prose_that_mentions_a_credential_word_survives(redactor: Redactor, text: str) -> None:
+    """A stored model response is prose; a colon after "secret" is not an assignment."""
+    assert redactor.redact_text(text) == text
+
+
+def test_what_surrounds_a_removed_credential_survives(redactor: Redactor) -> None:
+    redacted = redactor.redact_text("token=abc123 user=writer status=ok")
+
+    assert redacted == "token=[REDACTED:credential] user=writer status=ok"
+    assert (
+        redactor.redact_text("postgresql://writer:hunter-two@db.example.com/app")
+        == "postgresql://writer:[REDACTED:url_password]@db.example.com/app"
+    )
+    assert redactor.redact_text("password: one two\nuser: writer") == (
+        "password: [REDACTED:credential]\nuser: writer"
+    )

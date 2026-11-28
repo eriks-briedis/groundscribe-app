@@ -19,11 +19,17 @@ from fastapi.openapi.utils import get_openapi
 
 from groundscribe.api.app import create_app
 from groundscribe.app.runtime import Runtime
-from groundscribe.paths import repo_root
+from groundscribe.paths import checkout_root
 
-#: Where the generated contract lives: outside the Python package, because it
-#: belongs to the frontend as much as to the backend.
-CONTRACT_PATH = repo_root() / "contracts" / "openapi.json"
+
+def contract_path() -> Path | None:
+    """Where the checked-in contract lives, or ``None`` outside a checkout.
+
+    Outside the Python package, because it belongs to the frontend as much as
+    to the backend; an installed package therefore has no such file.
+    """
+    root = checkout_root()
+    return root / "contracts" / "openapi.json" if root is not None else None
 
 
 def contract_app() -> FastAPI:
@@ -57,7 +63,7 @@ def build_schema(app: FastAPI) -> dict[str, Any]:
     )
 
 
-def export_schema(app: FastAPI, *, path: Path = CONTRACT_PATH) -> Path:
+def export_schema(app: FastAPI, path: Path) -> Path:
     """Write the contract to disk, returning where it went."""
     path.parent.mkdir(parents=True, exist_ok=True)
     document = json.dumps(build_schema(app), indent=2, sort_keys=True)
@@ -65,4 +71,4 @@ def export_schema(app: FastAPI, *, path: Path = CONTRACT_PATH) -> Path:
     return path
 
 
-__all__ = ["CONTRACT_PATH", "build_schema", "contract_app", "export_schema"]
+__all__ = ["build_schema", "contract_app", "contract_path", "export_schema"]

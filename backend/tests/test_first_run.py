@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import func, select
 
-from account_helpers import ADMIN_PASSWORD, Browser
+from account_helpers import ADMIN_PASSWORD, NEW_INSTALLATION, Browser
 from groundscribe.accounts.first_run import SETUP_CLOSED
 from groundscribe.accounts.models import User
 from groundscribe.api.session_cookie import SESSION_COOKIE
@@ -22,7 +22,7 @@ def test_a_new_installation_has_no_users_and_says_setup_is_required(
     browser: Browser, runtime: Runtime
 ) -> None:
     assert _user_count(runtime) == 0
-    assert browser.get("/auth/status").json() == {"setup_required": True, "user": None}
+    assert browser.get("/auth/status").json() == NEW_INSTALLATION
 
 
 def test_first_run_creates_the_administrator_and_signs_them_in(browser: Browser) -> None:
@@ -37,7 +37,10 @@ def test_first_run_creates_the_administrator_and_signs_them_in(browser: Browser)
         "role": "administrator",
     }
     assert SESSION_COOKIE in response.cookies
-    assert browser.get("/auth/status").json() == {"setup_required": False, "user": created}
+    assert browser.get("/auth/status").json() == NEW_INSTALLATION | {
+        "setup_required": False,
+        "user": created,
+    }
 
 
 def test_first_run_closes_once_a_user_exists(
@@ -67,7 +70,10 @@ def test_first_run_refuses_a_weak_password_and_creates_nobody(
     response = browser.post("/setup/admin", json=ADMIN | {"password": "too short"})
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "The password must be at least 12 characters long."}
+    assert response.json() == {
+        "detail": "The password must be at least 12 characters long.",
+        "field": "password",
+    }
     assert _user_count(runtime) == 0
     assert browser.get("/auth/status").json()["setup_required"] is True
 

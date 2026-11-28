@@ -1,7 +1,9 @@
 """Why an account request was refused.
 
 Each message is written for the person at the screen: the API returns it as the
-response's ``detail``.
+response's ``detail``. A refusal that is about one thing the person entered
+names it as ``field``, in the request's own spelling, so the form can put the
+message beside it.
 """
 
 from __future__ import annotations
@@ -11,6 +13,11 @@ from datetime import timedelta
 
 class AccountError(Exception):
     """Base of every refusal raised by the accounts package."""
+
+    def __init__(self, message: str, *, field: str | None = None) -> None:
+        super().__init__(message)
+        #: The input the refusal is about, if it is about one.
+        self.field = field
 
 
 class NotFound(AccountError):
@@ -35,10 +42,12 @@ class AccountDisabled(AccountError):
 
 
 class TooManyAttempts(AccountError):
-    """Sign-in is paused; ``retry_after`` says for how long."""
+    """Password checks for an account are paused; ``retry_after`` says for how long."""
 
-    def __init__(self, retry_after: timedelta) -> None:
-        super().__init__("Too many failed sign-in attempts. Wait a while, then try again.")
+    def __init__(self, retry_after: timedelta, *, field: str | None = None) -> None:
+        super().__init__(
+            "Too many failed sign-in attempts. Wait a while, then try again.", field=field
+        )
         self.retry_after = retry_after
 
 
@@ -50,7 +59,7 @@ class WrongPassword(AccountError):
     """The current password given to change a password was not correct."""
 
     def __init__(self) -> None:
-        super().__init__("The current password is not correct.")
+        super().__init__("The current password is not correct.", field="current_password")
 
 
 class Conflict(AccountError):

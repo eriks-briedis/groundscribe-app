@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from groundscribe.accounts.directory import UserDirectory
 from groundscribe.accounts.management import AccountManager
 from groundscribe.accounts.models import User
+from groundscribe.accounts.setup_tokens import IssuedToken
 from groundscribe.api.deps import AdminUser, ReadSessionDep, RuntimeDep, SessionDep, get_admin_user
 from groundscribe.api.schemas import AdminUserOut, CreateUserRequest, IssuedSetupToken
 from groundscribe.app.runtime import Runtime
@@ -33,6 +34,15 @@ def _manager(session: Session, runtime: Runtime) -> AccountManager:
 
 def _target(user_id: str, session: Session, runtime: Runtime) -> User:
     return UserDirectory(session, clock=runtime.clock).get(user_id)
+
+
+def _issued(user: User, issued: IssuedToken) -> IssuedSetupToken:
+    return IssuedSetupToken(
+        user=AdminUserOut.model_validate(user),
+        setup_token=issued.token,
+        purpose=issued.purpose,
+        expires_at=issued.expires_at,
+    )
 
 
 @router.get("/users", operation_id="list_users")
@@ -52,11 +62,7 @@ def create_user(
     user, issued = _manager(session, runtime).create(
         display_name=body.display_name, login=body.login, role=body.role, actor=admin
     )
-    return IssuedSetupToken(
-        user=AdminUserOut.model_validate(user),
-        setup_token=issued.token,
-        expires_at=issued.expires_at,
-    )
+    return _issued(user, issued)
 
 
 @router.post("/users/{user_id}/disable", operation_id="disable_user")
@@ -83,14 +89,12 @@ def enable_user(
 def reset_user(
     user_id: str, admin: AdminUser, session: SessionDep, runtime: RuntimeDep
 ) -> IssuedSetupToken:
-    """Issue a link for setting a new password, and end the account's sessions."""
+    """Issue a link for setting a new password, and end the account's sessions.
+
+    Answers 409 for the administrator's own account, which is changed in Settings.
+    """
     user = _target(user_id, session, runtime)
-    issued = _manager(session, runtime).reset(user, actor_id=admin.id)
-    return IssuedSetupToken(
-        user=AdminUserOut.model_validate(user),
-        setup_token=issued.token,
-        expires_at=issued.expires_at,
-    )
+    return _issued(user, _manager(session, runtime).reset(user, actor_id=admin.id))
 
 
 __all__ = ["router"]

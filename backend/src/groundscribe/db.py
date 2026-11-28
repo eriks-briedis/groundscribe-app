@@ -15,14 +15,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import DateTime, Dialect, Engine, Enum, event
+from sqlalchemy import DateTime, Dialect, Engine, Enum, event, text
 from sqlalchemy import create_engine as sa_create_engine
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
 
 DEFAULT_URL = "sqlite+pysqlite:///:memory:"
+
+#: The SQLSTATE PostgreSQL gives a unique constraint that refused a row.
+_UNIQUE_VIOLATION = "23505"
 
 
 class Base(DeclarativeBase):
@@ -53,15 +57,19 @@ def enum_column(enum_cls: type[Any]) -> Enum:
 class UTCDateTime(TypeDecorator[datetime]):
     """A timestamp column that stores and returns aware UTC instants everywhere.
 
-    SQLite's DATETIME drops ``tzinfo`` on the way in and returns a naive value on
-    the way out; PostgreSQL's TIMESTAMPTZ does neither. Left alone, the same code
-    would record different instants on the two supported backends.
+    The column is ``TIMESTAMP WITH TIME ZONE`` where the database has one. On
+    PostgreSQL a column without a zone would have the server convert each
+    value to its own session time zone before dropping the offset, so the
+    instant stored would depend on a server setting. SQLite has no such type:
+    its DATETIME drops ``tzinfo`` on the way in and returns a naive value on the
+    way out, so values are normalised to UTC before they are bound and the zone
+    is put back when they are read.
 
     Naive input is rejected rather than assumed to be UTC: a caller that lost the
     zone has lost the instant, and quietly inventing one corrupts the record.
     """
 
-    impl = DateTime
+    impl = DateTime(timezone=True)
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
@@ -76,7 +84,8 @@ class UTCDateTime(TypeDecorator[datetime]):
             return None
         # SQLite hands back a naive value; it is UTC by construction of the bind
         # side, so re-attaching the zone restores the instant losslessly.
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+        # PostgreSQL hands back an aware one in the session's zone.
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 #: How long a writer waits for the lock before giving up, in milliseconds.
@@ -208,6 +217,33 @@ def _install_sqlite_transaction_control(engine: Engine, *, on_disk: bool) -> Non
         conn.exec_driver_sql("BEGIN" if reading else "BEGIN IMMEDIATE")
 
 
+def serialise(session: Session, name: str) -> None:
+    """Let one transaction at a time past this point, among those that name ``name``.
+
+    For a rule about several rows ("at most one", "at least one"), which no row
+    lock can hold: two transactions that each check and then write would both
+    pass the check. Held until the transaction ends.
+
+    PostgreSQL takes an advisory lock. SQLite needs nothing: a writing
+    transaction there already holds the database's one write lock from its
+    first statement (see ``BEGIN IMMEDIATE`` above).
+    """
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:name))"), {"name": name})
+
+
+def is_unique_violation(error: IntegrityError) -> bool:
+    """Whether ``error`` is a unique constraint refusing a second row.
+
+    Read off the driver, because both databases report every broken constraint
+    through one exception class.
+    """
+    origin = error.orig
+    return getattr(origin, "sqlstate", None) == _UNIQUE_VIOLATION or (
+        "UNIQUE constraint failed" in str(origin)
+    )
+
+
 def session_factory(engine: Engine) -> sessionmaker[Session]:
     """Return a configured :class:`sessionmaker` bound to ``engine``."""
     return sessionmaker(bind=engine, expire_on_commit=False, future=True)
@@ -241,9 +277,3 @@ def transaction(factory: sessionmaker[Session]) -> Iterator[Session]:
         raise
     finally:
         session.close()
-
-
-def transactions(engine: Engine) -> TransactionFactory:
-    """A :data:`TransactionFactory` over ``engine``."""
-    factory = session_factory(engine)
-    return lambda: transaction(factory)

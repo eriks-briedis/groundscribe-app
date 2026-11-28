@@ -45,7 +45,6 @@ def test_a_job_is_queued_pending_with_its_owner_and_payload(queue: JobQueue) -> 
     assert job.payload == {"revision": 3}
     assert (job.attempts, job.max_attempts) == (0, 2)
     assert queue.get(job.id) is job
-    assert queue.pending_count() == 1
 
 
 def test_owner_columns_are_optional(queue: JobQueue) -> None:
@@ -59,7 +58,6 @@ def test_the_same_key_hands_back_the_live_job(queue: JobQueue) -> None:
     second = queue.enqueue(kind="check_claims", dedupe_key="project-1:check")
 
     assert second is first
-    assert queue.pending_count() == 1
 
 
 def test_without_a_key_every_request_is_its_own_job(queue: JobQueue) -> None:

@@ -1,5 +1,10 @@
 """What a sentence is, and a paragraph, and a word — agreed once.
 
+Here for claim checking, which is the next feature to be built and is not in
+the application yet: a draft is split into sentences so that each factual claim
+can be checked against the supplied sources and marked where it stands in the
+text. Nothing else in the package uses this module until then.
+
 Everything that counts prose has to count it the same way: a figure derived by
 one splitter and compared against another describes nothing. A leaf module that
 imports nothing from the package, so anything may depend on it.

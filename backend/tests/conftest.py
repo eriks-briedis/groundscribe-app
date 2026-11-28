@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -26,10 +27,11 @@ from account_helpers import Browser, SteppedClock, enrol, make_runtime
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
 from groundscribe.app.runtime import Runtime
-from groundscribe.db import Base, TransactionFactory, create_engine, transactions
+from groundscribe.db import Base, TransactionFactory, create_engine
 from groundscribe.observability.logging import LOGGER_ROOT
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
+from job_helpers import transactions
 from log_helpers import Captured
 
 TEST_DATABASE_URL_ENV = "GROUNDSCRIBE_TEST_DATABASE_URL"
@@ -41,14 +43,42 @@ def _external_database_url() -> str | None:
 
 def _delete_every_row(engine: Engine) -> None:
     with engine.begin() as connection:
+        if engine.dialect.name == "postgresql":
+            # In one statement, because projects and revisions refer to each other
+            # and no order of row-by-row deletes satisfies both foreign keys.
+            names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+            connection.execute(text(f"TRUNCATE TABLE {names} CASCADE"))
+            return
         for table in reversed(Base.metadata.sorted_tables):
             connection.execute(table.delete())
 
 
 @pytest.fixture(scope="session")
-def engine() -> Iterator[Engine]:
+def external_database_url() -> str | None:
+    """The external test database, with exactly the mapped schema and no rows.
+
+    Rebuilt once per run: tables left by an earlier run may have another shape.
+    """
+    url = _external_database_url()
+    if url is not None:
+        eng = create_engine(url)
+        Base.metadata.drop_all(eng)
+        Base.metadata.create_all(eng)
+        eng.dispose()
+    return url
+
+
+@pytest.fixture
+def sqlite_only() -> None:
+    """Skips a test of SQLite's own behaviour when the suite runs on another database."""
+    if _external_database_url() is not None:
+        pytest.skip("tests SQLite's own behaviour")
+
+
+@pytest.fixture(scope="session")
+def engine(external_database_url: str | None) -> Iterator[Engine]:
     """One engine with the full mapped schema, created once. In memory by default."""
-    eng = create_engine(_external_database_url() or "sqlite+pysqlite:///:memory:")
+    eng = create_engine(external_database_url or "sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(eng)
     try:
         yield eng
@@ -82,13 +112,13 @@ def snapshot_store(db_session: Session, blob_store: BlobStore) -> SnapshotStore:
 
 
 @pytest.fixture
-def file_engine(tmp_path: Path) -> Iterator[Engine]:
+def file_engine(tmp_path: Path, external_database_url: str | None) -> Iterator[Engine]:
     """A database with the full schema that several connections can commit to.
 
     A file of the test's own by default. An external database is shared, so
     there the test's rows are deleted afterwards instead.
     """
-    external = _external_database_url()
+    external = external_database_url
     eng = create_engine(external or f"sqlite+pysqlite:///{tmp_path / 'groundscribe.db'}")
     Base.metadata.create_all(eng)
     try:

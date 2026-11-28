@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from groundscribe.api.app import DESCRIPTION, TITLE, VERSION
-from groundscribe.api.openapi import CONTRACT_PATH, build_schema, contract_app, export_schema
+from groundscribe.api.openapi import build_schema, contract_app, contract_path, export_schema
 
 
 def test_the_schema_names_the_product_and_its_version() -> None:
@@ -37,7 +37,7 @@ def test_the_contract_app_describes_but_does_not_serve() -> None:
 def test_exporting_writes_sorted_json_with_a_trailing_newline(tmp_path: Path) -> None:
     app = contract_app()
 
-    written = export_schema(app, path=tmp_path / "nested" / "openapi.json")
+    written = export_schema(app, tmp_path / "nested" / "openapi.json")
 
     text = written.read_text(encoding="utf-8")
     assert text.endswith("}\n")
@@ -46,7 +46,9 @@ def test_exporting_writes_sorted_json_with_a_trailing_newline(tmp_path: Path) ->
 
 
 def test_the_checked_in_contract_matches_the_app() -> None:
-    committed = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+    checked_in = contract_path()
+    assert checked_in is not None
+    committed = json.loads(checked_in.read_text(encoding="utf-8"))
 
     assert committed == build_schema(contract_app()), (
         "contracts/openapi.json is stale: run `groundscribe contracts export`"

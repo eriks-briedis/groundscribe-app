@@ -13,9 +13,12 @@ from groundscribe.accounts.enums import Role
 from groundscribe.accounts.errors import Conflict
 from groundscribe.accounts.passwords import check_password
 from groundscribe.accounts.sessions import OpenedSession, SessionStore
+from groundscribe.db import serialise
 from groundscribe.observability.logging import Correlation, event_logger
 
 SETUP_CLOSED = "Setup is already complete. Sign in instead."
+
+_LOCK = "first-run"
 
 _log = event_logger(__name__)
 
@@ -33,7 +36,8 @@ def create_first_administrator(
 
     Emptiness is checked twice: once before the password is hashed, so a closed
     door costs a caller nothing to knock on, and again in the transaction that
-    writes.
+    writes. That second check is made one request at a time, or two requests
+    arriving together would each find no users and each create one.
     """
     if not setup_required(runtime):
         raise Conflict(SETUP_CLOSED)
@@ -43,6 +47,7 @@ def create_first_administrator(
     password_hash = runtime.passwords.hash(password)
 
     with runtime.transaction() as session:
+        serialise(session, _LOCK)
         directory = UserDirectory(session, clock=runtime.clock)
         if not directory.is_empty():
             raise Conflict(SETUP_CLOSED)

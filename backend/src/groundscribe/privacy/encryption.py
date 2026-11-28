@@ -21,16 +21,23 @@ that stopped matching its record is still caught.
 connection — is stored in a database column, and :class:`SecretBox` is what
 makes that column ciphertext.
 
-**The key lives somewhere the data does not.** A key beside the material it
-protects is a lock taped to its own door: every backup of the database or the
-blob root, every copy handed over for debugging, carries both halves.
-:class:`KeyFileStore` keeps each named key under its own root, 0600.
+**Where the key lives.** :class:`KeyFileStore` keeps each named key in a file
+of its own, 0600, under the key root. By default the key root is ``keys/``
+inside the data directory, beside the database and the blobs, so that an
+installation works with nothing configured. That protects a copy of the
+database or of the blob root taken on its own; it does not protect a copy of
+the whole data directory, which carries the keys with it. Keeping the key root
+somewhere else (``GROUNDSCRIBE_KEY_ROOT``), or supplying the keys through the
+environment, is what makes a backup of the data unreadable without them, and
+is recommended wherever backups leave the machine.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -66,9 +73,9 @@ class MissingKey(Exception):
 
 
 class KeyFileStore:
-    """One named encryption key, kept apart from the data it protects.
+    """One named encryption key, in a file of its own.
 
-    A file ``<name>.key`` under its own root, created 0600 inside a 0700
+    A file ``<name>.key`` under the key root, created 0600 inside a 0700
     directory, generated once on first use. Generated *once* because a key
     regenerated per process would make yesterday's data unreadable — the failure
     would look exactly like corruption and arrive a day after the cause.
@@ -120,22 +127,33 @@ class KeyFileStore:
         return stored
 
     def _generate(self) -> tuple[bytes, ...]:
-        """Write a new key, readable only by its owner."""
+        """Write a new key, readable only by its owner, unless one appeared meanwhile.
+
+        The key is written to a temporary file and then linked to its name, so
+        the name never exists without its content: a process that starts at
+        the same moment either finds no file or reads a whole key.
+        """
         self._root.mkdir(parents=True, exist_ok=True, mode=0o700)
         key = Fernet.generate_key()
-        # Created with the right mode from the start rather than chmod'ed after:
-        # between the two calls the key would be world-readable on disk, and
-        # "briefly" is not a property a secret gets to have.
+        # Created 0600 from the start (``mkstemp`` does) rather than chmod'ed
+        # after: between the two calls the key would be readable by others.
+        descriptor, temporary = tempfile.mkstemp(
+            dir=self._root, prefix=f".{self.name}.", suffix=".tmp"
+        )
         try:
-            descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            # Another process — the API and the worker start together — generated
-            # it between the check and the open. Theirs is the key; a second one
-            # written over it would orphan whatever they have already encrypted.
-            return self._stored()
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(key)
-        return (key,)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(key)
+                handle.flush()
+                os.fsync(handle.fileno())
+            with contextlib.suppress(FileExistsError):
+                # A link, not a rename: it refuses to replace a key another
+                # process — the API and a worker start together — wrote first.
+                # Theirs is the key; a second one written over it would orphan
+                # whatever they have already encrypted.
+                os.link(temporary, self.path)
+        finally:
+            os.unlink(temporary)
+        return self._stored()
 
 
 def _split(raw: str) -> tuple[bytes, ...]:

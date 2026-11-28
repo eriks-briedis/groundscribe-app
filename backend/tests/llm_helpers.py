@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from account_helpers import add_user
+from account_helpers import add_project, add_user
 from groundscribe.db import TransactionFactory
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.llm.enums import StructuredOutputMode
@@ -127,6 +127,7 @@ def build_harness(
     )
     with transaction() as session:
         add_user(session, "u1")
+        add_project(session, "p1", owner_id="u1")
     return Harness(
         client=client or FakeLLMClient(),
         generator=generator,

@@ -41,5 +41,5 @@ e2e/playwright-report/
 *.zip
 design/_runtime/
 
-# Internal build plan: names local machines and paths, stays out of the public repo
+# Local planning notes
 PLAN.md

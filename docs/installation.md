@@ -56,7 +56,7 @@ Open <http://127.0.0.1:8000> and create the administrator account.
 |---|---|---|
 | `--host` | `127.0.0.1` | Address to listen on. `0.0.0.0` listens on every interface. |
 | `--port` | `8000` | Port to listen on. |
-| `--data-dir` | `var/` in the checkout | Where everything is stored. |
+| `--data-dir` | `var/` in the checkout | Where everything is stored. Installed as a package rather than run from a checkout, the default is `~/.local/share/groundscribe`. |
 | `--no-worker` | off | Run no background jobs in this process (see [section 7](#7-separate-api-and-worker-processes)). |
 
 If the web app has not been built, `serve` says so and serves the API only.
@@ -64,23 +64,44 @@ If the web app has not been built, `serve` says so and serves the API only.
 ## 3. Where data lives, backup and restore
 
 Everything is under the data directory: `/data` in the container (the
-`groundscribe-data` volume), `var/` in a checkout.
+`groundscribe-data` volume), `var/` in a checkout, and
+`~/.local/share/groundscribe` when the package is installed on its own (for
+example with `uv tool install` or `pip install`) and no directory is given.
 
 | Path | Contents |
 |---|---|
-| `groundscribe.db` (and `-wal`, `-shm` beside it) | The database: accounts, projects, jobs, history. |
-| `blobs/` | Stored content: uploaded sources, document versions, records of model calls. |
+| `groundscribe.db` (and `-wal`, `-shm` beside it) | The database: accounts, projects, version history, jobs. |
+| `blobs/` | Stored content: the text of every document version. Uploaded sources and records of model calls are planned and will be kept here too. |
 | `keys/` | Encryption keys, generated on the first start. |
 
 **Back up all three together.** The database refers to the blobs, and the keys
 decrypt what is in both.
 
-**Without the keys** the model API keys that users saved cannot be read; each
-user has to enter theirs again. If `GROUNDSCRIBE_ENCRYPT_BLOBS` is on, all
-stored content is unreadable as well. Nothing can recover a lost key.
+**Without the keys**, stored content is unreadable if
+`GROUNDSCRIBE_ENCRYPT_BLOBS` is on. The keys will also protect the model API
+keys that users save, once model connections are built; those would have to be
+entered again. Nothing can recover a lost key.
 
-Keep a backup as safe as the installation: it contains the keys next to the
-data they protect.
+**The keys are next to the data by default**, so that nothing has to be
+configured. A copy of the whole data directory therefore carries the keys that
+decrypt it: keep such a backup as safe as the installation itself. To make a
+backup of the data unreadable on its own, keep the keys somewhere else, with
+`GROUNDSCRIBE_KEY_ROOT` or by supplying them as `GROUNDSCRIBE_SECRETS_KEY` and
+`GROUNDSCRIBE_BLOBS_KEY`, and back them up separately.
+
+**Key format.** A key is 32 random bytes in URL-safe base64, 44 characters
+ending in `=` (a [Fernet](https://cryptography.io/en/latest/fernet/) key). The
+application generates `keys/secrets.key` and, when blob encryption is on,
+`keys/blobs.key`. To make one by hand:
+
+```sh
+python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'
+```
+
+A key file holds one key per line and must be readable only by the user the
+application runs as (`chmod 600`). To rotate, put the new key on the first
+line and keep the old one below it: the first key encrypts, all of them
+decrypt.
 
 Stop the application before copying, so the database files are consistent.
 
@@ -105,6 +126,22 @@ back.
 
 With PostgreSQL the database is not in the data directory: back it up with
 `pg_dump` at the same time as `blobs/` and `keys/`.
+
+### Reclaiming space
+
+Stored content is kept by its hash and may be shared between versions, so
+deleting a project or replacing an autosave leaves its bytes in `blobs/`.
+Nothing removes them automatically. To see how many files nothing refers to
+any more, and then delete them:
+
+```sh
+uv run groundscribe storage prune           # reports only
+uv run groundscribe storage prune --apply   # deletes them
+```
+
+In the container: `docker compose exec groundscribe groundscribe storage prune`.
+It can run while the application is running: files written or used in the last
+hour are always kept. Back up first; a deleted file cannot be brought back.
 
 ## 4. Upgrading
 
@@ -141,7 +178,8 @@ with one of two settings:
   the request was HTTPS, which address the browser used, and which client is
   signing in.
 - `GROUNDSCRIBE_SECURE_COOKIES=1` when the proxy passes the browser's `Host`
-  header through unchanged but does not set those headers.
+  header through unchanged but does not set those headers. It says the site is
+  reached over HTTPS only.
 
 Do not set `GROUNDSCRIBE_TRUST_PROXY` when GroundScribe can be reached without
 going through the proxy: anyone can send those headers. Keep the published port
@@ -160,7 +198,8 @@ services:
 ```
 
 A minimal [Caddy](https://caddyserver.com) configuration, which obtains the
-certificate and sets the forwarded headers itself:
+certificate and sets the forwarded headers itself. Use it with
+`GROUNDSCRIBE_TRUST_PROXY=1`:
 
 ```
 write.example.com {
@@ -168,12 +207,81 @@ write.example.com {
 }
 ```
 
-Two things to check with other proxies:
+The same with nginx, which sets no forwarded headers unless told to. Also with
+`GROUNDSCRIBE_TRUST_PROXY=1`:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name write.example.com;
+    ssl_certificate     /etc/ssl/write.example.com/fullchain.pem;
+    ssl_certificate_key /etc/ssl/write.example.com/privkey.pem;
+
+    # A little above the application's own 3 MB limit on a request.
+    client_max_body_size 4m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        # Set, not appended: whatever the client sent in these is discarded.
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+    }
+
+    # Job progress is a stream: pass it on as it arrives, and keep it open.
+    location ~ ^/api/jobs/[^/]+/events$ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+
+server {
+    listen 80;
+    server_name write.example.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+If the site is served on a port other than 443, use `$http_host` in place of
+`$host` in both `Host` lines, so the port is passed on too.
+
+With a proxy that cannot set those headers, pass `Host` through unchanged and
+set `GROUNDSCRIBE_SECURE_COOKIES=1` instead. That setting says the site is
+reached over HTTPS only: cookies are marked `Secure` and a request is accepted
+only from the `https://` origin of the host it was sent to. The application
+then cannot tell clients apart by address (every request comes from the
+proxy), so prefer `GROUNDSCRIBE_TRUST_PROXY` where you can.
+
+Three things to check with any proxy:
 
 - Job progress is streamed from `/api/jobs/<id>/events`. Turn response
   buffering off for that path (nginx: `proxy_buffering off;`).
-- If the proxy rewrites `Host` and GroundScribe is not told the original, every
-  change is refused with "The request came from another origin".
+- The application compares the browser's `Origin` with the scheme, host and
+  port it believes it was reached at. If the proxy rewrites `Host`, or
+  terminates HTTPS without saying so in `X-Forwarded-Proto`, every change is
+  refused with "The request came from another origin".
+- Sign-in is also paused per client address
+  ([accounts.md](accounts.md#too-many-failed-sign-ins)). The address is only
+  the client's when the proxy passes it in `X-Forwarded-For` and
+  `GROUNDSCRIBE_TRUST_PROXY` is set.
+
+**The per-address pause is weak in two arrangements.** Published straight from
+Docker with no proxy, every client reaches the container through Docker's
+bridge network and appears as the bridge's gateway address, so all clients
+share one count: twenty failures from anyone pause sign-in for everyone for
+fifteen minutes. And over IPv6 a single client usually controls a whole /64 of
+addresses and can use a new one for each attempt, so the per-address limit
+does not bound it. The per-name pause works in both cases. Put a reverse proxy
+in front for anything reachable from an untrusted network, and rate-limit
+`/api/auth/sign-in` there if you need a stricter bound.
 
 [accounts.md](accounts.md#running-behind-a-reverse-proxy) explains what the two
 settings change.
@@ -191,17 +299,26 @@ export POSTGRES_PASSWORD='<a password you chose>'
 docker compose -f compose.yaml -f compose.postgres.yaml up -d
 ```
 
-Use the same two `-f` options for every later `docker compose` command. Choose
-the password before the first start; `change-me` is what is used if you set
-none.
+Use the same two `-f` options for every later `docker compose` command. The
+password must be set before the first start: there is no default, and Compose
+refuses to start without it. It may contain any character. If you keep it in a
+`.env` file beside `compose.yaml` instead of exporting it, put it in single
+quotes when it contains `$`, `#` or a quote.
 
 Checkout:
 
 ```sh
 uv sync --extra postgres
-export GROUNDSCRIBE_DATABASE_URL='postgresql+psycopg://groundscribe:<password>@localhost:5432/groundscribe'
+export GROUNDSCRIBE_DATABASE_URL='postgresql+psycopg://groundscribe@localhost:5432/groundscribe'
+export GROUNDSCRIBE_DATABASE_PASSWORD='<password>'
 uv run groundscribe serve
 ```
+
+The password is given on its own so that it needs no escaping. It can also be
+written into the URL (`...://groundscribe:<password>@localhost...`), but there
+every character other than letters, digits, `-`, `.`, `_` and `~` must be
+percent-encoded (`@` as `%40`, `/` as `%2F`, `:` as `%3A`, `#` as `%23`), or
+the URL means something else.
 
 Data is not moved from SQLite to PostgreSQL; choose before you start writing.
 
@@ -224,7 +341,9 @@ With SQLite every process must be on the same machine and use the same data
 directory. With PostgreSQL workers can run elsewhere, provided they share
 `blobs/` and `keys/`.
 
-In Compose, a worker is a second service from the same image:
+In Compose, a worker is a second service from the same image, in
+`compose.override.yaml`. It needs the same data volume and the same settings
+as the application. With the default SQLite database that is the volume alone:
 
 ```yaml
 services:
@@ -241,6 +360,29 @@ services:
       disable: true
 ```
 
+With `compose.postgres.yaml`, give the worker the database settings too, and
+start it after the database:
+
+```yaml
+  worker:
+    image: groundscribe
+    restart: unless-stopped
+    command: ["worker", "run"]
+    environment:
+      GROUNDSCRIBE_DATABASE_URL: "postgresql+psycopg://groundscribe@postgres:5432/groundscribe"
+      GROUNDSCRIBE_DATABASE_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - groundscribe-data:/data
+    healthcheck:
+      disable: true
+```
+
+Any other setting you gave the application (`GROUNDSCRIBE_ENCRYPT_BLOBS`, keys
+supplied through the environment) belongs on the worker as well.
+
 ## 8. Settings
 
 All optional. In a checkout they can also go in a `.env` file at its root (see
@@ -249,15 +391,16 @@ file.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GROUNDSCRIBE_DATA_DIR` | `var/` in a checkout, `/data` in the container | The directory the database, stored content and keys live under. Same as `--data-dir`. |
+| `GROUNDSCRIBE_DATA_DIR` | `var/` in a checkout, `/data` in the container, `~/.local/share/groundscribe` for an installed package | The directory the database, stored content and keys live under. Same as `--data-dir`. |
 | `GROUNDSCRIBE_DATABASE_URL` | SQLite file `groundscribe.db` in the data directory | The database, as an SQLAlchemy URL. |
+| `GROUNDSCRIBE_DATABASE_PASSWORD` | unset | The database password, given apart from the URL so that it needs no escaping ([section 6](#6-postgresql)). Ignored for SQLite. |
 | `GROUNDSCRIBE_BLOB_ROOT` | `blobs/` in the data directory | Where stored content is written. |
 | `GROUNDSCRIBE_KEY_ROOT` | `keys/` in the data directory | Where encryption keys are kept. |
-| `GROUNDSCRIBE_SECRETS_KEY` | read from the key root | The key for stored secrets, supplied directly. Several, comma-separated, rotate: the first encrypts, all decrypt. |
+| `GROUNDSCRIBE_SECRETS_KEY` | read from the key root | The key for stored secrets, supplied directly, in the format described in [section 3](#3-where-data-lives-backup-and-restore). Several, comma-separated, rotate: the first encrypts, all decrypt. |
 | `GROUNDSCRIBE_BLOBS_KEY` | read from the key root | The key for stored content, supplied directly. Same rotation rule. |
 | `GROUNDSCRIBE_ENCRYPT_BLOBS` | unset | Set to any value to encrypt stored content at rest. Turn it on before the first write: content stored unencrypted cannot be read once it is on. |
 | `GROUNDSCRIBE_TRUST_PROXY` | unset | Set to any value to believe `X-Forwarded-Proto`, `-Host` and `-For` ([section 5](#5-behind-https)). |
-| `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value to mark cookies `Secure` even when the request does not look like HTTPS. |
+| `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value when the site is reached over HTTPS only but the proxy cannot say so: cookies are marked `Secure`, and requests are accepted only from the `https://` origin. |
 | `GROUNDSCRIBE_SESSION_IDLE_DAYS` | `14` | A session unused for this many days ends. |
 | `GROUNDSCRIBE_SESSION_MAX_DAYS` | `90` | A session ends this many days after sign-in, used or not. |
 | `GROUNDSCRIBE_SETUP_TOKEN_HOURS` | `72` | How long a setup or password-reset link works. |
@@ -269,10 +412,10 @@ Read by the Compose files only:
 | Variable | Default | Meaning |
 |---|---|---|
 | `GROUNDSCRIBE_PORT` | `8000` | The port published on the host. |
-| `POSTGRES_PASSWORD` | `change-me` | The database password, with `compose.postgres.yaml`. |
+| `POSTGRES_PASSWORD` | none; required | The database password, with `compose.postgres.yaml`. |
 
-No model is configured here. Each user adds their own model endpoint and key in
-the application.
+No model is configured here, and none will be: model connections are planned
+as something each user adds for themselves in the application.
 
 ## 9. Troubleshooting
 
@@ -292,7 +435,8 @@ writable by that id: `sudo chown -R 10001:10001 <directory>`.
 again.
 
 **Every change is refused with "The request came from another origin".** A
-proxy is rewriting `Host`. See [section 5](#5-behind-https).
+proxy is rewriting `Host`, or terminates HTTPS without the application being
+told. See [section 5](#5-behind-https).
 
 **No administrator can sign in.** Use the recovery command described in
 [accounts.md](accounts.md#recovery-when-no-administrator-can-sign-in). It

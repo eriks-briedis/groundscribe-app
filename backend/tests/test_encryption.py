@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -172,6 +176,38 @@ def test_a_key_another_process_generated_first_is_adopted(
     monkeypatch.setattr(Path, "exists", not_yet)
 
     assert keys.keys() == (theirs,)
+
+
+def test_a_key_file_never_exists_before_it_holds_its_key(
+    keys: KeyFileStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second process that finds the file reads it at once."""
+    real_fdopen = os.fdopen
+    seen_before_the_write: list[bool] = []
+
+    def watching(descriptor: int, *args: Any, **kwargs: Any) -> Any:
+        seen_before_the_write.append(keys.path.exists())
+        return real_fdopen(descriptor, *args, **kwargs)
+
+    monkeypatch.setattr(os, "fdopen", watching)
+
+    keys.keys()
+
+    assert seen_before_the_write == [False]
+    assert [path.name for path in keys.path.parent.iterdir()] == [keys.path.name]
+
+
+def test_processes_starting_together_agree_on_one_key(key_root: Path) -> None:
+    start = threading.Barrier(16)
+
+    def first_use() -> tuple[bytes, ...]:
+        start.wait(timeout=10)
+        return KeyFileStore(key_root, name=SECRETS_KEY_NAME).keys()
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        found = {future.result() for future in [pool.submit(first_use) for _ in range(16)]}
+
+    assert len(found) == 1
 
 
 def test_an_empty_key_file_is_an_error_rather_than_overwritten(keys: KeyFileStore) -> None:

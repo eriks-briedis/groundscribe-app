@@ -70,8 +70,13 @@ def request_host(request: Request) -> str:
     return _forwarded(request, "x-forwarded-host") or request.headers.get("host", "")
 
 
+def request_scheme(request: Request) -> str:
+    """The scheme the browser used: ``http`` or ``https``."""
+    return (_forwarded(request, "x-forwarded-proto") or request.url.scheme).lower()
+
+
 def is_https(request: Request) -> bool:
-    return (_forwarded(request, "x-forwarded-proto") or request.url.scheme) == "https"
+    return request_scheme(request) == "https"
 
 
 def wants_secure_cookies(request: Request) -> bool:
@@ -95,6 +100,7 @@ __all__ = [
     "http_settings",
     "is_https",
     "request_host",
+    "request_scheme",
     "route_path",
     "wants_secure_cookies",
 ]

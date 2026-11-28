@@ -20,6 +20,43 @@ from groundscribe.jobs.enums import JobStatus
 Text = Annotated[str, Field(max_length=1024)]
 
 
+class Refusal(BaseModel):
+    """Why a request was refused, as a sentence for the person at the screen."""
+
+    detail: str
+    #: The input the refusal is about, named as the request names it. Absent
+    #: when the refusal is not about one input.
+    field: str | None = None
+
+
+class InvalidField(BaseModel):
+    """One place in a request that does not have the shape the route accepts."""
+
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class InvalidRequest(BaseModel):
+    """A request refused as invalid.
+
+    ``detail`` is a sentence, with ``field``, when a rule of the application
+    refused a value; it is a list when the request did not have the route's
+    shape at all.
+    """
+
+    detail: str | list[InvalidField]
+    field: str | None = None
+
+
+#: How refusals are described in the contract, for every route that can refuse.
+REFUSALS: dict[int | str, dict[str, Any]] = {
+    "4XX": {"model": Refusal, "description": "The request was refused; `detail` says why."},
+    422: {"model": InvalidRequest, "description": "The request is not valid."},
+    503: {"model": Refusal, "description": "The database is busy; try again."},
+}
+
+
 class UserOut(BaseModel):
     """A user, as shown to that user."""
 
@@ -36,6 +73,11 @@ class AuthStatus(BaseModel):
 
     setup_required: bool
     user: UserOut | None
+    #: The installation's lifetimes, so the web app states the real ones: a
+    #: session ends after this many days without use, and a setup or reset
+    #: link works for this many hours.
+    session_idle_days: int
+    setup_link_hours: int
 
 
 class SetupAdminRequest(BaseModel):
@@ -65,6 +107,9 @@ class SessionOut(BaseModel):
     label: str
     created_at: datetime
     last_seen_at: datetime
+    #: When the session ends however much it is used. It ends sooner if it
+    #: goes unused for the idle limit.
+    expires_at: datetime
     current: bool
 
 
@@ -104,6 +149,8 @@ class IssuedSetupToken(BaseModel):
 
     user: AdminUserOut
     setup_token: str
+    #: Whether the link sets a first password or replaces one.
+    purpose: TokenPurpose
     expires_at: datetime
 
 
@@ -124,12 +171,16 @@ class JobOut(BaseModel):
 
 
 __all__ = [
+    "REFUSALS",
     "AdminUserOut",
     "AuthStatus",
     "ChangePasswordRequest",
     "CreateUserRequest",
+    "InvalidField",
+    "InvalidRequest",
     "IssuedSetupToken",
     "JobOut",
+    "Refusal",
     "RevokedSessions",
     "SessionOut",
     "SetPasswordRequest",

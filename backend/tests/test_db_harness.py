@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import inspect, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from groundscribe.db import Base, TransactionFactory, create_engine, session_factory
@@ -32,12 +33,12 @@ def test_engine_factory_round_trips_a_model() -> None:
     engine.dispose()
 
 
-def test_sqlite_enforces_foreign_keys(db_session: Session) -> None:
+def test_foreign_keys_are_enforced(db_session: Session) -> None:
     orphan = _snapshot("child")
     orphan.parent_snapshot_id = "no-such-parent"
     db_session.add(orphan)
 
-    with pytest.raises(Exception, match="FOREIGN KEY"):
+    with pytest.raises(IntegrityError, match=r"(?i)foreign key"):
         db_session.flush()
 
 

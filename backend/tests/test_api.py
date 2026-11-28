@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+from collections.abc import Iterator
+
 import pytest
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -9,9 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, text
 from sqlalchemy.exc import OperationalError
 
-from account_helpers import Browser
+from account_helpers import Browser, add_project, add_user
 from groundscribe.api.app import (
     BUSY_DETAIL,
+    MAX_BODY_BYTES,
     PUBLIC_PATHS,
     PUBLIC_PREFIXES,
     RETRY_AFTER_SECONDS,
@@ -52,6 +56,19 @@ def _routes() -> APIRouter:
     @router.get("/broken")
     def broken() -> None:
         raise OperationalError("SELECT 1", {}, Exception("no such table: jobs"))
+
+    @router.post("/echo")
+    def echo(body: dict[str, str]) -> dict[str, int]:
+        return {"size": len(body["document"])}
+
+    @router.post("/duplicate")
+    def duplicate(session: SessionDep) -> None:
+        for _ in range(2):
+            add_user(session, "writer")
+
+    @router.post("/orphan")
+    def orphan(session: SessionDep) -> None:
+        add_project(session, "p1", owner_id="nobody")
 
     @router.get("/secret-token")
     def secret(runtime: RuntimeDep) -> dict[str, str]:
@@ -206,3 +223,97 @@ def test_a_held_database_is_503_with_a_retry_hint(client: Browser) -> None:
 
 def test_any_other_database_error_is_not_dressed_up_as_busy(client: Browser) -> None:
     assert client.get("/broken").status_code == 500
+
+
+def test_a_database_held_while_the_access_check_runs_is_503_too(runtime: Runtime) -> None:
+    async def held(_request: Request) -> Response | None:
+        raise OperationalError("UPDATE sessions", {}, Exception("database is locked"))
+
+    application = create_app(runtime_factory=lambda: runtime, access_check=held)
+
+    response = TestClient(application).get("/anything")
+
+    assert (response.status_code, response.json()) == (503, {"detail": BUSY_DETAIL})
+    assert response.headers["Retry-After"] == str(RETRY_AFTER_SECONDS)
+
+
+def test_a_broken_database_in_the_access_check_is_not_dressed_up_as_busy(
+    runtime: Runtime,
+) -> None:
+    async def broken(_request: Request) -> Response | None:
+        raise OperationalError("SELECT 1", {}, Exception("no such table: sessions"))
+
+    application = create_app(runtime_factory=lambda: runtime, access_check=broken)
+
+    response = TestClient(application, raise_server_exceptions=False).get("/anything")
+
+    assert response.status_code == 500
+
+
+def test_the_busy_message_is_a_sentence() -> None:
+    assert BUSY_DETAIL[0].isupper() and BUSY_DETAIL.endswith(".")
+
+
+@pytest.mark.parametrize("path", ["/health", "/busy", "/queued/none", "/no-such-path"])
+def test_every_response_forbids_sniffing_and_storing(client: Browser, path: str) -> None:
+    response = client.get(path)
+
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_a_refused_request_carries_the_same_headers(runtime: Runtime) -> None:
+    application = create_app(runtime_factory=lambda: runtime, access_check=_deny_everything)
+
+    response = TestClient(application).get("/auth/sessions")
+
+    assert response.status_code == 401
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_the_interactive_api_pages_are_not_served(client: Browser, path: str) -> None:
+    assert client.get(path).status_code == 404
+
+
+def test_a_body_declared_larger_than_the_limit_is_413_before_it_is_read(client: Browser) -> None:
+    response = client.post(
+        "/queued/big", content=b"x" * (MAX_BODY_BYTES + 1), headers={"content-type": "text/plain"}
+    )
+
+    assert response.status_code == 413
+    assert "too large" in response.json()["detail"]
+
+
+def test_a_body_that_grows_past_the_limit_without_declaring_it_is_413(client: Browser) -> None:
+    def chunks() -> Iterator[bytes]:
+        yield b'{"document": "'
+        for _ in range(MAX_BODY_BYTES // 65536 + 1):
+            yield b"x" * 65536
+        yield b'"}'
+
+    response = client.post("/echo", content=chunks(), headers={"content-type": "application/json"})
+
+    assert response.status_code == 413
+
+
+def test_a_body_under_the_limit_is_read(client: Browser) -> None:
+    response = client.post("/echo", json={"document": "x" * 1024})
+
+    assert (response.status_code, response.json()) == (200, {"size": 1024})
+
+
+def test_a_unique_conflict_nobody_foresaw_is_409_not_500(client: Browser) -> None:
+    response = client.post("/duplicate")
+
+    assert response.status_code == 409
+    assert "try again" in response.json()["detail"]
+
+
+def test_any_other_integrity_error_is_still_a_failure(client: Browser) -> None:
+    assert client.post("/orphan").status_code == 500
+
+
+def test_the_version_is_the_installed_packages() -> None:
+    assert importlib.metadata.version("groundscribe") == VERSION

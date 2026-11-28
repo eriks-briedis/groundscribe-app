@@ -75,8 +75,9 @@ def name_revision(
 ) -> RevisionOut:
     """Name a version, or clear its name with ``null``."""
     project = owned_project(session, project_id, user)
-    revision = revision_log(session, runtime).get(project, ordinal)
-    revision.name = body.name
+    log = revision_log(session, runtime)
+    revision = log.get(project, ordinal)
+    log.name(revision, body.name)
     return revision_out(revision, project)
 
 

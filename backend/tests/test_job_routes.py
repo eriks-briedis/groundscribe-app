@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+import threading
+import time
+
+import httpx
+import pytest
+
 from account_helpers import Browser
+from groundscribe.api.routes import jobs as job_routes
 from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.queue import JobQueue
 
@@ -91,3 +98,24 @@ def test_job_routes_need_a_session(browser: Browser, runtime: Runtime) -> None:
 
     assert browser.get(f"/jobs/{job_id}").status_code == 401
     assert browser.get(f"/jobs/{job_id}/events").status_code == 401
+
+
+def test_an_open_stream_ends_when_its_session_is_revoked(
+    admin: Browser, writer: Browser, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(job_routes, "SESSION_RECHECK_SECONDS", 0.0)
+    writer_id = _writer_id(writer)
+    with runtime.transaction() as session:
+        job_id = JobQueue(session).enqueue(kind="check_claims", user_id=writer_id).id
+    received: list[httpx.Response] = []
+    stream = threading.Thread(
+        target=lambda: received.append(writer.get(f"/jobs/{job_id}/events")), daemon=True
+    )
+
+    stream.start()
+    time.sleep(0.3)  # long enough for the stream to open before the session ends
+    assert admin.post(f"/admin/users/{writer_id}/disable").status_code == 200
+    stream.join(timeout=10)
+
+    assert not stream.is_alive()
+    assert '"status": "pending"' in received[0].text

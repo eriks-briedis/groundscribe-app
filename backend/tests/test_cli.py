@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,15 +26,18 @@ from groundscribe.app import bootstrap
 from groundscribe.app.migrate import migration_config
 from groundscribe.cli import app, main
 from groundscribe.db import Base
+from groundscribe.domain.enums import ArtifactType
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
 from groundscribe.paths import DATA_DIR_ENV, WEB_ROOT_ENV, migrations_root
+from groundscribe.storage.blob_store import BlobStore
+from groundscribe.storage.snapshot_store import SnapshotStore
 
 runner = CliRunner()
 
-GROUPS = {"worker", "contracts", "db", "users"}
+GROUPS = {"worker", "contracts", "db", "users", "storage"}
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +62,7 @@ def installation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
         bootstrap.build_runtime.cache_clear()
 
 
-def test_the_command_offers_exactly_four_groups() -> None:
+def test_the_command_offers_exactly_these_groups() -> None:
     result = runner.invoke(app, ["--help"])
 
     assert result.exit_code == 0
@@ -101,6 +105,61 @@ def test_contracts_export_writes_the_contract(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "/health" in json.loads(target.read_text(encoding="utf-8"))["paths"]
+
+
+def test_contracts_export_outside_a_checkout_needs_to_be_told_where(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "contract_path", lambda: None)
+
+    result = runner.invoke(app, ["contracts", "export"])
+
+    assert result.exit_code == 1
+    assert "--path" in result.output
+
+
+def _stored_long_ago(content: bytes, *, referenced: bool) -> str:
+    """A blob put a day ago, with or without a snapshot row that refers to it."""
+    runtime = bootstrap.build_runtime()
+    with runtime.transaction() as session:
+        if referenced:
+            digest = (
+                SnapshotStore(session, runtime.blobs)
+                .write(artifact_type=ArtifactType.DOCUMENT, content=content)
+                .content_hash
+            )
+        else:
+            digest = runtime.blobs.put(content).content_hash
+    yesterday = time.time() - 86_400
+    os.utime(bootstrap.blob_root() / digest[:2] / digest[2:], (yesterday, yesterday))
+    return digest
+
+
+def test_storage_prune_only_reports_unless_told_to_apply() -> None:
+    runner.invoke(app, ["db", "upgrade"])
+    kept = _stored_long_ago(b"a saved revision", referenced=True)
+    orphan = _stored_long_ago(b"a superseded autosave", referenced=False)
+    store = BlobStore(bootstrap.blob_root())
+
+    result = runner.invoke(app, ["storage", "prune"])
+
+    assert result.exit_code == 0, result.output
+    assert "1 stored file" in result.output and "--apply" in result.output
+    assert set(store.digests()) == {kept, orphan}
+
+
+def test_storage_prune_apply_deletes_what_no_snapshot_refers_to() -> None:
+    runner.invoke(app, ["db", "upgrade"])
+    kept = _stored_long_ago(b"a saved revision", referenced=True)
+    _stored_long_ago(b"a superseded autosave", referenced=False)
+    just_written = bootstrap.build_runtime().blobs.put(b"a save still in flight").content_hash
+    store = BlobStore(bootstrap.blob_root())
+
+    result = runner.invoke(app, ["storage", "prune", "--apply"])
+
+    assert result.exit_code == 0, result.output
+    assert "Deleted 1 stored file" in result.output
+    assert set(store.digests()) == {kept, just_written}
 
 
 def test_worker_run_once_drains_the_queue_and_exits(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
+from account_helpers import NEW_INSTALLATION
 from groundscribe.accounts.settings import SESSION_IDLE_DAYS_ENV
 from groundscribe.api import asgi
 from groundscribe.api.http import SECURE_COOKIES_ENV
@@ -175,6 +177,32 @@ def test_the_served_app_answers_health(installation: Path, monkeypatch: pytest.M
     assert app.state.runtime_factory() is bootstrap.build_runtime()
 
 
+@pytest.mark.parametrize("password", ["plain", "p@ss/word:with#every%thing?", "  spaced  "])
+def test_a_database_password_given_on_its_own_may_hold_any_character(
+    monkeypatch: pytest.MonkeyPatch, password: str
+) -> None:
+    monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, "postgresql+psycopg://app@db.example.com/app")
+    monkeypatch.setenv(bootstrap.DATABASE_PASSWORD_ENV, password)
+
+    url = make_url(bootstrap.database_url())
+
+    assert (url.username, url.password, url.host, url.database) == (
+        "app",
+        password,
+        "db.example.com",
+        "app",
+    )
+
+
+def test_a_database_password_means_nothing_to_a_sqlite_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, f"sqlite+pysqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv(bootstrap.DATABASE_PASSWORD_ENV, "unused")
+
+    assert bootstrap.database_url() == f"sqlite+pysqlite:///{tmp_path / 'app.db'}"
+
+
 def test_the_served_app_is_closed_to_a_signed_out_client(
     installation: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -188,7 +216,7 @@ def test_the_served_app_is_closed_to_a_signed_out_client(
     assert client.get("/auth/sessions").status_code == 401
     assert client.get("/admin/users").status_code == 401
     status = client.get("/auth/status")
-    assert status.json() == {"setup_required": True, "user": None}
+    assert status.json() == NEW_INSTALLATION
     assert "Secure" in status.headers["set-cookie"]
 
 
@@ -218,7 +246,7 @@ def test_the_served_site_puts_the_api_under_a_prefix_beside_the_web_app(
     client = TestClient(asgi.served_site())
 
     assert client.get("/projects").text == "<!doctype html>the page"
-    assert client.get("/api/auth/status").json() == {"setup_required": True, "user": None}
+    assert client.get("/api/auth/status").json() == NEW_INSTALLATION
     assert client.get("/api/auth/sessions").status_code == 401
 
 

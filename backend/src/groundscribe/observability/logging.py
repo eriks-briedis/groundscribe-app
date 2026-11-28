@@ -20,7 +20,8 @@ import json
 import logging
 import sys
 import traceback
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import IO, Any
 
@@ -54,8 +55,8 @@ _FIELDS_ATTRIBUTE = "groundscribe_fields"
 class Correlation:
     """The ids that say which user, project, operation, job and call a line is about.
 
-    A value, not a context: it is passed explicitly and narrowed by copying, so
-    two concurrent jobs in one process cannot end up sharing one.
+    A value, not a context: it is passed explicitly, so two concurrent jobs in
+    one process cannot end up sharing one.
     """
 
     user_id: str | None = None
@@ -63,13 +64,6 @@ class Correlation:
     operation_id: str | None = None
     job_id: str | None = None
     model_invocation_id: str | None = None
-
-    def with_ids(self, **ids: str | None) -> Correlation:
-        """A copy that also knows ``ids``."""
-        unknown = set(ids) - set(CORRELATION_FIELDS)
-        if unknown:
-            raise ValueError(f"not correlation ids: {', '.join(sorted(unknown))}")
-        return replace(self, **ids)
 
     def as_dict(self) -> dict[str, str]:
         """Only the ids that are known. Absent means unknown, never null."""
@@ -148,12 +142,32 @@ class EventLogger:
                 "the correlation ids are the part of a line that has to be trusted"
             )
         entry: dict[str, Any] = correlation.as_dict() if correlation is not None else {}
-        entry.update(self._redactor.redact_payload(fields))
+        entry.update(self._redactor.redact_payload(_json_shaped(fields)))
         if exception is not None:
             entry["traceback"] = self._redactor.redact_text(
                 "".join(traceback.format_exception(exception))
             )
         self._logger.log(level, self._redactor.redact_text(event), extra={_FIELDS_ATTRIBUTE: entry})
+
+
+def _json_shaped(fields: Mapping[Any, Any]) -> dict[str, Any]:
+    """``fields`` as the JSON a line will hold, made before redaction, not after.
+
+    The redactor reads text and JSON containers. An exception, a tuple or a set
+    would pass through it untouched and be turned into text by the formatter,
+    with whatever secret its message carried.
+    """
+    return {str(key): _as_json(value) for key, value in fields.items()}
+
+
+def _as_json(value: Any) -> Any:
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, Mapping):
+        return _json_shaped(value)
+    if isinstance(value, list | tuple | set | frozenset):
+        return [_as_json(item) for item in value]
+    return str(value)
 
 
 def event_logger(name: str, *, redactor: Redactor | None = None) -> EventLogger:

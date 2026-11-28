@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import pytest
+from sqlalchemy.orm import Session
 
 from groundscribe.db import TransactionFactory
 from groundscribe.jobs.events import JobEventStream, ProgressEvent
@@ -147,3 +153,52 @@ async def test_a_job_deleted_mid_stream_ends_the_stream(transaction: Transaction
 )
 def test_frames_encode_as_server_sent_events(event: ProgressEvent, encoded: str) -> None:
     assert event.encode() == encoded
+
+
+async def test_reading_events_does_not_hold_up_the_event_loop(
+    transaction: TransactionFactory,
+) -> None:
+    job_id = _enqueue(transaction)
+    _finish(transaction, job_id)
+
+    @contextmanager
+    def slow_transaction() -> Iterator[Session]:
+        time.sleep(0.3)
+        with transaction() as session:
+            yield session
+
+    async def longest_stall() -> float:
+        loop = asyncio.get_running_loop()
+        longest, last = 0.0, loop.time()
+        while True:
+            await asyncio.sleep(0.01)
+            now = loop.time()
+            longest, last = max(longest, now - last), now
+            if reading.done():
+                return longest
+
+    reading = asyncio.ensure_future(
+        _collect(JobEventStream(slow_transaction, sleep=_no_sleep), job_id)
+    )
+
+    assert await longest_stall() < 0.15
+    assert len(await reading) == 2
+
+
+async def test_a_stream_ends_once_its_watcher_may_no_longer_watch(
+    transaction: TransactionFactory,
+) -> None:
+    job_id = _enqueue(transaction)
+    answers = iter([True, False])
+
+    async def no_wait(_seconds: float) -> None:
+        return None
+
+    stream = JobEventStream(
+        transaction, sleep=no_wait, may_watch=lambda: next(answers), recheck_seconds=0
+    )
+
+    events = await asyncio.wait_for(_collect(stream, job_id), timeout=5)
+
+    assert [event.event for event in events] == ["job.status"]
+    assert next(answers, None) is None

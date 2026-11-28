@@ -14,7 +14,8 @@ keys, and surrounding prose intact.
 Three complementary rules, because no single one is sufficient:
 
 1. **Shape** — text that looks like a credential (API key, bearer token, AWS key,
-   PEM block, ``key=value`` assignment).
+   PEM block, ``Authorization`` header, the password in a URL, ``key=value``
+   assignment).
 2. **Name** — any mapping value whose *key* names a credential, whatever the
    value looks like. Catches the plain-looking passphrase that no pattern knows.
 3. **Registration** — literal values the runtime knows are secret. Catches what
@@ -28,7 +29,7 @@ without being a credential.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import pairwise
 from typing import Any
 
@@ -99,25 +100,40 @@ _MEASUREMENT_WORDS = frozenset(
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
-# Value characters for an assignment match. Brackets are excluded so a
-# placeholder can never itself be matched — that is what makes redaction
-# idempotent (see the idempotence test).
-_ASSIGNMENT_VALUE = r"[^\s\"',;}\]\[]+"
+# Characters of an unquoted value. Brackets are excluded so a placeholder can
+# never itself be matched, which is what makes redaction idempotent.
+_BARE = r"[^\s\"',;}\]\[]"
 
-# Deliberately matches *any* ``key = value``; whether the key is a credential is
-# decided by the same word rule the mapping path uses, so the two cannot drift.
+# Deliberately matches the key of *any* ``key = value``; whether it is a
+# credential is decided by the same word rule the mapping path uses, so the two
+# cannot drift. The value is read separately, and only for a credential, so the
+# value of an ordinary key is still searched for assignments of its own.
+#
+# The repetitions are possessive and the key may not start inside a longer run:
+# without both, a long unbroken run is retried from each of its characters and
+# the match takes quadratic time, on every stored payload and every log line.
 _ASSIGNMENT_RE = re.compile(
-    r"(?P<key>[A-Za-z][\w.-]*)"
+    r"(?<![\w.-])(?P<key>[A-Za-z][\w.-]*+)"
     # The separator absorbs a closing key quote so JSON-shaped text
     # (``"api_key": "..."``) matches as readily as a bare ``api_key=...``.
-    r"(?P<sep>[\"']?\s*[=:]\s*)"
-    r"(?P<quote>[\"']?)"
-    r"(?P<value>" + _ASSIGNMENT_VALUE + r")"
-    r"(?P=quote)"
+    r"(?P<sep>[\"']?[ \t]*+[=:][ \t]*+)"
 )
 
-#: Shape-based rules, applied in order. PEM blocks come first so their inner
-#: lines are consumed as one span rather than picked at by narrower rules.
+# A value: quoted, and then taken whole with its spaces, or one unquoted word.
+_VALUE_RE = re.compile(
+    r"(?P<quote>[\"'])(?:(?!(?P=quote))[^\\\n]|\\.)*+(?P=quote)|(?P<word>" + _BARE + r"++)"
+)
+
+# The further words of an unquoted value that runs to the end of its line.
+_MORE_WORDS_RE = re.compile(r"(?:[ \t]++" + _BARE + r"++)*+")
+
+#: What may stand before a key that opens a setting rather than continues a
+#: sentence: nothing, or the punctuation of a mapping or a list.
+_SETTING_OPENERS = "{[(,;-"
+
+#: Shape-based rules, applied in order. Each replaces its ``secret`` group, or
+#: the whole match when it has none. PEM blocks come first so their inner lines
+#: are consumed as one span rather than picked at by narrower rules.
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "private_key",
@@ -126,7 +142,28 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.DOTALL,
         ),
     ),
+    # An Authorization header, whatever its scheme and however it is cased:
+    # ``Basic`` credentials are a password in base64, not a recognisable token.
+    (
+        "authorization",
+        re.compile(
+            r"(?i)(?<![\w-])authorization[\"']?[ \t]*+[=:][ \t]*+[\"']?"
+            r"(?:[a-z]++[ \t]++)?(?P<secret>[^\s\"',;\]\[]++)"
+        ),
+    ),
     ("bearer_token", re.compile(r"(?<=Bearer )[A-Za-z0-9._~+/-]{8,}=*")),
+    # In any other case "bearer" is also an English word, so what follows must
+    # look like a token: it has a digit, or is longer than a word is.
+    (
+        "bearer_token",
+        re.compile(
+            r"(?i)(?<![\w-])bearer[ \t]++"
+            r"(?P<secret>(?=[A-Za-z._~+/-]*+[0-9]|[A-Za-z0-9._~+/-]{20})[A-Za-z0-9._~+/-]{8,}+=*+)"
+        ),
+    ),
+    # The password of ``scheme://user:password@host``. The name stays: who
+    # connected is provenance.
+    ("url_password", re.compile(r"(?<=://)[^\s/@:\"']*+:(?P<secret>[^\s/@\"']++)(?=@)")),
     ("api_key", re.compile(r"\bsk-[A-Za-z0-9._-]{12,}")),
     ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
 )
@@ -190,9 +227,9 @@ class Redactor:
         text = _CONFIDENTIAL_RE.sub(_placeholder("confidential"), text)
 
         for label, pattern in _PATTERNS:
-            text = pattern.sub(_placeholder(label), text)
+            text = pattern.sub(_shape_masker(label, pattern), text)
 
-        return _ASSIGNMENT_RE.sub(_mask_assignment, text)
+        return _mask_assignments(text)
 
     def redact_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Return a redacted copy of a structured payload.
@@ -221,17 +258,75 @@ class Redactor:
         return value
 
 
-def _mask_assignment(match: re.Match[str]) -> str:
-    """Replace the value of a ``key=value`` credential, keeping the key visible.
+def _shape_masker(label: str, pattern: re.Pattern[str]) -> Callable[[re.Match[str]], str]:
+    """Replaces what a shape rule found: its ``secret`` group, or all of the match."""
+    group = "secret" if "secret" in pattern.groupindex else 0
+    placeholder = _placeholder(label)
 
-    Non-credential assignments are returned untouched — the pattern matches every
-    ``key = value`` and this function, not the regex, decides what is secret, so
-    the text rule and the mapping rule share one definition.
+    def mask(match: re.Match[str]) -> str:
+        whole = match.group(0)
+        start, end = match.span(group)
+        return whole[: start - match.start()] + placeholder + whole[end - match.start() :]
+
+    return mask
+
+
+def _mask_assignments(text: str) -> str:
+    """Replace the value of every ``key=value`` credential, keeping the key visible.
 
     The key is retained because knowing *that* an API key was supplied is
     provenance; knowing its value is a leak.
     """
-    if not is_sensitive_key(match.group("key")):
-        return match.group(0)
-    quote = match.group("quote")
-    return f"{match.group('key')}{match.group('sep')}{quote}{_placeholder('credential')}{quote}"
+    pieces: list[str] = []
+    cursor = 0
+    for match in _ASSIGNMENT_RE.finditer(text):
+        if match.start() < cursor or not is_sensitive_key(match.group("key")):
+            continue
+        value = _VALUE_RE.match(text, match.end())
+        if value is None:
+            continue
+        end = _end_of_secret(match, value)
+        if end is None:
+            continue
+        quote = value.group("quote") or ""
+        pieces += (text[cursor : match.end()], quote, _placeholder("credential"), quote)
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
+
+
+def _end_of_secret(key: re.Match[str], value: re.Match[str]) -> int | None:
+    """Where the credential after ``key`` ends, or ``None`` if what follows is not one.
+
+    How much is removed depends on what the text looks like, because a colon
+    also ends a clause ("Her secret: she had left."):
+
+    - a quoted value goes whole;
+    - after ``=``, the one word that follows goes and the rest of the line
+      stays (``token=abc user=writer``);
+    - after ``:`` where a setting would stand, the rest of the line goes, since
+      an unquoted value there may be several words;
+    - after ``:`` inside a sentence, the next word goes unless it reads as one.
+    """
+    if value.group("quote") or "=" in key.group("sep"):
+        return value.end()
+    if _opens_a_setting(key):
+        more = _MORE_WORDS_RE.match(value.string, value.end())
+        assert more is not None, "the pattern also matches nothing"
+        return more.end()
+    return None if _reads_as_a_word(value.group("word")) else value.end()
+
+
+def _opens_a_setting(match: re.Match[str]) -> bool:
+    """Whether the key stands where a setting's key would, not inside a sentence."""
+    text, index = match.string, match.start() - 1
+    # Walked back rather than sliced: on a long line a slice per key is quadratic.
+    while index >= 0 and text[index] in " \t\"'":
+        index -= 1
+    return index < 0 or text[index] == "\n" or text[index] in _SETTING_OPENERS
+
+
+def _reads_as_a_word(value: str) -> bool:
+    """Whether ``value`` is an ordinary word: letters only, capitalised at most."""
+    word = value.rstrip(".!?:")
+    return word.isalpha() and (word.islower() or word.istitle())

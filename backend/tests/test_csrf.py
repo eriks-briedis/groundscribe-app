@@ -123,7 +123,11 @@ def test_a_forwarded_host_is_the_origin_only_behind_a_trusted_proxy(
         )
     )
     behind_proxy.sign_in("admin", ADMIN_PASSWORD)
-    forwarded = {"Origin": "https://write.example.com", "X-Forwarded-Host": "write.example.com"}
+    forwarded = {
+        "Origin": "https://write.example.com",
+        "X-Forwarded-Host": "write.example.com",
+        "X-Forwarded-Proto": "https",
+    }
 
     assert admin.post("/auth/sign-out", headers=forwarded).status_code == 403
     assert behind_proxy.post("/auth/sign-out", headers=forwarded).status_code == 204
@@ -131,3 +135,49 @@ def test_a_forwarded_host_is_the_origin_only_behind_a_trusted_proxy(
 
 def test_a_signed_out_client_is_told_401_before_anything_about_csrf(browser: Browser) -> None:
     assert browser.http.post("/auth/sign-out").status_code == 401
+
+
+@pytest.mark.parametrize("origin", ["https://testserver", "ftp://testserver"])
+def test_a_write_from_the_same_host_over_another_scheme_is_refused(
+    admin: Browser, origin: str
+) -> None:
+    response = admin.post("/auth/sign-out", headers={"Origin": origin})
+
+    assert (response.status_code, response.json()) == (403, {"detail": WRONG_ORIGIN})
+
+
+def test_a_forwarded_scheme_is_the_origins_scheme_only_behind_a_trusted_proxy(
+    admin: Browser, runtime: Runtime
+) -> None:
+    behind_proxy = Browser(
+        create_app(
+            runtime_factory=lambda: runtime,
+            access_check=require_session,
+            http_settings=HttpSettings(trust_proxy=True),
+        )
+    )
+    behind_proxy.sign_in("admin", ADMIN_PASSWORD)
+    https = {"Origin": "https://testserver", "X-Forwarded-Proto": "https"}
+    downgraded = {"Origin": "http://testserver", "X-Forwarded-Proto": "https"}
+
+    assert admin.post("/auth/sign-out", headers=https).status_code == 403
+    assert behind_proxy.post("/auth/sign-out", headers=downgraded).status_code == 403
+    assert behind_proxy.post("/auth/sign-out", headers=https).status_code == 204
+
+
+def test_an_installation_served_over_https_only_accepts_its_https_origin(
+    admin: Browser, runtime: Runtime
+) -> None:
+    https_only = Browser(
+        create_app(
+            runtime_factory=lambda: runtime,
+            access_check=require_session,
+            http_settings=HttpSettings(secure_cookies=True),
+        )
+    )
+    https_only.http.cookies.update(admin.http.cookies)
+
+    refused = https_only.post("/auth/sign-out", headers={"Origin": "http://testserver"})
+    accepted = https_only.post("/auth/sign-out", headers={"Origin": "https://testserver"})
+
+    assert (refused.status_code, accepted.status_code) == (403, 204)

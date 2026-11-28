@@ -11,6 +11,14 @@ window:
 A pause lasts fifteen minutes from the failure that caused it and ends by
 itself. Attempts refused during a pause are not recorded, so repeating them
 cannot extend it. A success clears the count for its own sign-in name only.
+
+**An attempt is counted before its password is checked.** :meth:`admit`
+decides and records in one step, under a lock, and the attempt stands as a
+failure until :meth:`succeeded` says otherwise. Counted afterwards, any number
+of guesses sent at the same moment would each see a count below the limit.
+
+The same count covers every place a password is checked against an account:
+signing in, and giving the current password to change it.
 """
 
 from __future__ import annotations
@@ -21,8 +29,10 @@ from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
+from groundscribe.accounts.errors import TooManyAttempts
 from groundscribe.accounts.models import SignInAttempt
 from groundscribe.accounts.tokens import new_id
+from groundscribe.db import serialise
 
 LOGIN_FAILURE_LIMIT = 5
 ADDRESS_FAILURE_LIMIT = 20
@@ -33,6 +43,8 @@ RETENTION = timedelta(days=1)
 
 #: How much of a typed sign-in name is kept. Longer than any valid one.
 MAX_RECORDED_LOGIN_LENGTH = 64
+
+_LOCK = "sign-in-attempts"
 
 
 class SignInThrottle:
@@ -69,21 +81,35 @@ class SignInThrottle:
         )
         return max((pause for pause in pauses if pause is not None), default=None)
 
-    def record(self, login: str, client_address: str, *, succeeded: bool) -> None:
+    def admit(self, login: str, client_address: str, *, field: str | None = None) -> str:
+        """Count one attempt, or refuse it because the name or address is paused.
+
+        Returns the attempt's id, for :meth:`succeeded`. The caller's
+        transaction must end before the password is checked: the lock taken
+        here is held until it does.
+        """
+        serialise(self._session, _LOCK)
+        pause = self.retry_after(login, client_address)
+        if pause is not None:
+            raise TooManyAttempts(pause, field=field)
         now = self._clock()
         self._session.execute(
             delete(SignInAttempt).where(SignInAttempt.attempted_at < now - RETENTION)
         )
-        self._session.add(
-            SignInAttempt(
-                id=new_id(),
-                login=_recorded(login),
-                client_address=client_address,
-                succeeded=succeeded,
-                attempted_at=now,
-            )
+        attempt = SignInAttempt(
+            id=new_id(),
+            login=_recorded(login),
+            client_address=client_address,
+            succeeded=False,
+            attempted_at=now,
         )
+        self._session.add(attempt)
         self._session.flush()
+        return attempt.id
+
+    def succeeded(self, attempt_id: str) -> None:
+        """Record that the attempt's password was right."""
+        self._session.get_one(SignInAttempt, attempt_id).succeeded = True
 
     def _pause(
         self, scope: ColumnElement[bool], *, limit: int, since: datetime, now: datetime

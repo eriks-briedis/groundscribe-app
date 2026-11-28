@@ -44,8 +44,9 @@ def redeem_link(
     with runtime.transaction() as session:
         tokens = _tokens(runtime, session)
         row, user = tokens.find(token)
-        UserDirectory(session, clock=clock).set_password(user, password_hash)
+        # Spent first: the request that loses a race for the link changes nothing.
         tokens.mark_used(row)
+        UserDirectory(session, clock=clock).set_password(user, password_hash)
         sessions = SessionStore(session, settings=settings, clock=clock)
         sessions.revoke_all(user.id)
         opened = sessions.open(user, user_agent=user_agent)

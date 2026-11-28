@@ -1,8 +1,9 @@
 # Install with `uv run pre-commit install` and the commit-msg hook with
 # `uv run pre-commit install --hook-type commit-msg`.
 repos:
+  # Keep in step with the ruff in uv.lock, or a commit passes here and fails CI.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.0
+    rev: v0.17.6
     hooks:
       - id: ruff
         args: [--fix]

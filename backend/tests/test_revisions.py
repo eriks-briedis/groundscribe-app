@@ -135,6 +135,15 @@ def test_naming_a_version_changes_neither_its_document_nor_its_dates(
     assert after == {**before, "name": "Baseline"}
 
 
+def test_a_refused_name_says_which_input_it_is_about(writer: Browser, project_id: str) -> None:
+    response = writer.patch(f"/projects/{project_id}/revisions/1", json={"name": "x" * 81})
+
+    assert response.json() == {
+        "detail": "A version name must be 1 to 80 characters long.",
+        "field": "name",
+    }
+
+
 @pytest.mark.parametrize("body", [{}, {"name": ""}, {"name": "   "}, {"name": "x" * 81}])
 def test_a_name_is_one_to_eighty_characters(
     writer: Browser, project_id: str, body: dict[str, object]

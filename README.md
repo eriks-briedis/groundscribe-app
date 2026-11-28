@@ -12,14 +12,25 @@ sources so you can inspect the evidence.
 Source links and automated checks help you inspect a draft. They are not a
 guarantee that it is true.
 
-> **Status: under construction.** The foundations are in place (storage,
-> background jobs, model clients, the web app shell), and accounts and sign-in
-> work in the web app: first-run setup, sign-in and sign-out, one-time setup and
-> reset links, changing a password, a person's own sessions, and
-> administrator-managed accounts, with per-user ownership enforced on the
-> server. The remaining product features in
-> [`app-description.md`](app-description.md) are being built in order. This
-> file is updated as each one lands.
+> **Status: under construction.** The paragraphs above describe where the
+> project is going, not what it does today. What works today:
+>
+> - **Accounts**, in the web app: first-run setup, sign-in and sign-out,
+>   one-time setup and reset links, changing a password, a person's own
+>   sessions, and administrator-managed accounts, with per-user ownership
+>   enforced on the server.
+> - **Projects, documents and version history**, in the API: create, save,
+>   autosave, name, compare and restore. The editor screens that use them are
+>   being built.
+>
+> Planned, and not usable yet: model connections, uploading sources, drafting
+> with a model, claim checking against sources, comments for the model, and
+> export. The code for calling a model and recording what it answered exists,
+> but nothing in the application reaches it yet. The full list is in
+> [`app-description.md`](app-description.md); this file is updated as each
+> feature lands.
+>
+> A licence has not been chosen yet.
 
 ## Principles
 
@@ -91,6 +102,6 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 | `frontend/` | Web application (React, TypeScript) |
 | `prompts/` | Versioned prompt templates |
 | `contracts/` | The API contract generated from the backend |
-| `design/` | Screen mock-ups, light and dark |
+| `design/` | Screen mock-ups, light and dark: reference material, not runnable from a clone |
 | `e2e/` | Headless-browser driver and end-to-end tests |
 | `scripts/` | Development script and repository checks |

@@ -5,22 +5,26 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import time
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from account_helpers import add_user
-from groundscribe.db import TransactionFactory, create_engine, transactions
+from groundscribe.db import TransactionFactory, create_engine
 from groundscribe.jobs import schemas
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job, JobEvent
 from groundscribe.jobs.queue import DEFAULT_LEASE, WORKER_LOST, JobQueue
-from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome, Worker
-from job_helpers import Clock
+from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome, Worker, WorkerThread
+from job_helpers import Clock, transactions
+from log_helpers import Captured
 
 
 def _enqueue(transaction: TransactionFactory, **kwargs: object) -> str:
@@ -153,7 +157,7 @@ async def test_another_connection_can_write_while_a_handler_is_in_the_model_call
     timeout and be refused.
     """
     monkeypatch.setattr("groundscribe.db.BUSY_TIMEOUT_MS", 500)
-    other_process = create_engine(str(file_engine.url))
+    other_process = create_engine(file_engine.url.render_as_string(hide_password=False))
     in_model_call = asyncio.Event()
     model_answered = asyncio.Event()
 
@@ -182,12 +186,13 @@ async def test_another_connection_can_write_while_a_handler_is_in_the_model_call
     assert _job(transaction, job_id).status is JobStatus.SUCCEEDED
 
 
+@pytest.mark.usefixtures("sqlite_only")
 async def test_a_write_held_open_across_the_call_would_have_been_refused(
     file_engine: Engine, transaction: TransactionFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The control for the test above: the contention it rules out is real."""
     monkeypatch.setattr("groundscribe.db.BUSY_TIMEOUT_MS", 200)
-    other_process = create_engine(str(file_engine.url))
+    other_process = create_engine(file_engine.url.render_as_string(hide_password=False))
 
     with transaction() as session:
         JobQueue(session).enqueue(kind="held")
@@ -525,3 +530,35 @@ async def test_a_busy_database_does_not_end_the_loop(
 
     assert refused == 2
     assert _job(transaction, job_id).status is JobStatus.SUCCEEDED
+
+
+# ---------------------------------------------------------------- a thread of its own
+
+
+def test_a_worker_thread_runs_jobs_and_stops_when_asked(transaction: TransactionFactory) -> None:
+    job_id = _enqueue(transaction, kind="echo")
+    running = WorkerThread(_worker(transaction, {"echo": _succeed}))
+
+    running.start()
+    try:
+        deadline = time.monotonic() + 5
+        while _job(transaction, job_id).status is not JobStatus.SUCCEEDED:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+    finally:
+        running.stop()
+
+    assert running.join(timeout=5)
+
+
+def test_a_worker_thread_that_dies_says_so(captured: Captured) -> None:
+    def broken() -> AbstractContextManager[Session]:
+        raise RuntimeError("no database here")
+
+    running = WorkerThread(_worker(broken, {}))
+
+    running.start()
+
+    assert running.join(timeout=5)
+    assert "worker.crashed" in captured.events()
+    running.stop()  # nothing left to stop, and nothing raised

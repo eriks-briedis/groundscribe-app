@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import pytest
 from sqlalchemy import select
 
 from account_helpers import (
@@ -13,8 +14,10 @@ from account_helpers import (
     SteppedClock,
     enrol,
 )
+from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.models import SetupToken
 from groundscribe.accounts.settings import AccountSettings
+from groundscribe.accounts.setup_tokens import SetupTokens
 from groundscribe.accounts.tokens import hash_token
 from groundscribe.api.session_cookie import SESSION_COOKIE
 from groundscribe.app.runtime import Runtime
@@ -139,3 +142,17 @@ def test_only_the_hash_of_a_link_token_is_stored(admin: Browser, runtime: Runtim
     assert row.token_hash == hash_token(token)
     assert token not in repr(vars(row))
     assert admin.sign_in("admin", ADMIN_PASSWORD).status_code == 200
+
+
+def test_a_link_spent_by_another_request_first_cannot_be_spent_again(
+    admin: Browser, runtime: Runtime
+) -> None:
+    token = admin.create_user()["setup_token"]
+    settings, clock = runtime.account_settings, runtime.clock
+
+    with runtime.transaction() as session:
+        tokens = SetupTokens(session, settings=settings, clock=clock)
+        row, _ = tokens.find(token)
+        tokens.mark_used(row)
+        with pytest.raises(NotFound, match="not valid"):
+            tokens.mark_used(row)
