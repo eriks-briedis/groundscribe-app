@@ -1,0 +1,524 @@
+"""The worker: handlers by name, no transaction across slow work, leases kept alive."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import signal
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
+
+from groundscribe.db import TransactionFactory, create_engine, transactions
+from groundscribe.jobs import schemas
+from groundscribe.jobs.enums import JobStatus
+from groundscribe.jobs.models import Job, JobEvent
+from groundscribe.jobs.queue import DEFAULT_LEASE, WORKER_LOST, JobQueue
+from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome, Worker
+from job_helpers import Clock
+
+
+def _enqueue(transaction: TransactionFactory, **kwargs: object) -> str:
+    with transaction() as session:
+        return JobQueue(session).enqueue(**kwargs).id  # type: ignore[arg-type]
+
+
+def _job(transaction: TransactionFactory, job_id: str) -> schemas.Job:
+    with transaction() as session:
+        return schemas.Job.model_validate(session.get_one(Job, job_id))
+
+
+def _events(transaction: TransactionFactory, job_id: str) -> list[tuple[str, dict[str, object]]]:
+    with transaction() as session:
+        rows = session.scalars(
+            select(JobEvent).where(JobEvent.job_id == job_id).order_by(JobEvent.sequence)
+        )
+        return [(row.type, row.payload) for row in rows]
+
+
+def _worker(
+    transaction: TransactionFactory, handlers: dict[str, JobHandler], **kwargs: object
+) -> Worker:
+    return Worker(transaction=transaction, handlers=handlers, worker_id="w1", **kwargs)  # type: ignore[arg-type]
+
+
+async def _succeed(context: JobContext) -> JobOutcome:
+    return JobOutcome(result={"echo": context.job.payload})
+
+
+# ---------------------------------------------------------------- running
+
+
+async def test_a_job_runs_through_the_handler_registered_for_its_kind(
+    transaction: TransactionFactory,
+) -> None:
+    job_id = _enqueue(transaction, kind="echo", payload={"n": 1}, user_id="writer")
+
+    done = await _worker(transaction, {"echo": _succeed}).run_once()
+
+    assert done is not None
+    assert done.status is JobStatus.SUCCEEDED
+    assert done.result == {"echo": {"n": 1}}
+    assert [name for name, _ in _events(transaction, job_id)] == ["job.claimed", "job.completed"]
+
+
+async def test_an_empty_queue_is_nothing_to_do(transaction: TransactionFactory) -> None:
+    assert await _worker(transaction, {}).run_once() is None
+
+
+async def test_a_kind_nobody_registered_fails_loudly(transaction: TransactionFactory) -> None:
+    job_id = _enqueue(transaction, kind="mystery")
+
+    done = await _worker(transaction, {}).run_once()
+
+    assert done is not None and done.status is JobStatus.FAILED
+    assert done.error_type == "UnknownJobKind"
+    assert "mystery" in (done.error_message or "")
+    assert _events(transaction, job_id)[-1][0] == "job.failed"
+
+
+async def test_a_handler_that_raises_fails_the_job_and_keeps_its_progress(
+    transaction: TransactionFactory,
+) -> None:
+    async def explode(context: JobContext) -> JobOutcome:
+        context.emit("progress", {"step": 1})
+        raise RuntimeError("the model endpoint is down")
+
+    job_id = _enqueue(transaction, kind="explode")
+
+    done = await _worker(transaction, {"explode": explode}).run_once()
+
+    assert done is not None and done.status is JobStatus.FAILED
+    assert (done.error_type, done.error_message) == ("RuntimeError", "the model endpoint is down")
+    assert _events(transaction, job_id) == [
+        ("job.claimed", {}),
+        ("progress", {"step": 1}),
+        (
+            "job.failed",
+            {"error_type": "RuntimeError", "error_message": "the model endpoint is down"},
+        ),
+    ]
+
+
+async def test_a_failed_job_with_attempts_left_is_run_again(
+    transaction: TransactionFactory,
+) -> None:
+    calls = 0
+
+    async def flaky(context: JobContext) -> JobOutcome:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("first time unlucky")
+        return JobOutcome(result={"attempt": context.job.attempts})
+
+    job_id = _enqueue(transaction, kind="flaky", max_attempts=2)
+
+    done = await _worker(transaction, {"flaky": flaky}).run_until_idle()
+
+    assert [job.status for job in done] == [JobStatus.PENDING, JobStatus.SUCCEEDED]
+    assert _job(transaction, job_id).result == {"attempt": 2}
+
+
+async def test_run_until_idle_drains_the_queue_up_to_a_limit(
+    transaction: TransactionFactory,
+) -> None:
+    for _ in range(3):
+        _enqueue(transaction, kind="echo")
+    worker = _worker(transaction, {"echo": _succeed})
+
+    assert len(await worker.run_until_idle(limit=2)) == 2
+    assert len(await worker.run_until_idle()) == 1
+
+
+# ---------------------------------------------------------------- no long transaction
+
+
+async def test_another_connection_can_write_while_a_handler_is_in_the_model_call(
+    file_engine: Engine, transaction: TransactionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reason a handler is given a context rather than a session.
+
+    The handler reads in one short transaction, then waits on a "model call"
+    with none open. While it waits, a second engine — a second process, as far
+    as SQLite can tell — takes the write lock and commits. Were the worker
+    holding a transaction across the call, that write would wait out the busy
+    timeout and be refused.
+    """
+    monkeypatch.setattr("groundscribe.db.BUSY_TIMEOUT_MS", 500)
+    other_process = create_engine(str(file_engine.url))
+    in_model_call = asyncio.Event()
+    model_answered = asyncio.Event()
+
+    async def slow(context: JobContext) -> JobOutcome:
+        with context.transaction() as session:
+            claimed_by = session.get_one(Job, context.job.id).claimed_by
+        in_model_call.set()
+        await model_answered.wait()
+        with context.transaction() as session:
+            others = session.scalars(select(Job.kind).where(Job.kind == "autosave")).all()
+        return JobOutcome(result={"claimed_by": claimed_by, "saw": others})
+
+    job_id = _enqueue(transaction, kind="slow")
+    running = asyncio.create_task(_worker(transaction, {"slow": slow}).run_once())
+    await asyncio.wait_for(in_model_call.wait(), timeout=5)
+
+    saved = _enqueue(transactions(other_process), kind="autosave")
+
+    model_answered.set()
+    done = await asyncio.wait_for(running, timeout=5)
+    other_process.dispose()
+
+    assert done is not None and done.status is JobStatus.SUCCEEDED
+    assert done.result == {"claimed_by": "w1", "saw": ["autosave"]}
+    assert _job(transaction, saved).status is JobStatus.PENDING
+    assert _job(transaction, job_id).status is JobStatus.SUCCEEDED
+
+
+async def test_a_write_held_open_across_the_call_would_have_been_refused(
+    file_engine: Engine, transaction: TransactionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control for the test above: the contention it rules out is real."""
+    monkeypatch.setattr("groundscribe.db.BUSY_TIMEOUT_MS", 200)
+    other_process = create_engine(str(file_engine.url))
+
+    with transaction() as session:
+        JobQueue(session).enqueue(kind="held")
+        with pytest.raises(OperationalError, match="locked"):
+            _enqueue(transactions(other_process), kind="autosave")
+
+    other_process.dispose()
+
+
+# ---------------------------------------------------------------- liveness
+
+
+def _manual_sleep() -> tuple[
+    Callable[[float], Awaitable[None]], asyncio.Queue[float], asyncio.Event
+]:
+    """A sleep that reports each call and returns only when released."""
+    slept: asyncio.Queue[float] = asyncio.Queue()
+    release = asyncio.Event()
+
+    async def sleep(seconds: float) -> None:
+        await slept.put(seconds)
+        await release.wait()
+        release.clear()
+
+    return sleep, slept, release
+
+
+async def test_the_heartbeat_keeps_a_long_job_past_its_lease(
+    transaction: TransactionFactory,
+) -> None:
+    clock = Clock()
+    sleep, slept, beat = _manual_sleep()
+    finish = asyncio.Event()
+
+    async def long_job(context: JobContext) -> JobOutcome:
+        await finish.wait()
+        return JobOutcome(result={"cancelled": context.cancelled()})
+
+    job_id = _enqueue(transaction, kind="long")
+    worker = _worker(
+        transaction, {"long": long_job}, clock=clock, sleep=sleep, heartbeat_seconds=30.0
+    )
+    running = asyncio.create_task(worker.run_once())
+
+    # Three leases' worth of time passes, a beat landing inside each.
+    for _ in range(4):
+        assert await asyncio.wait_for(slept.get(), timeout=5) == 30.0
+        clock.advance(DEFAULT_LEASE - timedelta(seconds=30))
+        beat.set()
+    await asyncio.wait_for(slept.get(), timeout=5)
+
+    assert worker.recover() == ()
+    assert _job(transaction, job_id).status is JobStatus.RUNNING
+
+    finish.set()
+    done = await asyncio.wait_for(running, timeout=5)
+    assert done is not None and done.status is JobStatus.SUCCEEDED
+    assert done.result == {"cancelled": False}
+
+
+async def test_without_a_heartbeat_the_same_job_is_reclaimed(
+    transaction: TransactionFactory,
+) -> None:
+    clock = Clock()
+    with transaction() as session:
+        queue = JobQueue(session, clock=clock)
+        job_id = queue.enqueue(kind="abandoned").id
+        queue.claim(worker_id="dead-worker")
+    clock.advance(DEFAULT_LEASE + timedelta(seconds=1))
+
+    reclaimed = _worker(transaction, {}, clock=clock).recover()
+
+    assert [job.id for job in reclaimed] == [job_id]
+    assert reclaimed[0].error_type == WORKER_LOST
+    assert _events(transaction, job_id) == [("job.reclaimed", {"error_type": WORKER_LOST})]
+
+
+async def test_a_heartbeat_that_finds_the_job_gone_stops_beating(
+    transaction: TransactionFactory,
+) -> None:
+    sleep, slept, beat = _manual_sleep()
+    finish = asyncio.Event()
+
+    async def long_job(_context: JobContext) -> JobOutcome:
+        await finish.wait()
+        return JobOutcome()
+
+    job_id = _enqueue(transaction, kind="long")
+    running = asyncio.create_task(_worker(transaction, {"long": long_job}, sleep=sleep).run_once())
+    await asyncio.wait_for(slept.get(), timeout=5)
+    with transaction() as session:
+        JobQueue(session).cancel(session.get_one(Job, job_id))
+
+    beat.set()
+    finish.set()
+    done = await asyncio.wait_for(running, timeout=5)
+
+    assert slept.empty()
+    assert done is not None and done.status is JobStatus.CANCELLED
+
+
+async def test_a_heartbeat_survives_a_busy_database(
+    transaction: TransactionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sleep, slept, beat = _manual_sleep()
+    finish = asyncio.Event()
+    refused = 0
+    real = JobQueue.heartbeat
+
+    def flaky(self: JobQueue, job_id: str, *, worker_id: str) -> bool:
+        nonlocal refused
+        if refused == 0:
+            refused += 1
+            raise OperationalError("UPDATE jobs", {}, Exception("database is locked"))
+        return real(self, job_id, worker_id=worker_id)
+
+    monkeypatch.setattr(JobQueue, "heartbeat", flaky)
+
+    async def long_job(_context: JobContext) -> JobOutcome:
+        await finish.wait()
+        return JobOutcome()
+
+    _enqueue(transaction, kind="long")
+    running = asyncio.create_task(_worker(transaction, {"long": long_job}, sleep=sleep).run_once())
+    for _ in range(2):
+        await asyncio.wait_for(slept.get(), timeout=5)
+        beat.set()
+    await asyncio.wait_for(slept.get(), timeout=5)
+
+    finish.set()
+    done = await asyncio.wait_for(running, timeout=5)
+    assert done is not None and done.status is JobStatus.SUCCEEDED
+
+
+# ---------------------------------------------------------------- cancellation
+
+
+async def test_a_cancelled_job_is_seen_by_its_handler_and_stays_cancelled(
+    transaction: TransactionFactory,
+) -> None:
+    started = asyncio.Event()
+    proceed = asyncio.Event()
+    seen: list[bool] = []
+
+    async def polite(context: JobContext) -> JobOutcome:
+        seen.append(context.cancelled())
+        started.set()
+        await proceed.wait()
+        seen.append(context.cancelled())
+        return JobOutcome(result={"should": "be discarded"})
+
+    job_id = _enqueue(transaction, kind="polite")
+    running = asyncio.create_task(_worker(transaction, {"polite": polite}).run_once())
+    await asyncio.wait_for(started.wait(), timeout=5)
+    with transaction() as session:
+        JobQueue(session).cancel(session.get_one(Job, job_id))
+    proceed.set()
+    done = await asyncio.wait_for(running, timeout=5)
+
+    assert seen == [False, True]
+    assert done is not None and done.status is JobStatus.CANCELLED
+    assert done.result == {}
+    assert [name for name, _ in _events(transaction, job_id)] == ["job.claimed"]
+
+
+async def test_a_failure_after_cancellation_does_not_overwrite_it(
+    transaction: TransactionFactory,
+) -> None:
+    async def cancelled_then_raises(context: JobContext) -> JobOutcome:
+        with context.transaction() as session:
+            JobQueue(session).cancel(session.get_one(Job, context.job.id))
+        raise RuntimeError("stopping because cancelled")
+
+    job_id = _enqueue(transaction, kind="c")
+
+    done = await _worker(transaction, {"c": cancelled_then_raises}).run_once()
+
+    assert done is not None and done.status is JobStatus.CANCELLED
+    assert done.error_type is None
+    assert [name for name, _ in _events(transaction, job_id)] == ["job.claimed"]
+
+
+# ---------------------------------------------------------------- the long-running loop
+
+
+async def test_run_forever_recovers_at_start_runs_jobs_and_stops_when_asked(
+    transaction: TransactionFactory,
+) -> None:
+    clock = Clock()
+    with transaction() as session:
+        queue = JobQueue(session, clock=clock)
+        abandoned = queue.enqueue(kind="echo", max_attempts=2).id
+        queue.claim(worker_id="dead-worker")
+    clock.advance(DEFAULT_LEASE + timedelta(seconds=1))
+    queued = _enqueue(transaction, kind="echo")
+
+    worker = _worker(transaction, {"echo": _succeed}, clock=clock)
+    loop = asyncio.create_task(worker.run_forever(poll_seconds=0.01, install_signal_handlers=False))
+    for _ in range(500):
+        await asyncio.sleep(0.01)
+        if all(_job(transaction, j).status is JobStatus.SUCCEEDED for j in (abandoned, queued)):
+            break
+    worker.stop()
+    await asyncio.wait_for(loop, timeout=5)
+
+    assert _job(transaction, abandoned).status is JobStatus.SUCCEEDED
+    assert _job(transaction, queued).status is JobStatus.SUCCEEDED
+    assert _job(transaction, abandoned).attempts == 2
+
+
+async def test_run_forever_recovers_periodically(transaction: TransactionFactory) -> None:
+    clock = Clock()
+    worker = _worker(transaction, {"echo": _succeed}, clock=clock)
+    loop = asyncio.create_task(
+        worker.run_forever(poll_seconds=0.01, recover_seconds=0.02, install_signal_handlers=False)
+    )
+    await asyncio.sleep(0.05)
+
+    with transaction() as session:
+        queue = JobQueue(session, clock=clock)
+        job_id = queue.enqueue(kind="echo", max_attempts=2).id
+        queue.claim(worker_id="dead-worker")
+    clock.advance(DEFAULT_LEASE + timedelta(seconds=1))
+
+    for _ in range(500):
+        await asyncio.sleep(0.01)
+        if _job(transaction, job_id).status is JobStatus.SUCCEEDED:
+            break
+    worker.stop()
+    await asyncio.wait_for(loop, timeout=5)
+
+    assert _job(transaction, job_id).status is JobStatus.SUCCEEDED
+
+
+async def test_sigterm_lets_the_job_in_hand_finish(transaction: TransactionFactory) -> None:
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def in_flight(_context: JobContext) -> JobOutcome:
+        started.set()
+        await finish.wait()
+        return JobOutcome(result={"finished": True})
+
+    job_id = _enqueue(transaction, kind="in_flight")
+    waiting = _enqueue(transaction, kind="in_flight")
+    loop = asyncio.create_task(
+        _worker(transaction, {"in_flight": in_flight}).run_forever(poll_seconds=0.01)
+    )
+    await asyncio.wait_for(started.wait(), timeout=5)
+
+    os.kill(os.getpid(), signal.SIGTERM)
+    await asyncio.sleep(0.05)
+    assert not loop.done()
+    finish.set()
+    await asyncio.wait_for(loop, timeout=5)
+
+    assert _job(transaction, job_id).result == {"finished": True}
+    assert _job(transaction, waiting).status is JobStatus.PENDING
+
+
+async def test_a_second_signal_interrupts_the_job_and_hands_it_back(
+    transaction: TransactionFactory,
+) -> None:
+    started = asyncio.Event()
+
+    async def endless(_context: JobContext) -> JobOutcome:
+        started.set()
+        await asyncio.Event().wait()
+        return JobOutcome()
+
+    job_id = _enqueue(transaction, kind="endless")
+    loop = asyncio.create_task(
+        _worker(transaction, {"endless": endless}).run_forever(poll_seconds=0.01)
+    )
+    await asyncio.wait_for(started.wait(), timeout=5)
+
+    os.kill(os.getpid(), signal.SIGINT)
+    await asyncio.sleep(0.05)
+    os.kill(os.getpid(), signal.SIGINT)
+    await asyncio.wait_for(loop, timeout=5)
+
+    job = _job(transaction, job_id)
+    assert job.status is JobStatus.PENDING
+    assert job.attempts == 0
+    assert _events(transaction, job_id)[-1][0] == "job.released"
+
+
+async def test_cancelling_the_loop_from_outside_is_not_swallowed(
+    transaction: TransactionFactory,
+) -> None:
+    started = asyncio.Event()
+
+    async def endless(_context: JobContext) -> JobOutcome:
+        started.set()
+        await asyncio.Event().wait()
+        return JobOutcome()
+
+    job_id = _enqueue(transaction, kind="endless")
+    loop = asyncio.create_task(
+        _worker(transaction, {"endless": endless}).run_forever(install_signal_handlers=False)
+    )
+    await asyncio.wait_for(started.wait(), timeout=5)
+
+    loop.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await loop
+
+    assert _job(transaction, job_id).status is JobStatus.PENDING
+
+
+async def test_a_busy_database_does_not_end_the_loop(
+    transaction: TransactionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refused = 0
+    real = JobQueue.claim
+
+    def flaky(self: JobQueue, *, worker_id: str) -> Job | None:
+        nonlocal refused
+        if refused < 2:
+            refused += 1
+            raise OperationalError("SELECT", {}, Exception("database is locked"))
+        return real(self, worker_id=worker_id)
+
+    monkeypatch.setattr(JobQueue, "claim", flaky)
+    job_id = _enqueue(transaction, kind="echo")
+    worker = _worker(transaction, {"echo": _succeed})
+    loop = asyncio.create_task(worker.run_forever(poll_seconds=0.01, install_signal_handlers=False))
+
+    for _ in range(500):
+        await asyncio.sleep(0.01)
+        if _job(transaction, job_id).status is JobStatus.SUCCEEDED:
+            break
+    worker.stop()
+    await asyncio.wait_for(loop, timeout=5)
+
+    assert refused == 2
+    assert _job(transaction, job_id).status is JobStatus.SUCCEEDED

@@ -1,0 +1,20 @@
+# Appended to a prompt when the endpoint cannot enforce a schema itself.
+#
+# Under the prompted structured-output mode nothing constrains the reply but
+# these words, so they are a file for the reason every other prompt is: this
+# text materially changes what the model does, and it must be reviewable in a
+# diff and quotable from a stored request.
+template_id: json_schema_instructions
+description: >
+  Instructions and the JSON schema, appended to the user message when the
+  structured-output mode is prompted.
+current_version: v1
+versions:
+  v1:
+    required_variables:
+      - schema_name
+      - output_schema
+    output_schema_version: 1
+    notes: >
+      No system message: this text joins the message it is appended to rather
+      than opening a turn of its own.

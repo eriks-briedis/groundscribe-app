@@ -1,0 +1,251 @@
+"""The Ollama adapter, asserted against what it actually sends."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from groundscribe.llm.adapters.ollama import (
+    DEFAULT_BASE_URL,
+    DEFAULT_KEEP_ALIVE,
+    UNPARSED_ARGUMENTS_KEY,
+    OllamaClient,
+)
+from groundscribe.llm.enums import StructuredOutputMode
+from groundscribe.llm.errors import (
+    LLMNetworkError,
+    LLMProviderError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
+from groundscribe.llm.protocol import LLMRequest, RuntimeConfig
+from groundscribe.provenance.schemas import Message, TokenUsage, ToolDefinition
+
+BASE_URL = "http://localhost:11434"
+
+ANSWER = {
+    "model": "example-model",
+    "message": {"content": '{"ok": true}'},
+    "done_reason": "stop",
+    "prompt_eval_count": 9,
+    "eval_count": 4,
+}
+
+
+class Recorder:
+    """A transport that answers with one canned response and keeps every request."""
+
+    def __init__(self, response: httpx.Response | Exception) -> None:
+        self._response = response
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if isinstance(self._response, Exception):
+            raise self._response
+        return self._response
+
+    @property
+    def body(self) -> dict[str, Any]:
+        loaded: dict[str, Any] = json.loads(self.requests[-1].content)
+        return loaded
+
+
+def _client(handler: Recorder, **kwargs: Any) -> OllamaClient:
+    return OllamaClient(
+        model="example-model",
+        base_url=BASE_URL,
+        transport=httpx.MockTransport(handler),
+        **kwargs,
+    )
+
+
+def _runtime(**settings: Any) -> RuntimeConfig:
+    return RuntimeConfig(provider="ollama", model="example-model", **settings)
+
+
+def _request(**fields: Any) -> LLMRequest:
+    return LLMRequest(call_key="call", messages=(Message(role="user", content="hi"),), **fields)
+
+
+def test_nothing_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://elsewhere.example.com:11434")
+
+    client = OllamaClient(model="example-model")
+
+    assert client._base_url == DEFAULT_BASE_URL
+    assert client.metadata.provider == "ollama"
+    assert client.retry_policy.max_attempts == 3
+
+
+async def test_the_address_given_is_the_one_called() -> None:
+    handler = Recorder(httpx.Response(200, json=ANSWER))
+
+    await _client(handler).complete(_request())
+
+    assert str(handler.requests[0].url) == f"{BASE_URL}/api/chat"
+    assert "authorization" not in handler.requests[0].headers
+
+
+def test_a_bare_request_sends_no_options() -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
+
+    payload = client.build_payload(LLMRequest(call_key="call", prompt="hello"))
+
+    assert payload == {
+        "model": "example-model",
+        "messages": [{"role": "user", "content": "hello"}],
+        "stream": False,
+        "keep_alive": DEFAULT_KEEP_ALIVE,
+    }
+
+
+def test_only_the_settings_the_request_names_are_sent() -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)), keep_alive="1m")
+
+    payload = client.build_payload(
+        _request(
+            runtime=_runtime(
+                temperature=0.2,
+                top_p=0.9,
+                seed=7,
+                max_output_tokens=256,
+                context_window=8192,
+                stop_sequences=("END",),
+                structured_output_mode=StructuredOutputMode.NONE,
+            )
+        )
+    )
+
+    assert payload["keep_alive"] == "1m"
+    assert payload["think"] is False
+    assert "format" not in payload
+    assert payload["options"] == {
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "seed": 7,
+        "num_predict": 256,
+        "num_ctx": 8192,
+        "stop": ["END"],
+    }
+
+
+def test_the_structured_output_mode_comes_from_the_request() -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
+    schema = {"type": "object"}
+
+    def constraint(mode: StructuredOutputMode, **fields: Any) -> Any:
+        request = _request(runtime=_runtime(structured_output_mode=mode), **fields)
+        return client.build_payload(request).get("format")
+
+    assert constraint(StructuredOutputMode.NATIVE_SCHEMA, output_schema=schema) == schema
+    assert constraint(StructuredOutputMode.NATIVE_SCHEMA) == "json"
+    assert constraint(StructuredOutputMode.JSON_MODE, output_schema=schema) == "json"
+    assert constraint(StructuredOutputMode.PROMPTED, output_schema=schema) is None
+
+
+@pytest.mark.parametrize(
+    ("effort", "think"),
+    [(None, False), ("off", False), ("none", False), ("on", True), ("High", "high")],
+)
+def test_thinking_is_off_unless_an_effort_is_named(effort: str | None, think: object) -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
+
+    payload = client.build_payload(_request(runtime=_runtime(reasoning_effort=effort)))
+
+    assert payload["think"] == think
+
+
+def test_tools_are_offered_as_functions() -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
+    tool = ToolDefinition(name="lookup", version="1", parameters={"type": "object"})
+
+    payload = client.build_payload(_request(tools=(tool,)))
+
+    assert payload["tools"] == [
+        {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+    ]
+
+
+async def test_the_answer_is_returned_as_text_with_its_usage() -> None:
+    response = await _client(Recorder(httpx.Response(200, json=ANSWER))).complete(_request())
+
+    assert response.text == '{"ok": true}'
+    assert response.stop_reason == "stop"
+    assert response.usage == TokenUsage(input_tokens=9, output_tokens=4)
+
+
+async def test_truncation_and_tool_calls_survive() -> None:
+    body = {
+        "done_reason": "length",
+        "message": {
+            "tool_calls": [
+                {"function": {"name": "a", "arguments": {"q": 1}}},
+                {"id": "c2", "function": {"name": "b", "arguments": '{"q": 2}'}},
+                {"function": {"name": "c", "arguments": "{not json"}},
+                {"function": {"name": "d", "arguments": "[1]"}},
+                {"function": {"name": "e"}},
+            ]
+        },
+    }
+
+    response = await _client(Recorder(httpx.Response(200, json=body))).complete(_request())
+
+    assert response.truncated is True
+    assert response.text == ""
+    assert [call.call_id for call in response.tool_calls][:2] == ["call_0", "c2"]
+    assert [call.arguments for call in response.tool_calls] == [
+        {"q": 1},
+        {"q": 2},
+        {UNPARSED_ARGUMENTS_KEY: "{not json"},
+        {UNPARSED_ARGUMENTS_KEY: "[1]"},
+        {},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("response", "expected", "mentions"),
+    [
+        (httpx.Response(429, json={"error": "slow down"}), LLMRateLimitError, "slow down"),
+        (httpx.Response(404, json={"error": "not found"}), LLMProviderError, "ollama pull"),
+        (httpx.Response(500, text="exploded"), LLMProviderError, "exploded"),
+        (httpx.Response(500, json=["odd"]), LLMProviderError, "odd"),
+        (httpx.ReadTimeout("too slow"), LLMTimeoutError, "timed out"),
+        (httpx.ConnectError("refused"), LLMNetworkError, BASE_URL),
+    ],
+)
+async def test_failures_are_typed_and_say_what_to_do(
+    response: httpx.Response | Exception, expected: type, mentions: str
+) -> None:
+    with pytest.raises(expected, match=mentions):
+        await _client(Recorder(response)).complete(_request())
+
+
+async def test_streaming_yields_text_then_usage() -> None:
+    frames = "\n".join(
+        [
+            '{"message": {"content": "Hel"}}',
+            "",
+            "{not json",
+            '{"message": {"content": "lo"}}',
+            '{"message": {}}',
+            '{"done": true, "prompt_eval_count": 3, "eval_count": 2}',
+        ]
+    )
+    handler = Recorder(httpx.Response(200, text=frames))
+
+    chunks = [chunk async for chunk in _client(handler).stream(_request())]
+
+    assert "".join(chunk.text for chunk in chunks) == "Hello"
+    assert chunks[-1].usage == TokenUsage(input_tokens=3, output_tokens=2)
+    assert handler.body["stream"] is True
+
+
+async def test_a_failed_stream_is_typed_like_any_other_failure() -> None:
+    handler = Recorder(httpx.Response(404, json={"error": "not found"}))
+
+    with pytest.raises(LLMProviderError):
+        _ = [chunk async for chunk in _client(handler).stream(_request())]

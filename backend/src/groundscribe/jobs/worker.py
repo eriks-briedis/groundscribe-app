@@ -1,0 +1,342 @@
+"""The worker: claim a job, run its handler, record what happened.
+
+The worker knows nothing about what a job does. It is handed a table of handlers
+and runs one; everything either side of that call is about claiming, liveness,
+failure and progress.
+
+**No transaction is held while a handler runs.** A handler is given a
+:class:`JobContext`, not a session. It opens a short transaction each time it
+has something to read or write and holds none while it waits on a model, so a
+job that takes minutes blocks other writers for milliseconds. The worker follows
+the same rule: claiming, heartbeating, emitting an event and finishing are each
+a transaction of their own.
+
+**Handlers must not block the event loop.** The heartbeat that keeps a running
+job's lease alive is a task on the same loop; slow synchronous work belongs in
+``asyncio.to_thread``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import signal
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from groundscribe.db import TransactionFactory
+from groundscribe.jobs import schemas
+from groundscribe.jobs.models import Job
+from groundscribe.jobs.queue import DEFAULT_LEASE, JobQueue
+from groundscribe.observability.logging import Correlation, event_logger
+
+#: How often a running job's heartbeat is refreshed. Many times inside one
+#: lease, so a few missed beats on a busy database do not cost the claim.
+DEFAULT_HEARTBEAT_SECONDS = 30.0
+
+#: How often a long-running worker looks for jobs another worker abandoned.
+DEFAULT_RECOVER_SECONDS = 60.0
+
+Sleeper = Callable[[float], Awaitable[None]]
+
+
+class UnknownJobKind(Exception):
+    """Nothing is registered to run a job's kind.
+
+    A failure rather than a silent skip: a job no worker can run would otherwise
+    sit pending forever, and "queued" and "unrunnable" would look identical to
+    everyone waiting on it.
+    """
+
+
+@dataclass(frozen=True)
+class JobOutcome:
+    """What a handler produced, summarised onto the job row."""
+
+    result: dict[str, Any] = field(default_factory=dict)
+
+
+class JobContext:
+    """What a handler is given: the job, and the only ways to the database.
+
+    There is no session here on purpose. :meth:`transaction` opens a short unit
+    of work that commits when its block exits; a handler takes what it needs out
+    of one, makes its model call with none open, and opens another to store the
+    result.
+    """
+
+    def __init__(
+        self, job: schemas.Job, *, transaction: TransactionFactory, worker_id: str
+    ) -> None:
+        #: The job as it was when claimed.
+        self.job = job
+        self._transaction = transaction
+        self._worker_id = worker_id
+
+    def transaction(self) -> AbstractContextManager[Session]:
+        """One short unit of work: commits on a clean exit, rolls back on an error."""
+        return self._transaction()
+
+    def emit(self, event_type: str, payload: Mapping[str, Any] | None = None) -> None:
+        """Record progress, visible to anyone watching the job as soon as this returns."""
+        with self._transaction() as session:
+            JobQueue(session).append_event(self.job.id, event_type, payload)
+
+    def cancelled(self) -> bool:
+        """Whether this job should stop: it was cancelled, or its claim was lost.
+
+        Worth asking before starting anything expensive and before storing a
+        result. A handler that sees ``True`` returns or raises; whatever it then
+        reports about the job is discarded.
+        """
+        with self._transaction() as session:
+            return not JobQueue(session).is_held(self.job.id, worker_id=self._worker_id)
+
+
+#: Runs one kind of job. Registered by name in the worker's handler table.
+JobHandler = Callable[[JobContext], Awaitable[JobOutcome]]
+
+
+class Worker:
+    """Drains the job queue, one job at a time."""
+
+    def __init__(
+        self,
+        *,
+        transaction: TransactionFactory,
+        handlers: Mapping[str, JobHandler],
+        worker_id: str = "worker",
+        lease: timedelta = DEFAULT_LEASE,
+        heartbeat_seconds: float = DEFAULT_HEARTBEAT_SECONDS,
+        clock: Callable[[], datetime] | None = None,
+        sleep: Sleeper | None = None,
+    ) -> None:
+        self._transaction = transaction
+        self._handlers = dict(handlers)
+        self.worker_id = worker_id
+        self._lease = lease
+        self._heartbeat_seconds = heartbeat_seconds
+        self._clock = clock
+        self._sleep = sleep or asyncio.sleep
+        self._log = event_logger(__name__)
+        self._stopping = asyncio.Event()
+        self._running: asyncio.Task[JobOutcome] | None = None
+
+    # ------------------------------------------------------------------
+    # Recovery
+    # ------------------------------------------------------------------
+
+    def recover(self) -> tuple[schemas.Job, ...]:
+        """Take back jobs whose worker stopped reporting.
+
+        A worker is the only thing positioned to notice that another one died:
+        the dead process cannot report it.
+        """
+        with self._transaction() as session:
+            lost = self._queue(session).reclaim_expired(lease=self._lease)
+            reclaimed = tuple(schemas.Job.model_validate(job) for job in lost)
+        for job in reclaimed:
+            self._emit(job, "job.reclaimed", level=logging.WARNING, error_type=job.error_type)
+        return reclaimed
+
+    # ------------------------------------------------------------------
+    # Running
+    # ------------------------------------------------------------------
+
+    async def run_once(self) -> schemas.Job | None:
+        """Claim and run one job, or report that there was nothing to do."""
+        with self._transaction() as session:
+            claimed = self._queue(session).claim(worker_id=self.worker_id)
+            job = schemas.Job.model_validate(claimed) if claimed is not None else None
+        if job is None:
+            return None
+
+        self._emit(job, "job.claimed")
+        heartbeat = asyncio.create_task(self._keep_alive(job.id))
+        try:
+            outcome = await self._run_handler(job)
+        except asyncio.CancelledError:
+            self._release(job)
+            raise
+        except Exception as exc:
+            self._fail(job, exc)
+        else:
+            self._complete(job, outcome)
+        finally:
+            heartbeat.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat
+        return self._reload(job)
+
+    async def run_until_idle(self, *, limit: int | None = None) -> tuple[schemas.Job, ...]:
+        """Run jobs until the queue is empty: what a one-shot invocation wants."""
+        done: list[schemas.Job] = []
+        while limit is None or len(done) < limit:
+            job = await self.run_once()
+            if job is None:
+                break
+            done.append(job)
+        return tuple(done)
+
+    async def run_forever(
+        self,
+        *,
+        poll_seconds: float = 1.0,
+        recover_seconds: float = DEFAULT_RECOVER_SECONDS,
+        install_signal_handlers: bool = True,
+    ) -> None:
+        """Run jobs as they arrive until told to stop.
+
+        Recovery runs at the start and then every ``recover_seconds``.
+
+        SIGTERM or SIGINT stops the loop once the job in hand has finished. A
+        second signal interrupts that job and hands it back to the queue unrun.
+        """
+        loop = asyncio.get_running_loop()
+        signals = (signal.SIGTERM, signal.SIGINT) if install_signal_handlers else ()
+        for signum in signals:
+            loop.add_signal_handler(signum, self.stop)
+        try:
+            next_recovery = loop.time()
+            while not self._stopping.is_set():
+                try:
+                    if loop.time() >= next_recovery:
+                        self.recover()
+                        next_recovery = loop.time() + recover_seconds
+                    job = await self.run_once()
+                except asyncio.CancelledError:
+                    # Our own interruption of the job in hand ends the loop;
+                    # anybody else's cancellation is theirs to see.
+                    if self._stopping.is_set():
+                        break
+                    raise
+                except OperationalError as exc:
+                    # A database that is busy or briefly unreachable is a reason
+                    # to wait, not for the process that runs every job to exit.
+                    self._log.error("worker.database_unavailable", exception=exc)
+                    job = None
+                if job is None:
+                    await self._idle(poll_seconds)
+        finally:
+            for signum in signals:
+                loop.remove_signal_handler(signum)
+
+    def stop(self) -> None:
+        """Ask the loop to stop; asked twice, interrupt the job in hand."""
+        if self._stopping.is_set() and self._running is not None:
+            self._running.cancel()
+        self._stopping.set()
+
+    # ------------------------------------------------------------------
+    # Internals
+    # ------------------------------------------------------------------
+
+    async def _run_handler(self, job: schemas.Job) -> JobOutcome:
+        handler = self._handlers.get(job.kind)
+        if handler is None:
+            raise UnknownJobKind(f"no handler is registered for {job.kind!r}")
+        context = JobContext(job, transaction=self._transaction, worker_id=self.worker_id)
+        # A task of its own, so a second stop signal can interrupt exactly this.
+        self._running = asyncio.ensure_future(handler(context))
+        try:
+            return await self._running
+        finally:
+            self._running = None
+
+    async def _keep_alive(self, job_id: str) -> None:
+        """Refresh the job's heartbeat until cancelled, so its lease cannot expire."""
+        while True:
+            await self._sleep(self._heartbeat_seconds)
+            try:
+                with self._transaction() as session:
+                    held = self._queue(session).heartbeat(job_id, worker_id=self.worker_id)
+            except OperationalError as exc:
+                # One missed beat is survivable; the next one is seconds away.
+                self._log.warning(
+                    "job.heartbeat_failed", Correlation(job_id=job_id), error=str(exc)
+                )
+                continue
+            if not held:
+                return
+
+    async def _idle(self, seconds: float) -> None:
+        """Wait for the next poll, or less if a stop arrives first."""
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._stopping.wait(), timeout=seconds)
+
+    def _complete(self, job: schemas.Job, outcome: JobOutcome) -> None:
+        with self._transaction() as session:
+            queue = self._queue(session)
+            held = queue.complete(job.id, worker_id=self.worker_id, result=outcome.result)
+            if held:
+                queue.append_event(job.id, "job.completed", {"result": outcome.result})
+        self._log_outcome(job, "job.completed", held)
+
+    def _fail(self, job: schemas.Job, exc: Exception) -> None:
+        detail = {"error_type": type(exc).__name__, "error_message": str(exc)}
+        with self._transaction() as session:
+            queue = self._queue(session)
+            held = queue.fail(job.id, worker_id=self.worker_id, **detail)
+            if held:
+                queue.append_event(job.id, "job.failed", detail)
+        self._log_outcome(job, "job.failed", held, level=logging.ERROR, **detail)
+
+    def _release(self, job: schemas.Job) -> None:
+        with self._transaction() as session:
+            queue = self._queue(session)
+            held = queue.release(job.id, worker_id=self.worker_id)
+            if held:
+                queue.append_event(job.id, "job.released")
+        self._log_outcome(job, "job.released", held, level=logging.WARNING)
+
+    def _emit(
+        self, job: schemas.Job, event_type: str, *, level: int = logging.INFO, **detail: Any
+    ) -> None:
+        """Record a lifecycle event on the job, and log it."""
+        with self._transaction() as session:
+            self._queue(session).append_event(job.id, event_type, detail)
+        self._log.log(level, event_type, _correlation(job), kind=job.kind, **detail)
+
+    def _log_outcome(
+        self,
+        job: schemas.Job,
+        event_type: str,
+        held: bool,
+        *,
+        level: int = logging.INFO,
+        **detail: Any,
+    ) -> None:
+        """Log how a job ended — or that it had stopped being this worker's to end."""
+        if held:
+            self._log.log(level, event_type, _correlation(job), kind=job.kind, **detail)
+        else:
+            self._log.warning("job.abandoned", _correlation(job), kind=job.kind, wanted=event_type)
+
+    def _reload(self, job: schemas.Job) -> schemas.Job:
+        with self._transaction() as session:
+            return schemas.Job.model_validate(session.get_one(Job, job.id))
+
+    def _queue(self, session: Session) -> JobQueue:
+        return JobQueue(session, clock=self._clock)
+
+
+def _correlation(job: schemas.Job) -> Correlation:
+    return Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id)
+
+
+__all__ = [
+    "DEFAULT_HEARTBEAT_SECONDS",
+    "DEFAULT_RECOVER_SECONDS",
+    "JobContext",
+    "JobHandler",
+    "JobOutcome",
+    "UnknownJobKind",
+    "Worker",
+]
