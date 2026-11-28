@@ -12,7 +12,7 @@ import { Icon } from '@/ui/Icon';
 
 import type { EditorClaimState } from '../types';
 
-export const EDITOR_CLAIM_STATES: Record<EditorClaimState, ClaimStateMeta> = {
+const EDITOR_CLAIM_STATES: Record<EditorClaimState, ClaimStateMeta> = {
   ...CLAIM_STATES,
   resolved: { label: 'Resolved', icon: 'check' },
 };

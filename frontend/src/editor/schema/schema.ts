@@ -1,8 +1,10 @@
 import { getSchema } from '@tiptap/core';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
+import { Transform } from '@tiptap/pm/transform';
 
 import type { DocumentJSON } from '../types';
 import { schemaExtensions } from './extensions';
+import { isAllowedHref } from './link';
 
 /** The schema, for code that works on documents without an editor instance. */
 export const schema = getSchema(schemaExtensions);
@@ -34,11 +36,25 @@ function named<Name extends string, Type>(names: readonly Name[], types: Record<
 export const nodes = named(NODE_NAMES, schema.nodes);
 export const marks = named(MARK_NAMES, schema.marks);
 
-/** Parses and validates stored JSON. Throws if it does not fit the schema. */
-export function documentFromJSON(json: DocumentJSON): ProseMirrorNode {
-  const node = schema.nodeFromJSON(json);
+/** The document without the links that may not be followed; their text stays. */
+function withoutUnsafeLinks(doc: ProseMirrorNode): ProseMirrorNode {
+  const transform = new Transform(doc);
+  doc.descendants((node, pos) => {
+    for (const mark of node.marks) {
+      if (mark.type.name === 'link' && !isAllowedHref(mark.attrs.href)) transform.removeMark(pos, pos + node.nodeSize, mark);
+    }
+  });
+  return transform.doc;
+}
+
+/**
+ * Parses and validates stored JSON. Throws if it does not fit the schema.
+ * `into` is the schema of a live editor when the node is meant for one.
+ */
+export function documentFromJSON(json: DocumentJSON, into: Schema = schema): ProseMirrorNode {
+  const node = into.nodeFromJSON(json);
   node.check();
-  return node;
+  return withoutUnsafeLinks(node);
 }
 
 export function documentToJSON(node: ProseMirrorNode): DocumentJSON {

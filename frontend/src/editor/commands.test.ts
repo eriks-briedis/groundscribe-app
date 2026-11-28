@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { anchorFromRange, extractAnnotations, type Anchor } from './anchors';
 import { addComment, applyClaims, getSelection, removeAnnotation, replaceAnchor, scrollToAnnotation, setDocument } from './commands';
 import { documentToMarkdown } from './markdown';
+import { presentAnnotations } from './plugins/annotationView';
 import {
   annotatedText,
   blockIds,
@@ -232,6 +233,29 @@ describe('setDocument', () => {
     const editor = createTestEditor(article());
     setDocument(editor, doc({ type: 'paragraph', content: [text('No id yet.')] }));
     expect(blockIds(editor)[0]).toMatch(/^[a-z0-9]{10}$/);
+  });
+
+  it('draws the new document with the annotation states the editor has now, not the ones it started with', () => {
+    const editor = createTestEditor(article());
+    editor.view.dispatch(
+      presentAnnotations(editor.state, {
+        claimStates: { c9: 'contradicted' },
+        selectedClaimId: 'c9',
+        comments: [{ id: 'm9', number: 3, status: 'proposed' }],
+      }),
+    );
+    setDocument(editor, doc(paragraph('new', text('A new claim', claim('c9')), text(' and a comment', comment('m9')))));
+    const drawn = editor.view.dom;
+    expect(drawn.querySelector('.claim')).toHaveClass('claim--contradicted', 'claim--selected');
+    expect(drawn.querySelector('.comment-badge')).toHaveTextContent('3');
+    expect(drawn.querySelector('.comment-mark')).toHaveClass('comment-mark--proposed');
+  });
+
+  it('drops a link whose address is not allowed and keeps its text', () => {
+    const editor = createTestEditor(article());
+    const link = (href: string) => ({ type: 'link', attrs: { href } });
+    setDocument(editor, doc(paragraph('new', text('bad', link('javascript:alert(1)')), text(' good', link('https://example.com')))));
+    expect(editor.getJSON()).toEqual(doc(paragraph('new', text('bad'), text(' good', link('https://example.com')))));
   });
 
   it('refuses a document that does not fit the schema', () => {

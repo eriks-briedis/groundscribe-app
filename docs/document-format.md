@@ -60,11 +60,30 @@ nodes always differ in their marks.
 | `bold` | none | |
 | `italic` | none | |
 | `code` | none | Inline code. |
-| `link` | `href` | Only `http:`, `https:` and `mailto:` addresses without whitespace or control characters. Rendered with `rel="noopener noreferrer nofollow"`. |
+| `link` | `href` | Only `http:`, `https:` and `mailto:` addresses without whitespace or control characters. Rendered with `rel="noopener noreferrer nofollow"`. See *Links* below. |
 | `claim` | `claimId` | Annotation, see below. At most one claim on any text. |
 | `comment` | `commentId` | Annotation. Several comments may cover the same text. |
 
 Within one text node the marks are listed in the order of this table.
+
+### Links
+
+The rule for `href` is applied wherever a link can enter a document:
+
+- **Loading JSON** (`documentFromJSON`, the editor's `initialDocument` and
+  `setDocument`): a `link` mark whose `href` is not allowed, or is not a
+  string, is dropped. Its text stays, with its other marks. The rest of the
+  document loads; this is the one case where loading changes a document
+  instead of refusing it.
+- **Pasted or dropped HTML**: an `<a>` with any other address is read as
+  plain text.
+- **Typing an address** in the editor: a bare domain becomes `https://…`, an
+  address with `@` and no `/` becomes `mailto:…`, anything else is refused.
+- **Markdown**: see *Unsupported input*.
+
+In the editor a click on a link places the caret. Ctrl-click (Cmd-click on
+macOS) opens it in a new tab, as does "Open link" in the link form; both
+open it with `noopener` and `noreferrer`.
 
 ### Block ids
 
@@ -74,7 +93,14 @@ carry an `id`: ten characters from `a-z0-9`, random, unique in the document.
 - An id is assigned when the block is created and kept through every edit to
   the block, including a change of type (paragraph to heading).
 - When a split or a paste would leave two blocks with one id, the block that
-  had the id before keeps it and the other gets a new one.
+  holds the start of the original block's text keeps it and the other gets a
+  new one. Splitting a paragraph in the middle therefore leaves the id on the
+  first half. Pressing Enter at the **start** of a paragraph leaves the id on
+  the paragraph that still has the text, and the new empty paragraph above it
+  gets the new id, so anchors and annotations stay with their text.
+- A block id in pasted or dropped content is kept only if this editor put it
+  on the clipboard itself (see *Paste rule*); otherwise the block gets a new
+  id.
 - A document loaded without ids (or with duplicates) is given ids on load.
 
 Lists, list items, quotations and rules have no id.
@@ -119,12 +145,26 @@ Consequences:
   known state is shown as *unchecked*; a comment mark whose comment is not
   listed is not shown at all.
 
-**Paste rule.** An id identifies one annotation in one place. When pasted
-content carries an id that is still present elsewhere in the document (a
-copy), the pasted text arrives without that mark. When the id is no longer in
-the document (the text was cut, so this is a move), the mark is kept. Text the
-paste is about to replace does not count as "elsewhere", and dragging text to
-another place in the editor is a move.
+**Paste rule.** An id identifies one annotation in one place, so pasted and
+dropped content keeps an id only when both of these hold:
+
+1. **The editor handed the id out itself.** Each editor remembers the claim,
+   comment and block ids in everything it has put on the clipboard (copy,
+   cut, or the start of a drag) since it was opened. Content carrying any
+   other id, whether from another application, a web page, or HTML written
+   to look like the editor's own (`data-claim-id`, `data-comment-id`,
+   `data-block-id`, `data-pm-slice`), keeps its text and formatting and loses
+   those ids. A consequence: annotations do not survive a paste into another
+   tab, or after the page was reloaded.
+2. **The id is not still in the document elsewhere.** A copy pasted while the
+   original is in the document arrives without that mark. When the id is no
+   longer in the document (the text was cut, so this is a move), the mark is
+   kept. Text the paste is about to replace does not count as "elsewhere".
+
+Dragging text to another place in the editor is a move and keeps its marks. A
+drag that copies (Ctrl held at the drop; Alt on macOS) follows the copy rule:
+the original keeps the annotation and the copy arrives without it. What
+counts is the key at the moment of the drop, not when the drag began.
 
 ### Reading annotations from a document
 
@@ -162,7 +202,12 @@ Offsets count **UTF-16 code units**, as JavaScript strings do. A reader in a
 language that counts code points (Python) or bytes (Go, Rust) must convert:
 characters outside the Basic Multilingual Plane count as two.
 
-A range that spans several blocks is anchored by its part in the first block.
+A range that spans several blocks is anchored by its part in the **first
+block in which it covers text**. A selection that starts at the very end of
+one paragraph and runs into the next is anchored in the next; empty blocks
+at the start of a range are skipped. A range that covers no text at all (a
+caret, or only empty blocks) is an empty anchor (`start == end`, `quote` empty)
+in its first block.
 
 ### Staleness rule
 

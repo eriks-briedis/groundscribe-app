@@ -12,7 +12,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import { Spinner } from '@/ui/Spinner';
 
 import { NotFoundScreen } from './NotFound';
-import { Redirect, useRoute } from './router';
+import { PageTitle, Redirect, useRoute } from './router';
 import { isAdministrator, useSession, type Session } from './session';
 
 import './guards.css';
@@ -27,15 +27,30 @@ import './guards.css';
 export type Audience = 'user' | 'admin' | 'guest' | 'first-run' | 'anyone';
 
 export const HOME = '/projects';
-export const SIGN_IN = '/sign-in';
-export const FIRST_RUN = '/setup';
+const SIGN_IN = '/sign-in';
+const FIRST_RUN = '/setup';
 
-/** Only a path inside the application is accepted as somewhere to return to. */
+/** Whether the History API would take the address: it parses, and it stays on this origin. */
+function staysHere(candidate: string): boolean {
+  try {
+    return new URL(candidate, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Only a path inside the application is accepted as somewhere to return to.
+ *
+ * `next` is whatever a link said, so it is checked as the browser will read
+ * it: a URL parser drops tabs and line breaks and reads `\` as `/`, which
+ * turns `/<tab>/example.com` into another site.
+ */
 function safeReturnPath(candidate: string | null): string | null {
-  if (!candidate || !candidate.startsWith('/')) return null;
-  if (candidate.startsWith('//') || candidate.includes('\\')) return null;
+  if (!candidate || !candidate.startsWith('/') || candidate.startsWith('//')) return null;
+  if (/[\u0000-\u0020\u007f\\]/.test(candidate)) return null;
   if (candidate.startsWith(SIGN_IN)) return null;
-  return candidate;
+  return staysHere(candidate) ? candidate : null;
 }
 
 /** Where sign-in leads: back to where the person was, or home. */
@@ -95,7 +110,7 @@ function Unavailable({ reason, onRetry }: { reason: string; onRetry: () => void 
 
 export function Guard({ audience, children }: { audience: Audience; children: ReactNode }) {
   const session = useSession();
-  const { pathname, search } = useRoute();
+  const { pathname, search, title } = useRoute();
 
   if (session.status === 'loading') return <Starting />;
   if (session.status === 'error') {
@@ -105,5 +120,10 @@ export function Guard({ audience, children }: { audience: Audience; children: Re
   const target = redirectFor(audience, session, `${pathname}${search}`, search);
   if (target !== null) return <Redirect to={target} />;
   if (audience === 'admin' && !isAdministrator(session.user)) return <NotFoundScreen />;
-  return <>{children}</>;
+  return (
+    <>
+      <PageTitle title={title} />
+      {children}
+    </>
+  );
 }

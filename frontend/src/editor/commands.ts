@@ -13,7 +13,9 @@ import { EditorState, Selection } from '@tiptap/pm/state';
 import { anchorFromRange, resolveAnchor, type Anchor, type StaleReason } from './anchors';
 import { ensureBlockIds } from './blockIds';
 import { markdownToDocument } from './markdown';
+import { currentPresentation, presentAnnotations } from './plugins/annotationView';
 import { ANNOTATION_DOM_ATTRIBUTE, ANNOTATION_ID_ATTRIBUTE } from './schema/annotations';
+import { documentFromJSON } from './schema/schema';
 import type { AnnotationKind, DocumentJSON } from './types';
 
 export interface EditorSelection {
@@ -51,9 +53,7 @@ function annotationMark(editor: Editor, kind: AnnotationKind, id: string): Mark 
 
 /** A stored document as a node of this editor's schema, every block with an id. Throws if it does not fit. */
 function loadDocument(editor: Editor, json: DocumentJSON): ProseMirrorNode {
-  const node = editor.schema.nodeFromJSON(json);
-  node.check();
-  return ensureBlockIds(node);
+  return ensureBlockIds(documentFromJSON(json, editor.schema));
 }
 
 export function getSelection(editor: Editor): EditorSelection {
@@ -70,10 +70,13 @@ export function setDocument(editor: Editor, json: DocumentJSON, { history = 'res
     view.dispatch(transaction.setSelection(Selection.atStart(transaction.doc)));
     return;
   }
+  const presentation = currentPresentation(state);
   // A fresh state is the only way to drop the undo history along with the old content.
   view.updateState(EditorState.create({ doc, plugins: state.plugins }));
   // An ordinary transaction, so everything that listens for changes sees the new state.
-  view.dispatch(view.state.tr.setSelection(Selection.atStart(doc)).setMeta('addToHistory', false));
+  // A fresh state also starts every plugin over, so what the annotations are drawn with is handed on.
+  const transaction = presentation ? presentAnnotations(view.state, presentation) : view.state.tr.setMeta('addToHistory', false);
+  view.dispatch(transaction.setSelection(Selection.atStart(doc)));
 }
 
 export function addComment(editor: Editor, commentId: string): boolean {

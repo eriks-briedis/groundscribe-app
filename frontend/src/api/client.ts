@@ -21,11 +21,11 @@ import type { paths } from '@contracts/api-types';
  * object, and `new Request('/api/…')` has no base to resolve against outside a
  * document, which is exactly where the tests run.
  */
-export const API_BASE = `${globalThis.location?.origin ?? 'http://localhost'}/api`;
+const API_BASE = `${globalThis.location?.origin ?? 'http://localhost'}/api`;
 
 /** The cookie the backend sets, and the header it expects the value back in. */
 export const CSRF_COOKIE = 'groundscribe_csrf';
-export const CSRF_HEADER = 'X-CSRF-Token';
+const CSRF_HEADER = 'X-CSRF-Token';
 
 /**
  * Told when the backend says the session is gone.
@@ -59,7 +59,7 @@ export class ApiError extends Error {
     readonly detail: string,
     extra: ApiErrorExtra = {},
   ) {
-    super(detail || `request failed with ${status}`);
+    super(detail);
     this.name = 'ApiError';
     this.retryAfter = extra.retryAfter ?? null;
     this.field = extra.field ?? null;
@@ -71,6 +71,14 @@ export const UNREACHABLE = 'The server could not be reached. Check the connectio
 
 /** Said for a 503: the backend's own sentence is written for a log, not a person. */
 export const BUSY = 'The server is busy and nothing was changed. Try again in a moment.';
+
+/** Said for a 2xx whose body is not JSON, such as a proxy's HTML page in place of the API's answer. */
+export const UNREADABLE = 'The server sent an answer this application could not read. Try again in a moment.';
+
+/** Said when a refusal carries no sentence of its own, so that no failure is ever shown as nothing. */
+function unexplained(status: number): string {
+  return `The server answered ${status}. Try again in a moment.`;
+}
 
 type Problem = { detail?: unknown };
 
@@ -123,7 +131,8 @@ export interface FailureOptions {
 
 function failure(response: Response, problem: unknown, options: FailureOptions): ApiError {
   if (response.status === 401 && options.expectSession !== false) unauthorized();
-  const detail = response.status === 503 ? BUSY : detailText(problem, response.statusText);
+  // Not `statusText`: HTTP/2 has none, and a bare "Bad Gateway" tells the person nothing to do.
+  const detail = response.status === 503 ? BUSY : detailText(problem, unexplained(response.status));
   return new ApiError(response.status, detail, {
     retryAfter: retryAfterSeconds(response),
     field: detailField(problem),
@@ -165,12 +174,11 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const SAFE_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS'];
 
 /**
- * The headers every request to the API carries.
- *
- * Exported so the typed client can share them: a state-changing request sends
- * the CSRF token back in a header, which a cross-site form cannot do.
+ * The headers every request to the API carries, through the typed client or
+ * `request`: a state-changing request sends the CSRF token back in a header,
+ * which a cross-site form cannot do.
  */
-export function requestHeaders(method: string, hasJsonBody: boolean): Record<string, string> {
+function requestHeaders(method: string, hasJsonBody: boolean): Record<string, string> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (hasJsonBody) headers['content-type'] = 'application/json';
   if (!SAFE_METHODS.includes(method.toUpperCase())) {
@@ -215,13 +223,31 @@ const csrf: Middleware = {
   },
 };
 
+function parseJson(text: string, response: Response): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError(response.status, UNREADABLE);
+  }
+}
+
+/** Refuses an unreadable success before the typed client tries to parse it. */
+const readable: Middleware = {
+  async onResponse({ response }) {
+    if (!response.ok || response.status === 204) return undefined;
+    const text = await response.clone().text();
+    if (text !== '') parseJson(text, response);
+    return undefined;
+  },
+};
+
 /** The client typed from the contract. Endpoint modules call it and `unwrap` the result. */
 export const api = createClient<paths>({
   baseUrl: API_BASE,
   credentials: 'same-origin',
   fetch: transport,
 });
-api.use(csrf);
+api.use(csrf, readable);
 
 /**
  * Send one request and return its JSON body.
@@ -255,7 +281,7 @@ export async function request<T = unknown>(
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   if (!text) return undefined as T;
-  return JSON.parse(text) as T;
+  return parseJson(text, response) as T;
 }
 
 /** One frame of a `text/event-stream`, as the backend named it. */
@@ -265,6 +291,8 @@ export interface SseFrame {
 }
 
 /**
+ * Purpose: the frame parser for a job's progress stream when it is read through `fetch`, kept for the progress features that follow.
+ *
  * Split whole `text/event-stream` frames out of a buffer.
  *
  * Returns what it could parse and what is left over, because a chunk boundary
@@ -297,6 +325,8 @@ export function parseFrames(buffer: string): { frames: SseFrame[]; rest: string 
 export type JobEvent = SseFrame;
 
 /**
+ * Purpose: live progress of a background job (a claim check, a draft), for the screens that start one.
+ *
  * Watch a job until it finishes.
  *
  * `EventSource` rather than polling, because the backend already streams and

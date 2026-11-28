@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { extractAnnotations, resolveAnchor } from './anchors';
 import { ensureBlockIds } from './blockIds';
 import { markdownToDocument } from './markdown';
 import { documentFromJSON } from './schema/schema';
-import { blockIds, copySelection, createTestEditor, doc, paragraph, pasteHtml, placeCaret, rangeOf, select, text, type } from './testing';
+import { blockIds, claim, copySelection, createTestEditor, doc, paragraph, pasteHtml, placeCaret, rangeOf, select, text, type } from './testing';
 import type { DocumentJSON } from './types';
 
 const two = () => doc(paragraph('first', text('First paragraph')), paragraph('second', text('Second paragraph')));
@@ -55,6 +56,28 @@ describe('block ids', () => {
     expect(ids[0]).toBe('first');
     expect(ids[2]).toBe('second');
     expect(unique(ids)).toBe(true);
+  });
+
+  it('leaves the id with the text when a paragraph is split at its start', () => {
+    const editor = createTestEditor(two());
+    placeCaret(editor, rangeOf(editor, 'Second paragraph').from);
+    editor.commands.splitBlock();
+    const ids = blockIds(editor);
+    expect(editor.state.doc.child(1).textContent).toBe('');
+    expect(editor.state.doc.child(2).textContent).toBe('Second paragraph');
+    expect(ids[0]).toBe('first');
+    expect(ids[2]).toBe('second');
+    expect(unique(ids)).toBe(true);
+  });
+
+  it('keeps annotations and anchors on their text when Enter is pressed before it', () => {
+    const editor = createTestEditor(doc(paragraph('first', text('Intro')), paragraph('second', text('6 of 10 passed', claim('c1')))));
+    const before = extractAnnotations(editor.state.doc);
+    placeCaret(editor, rangeOf(editor, '6 of 10').from);
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(editor.state.doc.childCount).toBe(3);
+    expect(extractAnnotations(editor.state.doc)).toEqual(before);
+    expect(resolveAnchor(editor.state.doc, { blockId: 'second', start: 0, end: 7, quote: '6 of 10' })).toMatchObject({ status: 'resolved' });
   });
 
   it('assigns an id to a block created by typing into a new line', () => {

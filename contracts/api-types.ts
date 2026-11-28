@@ -288,6 +288,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Projects
+         * @description The signed-in user's projects, most recently edited first.
+         */
+        get: operations["list_projects"];
+        put?: never;
+        /**
+         * Create Project
+         * @description A new project, with ``document`` or an empty page as its first revision.
+         */
+        post: operations["create_project"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project
+         * @description Delete the project and every revision of it.
+         */
+        delete: operations["delete_project"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Project
+         * @description Give the project a title of its own; it no longer follows the document's.
+         */
+        patch: operations["rename_project"];
+        trace?: never;
+    };
+    "/projects/{project_id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Document
+         * @description The project's current document, and the etag the next save must name.
+         */
+        get: operations["open_document"];
+        /**
+         * Save Document
+         * @description Save the document. Refused with 409 if it changed since ``base_etag``.
+         *
+         *     An autosave may update the latest revision in place; ``checkpoint`` always
+         *     leaves a revision of its own.
+         */
+        put: operations["save_document"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Revisions
+         * @description Every revision of the project, newest first.
+         */
+        get: operations["list_revisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/revisions/{ordinal}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Revision
+         * @description One revision with its document.
+         */
+        get: operations["get_revision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name Revision
+         * @description Name a version, or clear its name with ``null``.
+         */
+        patch: operations["name_revision"];
+        trace?: never;
+    };
+    "/projects/{project_id}/revisions/{ordinal}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff Revision
+         * @description What changed from this revision to ``against``: another ordinal, or the head.
+         */
+        get: operations["diff_revision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/revisions/{ordinal}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Revision
+         * @description Make this revision's document current again, as a new revision.
+         *
+         *     Refused with 409 if the document changed since ``base_etag``, so work
+         *     saved from another tab is not replaced unseen.
+         */
+        post: operations["restore_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/setup/admin": {
         parameters: {
             query?: never;
@@ -372,12 +534,26 @@ export interface components {
             setup_required: boolean;
             user: components["schemas"]["UserOut"] | null;
         };
+        /**
+         * Change
+         * @enum {string}
+         */
+        Change: "unchanged" | "added" | "removed" | "changed" | "moved";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** CreateProjectRequest */
+        CreateProjectRequest: {
+            /** Document */
+            document?: {
+                [key: string]: unknown;
+            } | null;
+            /** Title */
+            title?: string | null;
         };
         /** CreateUserRequest */
         CreateUserRequest: {
@@ -387,6 +563,34 @@ export interface components {
             login: string;
             role: components["schemas"]["Role"];
         };
+        /** DiffBlock */
+        DiffBlock: {
+            /** Block Id */
+            block_id: string;
+            /** Block Type */
+            block_type: string;
+            change: components["schemas"]["Change"];
+            /** Segments */
+            segments: components["schemas"]["DiffSegment"][];
+        };
+        /** DiffSegment */
+        DiffSegment: {
+            op: components["schemas"]["Op"];
+            /** Text */
+            text: string;
+        };
+        /** DiffSummary */
+        DiffSummary: {
+            /** Words Added */
+            words_added: number;
+            /** Words Removed */
+            words_removed: number;
+        };
+        /**
+         * Granularity
+         * @enum {string}
+         */
+        Granularity: "word" | "block";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -455,6 +659,160 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "pending" | "running" | "succeeded" | "failed" | "cancelled" | "superseded";
+        /** NameRevisionRequest */
+        NameRevisionRequest: {
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * Op
+         * @enum {string}
+         */
+        Op: "equal" | "insert" | "delete";
+        /**
+         * OpenedDocument
+         * @description What the editor needs to open a project.
+         */
+        OpenedDocument: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Etag */
+            etag: string;
+            project: components["schemas"]["ProjectOut"];
+            revision: components["schemas"]["RevisionOut"];
+        };
+        /**
+         * ProjectOut
+         * @description A project in its owner's list.
+         */
+        ProjectOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Last Opened At
+             * Format: date-time
+             */
+            last_opened_at: string;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Word Count */
+            word_count: number;
+        };
+        /** RenameProjectRequest */
+        RenameProjectRequest: {
+            /** Title */
+            title: string;
+        };
+        /** RestoreRevisionRequest */
+        RestoreRevisionRequest: {
+            /** Base Etag */
+            base_etag: string;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** RestoredDocument */
+        RestoredDocument: {
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Etag */
+            etag: string;
+            revision: components["schemas"]["RevisionOut"];
+        };
+        /** RevisionDetail */
+        RevisionDetail: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /** Is Head */
+            is_head: boolean;
+            kind: components["schemas"]["RevisionKind"];
+            /** Name */
+            name: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Summary */
+            summary: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Word Count */
+            word_count: number;
+        };
+        /**
+         * RevisionDiff
+         * @description How ``against`` differs from ``revision``.
+         *
+         *     A ``delete`` segment is text only in ``revision``; an ``insert`` segment is
+         *     text only in ``against``.
+         */
+        RevisionDiff: {
+            against: components["schemas"]["RevisionOut"];
+            /** Blocks */
+            blocks: components["schemas"]["DiffBlock"][];
+            granularity: components["schemas"]["Granularity"];
+            revision: components["schemas"]["RevisionOut"];
+            summary: components["schemas"]["DiffSummary"];
+        };
+        /**
+         * RevisionKind
+         * @description How a revision came to exist.
+         * @enum {string}
+         */
+        RevisionKind: "created" | "autosave" | "saved" | "restored" | "model_draft" | "model_edit";
+        /**
+         * RevisionOut
+         * @description One revision, without its document.
+         */
+        RevisionOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Is Head */
+            is_head: boolean;
+            kind: components["schemas"]["RevisionKind"];
+            /** Name */
+            name: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Summary */
+            summary: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Word Count */
+            word_count: number;
+        };
         /** RevokedSessions */
         RevokedSessions: {
             /** Revoked */
@@ -469,6 +827,47 @@ export interface components {
          * @enum {string}
          */
         Role: "administrator" | "user";
+        /**
+         * SaveConflict
+         * @description A save or restore refused because the document changed underneath it.
+         */
+        SaveConflict: {
+            /** Current Etag */
+            current_etag: string;
+            current_revision: components["schemas"]["RevisionOut"];
+            /** Detail */
+            detail: string;
+        };
+        /** SaveDocumentRequest */
+        SaveDocumentRequest: {
+            /** Base Etag */
+            base_etag: string;
+            /**
+             * Checkpoint
+             * @default false
+             */
+            checkpoint: boolean;
+            /** Document */
+            document: {
+                [key: string]: unknown;
+            };
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
+        };
+        /** SavedDocument */
+        SavedDocument: {
+            /** Etag */
+            etag: string;
+            revision: components["schemas"]["RevisionOut"];
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+        };
         /**
          * SessionOut
          * @description One of the signed-in user's own sessions.
@@ -952,6 +1351,376 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"][];
+                };
+            };
+        };
+    };
+    create_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDocument"];
+                };
+            };
+            /** @description The document changed since `base_etag`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveConflict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_revisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    name_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    diff_revision: {
+        parameters: {
+            query?: {
+                against?: "head" | number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionDiff"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoredDocument"];
+                };
+            };
+            /** @description The document changed since `base_etag`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveConflict"];
                 };
             };
             /** @description Validation Error */

@@ -20,7 +20,7 @@ import { Spinner } from '@/ui/Spinner';
 import { Guard, type Audience } from './guards';
 import { PageLayout, SettingsLayout } from './layouts';
 import { NotFoundScreen } from './NotFound';
-import type { Route, RouteParams } from './router';
+import { PageTitle, type Route, type RouteParams } from './router';
 
 /** Wrap a screen in the guard that decides who may see it. */
 function guarded(audience: Audience, screen: ReactNode): ReactNode {
@@ -69,14 +69,16 @@ export function NotFound() {
 const UiGallery = import.meta.env.DEV ? lazy(() => import('@/dev/UiGallery')) : null;
 const EditorPlayground = import.meta.env.DEV ? lazy(() => import('@/dev/EditorPlayground')) : null;
 
-function devScreen(path: string, name: string, Screen: ReturnType<typeof lazy> | null): Route[] {
+function devScreen(path: string, name: string, title: string, Screen: ReturnType<typeof lazy> | null): Route[] {
   if (!Screen) return [];
   return [
     {
       path,
       name,
+      title,
       render: () => (
         <Suspense fallback={<Spinner showLabel />}>
+          <PageTitle title={title} />
           <Screen />
         </Suspense>
       ),
@@ -85,33 +87,34 @@ function devScreen(path: string, name: string, Screen: ReturnType<typeof lazy> |
 }
 
 const devRoutes: Route[] = [
-  ...devScreen('/_ui', 'ui-gallery', UiGallery),
-  ...devScreen('/_editor', 'editor-playground', EditorPlayground),
+  ...devScreen('/_ui', 'ui-gallery', 'UI gallery', UiGallery),
+  ...devScreen('/_editor', 'editor-playground', 'Editor playground', EditorPlayground),
 ];
 
 export const routes: readonly Route[] = [
   { path: '/', redirectTo: '/projects' },
 
-  { path: '/setup', name: 'first-run-setup', render: () => guarded('first-run', <SetupScreen />) },
+  { path: '/setup', name: 'first-run-setup', title: 'Set up GroundScribe', render: () => guarded('first-run', <SetupScreen />) },
   {
     path: '/setup/:token',
     name: 'account-setup',
+    title: 'Set your password',
     render: ({ token }) => guarded('anyone', <SetupLinkScreen token={token ?? ''} />),
   },
-  { path: '/sign-in', name: 'sign-in', render: () => guarded('guest', <SignInScreen />) },
+  { path: '/sign-in', name: 'sign-in', title: 'Sign in', render: () => guarded('guest', <SignInScreen />) },
 
-  { path: '/projects', name: 'projects', render: () => pageScreen('Projects') },
-  { path: '/projects/:projectId/sources', name: 'sources', render: projectScreen('Sources') },
-  { path: '/projects/:projectId/brief', name: 'brief', render: projectScreen('Draft brief') },
-  { path: '/projects/:projectId/editor', name: 'editor', render: projectScreen('Editor') },
-  { path: '/projects/:projectId/versions', name: 'versions', render: projectScreen('Version history') },
-  { path: '/projects/:projectId/export', name: 'export', render: projectScreen('Export') },
+  { path: '/projects', name: 'projects', title: 'Projects', render: () => pageScreen('Projects') },
+  { path: '/projects/:projectId/sources', name: 'sources', title: 'Sources', render: projectScreen('Sources') },
+  { path: '/projects/:projectId/brief', name: 'brief', title: 'Draft brief', render: projectScreen('Draft brief') },
+  { path: '/projects/:projectId/editor', name: 'editor', title: 'Editor', render: projectScreen('Editor') },
+  { path: '/projects/:projectId/versions', name: 'versions', title: 'Version history', render: projectScreen('Version history') },
+  { path: '/projects/:projectId/export', name: 'export', title: 'Export', render: projectScreen('Export') },
 
-  { path: '/settings/model', name: 'model-connection', render: () => settingsScreen('Model connection') },
-  { path: '/settings/password', name: 'password', render: () => guarded('user', <PasswordScreen />) },
-  { path: '/settings/sessions', name: 'sessions', render: () => guarded('user', <SessionsScreen />) },
+  { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => settingsScreen('Model connection') },
+  { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },
+  { path: '/settings/sessions', name: 'sessions', title: 'Active sessions', render: () => guarded('user', <SessionsScreen />) },
 
-  { path: '/admin/accounts', name: 'accounts', render: () => guarded('admin', <AccountsScreen />) },
+  { path: '/admin/accounts', name: 'accounts', title: 'Accounts', render: () => guarded('admin', <AccountsScreen />) },
 
   ...devRoutes,
 ];

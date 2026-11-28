@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import { Banner } from '@/ui/Banner';
@@ -8,7 +8,7 @@ import { Dialog } from '@/ui/Dialog';
 export interface ConfirmDialogProps {
   title: string;
   /** What happens if the person goes ahead. */
-  consequence: ReactNode;
+  consequence: string;
   confirmLabel: string;
   /** Styles the confirm button as an action that ends or removes something. */
   danger?: boolean;
@@ -45,6 +45,8 @@ export function ConfirmDialog({
       open
       onClose={onClose}
       title={title}
+      // As the description, so the consequence is announced when the dialog opens.
+      description={consequence}
       width={480}
       footer={
         <>
@@ -53,7 +55,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={danger ? 'danger' : 'primary'}
-            disabled={sending}
+            aria-disabled={sending}
             onClick={() => void confirm()}
           >
             {confirmLabel}
@@ -61,7 +63,6 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p>{consequence}</p>
       {refusal ? <Banner tone="error">{refusal}</Banner> : null}
     </Dialog>
   );

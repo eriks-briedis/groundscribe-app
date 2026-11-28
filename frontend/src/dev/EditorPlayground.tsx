@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import {
   Editor,
+  EditorErrorBoundary,
   documentFromJSON,
   documentToMarkdown,
   extractAnnotations,
@@ -62,21 +63,23 @@ export default function EditorPlayground() {
 
   return (
     <div className="playground">
-      <main className="playground__main">
-        <Editor
-          ref={editor}
-          ariaLabel="Article"
-          initialDocument={SAMPLE_DOCUMENT}
-          claimStates={SAMPLE_CLAIM_STATES}
-          selectedClaimId={selectedClaimId}
-          comments={comments}
-          onChange={setDoc}
-          onHistoryChange={setHistory}
-          onSelectionChange={({ text }) => setSelection(text)}
-          onClaimClick={setSelectedClaimId}
-          onCommentClick={(id) => setOutcome(`Comment clicked: ${id}`)}
-          onRequestComment={commentOnSelection}
-        />
+      <main id="main" className="playground__main">
+        <EditorErrorBoundary document={SAMPLE_DOCUMENT}>
+          <Editor
+            ref={editor}
+            ariaLabel="Article"
+            initialDocument={SAMPLE_DOCUMENT}
+            claimStates={SAMPLE_CLAIM_STATES}
+            selectedClaimId={selectedClaimId}
+            comments={comments}
+            onChange={setDoc}
+            onHistoryChange={setHistory}
+            onSelectionChange={({ text }) => setSelection(text)}
+            onClaimClick={setSelectedClaimId}
+            onCommentClick={(id) => setOutcome(`Comment clicked: ${id}`)}
+            onRequestComment={commentOnSelection}
+          />
+        </EditorErrorBoundary>
       </main>
       <aside className="playground__panel" aria-label="Editor state">
         <div className="playground__row">

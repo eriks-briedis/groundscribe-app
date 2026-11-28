@@ -3,7 +3,8 @@
  *
  * An anchor names a block by id, so an id must survive edits and must never
  * be shared by two blocks. Splitting a paragraph or pasting a copied one
- * produces a second node with the same id; that copy gets a fresh one.
+ * produces a second node with the same id; the one that holds the start of
+ * the original text keeps it and the other gets a fresh one.
  */
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -15,7 +16,7 @@ import { TEXT_BLOCK_TYPES } from './schema/extensions';
 const ID_LENGTH = 10;
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-export function generateBlockId(): string {
+function generateBlockId(): string {
   const random = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
   return Array.from(random, (byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
 }
@@ -71,11 +72,18 @@ export function ensureBlockIds(doc: ProseMirrorNode): ProseMirrorNode {
 
 const blockIdKey = new PluginKey('blockIds');
 
-/** Where the block that held `id` before the transactions sits after them. */
-function positionAfter(id: string, before: ProseMirrorNode, transactions: readonly Transaction[]): number | undefined {
+/**
+ * Where the block that held `id` before the transactions sits after them:
+ * the block its first character is in now. Enter at the start of a paragraph
+ * leaves an empty paragraph where the block was and moves the text down, and
+ * the id goes with the text, because annotations and anchors mean the text.
+ */
+function positionAfter(id: string, before: ProseMirrorNode, transactions: readonly Transaction[], after: ProseMirrorNode): number | undefined {
   const original = identifiedBlocks(before).find(({ node }) => node.attrs.id === id);
   if (!original) return undefined;
-  return transactions.reduce((pos, transaction) => transaction.mapping.map(pos), original.pos);
+  const firstCharacter = transactions.reduce((pos, transaction) => transaction.mapping.map(pos), original.pos + 1);
+  const $firstCharacter = after.resolve(firstCharacter);
+  return carriesId($firstCharacter.parent) ? $firstCharacter.before() : undefined;
 }
 
 export const BlockIds = Extension.create({
@@ -88,7 +96,7 @@ export const BlockIds = Extension.create({
         appendTransaction(transactions, oldState, newState) {
           if (!transactions.some((transaction) => transaction.docChanged)) return null;
           // The block that had the id before keeps it; the copy is renamed.
-          const needing = blocksNeedingIds(newState.doc, (id) => positionAfter(id, oldState.doc, transactions));
+          const needing = blocksNeedingIds(newState.doc, (id) => positionAfter(id, oldState.doc, transactions, newState.doc));
           if (needing.length === 0) return null;
           const transaction = newState.tr;
           for (const pos of needing) transaction.setNodeAttribute(pos, 'id', generateBlockId());

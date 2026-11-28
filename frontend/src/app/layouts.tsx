@@ -45,7 +45,7 @@ export function PageLayout({ width = 1160, children, ...header }: PageLayoutProp
     <div className="page">
       <SessionHeader {...header} />
       <SignOutProblem />
-      <main className="page__content" style={{ maxWidth: width }}>
+      <main id="main" className="page__content" style={{ maxWidth: width }}>
         {children}
       </main>
     </div>
@@ -74,7 +74,7 @@ export function SettingsLayout({ children, aside }: SettingsLayoutProps) {
         <div className="settings__nav">
           <NavTabs label="Settings" variant="menu" items={SETTINGS_NAV} />
         </div>
-        <main className="settings__main">{children}</main>
+        <main id="main" className="settings__main">{children}</main>
         {aside ? <aside className="settings__aside">{aside}</aside> : null}
       </div>
     </div>
@@ -115,7 +115,7 @@ export function AuthLayout({ eyebrow, heading, lead, footer, width = 440, childr
         </div>
         {footer ? <div className="auth__footer">{footer}</div> : null}
       </section>
-      <main className="auth__main">
+      <main id="main" className="auth__main">
         <div className="auth__form" style={{ maxWidth: width }}>
           {children}
         </div>

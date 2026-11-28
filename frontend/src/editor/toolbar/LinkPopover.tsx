@@ -3,6 +3,8 @@ import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/TextField';
 
+import { isAllowedHref } from '../schema/link';
+
 export interface LinkPopoverProps {
   /** The address of the link being edited, or `null` for a new one. */
   current: string | null;
@@ -55,6 +57,11 @@ export function LinkPopover({ current, onApply, onRemove, onCancel }: LinkPopove
         <Button variant="quiet" size="sm" onClick={onCancel}>
           Cancel
         </Button>
+        {current !== null && isAllowedHref(current) ? (
+          <Button href={current} target="_blank" rel="noopener noreferrer" variant="quiet" size="sm">
+            Open link
+          </Button>
+        ) : null}
       </div>
     </form>
   );

@@ -26,8 +26,6 @@ export default defineConfig({
     host,
     port: webPort,
     strictPort: true,
-    // Vite refuses unknown host names; allow mDNS names for LAN use.
-    allowedHosts: ['.local'],
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,

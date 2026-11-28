@@ -4,7 +4,8 @@
  * `/auth/status` is asked once, when the application starts; the answer also
  * carries the CSRF cookie every later command needs. After that the session
  * changes only through this module: a screen reports a sign-in, the header asks
- * to sign out, and the API client reports a 401 from any request.
+ * to sign out, the API client reports a 401 from any request, and another tab
+ * of the same browser says that it signed in or out.
  *
  * Nothing here navigates. The route guards read this state and decide where
  * the person belongs, so there is one place that maps "who" to "where".
@@ -15,12 +16,15 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
 import { getAuthStatus, signOut as sendSignOut, type User } from '@/api/auth';
 import { ApiError, onUnauthorized } from '@/api/client';
+
+import { openSessionLine, type SessionLine } from './sessionChannel';
 
 /**
  * How the person came to be signed out, which decides what sign-in does next:
@@ -87,7 +91,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
       })
       .catch((problem: unknown) => {
-        if (live) setState({ ...SIGNED_OUT, status: 'error', error: message(problem) });
+        if (!live) return;
+        // Only a first answer that fails stops the application; a failed refresh leaves it as it was.
+        setState((current) =>
+          current.status === 'loading' ? { ...SIGNED_OUT, status: 'error', error: message(problem) } : current,
+        );
       });
     return () => {
       live = false;
@@ -103,8 +111,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => onUnauthorized(noop);
   }, []);
 
+  const line = useRef<SessionLine | null>(null);
+
+  useEffect(() => {
+    const opened = openSessionLine((signal) => {
+      if (signal === 'signed-out') {
+        // The cookie is shared, so this tab is signed out too: drop what it shows at once.
+        setState((current) => (current.user ? { ...SIGNED_OUT, departure: 'signed-out' } : current));
+      } else {
+        // Somebody signed in elsewhere, possibly somebody else: ask the server who it is now.
+        setAttempt((value) => value + 1);
+      }
+    });
+    line.current = opened;
+    return () => {
+      opened.close();
+      line.current = null;
+    };
+  }, []);
+
   const signedIn = useCallback((user: User) => {
     setState({ ...SIGNED_OUT, user });
+    line.current?.announce('signed-in');
   }, []);
 
   const signOut = useCallback(async () => {
@@ -118,6 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
     setState({ ...SIGNED_OUT, departure: 'signed-out' });
+    line.current?.announce('signed-out');
   }, []);
 
   const retry = useCallback(() => {

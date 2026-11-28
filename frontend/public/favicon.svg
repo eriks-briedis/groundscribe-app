@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <!--
+    The GroundScribe mark, as LogoMark draws it in src/ui/Icon.tsx.
+    A favicon is drawn outside the page, so it cannot read the colour tokens;
+    the colours below are the values of primary and on-primary, light and dark.
+  -->
+  <style>
+    .tile { fill: #0e5e57; }
+    .lines { stroke: #ffffff; }
+    .dot { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #3db0a3; }
+      .lines { stroke: #0b1211; }
+      .dot { fill: #0b1211; }
+    }
+  </style>
+  <rect class="tile" width="22" height="22" rx="5" />
+  <path class="lines" d="M6 8h10M6 12h6" stroke-width="1.8" stroke-linecap="round" fill="none" />
+  <circle class="dot" cx="15.5" cy="14.5" r="1.8" />
+</svg>

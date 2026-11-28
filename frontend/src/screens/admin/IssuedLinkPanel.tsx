@@ -14,7 +14,7 @@ import { RelativeTime } from '../shared/RelativeTime';
 type CopyState = 'idle' | 'copied' | 'select';
 
 /** The address the person opens: this server, as the administrator reached it. */
-export function setupLinkUrl(token: string): string {
+function setupLinkUrl(token: string): string {
   return `${window.location.origin}/setup/${encodeURIComponent(token)}`;
 }
 

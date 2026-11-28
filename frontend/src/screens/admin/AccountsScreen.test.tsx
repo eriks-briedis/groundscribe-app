@@ -66,11 +66,11 @@ describe('the accounts screen', () => {
     const active = await row(/Writer Two/);
     expect(active).toHaveTextContent('writer2');
     expect(active).toHaveTextContent('Active');
-    expect(within(active).getByRole('button', { name: 'Reset password' })).toBeInTheDocument();
-    expect(within(active).getByRole('button', { name: 'Disable' })).toBeInTheDocument();
+    expect(within(active).getByRole('button', { name: 'Reset password of Writer Two' })).toBeInTheDocument();
+    expect(within(active).getByRole('button', { name: 'Disable Writer Two' })).toBeInTheDocument();
 
     const pending = await row(/Created, setup link not used/);
-    expect(within(pending).getByRole('button', { name: 'New setup link' })).toBeInTheDocument();
+    expect(within(pending).getByRole('button', { name: 'New setup link for Writer' })).toBeInTheDocument();
 
     const disabled = await row(/Writer Three/);
     expect(disabled).toHaveTextContent('Disabled. Sessions revoked, work kept.');
@@ -160,7 +160,7 @@ describe('the accounts screen', () => {
     openApp('/admin/accounts');
     const user = userEvent.setup();
 
-    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable' }));
+    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Disable Writer Two?' });
     expect(dialog).toHaveTextContent('ends their sessions at once');
@@ -176,7 +176,7 @@ describe('the accounts screen', () => {
     openApp('/admin/accounts');
     const user = userEvent.setup();
 
-    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable' }));
+    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
     await user.click(screen.getByRole('button', { name: 'Disable account' }));
 
     expect(await row(/Writer Two.*Disabled/)).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('the accounts screen', () => {
     openApp('/admin/accounts');
     const user = userEvent.setup();
 
-    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable' }));
+    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
     await user.click(screen.getByRole('button', { name: 'Disable account' }));
 
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
@@ -204,7 +204,7 @@ describe('the accounts screen', () => {
     openApp('/admin/accounts');
     const user = userEvent.setup();
 
-    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Reset password' }));
+    await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Reset password of Writer Two' }));
     const dialog = screen.getByRole('dialog', { name: 'Reset the password of Writer Two?' });
     expect(dialog).toHaveTextContent('ends their sessions at once and deletes nothing');
     expect(backend.commands).toHaveLength(0);
@@ -221,7 +221,7 @@ describe('the accounts screen', () => {
     openApp('/admin/accounts');
 
     await userEvent.click(
-      within(await row(/Created, setup link not used/)).getByRole('button', { name: 'New setup link' }),
+      within(await row(/Created, setup link not used/)).getByRole('button', { name: 'New setup link for Writer' }),
     );
 
     const panel = await screen.findByRole('region', { name: 'One-time setup link for Writer' });
@@ -233,7 +233,7 @@ describe('the accounts screen', () => {
     const backend = accountsBackend();
     openApp('/admin/accounts');
 
-    await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable' }));
+    await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable Writer Three' }));
 
     expect(await row(/Writer Three.*Active/)).toBeInTheDocument();
     expect(backend.commands[0]?.path).toBe('/admin/users/u-3/enable');
@@ -243,9 +243,92 @@ describe('the accounts screen', () => {
     accountsBackend({ '/admin/users/u-3/enable': () => refusal(404, 'No such account.') });
     openApp('/admin/accounts');
 
-    await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable' }));
+    await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable Writer Three' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No such account.');
+  });
+
+  it('names the account in each row action, so the buttons can be told apart out of the table', async () => {
+    accountsBackend();
+    openApp('/admin/accounts');
+
+    await row(/Writer Two/);
+    expect(screen.getByRole('button', { name: 'Reset password of Writer Two' })).toHaveTextContent(/^Reset password$/);
+    expect(screen.getByRole('button', { name: 'Disable Writer Two' })).toHaveTextContent(/^Disable$/);
+    expect(screen.getByRole('button', { name: 'New setup link for Writer' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enable Writer Three' })).toBeInTheDocument();
+  });
+
+  it('announces the consequence with the confirmation dialog', async () => {
+    accountsBackend();
+    openApp('/admin/accounts');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
+
+    expect(screen.getByRole('dialog', { name: 'Disable Writer Two?' })).toHaveAccessibleDescription(
+      /ends their sessions at once and stops them signing in\. It deletes nothing/,
+    );
+  });
+
+  it('puts focus on the row\'s action after a confirmed action replaced the button that started it', async () => {
+    accountsBackend();
+    openApp('/admin/accounts');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
+    await user.click(screen.getByRole('button', { name: 'Disable account' }));
+
+    expect(await screen.findByRole('button', { name: 'Enable Writer Two' })).toHaveFocus();
+  });
+
+  it('puts focus on the row\'s action after an action without a dialog', async () => {
+    accountsBackend();
+    openApp('/admin/accounts');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Enable Writer Three' }));
+
+    expect(await screen.findByRole('button', { name: 'Reset password of Writer Three' })).toHaveFocus();
+  });
+
+  it('keeps focus on the button, without sending twice, while its request is in flight and after a refusal', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const backend = accountsBackend({
+      '/admin/users/u-3/enable': () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    openApp('/admin/accounts');
+    const user = userEvent.setup();
+
+    const enable = await screen.findByRole('button', { name: 'Enable Writer Three' });
+    await user.click(enable);
+    expect(enable).toHaveAttribute('aria-disabled', 'true');
+    expect(enable).not.toBeDisabled();
+    expect(enable).toHaveFocus();
+    await user.click(enable);
+    expect(backend.commands).toHaveLength(1);
+
+    answer(refusal(404, 'No such account.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No such account.');
+    expect(screen.getByRole('button', { name: 'Enable Writer Three' })).toHaveFocus();
+  });
+
+  it('keeps Escape and the Tab order of the dialog working while the confirmed action is being sent', async () => {
+    const backend = accountsBackend({ '/admin/users/u-2/disable': () => new Promise<Response>(() => undefined) });
+    openApp('/admin/accounts');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
+    const confirm = screen.getByRole('button', { name: 'Disable account' });
+    await user.click(confirm);
+    await user.click(confirm);
+    expect(backend.commands).toHaveLength(1);
+
+    // Still the last stop of the dialog: Tab wraps to Cancel instead of leaving it.
+    expect(confirm).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('says so when the administrator’s is the only account', async () => {

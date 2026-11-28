@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type AnchorHTMLAttributes,
   type MouseEvent,
@@ -28,6 +29,8 @@ export interface ScreenRoute {
   path: string;
   /** A stable name for the screen, for navigation highlights and tests. */
   name: string;
+  /** What the screen is called in the browser tab and its history. */
+  title: string;
   render: (params: RouteParams) => ReactNode;
 }
 
@@ -50,6 +53,8 @@ export interface CurrentRoute {
   search: string;
   /** The matched route's name, or `null` when nothing matched. */
   name: string | null;
+  /** The matched screen's title, or `null` when nothing matched. */
+  title: string | null;
   /** The matched pattern, e.g. `/projects/:projectId/editor`. */
   pattern: string | null;
   params: RouteParams;
@@ -164,9 +169,86 @@ const RouteContext = createContext<CurrentRoute>({
   pathname: '/',
   search: '',
   name: null,
+  title: null,
   pattern: null,
   params: EMPTY,
 });
+
+const PRODUCT = 'GroundScribe';
+
+/**
+ * Names the screen in the browser tab, its history and to a screen reader.
+ *
+ * Rendered by whatever decides what is shown (the guard, the not-found
+ * screen) rather than set from the route alone: an address a person may not
+ * open must not be named by its title either.
+ */
+export function PageTitle({ title }: { title: string | null }) {
+  useEffect(() => {
+    if (title !== null) document.title = `${title} · ${PRODUCT}`;
+  }, [title]);
+  return null;
+}
+
+/** The main region of the screen now shown. */
+function mainRegion(): HTMLElement | null {
+  return document.querySelector('main');
+}
+
+function focusWithoutTabStop(element: HTMLElement): void {
+  if (!element.hasAttribute('tabindex')) element.tabIndex = -1;
+  element.focus();
+}
+
+/**
+ * The first thing Tab reaches: a way past the header and navigation that
+ * every screen repeats. It moves focus itself instead of following `#main`,
+ * so the address stays what the router put there.
+ */
+function SkipLink() {
+  const skip = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const main = mainRegion();
+    if (main) focusWithoutTabStop(main);
+  };
+  return (
+    <a className="skip-link" href="#main" onClick={skip}>
+      Skip to content
+    </a>
+  );
+}
+
+/** Puts focus in the screen now shown; false while it has no main region to put it in. */
+function focusScreen(): boolean {
+  const main = mainRegion();
+  if (!main) return false;
+  if (main.contains(document.activeElement)) return true;
+  // A heading inside editable text belongs to the article being written, not to the screen.
+  const heading = [...main.querySelectorAll('h1')].find((candidate) => !candidate.closest('[contenteditable]'));
+  focusWithoutTabStop(heading ?? main);
+  return true;
+}
+
+/**
+ * After a change of screen, puts focus on the new screen's heading, or its
+ * main region when it has none. Without this a page that does not reload
+ * leaves focus on a link that is gone and announces nothing. A field the
+ * new screen focused itself keeps the focus.
+ */
+function useFocusOnNavigation(pathname: string): void {
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return undefined;
+    shown.current = pathname;
+    if (focusScreen()) return undefined;
+    // A screen that is still loading has no main region yet: wait for it to appear.
+    const observer = new MutationObserver(() => {
+      if (focusScreen()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [pathname]);
+}
 
 /** Replace the current address with another one, as soon as this renders. */
 export function Redirect({ to }: { to: string }) {
@@ -197,10 +279,13 @@ export function Router({ routes, notFound }: RouterProps) {
       pathname,
       search,
       name: screen?.name ?? null,
+      title: screen?.title ?? null,
       pattern: match?.route.path ?? null,
       params: match?.params ?? EMPTY,
     };
   }, [match, pathname, search]);
+
+  useFocusOnNavigation(pathname);
 
   let content: ReactNode = notFound;
   if (match) {
@@ -212,7 +297,12 @@ export function Router({ routes, notFound }: RouterProps) {
       );
   }
 
-  return <RouteContext.Provider value={value}>{content}</RouteContext.Provider>;
+  return (
+    <RouteContext.Provider value={value}>
+      <SkipLink />
+      {content}
+    </RouteContext.Provider>
+  );
 }
 
 /** The current address and what it matched. */

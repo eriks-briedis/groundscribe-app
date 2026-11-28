@@ -102,6 +102,29 @@ svg {
   outline: none;
 }
 
+/* Focus put on a screen's heading or main region by navigation is for what is read next, not a control to mark. */
+main:focus-visible,
+main h1:focus-visible {
+  outline: none;
+}
+
+/* Off screen until Tab reaches it. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
 input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--primary);

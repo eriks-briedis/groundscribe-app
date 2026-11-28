@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   disableAccount,
@@ -22,6 +22,18 @@ import { IssuedLinkPanel } from './IssuedLinkPanel';
 import '../shared/screen.css';
 import './accounts.css';
 
+/**
+ * An action changed a row: once the list as it now is has been drawn, focus
+ * belongs on that row's action. The button that started it may be gone (a
+ * disabled account offers Enable instead of Disable), and focus left on a
+ * removed button falls back to the top of the page.
+ */
+interface Refocus {
+  accountId: string;
+  /** The list the action was taken on; a different one means the reload has arrived. */
+  before: Account[] | null;
+}
+
 /** An action waiting for the administrator to confirm it. */
 interface Pending {
   action: 'disable' | 'reset';
@@ -35,6 +47,22 @@ export function AccountsScreen() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [refocus, setRefocus] = useState<Refocus | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!refocus || accounts.data === refocus.before) return;
+    const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-account]') ?? [])].find(
+      (candidate) => candidate.dataset.account === refocus.accountId,
+    );
+    row?.querySelector('button')?.focus();
+    setRefocus(null);
+  }, [refocus, accounts.data]);
+
+  const changed = (account: Account) => {
+    setRefocus({ accountId: account.id, before: accounts.data });
+    accounts.reload();
+  };
 
   const showIssued = (link: IssuedLink) => {
     setIssued(link);
@@ -49,9 +77,9 @@ export function AccountsScreen() {
       await command();
     } catch (failure) {
       setProblem(failure instanceof ApiError ? failure.detail : String(failure));
+      accounts.reload();
     } finally {
       setBusy(false);
-      accounts.reload();
     }
   };
 
@@ -71,12 +99,13 @@ export function AccountsScreen() {
   const disable = async (account: Account) => {
     await disableAccount(account.id);
     setPending(null);
-    accounts.reload();
+    changed(account);
   };
 
   const enable = (account: Account) =>
     void act(async () => {
       await enableAccount(account.id);
+      changed(account);
     });
 
   return (
@@ -90,7 +119,7 @@ export function AccountsScreen() {
         </p>
       </header>
       <div className="accounts">
-        <div className="accounts__list">
+        <div ref={list} className="accounts__list">
           {problem ? (
             <Banner tone="error" onDismiss={() => setProblem(null)}>
               {problem}

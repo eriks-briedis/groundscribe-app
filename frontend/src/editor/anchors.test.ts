@@ -28,6 +28,25 @@ describe('making an anchor', () => {
     expect(made).toEqual({ blockId: 'intro', start: 22, end: 34, quote: 'We moved on.' });
   });
 
+  it('anchors a range that starts at the very end of a block to the block that holds the selected text', () => {
+    // 35 is the end of the first paragraph; the selected text is all in the second.
+    expect(anchorFromRange(original, 35, 44)).toEqual({ blockId: 'next', start: 0, end: 7, quote: 'The old' });
+  });
+
+  it('skips empty blocks to the first one that has selected text', () => {
+    const spaced = documentFromJSON(doc(paragraph('a', text('One')), paragraph('gap'), paragraph('b', text('Two'))));
+    expect(anchorFromRange(spaced, 4, spaced.content.size)).toEqual({ blockId: 'b', start: 0, end: 3, quote: 'Two' });
+  });
+
+  it('anchors a range that covers no text as empty, in its first block', () => {
+    const spaced = documentFromJSON(doc(paragraph('a', text('One')), paragraph('gap'), paragraph('b', text('Two'))));
+    expect(anchorFromRange(spaced, 4, 7)).toEqual({ blockId: 'a', start: 3, end: 3, quote: '' });
+  });
+
+  it('anchors a caret at the end of a block in that block', () => {
+    expect(anchorFromRange(original, 35, 35)).toEqual({ blockId: 'intro', start: 34, end: 34, quote: '' });
+  });
+
   it('anchors a caret as an empty range', () => {
     expect(anchorFromRange(original, 5, 5)).toEqual({ blockId: 'intro', start: 4, end: 4, quote: '' });
   });

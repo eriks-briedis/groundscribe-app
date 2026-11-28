@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN, WRITER, address, backendFor, firstRunBackend, openApp } from '@/test/app';
 import { fakeBackend, noContent, refusal } from '@/test/backend';
 
+import { SESSION_CHANNEL } from './sessionChannel';
+
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
@@ -230,5 +232,195 @@ describe('starting', () => {
     expect(await heading('UI gallery')).toBeInTheDocument();
     await waitFor(() => expect(backend.requests.length).toBeGreaterThan(0));
     expect(screen.queryByText('GroundScribe could not start')).not.toBeInTheDocument();
+  });
+});
+
+describe('an address or an answer the application did not expect', () => {
+  it('ignores a return address that leads to another site, instead of failing on it', async () => {
+    backendFor(WRITER);
+    openApp('/sign-in?next=%2F%09%2Fevil.example');
+
+    expect(await heading('Projects')).toBeInTheDocument();
+    expect(address()).toBe('/projects');
+  });
+
+  it('shows a message with a way on when a screen fails to render, not a blank page', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let broken = true;
+    // Not a list: the accounts table cannot render it.
+    backendFor(ADMIN, { '/admin/users': () => (broken ? { unexpected: true } : []) });
+    openApp('/admin/accounts');
+
+    const problem = await screen.findByRole('alert');
+    expect(problem).toHaveTextContent('This page could not be shown');
+    expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
+
+    broken = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await heading('Accounts')).toBeInTheDocument();
+  });
+});
+
+describe('moving between screens', () => {
+  it.each([
+    [WRITER, '/projects', 'Projects · GroundScribe'],
+    [WRITER, '/projects/p1/editor', 'Editor · GroundScribe'],
+    [WRITER, '/settings/sessions', 'Active sessions · GroundScribe'],
+    [ADMIN, '/admin/accounts', 'Accounts · GroundScribe'],
+    [null, '/projects', 'Sign in · GroundScribe'],
+    [WRITER, '/nowhere', 'Page not found · GroundScribe'],
+    // A person who may not open the page is told it does not exist, in the title too.
+    [WRITER, '/admin/accounts', 'Page not found · GroundScribe'],
+  ])('names the screen in the document title (%o at %s)', async (user, path, title) => {
+    backendFor(user, { '/auth/sessions': [], '/admin/users': [] });
+    openApp(path);
+
+    await waitFor(() => expect(document.title).toBe(title));
+  });
+
+  it('moves focus to the heading of the new screen, or to its main region when it has none', async () => {
+    backendFor(WRITER, { '/auth/sessions': [] });
+    openApp('/projects');
+    await heading('Projects');
+    // Nothing is taken from the person on the first screen they open.
+    expect(document.body).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(await heading('Model connection')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Active sessions' }));
+    expect(await heading('Active sessions')).toHaveFocus();
+    expect(document.title).toBe('Active sessions · GroundScribe');
+  });
+
+  it('leaves focus in a field the new screen put it in', async () => {
+    backendFor(WRITER, { '/auth/sign-out': () => noContent() });
+    openApp('/projects');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    expect(await screen.findByLabelText('Sign-in name')).toHaveFocus();
+  });
+
+  it('starts with a link that skips the navigation and puts focus in the main region', async () => {
+    backendFor(WRITER);
+    openApp('/projects');
+    await heading('Projects');
+
+    await userEvent.tab();
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(skip).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(address()).toBe('/projects');
+  });
+});
+
+describe('several tabs of one browser', () => {
+  /** Another tab of this browser, as far as the channel can tell. */
+  function otherTab() {
+    const channel = new BroadcastChannel(SESSION_CHANNEL);
+    const heard: unknown[] = [];
+    channel.addEventListener('message', (event) => heard.push((event as MessageEvent).data));
+    return { channel, heard };
+  }
+
+  it('drops protected content and goes to sign-in when another tab signs out', async () => {
+    backendFor(WRITER, { '/auth/sessions': [] });
+    openApp('/settings/sessions');
+    await heading('Active sessions');
+    const other = otherTab();
+
+    other.channel.postMessage('signed-out');
+
+    expect(await heading('Sign in')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Active sessions' })).not.toBeInTheDocument();
+    expect(address()).toBe('/sign-in');
+    other.channel.close();
+  });
+
+  it('tells the other tabs when this one signs out, and not when signing out failed', async () => {
+    let refuse = true;
+    backendFor(WRITER, { '/auth/sign-out': () => (refuse ? refusal(503, 'busy') : noContent()) });
+    openApp('/projects');
+    const other = otherTab();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await screen.findByRole('alert');
+    refuse = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => expect(other.heard).toEqual(['signed-out']));
+    other.channel.close();
+  });
+
+  it('tells the other tabs when this one signs in', async () => {
+    backendFor(null, { '/auth/sign-in': () => WRITER });
+    openApp('/sign-in');
+    const other = otherTab();
+
+    await userEvent.type(await screen.findByLabelText('Sign-in name'), 'writer');
+    await userEvent.type(screen.getByLabelText('Password'), 'a long passphrase{Enter}');
+
+    await waitFor(() => expect(other.heard).toEqual(['signed-in']));
+    other.channel.close();
+  });
+
+  it('asks the server who is signed in when another tab signs in', async () => {
+    let user: typeof WRITER | null = null;
+    fakeBackend({ '/auth/status': () => ({ setup_required: false, user }) });
+    openApp('/sign-in');
+    await heading('Sign in');
+    const other = otherTab();
+
+    user = WRITER;
+    other.channel.postMessage('signed-in');
+
+    expect(await heading('Projects')).toBeInTheDocument();
+    other.channel.close();
+  });
+
+  it('keeps the screen when that question cannot be answered', async () => {
+    let up = true;
+    fakeBackend({ '/auth/status': () => (up ? { setup_required: false, user: WRITER } : refusal(500, 'down')) });
+    const view = openApp('/projects');
+    await heading('Projects');
+    const other = otherTab();
+
+    up = false;
+    const asked = vi.mocked(globalThis.fetch).mock.calls.length;
+    other.channel.postMessage('signed-in');
+
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.length).toBeGreaterThan(asked));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent('could not start');
+    other.channel.close();
+  });
+
+  it('uses storage events where there is no BroadcastChannel', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    backendFor(WRITER, { '/auth/sign-out': () => noContent(), '/auth/sessions': [] });
+    openApp('/settings/sessions');
+    await heading('Active sessions');
+
+    // What the browser sends this tab when another one writes the key.
+    window.dispatchEvent(new StorageEvent('storage', { key: SESSION_CHANNEL, newValue: 'signed-out 1' }));
+
+    expect(await heading('Sign in')).toBeInTheDocument();
+    expect(address()).toBe('/sign-in');
+  });
+
+  it('writes the storage key on sign-out where there is no BroadcastChannel', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    backendFor(WRITER, { '/auth/sign-out': () => noContent() });
+    openApp('/projects');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    await heading('Sign in');
+    expect(localStorage.getItem(SESSION_CHANNEL)).toMatch(/^signed-out \d+$/);
   });
 });

@@ -74,8 +74,8 @@ describe('NavTabs', () => {
     return render(
       <Router
         routes={[
-          { path: '/settings/model', name: 'model', render: () => nav },
-          { path: '/settings/password', name: 'password', render: () => nav },
+          { path: '/settings/model', name: 'model', title: 'Model', render: () => nav },
+          { path: '/settings/password', name: 'password', title: 'Password', render: () => nav },
         ]}
         notFound={null}
       />,

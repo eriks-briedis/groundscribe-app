@@ -14,6 +14,7 @@ import {
   BUSY,
   CSRF_COOKIE,
   UNREACHABLE,
+  UNREADABLE,
   csrfToken,
   onUnauthorized,
   parseFrames,
@@ -110,6 +111,34 @@ describe('request', () => {
       status: 422,
       detail: 'Title is required; Too long',
     });
+  });
+
+  it('never reports a failure with nothing to say: without a usable detail it names the status', async () => {
+    // What a proxy answers when the backend is down: HTML, and over HTTP/2 no status text.
+    fakeBackend({
+      '/projects': () => new Response('<html>Bad gateway</html>', { status: 502, statusText: '' }),
+      '/empty': () => new Response(null, { status: 500, statusText: '' }),
+      '/blank': () => new Response(JSON.stringify({ detail: '' }), { status: 400, statusText: '' }),
+    });
+
+    for (const [path, status] of [['/projects', 502], ['/empty', 500], ['/blank', 400]] as const) {
+      const failure = await request('POST', path).catch((problem: unknown) => problem);
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(failure).toMatchObject({
+        status,
+        detail: `The server answered ${status}. Try again in a moment.`,
+        message: `The server answered ${status}. Try again in a moment.`,
+      });
+    }
+  });
+
+  it('reports a successful answer that is not JSON as an ApiError, not a syntax error', async () => {
+    fakeBackend({ '/projects': () => new Response('<!doctype html><title>App</title>', { status: 200 }) });
+
+    const failure = await request('GET', '/projects').catch((problem: unknown) => problem);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({ status: 200, detail: UNREADABLE });
   });
 
   it('tells the listener when the session has gone', async () => {
@@ -217,6 +246,24 @@ describe('the typed endpoints', () => {
     fakeBackend({ '/auth/sign-out': () => noContent() });
 
     await expect(signOut()).resolves.toBeUndefined();
+  });
+
+  it('name the status when a refusal has no usable detail', async () => {
+    fakeBackend({ '/auth/status': () => new Response('<html>Bad gateway</html>', { status: 502, statusText: '' }) });
+
+    await expect(getAuthStatus()).rejects.toMatchObject({
+      status: 502,
+      detail: 'The server answered 502. Try again in a moment.',
+    });
+  });
+
+  it('report a successful answer that is not JSON as an ApiError, not a syntax error', async () => {
+    fakeBackend({ '/auth/status': () => new Response('<!doctype html><title>App</title>', { status: 200 }) });
+
+    const failure = await getAuthStatus().catch((problem: unknown) => problem);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({ status: 200, detail: UNREADABLE });
   });
 
   it('say the server could not be reached when no answer arrives', async () => {

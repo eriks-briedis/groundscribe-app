@@ -7,7 +7,7 @@
  */
 
 const LOGIN = /^[a-z0-9._-]{3,32}$/i;
-export const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 12;
 
 export function displayNameProblem(name: string): string | undefined {
   return name.trim() === '' ? 'Enter a name.' : undefined;

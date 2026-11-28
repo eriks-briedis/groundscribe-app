@@ -59,6 +59,15 @@ describe('returnPath', () => {
     expect(returnPath('?next=%2Fsign-in')).toBe('/projects');
     expect(returnPath('')).toBe('/projects');
   });
+
+  it('ignores an address the browser would read as another site or refuse to go to', () => {
+    // A tab or line break is dropped by the URL parser, which leaves `//evil.example`.
+    expect(returnPath('?next=%2F%09%2Fevil.example')).toBe('/projects');
+    expect(returnPath('?next=%2F%0A%2Fevil.example')).toBe('/projects');
+    expect(returnPath('?next=%2F%0D%2Fevil.example%2Fpath')).toBe('/projects');
+    expect(returnPath('?next=%2Fprojects%00')).toBe('/projects');
+    expect(returnPath('?next=%2Fsettings%2Fpassword%3Ftab%3D1%23top')).toBe('/settings/password?tab=1#top');
+  });
 });
 
 describe('signInPath', () => {

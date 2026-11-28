@@ -17,7 +17,7 @@ import { Link } from './link';
 /** The nodes that hold text. Each carries a stable `id`; anchors point at them. */
 export const TEXT_BLOCK_TYPES = ['paragraph', 'heading', 'codeBlock'] as const;
 
-export const BLOCK_ID_DOM_ATTRIBUTE = 'data-block-id';
+const BLOCK_ID_DOM_ATTRIBUTE = 'data-block-id';
 
 const BlockIdAttribute = Extension.create({
   name: 'blockIdAttribute',

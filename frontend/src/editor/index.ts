@@ -1,6 +1,8 @@
 /** The editor core. Everything the rest of the application may use is exported here. */
 export { Editor } from './Editor';
 export type { EditorHandle, EditorProps, HistoryState } from './Editor';
+export { EditorErrorBoundary } from './EditorErrorBoundary';
+export type { EditorErrorBoundaryProps } from './EditorErrorBoundary';
 export { EditorToolbar } from './toolbar/EditorToolbar';
 export type { EditorToolbarProps } from './toolbar/EditorToolbar';
 

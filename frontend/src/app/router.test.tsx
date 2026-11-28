@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -28,6 +29,7 @@ const routes: Route[] = [
   {
     path: '/projects',
     name: 'projects',
+    title: 'Projects',
     render: () => (
       <>
         <h1>Projects</h1>
@@ -39,6 +41,7 @@ const routes: Route[] = [
   {
     path: '/projects/:projectId/editor',
     name: 'editor',
+    title: 'Editor',
     render: ({ projectId }) => (
       <>
         <h1>Editor for {projectId}</h1>
@@ -46,7 +49,7 @@ const routes: Route[] = [
       </>
     ),
   },
-  { path: '/setup/:token', name: 'setup-token', render: ({ token }) => <h1>Setup {token}</h1> },
+  { path: '/setup/:token', name: 'setup-token', title: 'Setup', render: ({ token }) => <h1>Setup {token}</h1> },
 ];
 
 function mount(at: string) {
@@ -150,6 +153,53 @@ describe('Router', () => {
     });
 
     expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
+  });
+});
+
+describe('focus after navigation', () => {
+  function Late() {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+      const timer = setTimeout(() => setReady(true), 10);
+      return () => clearTimeout(timer);
+    }, []);
+    return ready ? (
+      <main>
+        <h1>Loaded late</h1>
+      </main>
+    ) : (
+      <p>Loading</p>
+    );
+  }
+
+  it('does not take a heading of the article being edited for the heading of the screen', () => {
+    const article = (
+      <main>
+        <div contentEditable suppressContentEditableWarning>
+          <h1>The title of the article</h1>
+        </div>
+      </main>
+    );
+    window.history.replaceState(null, '', '/projects');
+    render(<Router routes={[...routes, { path: '/write', name: 'write', title: 'Write', render: () => article }]} notFound={null} />);
+
+    act(() => navigate('/write'));
+
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
+  it('waits for a screen that is still loading, then focuses its heading', async () => {
+    window.history.replaceState(null, '', '/projects');
+    render(
+      <Router
+        routes={[...routes, { path: '/late', name: 'late', title: 'Late', render: () => <Late /> }]}
+        notFound={<h1>Not found</h1>}
+      />,
+    );
+
+    act(() => navigate('/late'));
+
+    expect(await screen.findByRole('heading', { name: 'Loaded late' })).toHaveFocus();
   });
 });
 

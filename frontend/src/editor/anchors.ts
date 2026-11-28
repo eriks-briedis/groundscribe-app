@@ -63,18 +63,21 @@ function textBlocks(doc: ProseMirrorNode, from = 0, to = doc.content.size): Loca
 }
 
 /**
- * The anchor for a range of the document. A range that spans several blocks
- * is anchored by its part in the first one. `null` when the range touches no
- * text block.
+ * The anchor for a range of the document: its part in the first block where
+ * it covers text. A range that only touches the end of a block, or passes
+ * through empty blocks, is therefore anchored where the selected text starts.
+ * A range that covers no text at all (a caret) is an empty anchor in its
+ * first block. `null` when the range touches no text block.
  */
 export function anchorFromRange(doc: ProseMirrorNode, from: number, to: number): Anchor | null {
-  const first = textBlocks(doc, from, to)[0];
-  const blockId = first?.block.attrs.id as string | null | undefined;
-  if (!first || !blockId) return null;
-  const text = blockText(first.block);
-  const start = Math.max(from - first.contentStart, 0);
-  const end = Math.min(to - first.contentStart, text.length);
-  return { blockId, start, end, quote: text.slice(start, end) };
+  const parts = textBlocks(doc, from, to).map(({ block, contentStart }) => {
+    const text = blockText(block);
+    const start = Math.max(from - contentStart, 0);
+    const end = Math.min(to - contentStart, text.length);
+    return { blockId: block.attrs.id as string | null, start, end, quote: text.slice(start, end) };
+  });
+  const part = parts.find(({ quote }) => quote !== '') ?? parts[0];
+  return part?.blockId ? { ...part, blockId: part.blockId } : null;
 }
 
 function occursOnce(text: string, quote: string): number | null {

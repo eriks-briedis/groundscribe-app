@@ -10,6 +10,11 @@
  *
  * Given `href` it renders a link that looks the same, because half the buttons
  * in the design are navigation.
+ *
+ * `disabled` is for an action that is not available. For one that is only
+ * waiting on its own request, pass `aria-disabled`: the button looks and is
+ * announced as unavailable and ignores clicks, but keeps the focus, so the
+ * keyboard does not lose its place and a dialog's Escape and Tab keep working.
  */
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 
@@ -63,9 +68,11 @@ export function Button(props: ButtonProps) {
     );
   }
 
-  const { type = 'button', ...button } = rest as ButtonHTMLAttributes<HTMLButtonElement>;
+  const { type = 'button', onClick, ...button } = rest as ButtonHTMLAttributes<HTMLButtonElement>;
+  const waiting = button['aria-disabled'] === true || button['aria-disabled'] === 'true';
   return (
-    <button type={type} className={classes} {...button}>
+    // Prevented rather than dropped, so a waiting submit button does not submit its form either.
+    <button type={type} className={classes} onClick={waiting ? (event) => event.preventDefault() : onClick} {...button}>
       {children}
     </button>
   );

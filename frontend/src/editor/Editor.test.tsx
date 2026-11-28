@@ -5,6 +5,7 @@ import { createRef } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { Editor, type EditorHandle, type EditorProps } from './Editor';
+import { EditorErrorBoundary } from './EditorErrorBoundary';
 import { PLACEHOLDER } from './extensions';
 import { bold, claim, comment, doc, paragraph, placeCaret, rangeOf, select, stubLayout, text, type } from './testing';
 import type { DocumentJSON } from './types';
@@ -52,6 +53,59 @@ describe('<Editor>', () => {
     const invalid = doc({ type: 'table' });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<Editor ariaLabel="Article" initialDocument={invalid} />)).toThrow();
+  });
+
+  it('inside its error boundary, says a document could not be opened and offers its JSON, instead of taking the page down', async () => {
+    const invalid = doc({ type: 'table' });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    render(
+      <div>
+        <p>The rest of the page</p>
+        <EditorErrorBoundary document={invalid}>
+          <Editor ariaLabel="Article" initialDocument={invalid} />
+        </EditorErrorBoundary>
+      </div>,
+    );
+
+    expect(screen.getByText('The rest of the page')).toBeInTheDocument();
+    const problem = screen.getByRole('alert');
+    expect(problem).toHaveTextContent('This document could not be opened');
+    expect(problem).toHaveTextContent(/table/);
+    expect(screen.getByLabelText('The document as stored (JSON)')).toHaveValue(JSON.stringify(invalid, null, 2));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+    expect(writeText).toHaveBeenCalledWith(JSON.stringify(invalid, null, 2));
+    expect(screen.getByRole('status')).toHaveTextContent('Copied.');
+    vi.unstubAllGlobals();
+  });
+
+  it('selects the JSON when the clipboard cannot be written', async () => {
+    const invalid = doc({ type: 'table' });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
+    render(
+      <EditorErrorBoundary document={invalid}>
+        <Editor ariaLabel="Article" initialDocument={invalid} />
+      </EditorErrorBoundary>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+    expect(screen.getByRole('status')).toHaveTextContent('The JSON is selected');
+    const shown = screen.getByLabelText<HTMLTextAreaElement>('The document as stored (JSON)');
+    expect(shown.selectionEnd - shown.selectionStart).toBe(shown.value.length);
+    vi.unstubAllGlobals();
+  });
+
+  it('drops a link with a forbidden address from the document it loads, and keeps the text', () => {
+    const link = (href: string) => ({ type: 'link', attrs: { href } });
+    const { content, handle } = renderEditor({
+      initialDocument: doc(paragraph('p', text('bad', link('javascript:alert(1)')), text(' good', link('https://example.com/a')))),
+    });
+    expect([...content.querySelectorAll('a')].map((anchor) => anchor.getAttribute('href'))).toEqual(['https://example.com/a']);
+    expect(content).toHaveTextContent('bad good');
+    expect(JSON.stringify(handle().getDocument())).not.toContain('javascript');
   });
 
   it('reports every document change, and none on load or on a moved caret', () => {
@@ -306,6 +360,30 @@ describe('<EditorToolbar>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove link' }));
     expect(content.querySelector('a')).toBeNull();
     expect(content).toHaveTextContent('see the notes');
+  });
+
+  it('opens a link in a new tab on Ctrl- or Cmd-click, cut off from this one', () => {
+    const linked = doc(paragraph('p', text('see '), text('the notes', { type: 'link', attrs: { href: 'https://example.com/a' } })));
+    renderEditor({ initialDocument: linked });
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const anchor = screen.getByText('the notes');
+
+    expect(fireEvent.click(anchor, { ctrlKey: true })).toBe(false);
+    fireEvent.click(anchor, { metaKey: true });
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+  });
+
+  it('offers to open the link at the caret from the popover, in a new tab', async () => {
+    const linked = doc(paragraph('p', text('see '), text('the notes', { type: 'link', attrs: { href: 'https://example.com/a' } })));
+    const { live } = renderEditor({ initialDocument: linked });
+    act(() => placeCaret(live, rangeOf(live, 'notes').from));
+    await userEvent.click(button('Link'));
+
+    const open = within(screen.getByRole('dialog', { name: 'Link' })).getByRole('link', { name: 'Open link' });
+    expect(open).toHaveAttribute('href', 'https://example.com/a');
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('opens the link popover with Mod+K and closes it with Escape', async () => {

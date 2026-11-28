@@ -8,7 +8,7 @@ import type { DocumentJSON, MarkJSON, NodeJSON } from './types';
 
 const noop = () => undefined;
 
-export const QUIET_BEHAVIOUR: EditorBehaviour = {
+const QUIET_BEHAVIOUR: EditorBehaviour = {
   initial: { claimStates: {}, selectedClaimId: null, comments: [] },
   onClaimClick: noop,
   onCommentClick: noop,
@@ -121,4 +121,25 @@ export function pasteHtml(editor: Editor, html: string): void {
 
 export function pasteText(editor: Editor, plain: string): void {
   editor.view.pasteText(plain, pasteEvent({ 'text/plain': plain }));
+}
+
+/** A drag event as the browser sends it; jsdom has no DragEvent and no drag data. */
+function dragEvent(kind: 'dragstart' | 'drop', copyModifier: boolean): MouseEvent {
+  const event = new MouseEvent(kind, { bubbles: true, cancelable: true, ctrlKey: copyModifier });
+  const dataTransfer = { files: [], clearData: noop, setData: noop, getData: () => '' };
+  return Object.assign(event, { dataTransfer });
+}
+
+/**
+ * Drags the selection to `pos` with the mouse, as the browser reports it: the
+ * drag starts without a modifier and the copy modifier (Ctrl) is held, or
+ * not, when the text is dropped.
+ */
+export function dragSelectionTo(editor: Editor, pos: number, { copy }: { copy: boolean }): void {
+  const { view } = editor;
+  // jsdom has no layout to turn coordinates into a position.
+  view.posAtCoords = () => ({ pos: view.state.selection.from, inside: -1, affinity: 0 });
+  view.dom.dispatchEvent(dragEvent('dragstart', false));
+  view.posAtCoords = () => ({ pos, inside: -1, affinity: 0 });
+  view.dom.dispatchEvent(dragEvent('drop', copy));
 }

@@ -17,6 +17,26 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores clicks but keeps the focus while it is only waiting (aria-disabled)', async () => {
+    const onClick = vi.fn();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit" aria-disabled onClick={onClick}>
+          Saving…
+        </Button>
+      </form>,
+    );
+
+    const button = screen.getByRole('button', { name: 'Saving…' });
+    await userEvent.click(button);
+
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(button).toHaveFocus();
+    expect(button).not.toBeDisabled();
+  });
+
   it('carries its variant and size as classes', () => {
     render(
       <Button variant="primary" size="xl" block>

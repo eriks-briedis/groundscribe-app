@@ -126,6 +126,11 @@ export function presentAnnotations(state: EditorState, presentation: AnnotationP
   return state.tr.setMeta(annotationViewKey, presentation).setMeta('addToHistory', false);
 }
 
+/** What the annotations are drawn with now, or `null` in a state without this plugin. */
+export function currentPresentation(state: EditorState): AnnotationPresentation | null {
+  return annotationViewKey.getState(state)?.presentation ?? null;
+}
+
 interface AnnotationAt {
   kind: AnnotationKind;
   id: string;

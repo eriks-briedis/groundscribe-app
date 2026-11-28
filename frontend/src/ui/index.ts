@@ -14,6 +14,8 @@ export { Dialog } from './Dialog';
 export type { DialogProps } from './Dialog';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';
+export { ErrorBoundary } from './ErrorBoundary';
+export type { ErrorBoundaryProps } from './ErrorBoundary';
 export { Field } from './Field';
 export type { FieldControlProps, FieldProps } from './Field';
 export { ICON_NAMES, Icon, LogoMark } from './Icon';

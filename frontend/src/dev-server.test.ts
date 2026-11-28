@@ -33,4 +33,11 @@ describe('the dev server', () => {
   it('accepts a specific interface, not only all or nothing', async () => {
     expect(await configuredHost('192.0.2.10')).toBe('192.0.2.10');
   });
+
+  it('answers only to the host names Vite accepts by default', async () => {
+    vi.resetModules();
+    const loaded = await import('../vite.config');
+    const config = loaded.default as { server?: { allowedHosts?: unknown } };
+    expect(config.server?.allowedHosts).toBeUndefined();
+  });
 });

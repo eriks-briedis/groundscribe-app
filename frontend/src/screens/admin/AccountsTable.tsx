@@ -36,10 +36,13 @@ function RowActions({ account, own, disabled, onReset, onDisable, onEnable }: Ro
       </span>
     );
   }
+  // The visible words repeat in every row; the accessible name says whose row it is.
+  const name = account.display_name;
+  const pending = account.status === 'pending';
   if (account.status === 'disabled') {
     return (
       <div className="account__actions">
-        <Button variant="secondary" disabled={disabled} onClick={() => onEnable(account)}>
+        <Button variant="secondary" aria-disabled={disabled} aria-label={`Enable ${name}`} onClick={() => onEnable(account)}>
           Enable
         </Button>
       </div>
@@ -47,10 +50,15 @@ function RowActions({ account, own, disabled, onReset, onDisable, onEnable }: Ro
   }
   return (
     <div className="account__actions">
-      <Button variant="secondary" disabled={disabled} onClick={() => onReset(account)}>
-        {account.status === 'pending' ? 'New setup link' : 'Reset password'}
+      <Button
+        variant="secondary"
+        aria-disabled={disabled}
+        aria-label={pending ? `New setup link for ${name}` : `Reset password of ${name}`}
+        onClick={() => onReset(account)}
+      >
+        {pending ? 'New setup link' : 'Reset password'}
       </Button>
-      <Button variant="secondary" disabled={disabled} onClick={() => onDisable(account)}>
+      <Button variant="secondary" aria-disabled={disabled} aria-label={`Disable ${name}`} onClick={() => onDisable(account)}>
         Disable
       </Button>
     </div>
@@ -60,7 +68,7 @@ function RowActions({ account, own, disabled, onReset, onDisable, onEnable }: Ro
 function AccountRow(props: RowProps) {
   const { account, own } = props;
   return (
-    <tr data-status={account.status} data-muted={account.status === 'pending' ? '' : undefined}>
+    <tr data-account={account.id} data-status={account.status} data-muted={account.status === 'pending' ? '' : undefined}>
       <td>
         <div className="account__name">
           {account.display_name} {own ? <span className="account__you">(you)</span> : null}
@@ -82,7 +90,7 @@ export interface AccountsTableProps extends AccountActions {
   accounts: readonly Account[];
   /** The signed-in administrator's own id: that row cannot be disabled or reset. */
   ownId: string | undefined;
-  /** True while an action is being sent. */
+  /** True while an action is being sent: the buttons wait, and keep the focus. */
   disabled: boolean;
 }
 
