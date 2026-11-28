@@ -19,6 +19,7 @@ import groundscribe.domain.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
+import groundscribe.sources.models
 from groundscribe.db import Base
 
 ALEMBIC_DIR = Path(__file__).resolve().parents[1] / "alembic"
@@ -42,6 +43,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0004_sources",
         "0003_projects",
         "0002_accounts",
         "0001_baseline",
@@ -298,4 +300,161 @@ def test_the_environment_names_the_database_when_the_config_does_not(
 
     engine = create_engine(_url(tmp_path))
     assert _tables(engine) == set(Base.metadata.tables)
+    engine.dispose()
+
+
+def _insert_source_with_a_segment(connection: Connection, project_id: str) -> None:
+    """A source with one revision and one segment, in a project made by the helper above."""
+    connection.execute(
+        text(
+            "INSERT INTO artifact_snapshots (id, schema_version, artifact_type, content_hash, "
+            f"content_location, size) VALUES ('o-{project_id}', 1, 'source_original', 'h', 'h', 1)"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO sources (id, project_id, name, media_type, role, created_at, updated_at) "
+            f"VALUES ('src-{project_id}', '{project_id}', 'eval-run-notes.md', 'text/markdown', "
+            f"'source', {_AT}, {_AT})"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO source_revisions (id, source_id, ordinal, file_name, "
+            "original_snapshot_id, size_bytes, content_hash, status, locator_kind, "
+            "segment_count, char_count, created_at) "
+            f"VALUES ('rev-{project_id}', 'src-{project_id}', 1, 'eval-run-notes.md', "
+            f"'o-{project_id}', 1, 'h', 'ready', 'line', 1, 1, {_AT})"
+        )
+    )
+    connection.execute(
+        text(
+            f"UPDATE sources SET current_revision_id = 'rev-{project_id}' "
+            f"WHERE id = 'src-{project_id}'"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO source_segments (id, revision_id, ordinal, kind, text, text_hash, "
+            f"char_start, char_end, locator) VALUES ('seg-{project_id}', 'rev-{project_id}', 0, "
+            "'paragraph', 'x', 'h', 0, 1, '{\"line_start\": 1, \"line_end\": 1}')"
+        )
+    )
+
+
+def test_adding_sources_keeps_the_projects_and_jobs_of_a_database_in_use(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0003_projects")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_job(connection, "j1", "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, head_revision_id FROM projects")).all() == [
+            ("p1", "r-p1")
+        ]
+        assert connection.execute(text("SELECT project_id FROM jobs")).scalars().all() == ["p1"]
+        for table in ("sources", "source_revisions", "source_segments"):
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    command.downgrade(cfg, "0003_projects")
+
+    assert _tables(engine) == {
+        name for name in Base.metadata.tables if not name.startswith("source")
+    }
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_its_sources_revisions_and_segments(
+    tmp_path: Path,
+) -> None:
+    """The cascades are the migration's to declare, not only the mapped classes'."""
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project_id in ("doomed", "kept"):
+            _insert_project_with_a_revision(connection, project_id)
+            _insert_source_with_a_segment(connection, project_id)
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-kept"]
+        assert connection.execute(text("SELECT id FROM source_revisions")).scalars().all() == [
+            "rev-kept"
+        ]
+        assert connection.execute(text("SELECT id FROM source_segments")).scalars().all() == [
+            "seg-kept"
+        ]
+    engine.dispose()
+
+
+def test_a_migrated_database_numbers_revisions_and_segments_once_each(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO source_revisions (id, source_id, ordinal, file_name, "
+                "original_snapshot_id, size_bytes, content_hash, status, locator_kind, "
+                "segment_count, char_count, created_at) VALUES ('rev2', 'src-p1', 1, 'f', 'o-p1', "
+                f"1, 'h', 'ready', 'line', 0, 0, {_AT})"
+            )
+        )
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO source_segments (id, revision_id, ordinal, kind, text, text_hash, "
+                "char_start, char_end, locator) VALUES ('seg2', 'rev-p1', 0, 'paragraph', 'x', "
+                "'h', 0, 1, '{}')"
+            )
+        )
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_sources_that_belong_to_nothing(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO sources (id, project_id, name, media_type, role, created_at, "
+                f"updated_at) VALUES ('s1', 'no-such-project', 'n', 'text/plain', 'source', {_AT}, "
+                f"{_AT})"
+            )
+        )
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO source_segments (id, revision_id, ordinal, kind, text, text_hash, "
+                "char_start, char_end, locator) VALUES ('seg1', 'no-such-revision', 0, "
+                "'paragraph', 'x', 'h', 0, 1, '{}')"
+            )
+        )
     engine.dispose()

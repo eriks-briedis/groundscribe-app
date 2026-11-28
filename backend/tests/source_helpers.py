@@ -1,0 +1,194 @@
+"""What the source tests share: files built in memory, and the routes as a browser calls them."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import zipfile
+from collections.abc import Callable
+from typing import Any
+
+import httpx
+from docx import Document
+from docx.document import Document as WordDocument
+from pypdf import PdfReader, PdfWriter
+
+from account_helpers import Browser
+from groundscribe.app.runtime import Runtime
+from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
+from groundscribe.sources.extract.result import Extraction
+from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source
+
+# ---------------------------------------------------------------- what an extractor owes
+
+
+def assert_located(extraction: Extraction) -> None:
+    """Every segment is exactly the text between its offsets, and they run in order."""
+    previous_end = 0
+    for segment in extraction.segments:
+        assert extraction.text[segment.char_start : segment.char_end] == segment.text
+        assert previous_end <= segment.char_start < segment.char_end
+        previous_end = segment.char_end
+    assert previous_end <= len(extraction.text)
+
+
+# ---------------------------------------------------------------- files
+
+
+def pdf(*pages: str) -> bytes:
+    """A PDF with one page per argument; ``\\n`` in a page's text is a line break in it."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{' '.join(f'{4 + 2 * i} 0 R' for i in range(len(pages)))}] "
+        f"/Count {len(pages)} >>".encode(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for number, text in enumerate(pages):
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = f"BT /F1 12 Tf 72 720 Td ({escaped.replace(chr(10), '\\n')}) Tj ET".encode()
+        objects.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {5 + 2 * number} 0 R "
+            f"/Resources << /Font << /F1 3 0 R >> >> >>".encode()
+        )
+        objects.append(b"<< /Length %d >>\nstream\n%b\nendstream" % (len(stream), stream))
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%b\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return out
+
+
+def encrypted(pdf_bytes: bytes, password: str) -> bytes:
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf_bytes)))
+    writer.encrypt(password)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def docx(build: Callable[[WordDocument], object]) -> bytes:
+    """A Word file: ``build`` is called with the new ``Document`` and fills it."""
+    document = Document()
+    build(document)
+    out = io.BytesIO()
+    document.save(out)
+    return out.getvalue()
+
+
+def zipped(members: dict[str, bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in members.items():
+            archive.writestr(name, content)
+    return out.getvalue()
+
+
+# ---------------------------------------------------------------- the routes
+
+
+def upload(
+    browser: Browser,
+    project_id: str,
+    name: str,
+    data: bytes,
+    *,
+    role: str | None = None,
+    content_type: str = "application/octet-stream",
+) -> httpx.Response:
+    return browser.post(
+        f"/projects/{project_id}/sources",
+        files={"file": (name, data, content_type)},
+        data={"role": role} if role else None,
+    )
+
+
+def uploaded(
+    browser: Browser, project_id: str, name: str, data: bytes, **options: Any
+) -> dict[str, Any]:
+    """An upload that must succeed."""
+    response = upload(browser, project_id, name, data, **options)
+    assert response.status_code == 201, response.text
+    return dict(response.json())
+
+
+def pasted(browser: Browser, project_id: str, name: str, text: str, **body: Any) -> dict[str, Any]:
+    response = browser.post(
+        f"/projects/{project_id}/sources/text", json={"name": name, "text": text, **body}
+    )
+    assert response.status_code == 201, response.text
+    return dict(response.json())
+
+
+def replace(
+    browser: Browser, project_id: str, source_id: str, file_name: str, data: bytes, **fields: str
+) -> httpx.Response:
+    return browser.post(
+        f"/projects/{project_id}/sources/{source_id}/revisions",
+        files={"file": (file_name, data, "application/octet-stream")},
+        data=fields or None,
+    )
+
+
+def sources(browser: Browser, project_id: str) -> list[dict[str, Any]]:
+    response = browser.get(f"/projects/{project_id}/sources")
+    assert response.status_code == 200, response.text
+    return list(response.json())
+
+
+def source(browser: Browser, project_id: str, source_id: str) -> dict[str, Any]:
+    response = browser.get(f"/projects/{project_id}/sources/{source_id}")
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+def segments(
+    browser: Browser, project_id: str, source_id: str, ordinal: int = 1, **query: int
+) -> dict[str, Any]:
+    response = browser.get(
+        f"/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/segments", params=query
+    )
+    assert response.status_code == 200, response.text
+    return dict(response.json())
+
+
+# ---------------------------------------------------------------- the worker
+
+
+def extraction_worker(runtime: Runtime) -> Worker:
+    """A worker that reads sources against ``runtime``'s database and storage."""
+
+    async def handle(context: JobContext) -> JobOutcome:
+        return await extract_source(context, blobs=runtime.blobs, clock=runtime.clock)
+
+    return Worker(transaction=runtime.transaction, handlers={EXTRACT_SOURCE: handle})
+
+
+def read_sources(runtime: Runtime) -> None:
+    """Run every queued reading to its end, from a test that is not async."""
+    asyncio.run(extraction_worker(runtime).run_until_idle())
+
+
+__all__ = [
+    "assert_located",
+    "docx",
+    "encrypted",
+    "extraction_worker",
+    "pasted",
+    "pdf",
+    "read_sources",
+    "replace",
+    "segments",
+    "source",
+    "sources",
+    "upload",
+    "uploaded",
+    "zipped",
+]

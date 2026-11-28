@@ -1,0 +1,110 @@
+"""What the source routes share: the library, the shapes, and moving a file in and out.
+
+Every route under ``/projects/{project_id}/sources`` starts with
+:func:`~groundscribe.api.project_access.owned_project`, so a source of somebody
+else's project is not found, whatever is asked of it.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import BinaryIO
+from urllib.parse import quote
+
+from fastapi import Response
+from sqlalchemy.orm import Session
+
+from groundscribe.api.source_schemas import (
+    SegmentOut,
+    SourceDetail,
+    SourceOut,
+    SourceRevisionOut,
+)
+from groundscribe.app.runtime import Runtime
+from groundscribe.sources.errors import TooLarge
+from groundscribe.sources.library import SourceLibrary
+from groundscribe.sources.limits import MAX_UPLOAD_BYTES
+from groundscribe.sources.models import Source, SourceRevision, SourceSegment
+from groundscribe.sources.reading import SourceReader
+
+_CHUNK = 1024 * 1024
+
+_UNSAFE_IN_FALLBACK = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def source_library(session: Session, runtime: Runtime) -> SourceLibrary:
+    return SourceLibrary(session, runtime.blobs, clock=runtime.clock)
+
+
+def source_reader(session: Session, runtime: Runtime) -> SourceReader:
+    return SourceReader(session, runtime.blobs)
+
+
+def read_upload(file: BinaryIO) -> bytes:
+    """The uploaded file's bytes, read in pieces and refused as soon as it is too large."""
+    pieces: list[bytes] = []
+    size = 0
+    while piece := file.read(_CHUNK):
+        size += len(piece)
+        if size > MAX_UPLOAD_BYTES:
+            raise TooLarge()
+        pieces.append(piece)
+    return b"".join(pieces)
+
+
+def revision_out(revision: SourceRevision) -> SourceRevisionOut:
+    return SourceRevisionOut.model_validate(revision)
+
+
+def source_out(source: Source, current: SourceRevision) -> SourceOut:
+    return SourceOut(
+        id=source.id,
+        name=source.name,
+        media_type=source.media_type,
+        role=source.role,
+        created_at=source.created_at,
+        updated_at=source.updated_at,
+        revision=revision_out(current),
+    )
+
+
+def source_detail(
+    source: Source, current: SourceRevision, revisions: list[SourceRevision]
+) -> SourceDetail:
+    return SourceDetail(
+        **source_out(source, current).model_dump(),
+        revisions=[revision_out(revision) for revision in revisions],
+    )
+
+
+def segment_out(segment: SourceSegment) -> SegmentOut:
+    return SegmentOut.model_validate(segment)
+
+
+def download(data: bytes, file_name: str) -> Response:
+    """The bytes as an attachment, never as something the browser may show.
+
+    The name travels twice: percent-encoded for browsers that read ``filename*``
+    (RFC 5987), and as plain ASCII for the rest.
+    """
+    fallback = _UNSAFE_IN_FALLBACK.sub("_", file_name)
+    disposition = (
+        f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(file_name, safe='')}"
+    )
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff"},
+    )
+
+
+__all__ = [
+    "download",
+    "read_upload",
+    "revision_out",
+    "segment_out",
+    "source_detail",
+    "source_library",
+    "source_out",
+    "source_reader",
+]

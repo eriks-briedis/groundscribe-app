@@ -84,6 +84,50 @@
         "title": "AuthStatus",
         "type": "object"
       },
+      "Body_replace_source": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_replace_source",
+        "type": "object"
+      },
+      "Body_upload_source": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SourceRole",
+            "default": "source"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_source",
+        "type": "object"
+      },
       "Change": {
         "enum": [
           "unchanged",
@@ -455,6 +499,38 @@
         "title": "JobStatus",
         "type": "string"
       },
+      "LineLocator": {
+        "additionalProperties": false,
+        "description": "A passage of a text file: its first and last line, counted from 1.",
+        "properties": {
+          "line_end": {
+            "title": "Line End",
+            "type": "integer"
+          },
+          "line_start": {
+            "title": "Line Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line_start",
+          "line_end"
+        ],
+        "title": "LineLocator",
+        "type": "object"
+      },
+      "LocatorKind": {
+        "description": "How a passage of a revision is addressed.",
+        "enum": [
+          "line",
+          "page",
+          "paragraph",
+          "row",
+          "none"
+        ],
+        "title": "LocatorKind",
+        "type": "string"
+      },
       "NameRevisionRequest": {
         "properties": {
           "name": {
@@ -513,6 +589,70 @@
         "title": "OpenedDocument",
         "type": "object"
       },
+      "PageLocator": {
+        "additionalProperties": false,
+        "description": "A passage of a PDF: its page, and which paragraph of the page, counted from 1.",
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "paragraph": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paragraph"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "PageLocator",
+        "type": "object"
+      },
+      "ParagraphLocator": {
+        "additionalProperties": false,
+        "description": "A passage of a Word file: which block of it, counted from 1.",
+        "properties": {
+          "paragraph": {
+            "title": "Paragraph",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paragraph"
+        ],
+        "title": "ParagraphLocator",
+        "type": "object"
+      },
+      "PasteSourceRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 1024,
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SourceRole",
+            "default": "source"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "PasteSourceRequest",
+        "type": "object"
+      },
       "ProjectOut": {
         "description": "A project in its owner's list.",
         "properties": {
@@ -532,6 +672,10 @@
           },
           "revision_ordinal": {
             "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "source_count": {
+            "title": "Source Count",
             "type": "integer"
           },
           "title": {
@@ -555,7 +699,8 @@
           "updated_at",
           "last_opened_at",
           "revision_ordinal",
-          "word_count"
+          "word_count",
+          "source_count"
         ],
         "title": "ProjectOut",
         "type": "object"
@@ -820,6 +965,17 @@
         "title": "RevisionOut",
         "type": "object"
       },
+      "RevisionStatus": {
+        "description": "Where a revision stands in being read.",
+        "enum": [
+          "processing",
+          "ready",
+          "unreadable",
+          "failed"
+        ],
+        "title": "RevisionStatus",
+        "type": "string"
+      },
       "RevokedSessions": {
         "properties": {
           "revoked": {
@@ -841,6 +997,29 @@
         ],
         "title": "Role",
         "type": "string"
+      },
+      "RowLocator": {
+        "additionalProperties": false,
+        "description": "A row of a table: its number (the header is row 0) and the header's names.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "columns"
+        ],
+        "title": "RowLocator",
+        "type": "object"
       },
       "SaveConflict": {
         "description": "A save or restore refused because the document changed underneath it.",
@@ -916,6 +1095,117 @@
           "saved_at"
         ],
         "title": "SavedDocument",
+        "type": "object"
+      },
+      "SearchHit": {
+        "properties": {
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/SegmentOut"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          }
+        },
+        "required": [
+          "source",
+          "revision_ordinal",
+          "segment",
+          "score"
+        ],
+        "title": "SearchHit",
+        "type": "object"
+      },
+      "SegmentKind": {
+        "description": "What a segment is, for showing it and for choosing what to quote.",
+        "enum": [
+          "heading",
+          "paragraph",
+          "list",
+          "code",
+          "quote",
+          "row"
+        ],
+        "title": "SegmentKind",
+        "type": "string"
+      },
+      "SegmentOut": {
+        "description": "A passage of a revision's text and where it is.",
+        "properties": {
+          "char_end": {
+            "title": "Char End",
+            "type": "integer"
+          },
+          "char_start": {
+            "title": "Char Start",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineLocator"
+              },
+              {
+                "$ref": "#/components/schemas/PageLocator"
+              },
+              {
+                "$ref": "#/components/schemas/ParagraphLocator"
+              },
+              {
+                "$ref": "#/components/schemas/RowLocator"
+              }
+            ],
+            "title": "Locator"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordinal",
+          "kind",
+          "text",
+          "locator",
+          "char_start",
+          "char_end"
+        ],
+        "title": "SegmentOut",
+        "type": "object"
+      },
+      "SegmentPage": {
+        "properties": {
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentOut"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "segments"
+        ],
+        "title": "SegmentPage",
         "type": "object"
       },
       "SessionOut": {
@@ -1043,6 +1333,264 @@
         "title": "SignInRequest",
         "type": "object"
       },
+      "SourceChanges": {
+        "description": "How a revision's segments differ from the revision before it.",
+        "properties": {
+          "added": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "previous_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Ordinal"
+          },
+          "removed_count": {
+            "title": "Removed Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "previous_ordinal",
+          "added",
+          "removed_count"
+        ],
+        "title": "SourceChanges",
+        "type": "object"
+      },
+      "SourceDetail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/SourceRevisionOut"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRevisionOut"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SourceRole"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "role",
+          "created_at",
+          "updated_at",
+          "revision",
+          "revisions"
+        ],
+        "title": "SourceDetail",
+        "type": "object"
+      },
+      "SourceOut": {
+        "description": "A source with its current revision.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/SourceRevisionOut"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SourceRole"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "role",
+          "created_at",
+          "updated_at",
+          "revision"
+        ],
+        "title": "SourceOut",
+        "type": "object"
+      },
+      "SourceRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      },
+      "SourceRevisionOut": {
+        "description": "One version of a source's file, and how reading it went.",
+        "properties": {
+          "char_count": {
+            "title": "Char Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "extracted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extracted At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "locator_kind": {
+            "$ref": "#/components/schemas/LocatorKind"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "segment_count": {
+            "title": "Segment Count",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RevisionStatus"
+          },
+          "status_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Detail"
+          }
+        },
+        "required": [
+          "ordinal",
+          "status",
+          "status_detail",
+          "locator_kind",
+          "segment_count",
+          "char_count",
+          "size_bytes",
+          "created_at",
+          "extracted_at",
+          "job_id"
+        ],
+        "title": "SourceRevisionOut",
+        "type": "object"
+      },
+      "SourceRole": {
+        "description": "What the writer brought the file for.",
+        "enum": [
+          "source",
+          "draft"
+        ],
+        "title": "SourceRole",
+        "type": "string"
+      },
+      "SourceText": {
+        "properties": {
+          "char_count": {
+            "title": "Char Count",
+            "type": "integer"
+          },
+          "locator_kind": {
+            "$ref": "#/components/schemas/LocatorKind"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "locator_kind",
+          "char_count"
+        ],
+        "title": "SourceText",
+        "type": "object"
+      },
       "TokenPurpose": {
         "description": "Why a one-time link was issued.",
         "enum": [
@@ -1051,6 +1599,34 @@
         ],
         "title": "TokenPurpose",
         "type": "string"
+      },
+      "UpdateSourceRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "UpdateSourceRequest",
+        "type": "object"
       },
       "UserOut": {
         "description": "A user, as shown to that user.",
@@ -2716,6 +3292,1049 @@
         "summary": "Restore Revision",
         "tags": [
           "revisions"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources": {
+      "get": {
+        "description": "The project's sources, in the order they were added.",
+        "operationId": "list_sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceOut"
+                  },
+                  "title": "Response List Sources",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Sources",
+        "tags": [
+          "sources"
+        ]
+      },
+      "post": {
+        "description": "Add a file as ``multipart/form-data``: the part ``file``, and optionally ``role``.\n\nThe original is kept as it came. Its text is read in the background.",
+        "operationId": "upload_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_source"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Upload Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/search": {
+      "get": {
+        "description": "The passages of the project's sources that best match ``q``.\n\nOnly the current, readable revision of each source that is evidence is\nsearched; an existing draft is not.",
+        "operationId": "search_sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  },
+                  "title": "Response Search Sources",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Search Sources",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/text": {
+      "post": {
+        "description": "Add pasted text, kept as a Markdown file called ``name``.",
+        "operationId": "paste_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasteSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Paste Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}": {
+      "delete": {
+        "description": "Delete the source with its revisions and segments.",
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete Source",
+        "tags": [
+          "sources"
+        ]
+      },
+      "get": {
+        "description": "The source and all its revisions, newest first.",
+        "operationId": "get_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Source",
+        "tags": [
+          "sources"
+        ]
+      },
+      "patch": {
+        "description": "Rename the source, or change whether it is evidence or an existing draft.",
+        "operationId": "update_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Update Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/retry": {
+      "post": {
+        "description": "Read the current revision again. Refused with 409 unless it could not be read.",
+        "operationId": "retry_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Retry Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/revisions": {
+      "post": {
+        "description": "Add a new revision from a file and make it current. Earlier revisions are kept.\n\nThe source keeps its name unless the form field ``name`` is given.",
+        "operationId": "replace_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_source"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Replace Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/changes": {
+      "get": {
+        "description": "Which segments of this revision are new since the one before it, by their text.",
+        "operationId": "list_source_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Source Changes",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/original": {
+      "get": {
+        "description": "The stored original, byte for byte.",
+        "operationId": "download_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file exactly as it was added, always as an attachment."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Download Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/segments": {
+      "get": {
+        "description": "A page of the revision's segments in order.\n\nWith ``around`` (a segment's ordinal) the page is centred on that segment\nand ``offset`` is ignored.",
+        "operationId": "list_segments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "around",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Around"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Segments",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/text": {
+      "get": {
+        "description": "The revision's whole extracted text. Refused with 409 until it has been read.",
+        "operationId": "get_source_text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceText"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Source Text",
+        "tags": [
+          "sources"
         ]
       }
     },

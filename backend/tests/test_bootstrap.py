@@ -139,8 +139,10 @@ def test_the_database_directory_is_created_on_first_use(
     assert (tmp_path / "fresh").is_dir()
 
 
-def test_no_job_handler_or_model_is_configured_by_the_process(installation: Path) -> None:
-    assert bootstrap.JOB_HANDLERS == {}
+def test_the_only_job_the_process_runs_is_reading_sources_and_no_model_is_configured(
+    installation: Path,
+) -> None:
+    assert set(bootstrap.JOB_HANDLERS) == {"extract_source"}
     assert not hasattr(bootstrap.build_runtime(), "clients")
 
 

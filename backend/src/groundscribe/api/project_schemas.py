@@ -33,6 +33,8 @@ class ProjectOut(BaseModel):
     #: The current revision's number and length.
     revision_ordinal: int
     word_count: int
+    #: Sources added to the project, whatever their role or state.
+    source_count: int
 
 
 class RevisionOut(BaseModel):

@@ -21,7 +21,8 @@ response says so.
 ``nosniff``: what the API returns is one person's data at one moment.
 
 **A request body has a size limit**, enforced as the bytes arrive, so nothing
-larger is ever handed to a parser.
+larger is ever handed to a parser. The routes that add a file or pasted text
+have a larger one of their own.
 
 The application serves no interactive documentation. The contract is a file in
 the repository (see :mod:`groundscribe.api.openapi`); pages that describe every
@@ -44,11 +45,21 @@ from groundscribe.accounts import errors as account_errors
 from groundscribe.api.body_limit import MAX_BODY_BYTES, BodyLimit
 from groundscribe.api.csrf import csrf_refusal, ensure_csrf_cookie
 from groundscribe.api.http import HttpSettings, route_path
-from groundscribe.api.routes import admin, auth, documents, jobs, projects, revisions, setup
+from groundscribe.api.routes import (
+    admin,
+    auth,
+    documents,
+    jobs,
+    projects,
+    revisions,
+    setup,
+    sources,
+)
 from groundscribe.api.schemas import REFUSALS
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import is_unique_violation
 from groundscribe.document import InvalidDocument
+from groundscribe.sources import errors as source_errors
 
 #: How the app gets its runtime: a real deployment hands over the process-wide
 #: one, a test the one bound to its own database.
@@ -86,6 +97,7 @@ DOMAIN_STATUS: tuple[tuple[type[Exception], int], ...] = (
     (account_errors.InvalidInput, 422),
     (account_errors.Conflict, 409),
     (InvalidDocument, 422),
+    (source_errors.TooLarge, 413),
 )
 
 #: What a database says when it is *held*, rather than broken.
@@ -167,11 +179,12 @@ def create_app(
         projects.router,
         documents.router,
         revisions.router,
+        sources.router,
     ):
         app.include_router(routes, responses=REFUSALS)
     # Added before the guard, so it runs inside it: a signed-out client is told
     # 401 whatever it sends, and a refusal for size carries the guard's headers.
-    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES)
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES, rules=sources.BODY_RULES)
     app.middleware("http")(_guard)
     register_domain_errors(app, DOMAIN_STATUS)
     app.add_exception_handler(account_errors.TooManyAttempts, _paused_handler)

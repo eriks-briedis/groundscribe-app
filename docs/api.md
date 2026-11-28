@@ -24,9 +24,10 @@ port. `GET /auth/status` sets the cookie if it is missing, so a client starts
 there.
 
 Every response carries `Cache-Control: no-store` and
-`X-Content-Type-Options: nosniff`. A request body may be at most 3 MB. The
-application serves no interactive documentation pages: the contract is the
-file named above.
+`X-Content-Type-Options: nosniff`. A request body may be at most 3 MB, except
+where a route says otherwise (adding a file or pasted text, under
+[Sources](#sources)). The application serves no interactive documentation
+pages: the contract is the file named above.
 
 ## Errors
 
@@ -38,7 +39,7 @@ file named above.
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
-| 413 | `{"detail"}` | The request body is over 3 MB |
+| 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
 | 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`) |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
@@ -92,6 +93,43 @@ No admin route returns anything a user has written.
 | `POST /projects` | Creates one from `{title?, document?}`; with no document, an empty page |
 | `PATCH /projects/{project_id}` | Renames it; the title then stops following the document |
 | `DELETE /projects/{project_id}` | Deletes it and its revisions |
+
+### Sources
+
+A source is a file or pasted text in a project, owned through the project: a
+project that is not the user's is "No such project." (404), and a source that
+is not in the project is "No such source." (404). Revisions are addressed by
+`ordinal`, counted from 1 within the source. How sources are read and what
+they hold is in [sources.md](sources.md).
+
+| Route | Does |
+|---|---|
+| `GET /projects/{project_id}/sources` | The project's sources, in the order they were added, each with its current revision |
+| `POST /projects/{project_id}/sources` | Adds a file: `multipart/form-data` with the part `file` and optionally the field `role` (`source`, the default, or `draft`). Answers 201 at once; the text is read in the background |
+| `POST /projects/{project_id}/sources/text` | Adds pasted text from `{name, text, role?}`, kept as a Markdown file called `name` |
+| `GET /projects/{project_id}/sources/search?q=&limit=` | The passages that best match `q` (1 to 200 characters; `limit` 10 by default, at most 50): `[{source: {id, name}, revision_ordinal, segment, score}]`, best first |
+| `GET /projects/{project_id}/sources/{source_id}` | The source and all its revisions, newest first |
+| `PATCH /projects/{project_id}/sources/{source_id}` | Renames it or changes its `role`: `{name?, role?}` |
+| `DELETE /projects/{project_id}/sources/{source_id}` | Deletes it with its revisions and segments |
+| `POST /projects/{project_id}/sources/{source_id}/revisions` | Replaces the file: `multipart/form-data` with `file` and optionally `name`. Adds a revision and makes it current; the earlier ones stay |
+| `POST /projects/{project_id}/sources/{source_id}/retry` | Reads the current revision again; 409 unless it is `unreadable` or `failed` |
+| `GET .../{source_id}/revisions/{ordinal}/segments?offset=&limit=&around=` | `{total, segments}`; `limit` 200 by default, at most 1000; `around` (a segment's ordinal) centres the page on it |
+| `GET .../{source_id}/revisions/{ordinal}/changes` | `{previous_ordinal, added, removed_count}`: the segments of this revision that the one before has no match for, and how many of the older revision's have none here; 409 until the revision is read |
+| `GET .../{source_id}/revisions/{ordinal}/text` | `{text, locator_kind, char_count}`: the whole extracted text, which the segments' offsets point into; 409 until the revision is read |
+| `GET .../{source_id}/revisions/{ordinal}/original` | The stored file, byte for byte, as an attachment (`application/octet-stream`, never shown inline) |
+
+A source is `{id, name, media_type, role, created_at, updated_at, revision}`,
+and its `revision` is `{ordinal, status, status_detail, locator_kind,
+segment_count, char_count, size_bytes, created_at, extracted_at, job_id}`.
+`status` is `processing`, `ready`, `unreadable` or `failed`; `status_detail` is
+a sentence for the person, or null. While the status is `processing`, `job_id`
+names the job reading the file: follow it with `GET /jobs/{job_id}/events`
+(`source.extracting`, then `source.extracted` with `{status}`), or list the
+sources again. A segment is `{ordinal, kind, text, locator, char_start,
+char_end}`.
+
+A file over 25 MB is refused with 413 `{"detail": "Files up to 25 MB can be
+added."}`, and nothing is stored. A project holds at most 200 sources (409).
 
 ### Document
 

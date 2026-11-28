@@ -1,0 +1,116 @@
+# Sources
+
+A source is a file, or text pasted in, that a writer supplies for an article:
+notes, a document, a file of results. GroundScribe keeps the original exactly
+as it came, reads the text out of it with plain code, and remembers where each
+passage came from, so that a passage can later be shown in its place. **No model
+is involved in reading a source.**
+
+This page is for people who use sources and for contributors who add a format.
+The routes are in [api.md](api.md#sources); how the pieces fit is in
+[architecture.md](architecture.md#sources).
+
+## What can be added
+
+| Format | Extensions | How the text is split | How a passage is addressed |
+|---|---|---|---|
+| Markdown | `.md`, `.markdown`, and pasted text | At blank lines. A fenced code block (``` or `~~~`, closed by a matching fence) is one passage even if it holds blank lines. A `#` heading is a passage of its own; the others are told apart as list (every line is an item beginning `- `, `* `, `+ ` or `1. `), quote (every line begins `>`) or paragraph | Lines: first and last, counted from 1 |
+| Plain text | `.txt`, `.text`, `.log`, `.rst`, `.json`, `.yaml`, `.yml`, `.toml`, `.py`, `.js`, `.ts`, `.sql`, `.sh` | At blank lines; fenced blocks as above; everything else is a paragraph | Lines |
+| Table | `.csv`, `.tsv` | The header is row 0; each data row is a passage, quoted line breaks included | Row number and the header's column names |
+| PDF | `.pdf` | Page by page; on a page, at blank lines (a page with none is one passage) | Page and paragraph on it, counted from 1 |
+| Word | `.docx` | Paragraph by paragraph, in order. A heading is written as Markdown (`## Failures`), a list item as `- item`, and each table row as its cells joined by ` | ` | Paragraph, counted from 1 |
+
+The extension chooses how a file is read and the bytes then confirm it: a `.pdf`
+must start with `%PDF-`, a `.docx` must be a zip that holds `word/document.xml`,
+and text must be UTF-8 (a byte order mark is accepted) or UTF-16 with a byte
+order mark. Line endings in text are read as `\n`.
+
+A table's delimiter is the one of comma, semicolon and tab that splits its first
+line into the most columns; a tie goes to the usual one for the extension.
+
+## When a file cannot be read
+
+A revision has one of four states:
+
+| Status | Meaning |
+|---|---|
+| `processing` | Stored, and waiting to be read. It takes seconds; the web app follows the job |
+| `ready` | Its text is read and can be opened, searched and checked against |
+| `unreadable` | The file is kept but has no text to read. `status_detail` says why |
+| `failed` | The reader broke on this file. The fault is logged, never the file's content |
+
+A file is `unreadable` when it is empty or only whitespace, is not the kind of
+file its extension says (including a PDF that needs a password, a PDF with no
+text because it is a scan, and text that is not text), is too long, would
+unpack to too much, or is a kind that is not read at all (images,
+spreadsheets, anything unknown). **The original is kept in every case and can
+be downloaded byte for byte**, and the revision can be cited by hand. `retry`
+reads an `unreadable` or `failed` revision again.
+
+A file can also be read only in part and still be `ready`: `status_detail` then
+says what was left out.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| A file | 25 MB |
+| Pasted text | 2,000,000 characters |
+| Sources in a project | 200 |
+| Extracted text | 5,000,000 characters, cut between two passages |
+| Table rows | The first 20,000 are read |
+| PDF pages | The first 2,000 are read |
+| A Word file | 100 MB unpacked, and no part may unpack to more than 200 times its size |
+
+## What is kept, and who sees it
+
+- The original is stored unchanged and is never shown inline: downloads are
+  always attachments of type `application/octet-stream`.
+- Sources are private to the project's owner. Another user, an administrator
+  included, is told "No such source." The file's name is only displayed (with
+  any directory part and control characters removed); it never builds a path.
+- **Replacing a file keeps the earlier revision**: its original, its text and its
+  passages stay readable under their own revision number. A later check can
+  therefore name the exact revision it assessed, and `changes` says which
+  passages of a revision are new since the one before.
+- Deleting a source deletes its revisions and passages.
+- A source's role is `source` (evidence) or `draft` (an existing draft the writer
+  brought, which is never searched or used as evidence). It can be changed at
+  any time.
+
+## Adding a format
+
+A format is one module in `backend/src/groundscribe/sources/extract/` and one
+line in `formats.py`.
+
+1. **Write the extractor**: a function from `bytes` to an
+   `Extraction(text, segments, locator_kind, note=None)`
+   (`extract/result.py`). Each `ExtractedSegment(kind, text, char_start,
+   char_end, locator)` must satisfy
+
+   ```python
+   text[segment.char_start : segment.char_end] == segment.text
+   ```
+
+   with offsets that are Python string indexes, end excluded, in increasing
+   order. The `locator` is one of `{"line_start", "line_end"}`, `{"page",
+   "paragraph"?}`, `{"paragraph"}` or `{"row", "columns"}`; a new kind of
+   locator also needs a `LocatorKind`, a locator model in
+   `api/source_schemas.py`, and a row in the table above.
+2. **Confirm the bytes are what the name says**, and refuse with
+   `Unreadable("<a sentence for the person>")` if they are not. Anything else
+   the extractor raises is recorded as `failed`, so a refusal that the file
+   explains must be an `Unreadable`.
+3. **Say what was left out**, if the file is read in part, in `note`. Take the
+   cap as a parameter whose default is the constant in `limits.py`, so a test
+   can use a small one.
+4. **Register the extension** in `formats.py`: its `Format`, its media type and
+   its reader.
+5. **Do the work in code that cannot call a model, and that holds no database
+   session.** The extraction job runs it in a thread with no transaction open.
+
+Tests belong in `backend/tests/test_sources_extract_<format>.py`, in the style of
+the others: the exact locators of a file small enough to read in the test, files
+built in the test (not binary fixtures), the files that must be refused, the
+caps, and `assert_located(extraction)` from `source_helpers.py` on every
+extraction, which checks the rule above for every segment.

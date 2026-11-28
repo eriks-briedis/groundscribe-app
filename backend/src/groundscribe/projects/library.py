@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from itertools import batched
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
@@ -17,6 +17,8 @@ from groundscribe.projects.content import Prepared
 from groundscribe.projects.enums import RevisionKind
 from groundscribe.projects.models import Project, Revision
 from groundscribe.projects.revisions import RevisionLog
+from groundscribe.sources.library import snapshot_ids
+from groundscribe.sources.models import Source
 
 MAX_TITLE_LENGTH = 200
 
@@ -69,15 +71,30 @@ class ProjectLibrary:
         _log.info("project.created", _about(project))
         return project
 
-    def owned_by(self, owner: User) -> list[tuple[Project, Revision]]:
-        """The owner's projects with their head revisions, most recently edited first."""
+    def owned_by(self, owner: User) -> list[tuple[Project, Revision, int]]:
+        """The owner's projects, most recently edited first.
+
+        Each comes with its head revision and the number of sources it holds.
+        """
+        sources = (
+            select(func.count(Source.id))
+            .where(Source.project_id == Project.id)
+            .correlate(Project)
+            .scalar_subquery()
+        )
         rows = self._session.execute(
-            select(Project, Revision)
+            select(Project, Revision, sources)
             .join(Revision, Revision.id == Project.head_revision_id)
             .where(Project.user_id == owner.id)
             .order_by(Project.updated_at.desc(), Project.id)
         )
-        return [(project, head) for project, head in rows]
+        return [(project, head, count) for project, head, count in rows]
+
+    def source_count(self, project: Project) -> int:
+        """How many sources the project holds, whatever their role or state."""
+        return self._session.execute(
+            select(func.count(Source.id)).where(Source.project_id == project.id)
+        ).scalar_one()
 
     def rename(self, project: Project, title: str) -> None:
         """Give the project a title of the person's own; it stops following the document."""
@@ -88,21 +105,23 @@ class ProjectLibrary:
         project.last_opened_at = self._clock()
 
     def delete(self, project: Project) -> None:
-        """Remove the project and every revision of it.
+        """Remove the project, its revisions and its sources.
 
-        The database removes the revisions with the project and clears the
-        project from jobs and operations that named it. The snapshot rows go
-        too; the bytes are content-addressed, may be shared, and stay.
+        The database removes the revisions and sources with the project (and
+        their segments with them) and clears the project from jobs and
+        operations that named it. The snapshot rows go too; the bytes are
+        content-addressed, may be shared, and stay.
         """
-        snapshot_ids = list(
-            self._session.execute(
+        snapshots = [
+            *self._session.scalars(
                 select(Revision.snapshot_id).where(Revision.project_id == project.id)
-            ).scalars()
-        )
+            ),
+            *snapshot_ids(self._session, Source.project_id == project.id),
+        ]
         about = _about(project)
         self._session.delete(project)
         self._session.flush()
-        for batch in batched(snapshot_ids, _DELETE_BATCH):
+        for batch in batched(snapshots, _DELETE_BATCH):
             self._session.execute(delete(ArtifactSnapshot).where(ArtifactSnapshot.id.in_(batch)))
         _log.info("project.deleted", about)
 

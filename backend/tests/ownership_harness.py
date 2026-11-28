@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+import httpx
+
 from account_helpers import Browser
 
 #: Routes that address one row by identifier. Asked for another user's row,
@@ -31,6 +33,19 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("PATCH", "/projects/{project_id}/revisions/{ordinal}"),
     ("GET", "/projects/{project_id}/revisions/{ordinal}/diff"),
     ("POST", "/projects/{project_id}/revisions/{ordinal}/restore"),
+    ("GET", "/projects/{project_id}/sources"),
+    ("POST", "/projects/{project_id}/sources"),
+    ("POST", "/projects/{project_id}/sources/text"),
+    ("GET", "/projects/{project_id}/sources/search"),
+    ("GET", "/projects/{project_id}/sources/{source_id}"),
+    ("PATCH", "/projects/{project_id}/sources/{source_id}"),
+    ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
+    ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/segments"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/changes"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/text"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/original"),
+    ("DELETE", "/projects/{project_id}/sources/{source_id}"),
     ("PATCH", "/projects/{project_id}"),
     ("DELETE", "/projects/{project_id}"),
     ("DELETE", "/auth/sessions/{session_id}"),
@@ -60,6 +75,32 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "force": True,
     },
     ("PATCH", "/projects/{project_id}"): {"title": "Renamed by whoever asked"},
+    ("POST", "/projects/{project_id}/sources/text"): {
+        "name": "eval-run-notes",
+        "text": "Added by whoever asked.",
+    },
+    ("PATCH", "/projects/{project_id}/sources/{source_id}"): {"name": "Renamed by whoever asked"},
+}
+
+#: What each route that takes a query string is sent.
+QUERIES: dict[tuple[str, str], dict[str, str]] = {
+    ("GET", "/projects/{project_id}/sources/search"): {"q": "tests passed"},
+}
+
+#: The file each route that takes one is sent, as the browser's form would.
+UPLOAD = ("eval-run-notes.md", b"Added by whoever asked.", "text/markdown")
+FILES: dict[tuple[str, str], tuple[str, bytes, str]] = {
+    ("POST", "/projects/{project_id}/sources"): UPLOAD,
+    ("POST", "/projects/{project_id}/sources/{source_id}/revisions"): UPLOAD,
+}
+
+#: What its owner is answered where it is not 200 or 204.
+OWNER_STATUS: dict[tuple[str, str], int] = {
+    ("POST", "/projects/{project_id}/sources"): 201,
+    ("POST", "/projects/{project_id}/sources/text"): 201,
+    ("POST", "/projects/{project_id}/sources/{source_id}/revisions"): 201,
+    # The source is read, so there is nothing to retry: refused, but found.
+    ("POST", "/projects/{project_id}/sources/{source_id}/retry"): 409,
 }
 
 #: Path parameters that are a position, not an identifier. Every project has a
@@ -79,6 +120,19 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
 }
 
 
+def send(browser: Browser, method: str, template: str, ids: Mapping[str, str]) -> httpx.Response:
+    """The request the harness makes to one route, with ``ids`` in its path."""
+    route = (method, template)
+    file = FILES.get(route)
+    return browser.request(
+        method,
+        template.format(**POSITIONS, **ids),
+        json=BODIES.get(route),
+        params=QUERIES.get(route),
+        files={"file": file} if file else None,
+    )
+
+
 def assert_cannot_reach(intruder: Browser, others: Mapping[str, str]) -> None:
     """Assert that ``intruder`` gets nothing of the rows named in ``others``.
 
@@ -86,10 +140,9 @@ def assert_cannot_reach(intruder: Browser, others: Mapping[str, str]) -> None:
     identifier of a row that belongs to somebody else.
     """
     for method, template in OWNED_ROUTES:
-        path = template.format(**POSITIONS, **others)
-        response = intruder.request(method, path, json=BODIES.get((method, template)))
-        assert response.status_code == 404, f"{method} {path} answered {response.status_code}"
-        _assert_silent(response.text, others, f"{method} {path}")
+        response = send(intruder, method, template, others)
+        assert response.status_code == 404, f"{method} {template} answered {response.status_code}"
+        _assert_silent(response.text, others, f"{method} {template}")
     for path in LISTING_ROUTES:
         response = intruder.get(path)
         assert response.status_code == 200, f"GET {path} answered {response.status_code}"
@@ -104,8 +157,12 @@ def _assert_silent(body: str, others: Mapping[str, str], route: str) -> None:
 __all__ = [
     "BODIES",
     "EXEMPT_ROUTES",
+    "FILES",
     "LISTING_ROUTES",
     "OWNED_ROUTES",
+    "OWNER_STATUS",
     "POSITIONS",
+    "QUERIES",
     "assert_cannot_reach",
+    "send",
 ]

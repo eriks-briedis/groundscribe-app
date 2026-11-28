@@ -36,7 +36,7 @@ def revision_log(session: Session, runtime: Runtime) -> RevisionLog:
     return RevisionLog(session, runtime.blobs)
 
 
-def project_out(project: Project, head: Revision) -> ProjectOut:
+def project_out(project: Project, head: Revision, source_count: int) -> ProjectOut:
     return ProjectOut(
         id=project.id,
         title=project.title,
@@ -45,6 +45,7 @@ def project_out(project: Project, head: Revision) -> ProjectOut:
         last_opened_at=project.last_opened_at,
         revision_ordinal=head.ordinal,
         word_count=head.word_count,
+        source_count=source_count,
     )
 
 

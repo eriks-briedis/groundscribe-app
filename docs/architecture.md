@@ -27,10 +27,10 @@ one build of the web app works in both.
 
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
-documents and version history exist in the API, and their editor screens are
-being built; the job queue, the model clients and the provenance record exist
-and are tested, but no feature enqueues a job or calls a model yet. Model
-connections, uploaded sources, drafting, claim checking and export are
+documents, version history and sources exist in the API, and their screens are
+being built; the job queue runs one kind of job, reading a source's text; the
+model clients and the provenance record exist and are tested, but no feature
+calls a model yet. Model connections, drafting, claim checking and export are
 planned. The page grows as features are added.
 
 ## Backend packages
@@ -46,6 +46,7 @@ All under `backend/src/groundscribe/`.
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
 | `document` | Reading the article document: validation, plain text, annotations, diff |
 | `projects` | Projects, their revisions, saving and restoring |
+| `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `llm` | Model client protocol, clients per API dialect, structured generation |
 | `prompts` | Loader for versioned prompt templates |
@@ -93,8 +94,9 @@ The test suite runs on either database
 ## Content store
 
 Bytes are stored once under their SHA-256 hash in the blob store. Today those
-are document revisions; the provenance recorder stores model requests and
-responses the same way, and uploaded sources are planned to be. A *snapshot*
+are document revisions and the files of sources (as uploaded, and as extracted
+text); the provenance recorder stores model requests and responses the same
+way. A *snapshot*
 row points at a blob and records its type and size. Snapshots are write-once:
 a change is a new snapshot, which is what makes version history and restore
 cheap.
@@ -200,6 +202,82 @@ and may be shared, so they are left in place until someone runs
 the rest by their text, and marks each block unchanged, changed, added, removed
 or moved. A changed block is compared word by word. Above 200,000 characters
 the comparison stops at whole blocks and says so (`granularity`).
+
+## Sources
+
+A source is a file or pasted text that a writer supplies for an article, kept
+in a project. The original is stored unchanged, its text is read out by plain
+code (no model is involved), and every passage of that text knows where it
+came from, so that a later check can open the exact excerpt. [sources.md](sources.md)
+is the description for users and for anyone adding a format.
+
+**What is stored.**
+
+| Table | Holds |
+|---|---|
+| `sources` | One per file: its project, name, media type, role (`source`, or `draft` for an existing draft that is never used as evidence), and its current revision |
+| `source_revisions` | One per version of the file: ordinal from 1, the file name it arrived with, the original's snapshot, size and SHA-256, status (`processing`, `ready`, `unreadable`, `failed`), a sentence of detail, the kind of locator, counts, and the snapshot of the extracted text |
+| `source_segments` | One per passage: ordinal from 0, kind, text, its hash, offsets into the revision's text, and the locator |
+
+A source belongs to its project and is reached only through it, so a project
+that is not the caller's, or a source that is not in that project, is "no such
+project" or "no such source" (404). Deleting a source or a project deletes the
+revisions and segments with it, and the rows of their snapshots; the bytes are
+content-addressed and stay until `groundscribe storage prune`.
+
+**Revisions.** Replacing a file adds a revision, numbered from 1, and makes it
+the current one. Earlier revisions stay, with their text, segments and
+original. `GET .../revisions/{ordinal}/changes` compares a revision with the
+one before it by the hash of each segment's text (`difflib.SequenceMatcher`
+over the two sequences) and says which segments are new and how many went. A
+later check can use that to tell which of its assessments rest on text that
+moved.
+
+**Segments and locators.** An extractor returns the whole text of the file as
+Python text and a list of segments, each with `char_start` and `char_end`
+(Python string indexes, end excluded) such that
+`text[char_start:char_end] == segment.text`. The locator is what a person is
+told:
+
+| Locator kind | Locator |
+|---|---|
+| `line` | `{"line_start", "line_end"}`, counted from 1, inclusive |
+| `page` | `{"page", "paragraph"}`, counted from 1 |
+| `paragraph` | `{"paragraph"}`, counted from 1 |
+| `row` | `{"row", "columns"}`; the header is row 0 and the first data row is row 1 |
+
+The extracted text is itself stored as a snapshot, so a draft can be opened
+in the editor from it and a segment can be shown in its surroundings.
+
+**Adding a file.** `POST /projects/{id}/sources` reads the upload in pieces and
+stops as soon as it passes 25 MB. In one transaction it stores the bytes,
+records the source and a revision that is `processing`, and enqueues an
+`extract_source` job; the response names that job (`job_id`) so the web app can
+follow its events. Pasted text takes the same path, stored as a Markdown file.
+A name is only ever shown; it never builds a path.
+
+**The extraction job** (`sources.extraction_job`) reads the original in one
+short transaction, runs the reader in a thread, **with no transaction open**,
+and writes the segments and the outcome in another. It emits `source.extracting`
+and then `source.extracted` with `{"status"}`. A file that cannot be read is not
+a failed job: its revision becomes `unreadable` with a sentence saying why, or
+`failed` if the reader itself broke (the exception is logged, never the file's
+content), and the job completes. A revision that is gone by the time the text is
+ready, because its source was deleted, is dropped without a trace. A job gets
+three attempts, so a database that was busy once does not strand a revision.
+`POST .../retry` reads a revision that is `unreadable` or `failed` again.
+
+**Limits** (`sources.limits`): 25 MB per file, 2,000,000 pasted characters,
+200 sources per project, 5,000,000 characters of extracted text (the text is
+cut between two segments and the revision says so), 20,000 table rows, 2,000
+PDF pages, and for a Word file 100 MB unpacked and a compression ratio of 200.
+
+**Search** (`sources.search`) ranks the passages of a project's sources for a
+query with BM25 over lower-cased words (`\w+`, numbers included). It is written
+here rather than left to the database so that SQLite and PostgreSQL answer
+alike. It reads the current revision, once read, of each source whose role is
+`source`: a draft, a revision still being read and an unreadable one are not
+searched.
 
 ## Jobs
 
@@ -316,8 +394,8 @@ under the limit, and so the count survives the refusal.
 `accounts.ownership.load_owned`, which raises `NotFound` both when the row does
 not exist and when it belongs to someone else. The API answers 404 in both
 cases, never 403, so an identifier cannot be probed. Jobs and projects are
-under the rule, and a project's revisions are reached only through their
-project; later tables follow the same pattern. The administrator role is
+under the rule, and a project's revisions and sources are reached only through
+their project; later tables follow the same pattern. The administrator role is
 not an exception: no admin route returns anything but account records.
 
 Two tests keep this honest as routes are added. One walks every route and
@@ -343,7 +421,8 @@ The same guard that checks access gives every response `Cache-Control:
 no-store` and `X-Content-Type-Options: nosniff`, and answers 503 with
 `Retry-After` when the database is busy, wherever in the request that
 happens. A request body over 3 MB is refused with 413 as its bytes arrive,
-before anything parses it (`api.body_limit`).
+before anything parses it (`api.body_limit`). The routes that add a file or
+pasted text have limits of their own, named in `api.routes.sources.BODY_RULES`.
 
 The application serves no `/docs`, `/redoc` or `/openapi.json`: those pages
 describe every route and load their scripts from another site.

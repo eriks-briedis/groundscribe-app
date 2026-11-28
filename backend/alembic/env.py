@@ -18,7 +18,8 @@ import groundscribe.accounts.models
 import groundscribe.domain.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
-import groundscribe.provenance.models  # noqa: F401
+import groundscribe.provenance.models
+import groundscribe.sources.models  # noqa: F401
 from groundscribe.app.bootstrap import database_url
 from groundscribe.db import Base, create_engine
 

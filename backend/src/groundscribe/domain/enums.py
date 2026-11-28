@@ -25,6 +25,10 @@ class ArtifactType(StrEnum):
 
     #: One revision of an article: the editor's document as canonical JSON.
     DOCUMENT = "document"
+    #: A source file exactly as it was uploaded.
+    SOURCE_ORIGINAL = "source_original"
+    #: The text read out of a source file: what segment offsets point into.
+    SOURCE_TEXT = "source_text"
     EFFECTIVE_REQUEST = "effective_request"
     RAW_RESPONSE = "raw_response"
     PARSED_RESPONSE = "parsed_response"

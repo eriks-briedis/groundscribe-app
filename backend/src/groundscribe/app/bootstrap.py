@@ -20,7 +20,7 @@ from groundscribe.accounts.passwords import Passwords
 from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
-from groundscribe.jobs.worker import JobHandler
+from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome
 from groundscribe.paths import BLOBS_DIRNAME, DATABASE_FILENAME, KEYS_DIRNAME, data_dir, local_path
 from groundscribe.privacy.encryption import (
     BLOBS_KEY_NAME,
@@ -30,6 +30,7 @@ from groundscribe.privacy.encryption import (
     SecretBox,
 )
 from groundscribe.prompts import PromptStore, prompts_root
+from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source
 from groundscribe.storage.blob_store import BlobStorage, BlobStore
 
 #: Where the database lives, if not in the data directory.
@@ -135,11 +136,17 @@ def build_runtime() -> Runtime:
     )
 
 
+async def _extract_source(context: JobContext) -> JobOutcome:
+    """Reading a source, against this process's storage."""
+    runtime = build_runtime()
+    return await extract_source(context, blobs=runtime.blobs, clock=runtime.clock)
+
+
 #: Every kind of job this application can run, by name.
 #:
 #: The one place a handler is registered: a kind that is enqueued but missing
 #: here fails loudly when a worker claims it.
-JOB_HANDLERS: dict[str, JobHandler] = {}
+JOB_HANDLERS: dict[str, JobHandler] = {EXTRACT_SOURCE: _extract_source}
 
 
 __all__ = [

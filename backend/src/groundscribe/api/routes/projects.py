@@ -30,7 +30,8 @@ def list_projects(
 ) -> list[ProjectOut]:
     """The signed-in user's projects, most recently edited first."""
     return [
-        project_out(project, head) for project, head in _library(session, runtime).owned_by(user)
+        project_out(project, head, count)
+        for project, head, count in _library(session, runtime).owned_by(user)
     ]
 
 
@@ -41,7 +42,7 @@ def create_project(
     """A new project, with ``document`` or an empty page as its first revision."""
     prepared = prepare(empty_document() if body.document is None else body.document)
     project = _library(session, runtime).create(user, title=body.title, prepared=prepared)
-    return project_out(project, revision_log(session, runtime).head(project))
+    return project_out(project, revision_log(session, runtime).head(project), 0)
 
 
 @router.patch("/{project_id}", operation_id="rename_project")
@@ -54,8 +55,11 @@ def rename_project(
 ) -> ProjectOut:
     """Give the project a title of its own; it no longer follows the document's."""
     project = owned_project(session, project_id, user)
-    _library(session, runtime).rename(project, body.title)
-    return project_out(project, revision_log(session, runtime).head(project))
+    library = _library(session, runtime)
+    library.rename(project, body.title)
+    return project_out(
+        project, revision_log(session, runtime).head(project), library.source_count(project)
+    )
 
 
 @router.delete("/{project_id}", operation_id="delete_project", status_code=204)

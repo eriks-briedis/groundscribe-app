@@ -34,9 +34,10 @@ def open_document(
     project = owned_project(session, project_id, user)
     log = revision_log(session, runtime)
     head = log.head(project)
-    ProjectLibrary(session, log, clock=runtime.clock).mark_opened(project)
+    library = ProjectLibrary(session, log, clock=runtime.clock)
+    library.mark_opened(project)
     return OpenedDocument(
-        project=project_out(project, head),
+        project=project_out(project, head, library.source_count(project)),
         document=log.document(head),
         etag=project.document_etag,
         revision=revision_out(head, project),

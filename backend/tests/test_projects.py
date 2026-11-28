@@ -42,12 +42,14 @@ def test_a_project_started_from_nothing_is_one_empty_paragraph_called_untitled(
         "last_opened_at",
         "revision_ordinal",
         "word_count",
+        "source_count",
     }
-    assert (project["title"], project["revision_ordinal"], project["word_count"]) == (
-        "Untitled",
-        1,
-        0,
-    )
+    assert (
+        project["title"],
+        project["revision_ordinal"],
+        project["word_count"],
+        project["source_count"],
+    ) == ("Untitled", 1, 0, 0)
     opened = open_document(writer, project["id"])
     (block,) = validate(opened["document"])["content"]
     assert block == {"type": "paragraph", "attrs": {"id": block["attrs"]["id"]}}

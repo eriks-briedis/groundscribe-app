@@ -18,12 +18,16 @@ from groundscribe.jobs.queue import JobQueue
 from ownership_harness import (
     BODIES,
     EXEMPT_ROUTES,
+    FILES,
     LISTING_ROUTES,
     OWNED_ROUTES,
-    POSITIONS,
+    OWNER_STATUS,
+    QUERIES,
     assert_cannot_reach,
+    send,
 )
 from project_helpers import create_project, open_document
+from source_helpers import read_sources, source, sources, uploaded
 
 
 @pytest.fixture
@@ -38,7 +42,14 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         queue.complete(job.id, worker_id="w1", result={"checked": 2})
     (own_session,) = writer.get("/auth/sessions").json()
     project = create_project(writer, title="The writer's article")
-    return {"job_id": job.id, "session_id": own_session["id"], "project_id": project["id"]}
+    notes = uploaded(writer, project["id"], "eval-run-notes.md", b"6 of 10 tests passed.")
+    read_sources(runtime)
+    return {
+        "job_id": job.id,
+        "session_id": own_session["id"],
+        "project_id": project["id"],
+        "source_id": notes["id"],
+    }
 
 
 def test_a_second_user_cannot_reach_anything_of_the_first(
@@ -55,6 +66,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     assert writer.get(f"/jobs/{writers_rows['job_id']}").status_code == 200
     assert writer.user() is not None
     _assert_project_untouched(writer, writers_rows["project_id"])
+    _assert_source_untouched(writer, writers_rows)
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -64,6 +76,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
 
     assert writer.user() is not None
     _assert_project_untouched(writer, writers_rows["project_id"])
+    _assert_source_untouched(writer, writers_rows)
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -73,14 +86,27 @@ def _assert_project_untouched(writer: Browser, project_id: str) -> None:
     assert (opened["revision"]["ordinal"], opened["revision"]["name"]) == (1, None)
 
 
+def _assert_source_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither added to, renamed, replaced nor deleted by the walk."""
+    (listed,) = sources(writer, rows["project_id"])
+    detail = source(writer, rows["project_id"], rows["source_id"])
+    assert (listed["name"], listed["role"], len(detail["revisions"])) == (
+        "eval-run-notes.md",
+        "source",
+        1,
+    )
+
+
 def test_the_owner_reaches_every_row_the_harness_denies_to_others(
     writer: Browser, writers_rows: dict[str, str]
 ) -> None:
     """Otherwise the harness would pass against routes that answer 404 to everyone."""
     for method, template in OWNED_ROUTES:
-        path = template.format(**POSITIONS, **writers_rows)
-        response = writer.request(method, path, json=BODIES.get((method, template)))
-        assert response.status_code in (200, 204), f"{method} {template}"
+        response = send(writer, method, template, writers_rows)
+        expected = OWNER_STATUS.get((method, template))
+        assert response.status_code in ((expected,) if expected else (200, 204)), (
+            f"{method} {template} answered {response.status_code}"
+        )
 
 
 def test_every_route_with_a_path_parameter_is_covered_or_exempt_with_a_reason(
@@ -94,7 +120,7 @@ def test_every_route_with_a_path_parameter_is_covered_or_exempt_with_a_reason(
     }
 
     assert set(OWNED_ROUTES).isdisjoint(EXEMPT_ROUTES)
-    assert set(BODIES) <= set(OWNED_ROUTES)
+    assert set(BODIES) | set(QUERIES) | set(FILES) | set(OWNER_STATUS) <= set(OWNED_ROUTES)
     assert parametrised == set(OWNED_ROUTES) | set(EXEMPT_ROUTES)
     assert all(reason.strip() for reason in EXEMPT_ROUTES.values())
 
