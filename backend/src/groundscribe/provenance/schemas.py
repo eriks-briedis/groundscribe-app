@@ -21,22 +21,6 @@ class Message(BaseModel):
     content: str
 
 
-class ToolDefinition(BaseModel):
-    """A tool as *offered* to the model, versioned.
-
-    Recorded even when the model never calls it: the set of tools on offer
-    changes what the model does, so a request without them is not the request
-    that was sent.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str
-    version: str
-    parameters: dict[str, Any] = Field(default_factory=dict)
-    requires_approval: bool = False
-
-
 class TokenUsage(BaseModel):
     """What one model call consumed.
 
@@ -67,9 +51,8 @@ class EffectiveRequest(BaseModel):
     """Everything needed to reissue a model call exactly as it was made.
 
     Template id and version, the rendered prompt and the variables it was
-    rendered from, the full message sequence with roles, the tool definitions
-    supplied, the structured-output schema, and provider-specific request
-    config.
+    rendered from, the full message sequence with roles, the structured-output
+    schema, and provider-specific request config.
 
     ``redacted`` marks the persisted form. It is not decoration: a reader must be
     able to tell a stored request (secrets removed) from the live one, rather
@@ -81,11 +64,10 @@ class EffectiveRequest(BaseModel):
     rendered_prompt: str
     template_variables: dict[str, Any] = Field(default_factory=dict)
     messages: list[Message] = Field(default_factory=list)
-    tool_definitions: list[ToolDefinition] = Field(default_factory=list)
     output_schema: dict[str, Any] | None = None
     output_schema_version: int | None = None
     provider_config: dict[str, Any] = Field(default_factory=dict)
     redacted: bool = False
 
 
-__all__ = ["EffectiveRequest", "Message", "TokenUsage", "ToolDefinition"]
+__all__ = ["EffectiveRequest", "Message", "TokenUsage"]

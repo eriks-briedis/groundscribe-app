@@ -15,6 +15,7 @@ from enum import StrEnum
 from typing import Any
 
 from groundscribe.llm.errors import (
+    LLMAuthenticationError,
     LLMError,
     LLMProviderError,
     LLMRateLimitError,
@@ -44,6 +45,7 @@ class InjectableFailure(StrEnum):
     PROVIDER_ERROR = "provider_error"
     RATE_LIMIT = "rate_limit"
     SCHEMA_REJECTED = "schema_rejected"
+    AUTHENTICATION = "authentication"
 
 
 class LLMScriptError(Exception):
@@ -83,11 +85,16 @@ class InjectedSchemaRejected(InjectedFailureError, LLMSchemaRejected):
     """An injected schema refusal."""
 
 
+class InjectedAuthenticationError(InjectedFailureError, LLMAuthenticationError):
+    """An injected key rejection."""
+
+
 _ERRORS: dict[InjectableFailure, type[InjectedFailureError]] = {
     InjectableFailure.TIMEOUT: InjectedTimeoutError,
     InjectableFailure.RATE_LIMIT: InjectedRateLimitError,
     InjectableFailure.PROVIDER_ERROR: InjectedProviderError,
     InjectableFailure.SCHEMA_REJECTED: InjectedSchemaRejected,
+    InjectableFailure.AUTHENTICATION: InjectedAuthenticationError,
 }
 
 
@@ -117,7 +124,9 @@ class FakeLLMClient:
             api_version="fake-v1",
             client_version="fake-client-1",
         )
-        self._retry_policy = retry_policy or RetryPolicy()
+        # No waiting between scripted failures unless a test asks for it: a
+        # test double that slept would make every retry test slow for nothing.
+        self._retry_policy = retry_policy or RetryPolicy(backoff_seconds=0.0)
 
     @property
     def metadata(self) -> ProviderMetadata:

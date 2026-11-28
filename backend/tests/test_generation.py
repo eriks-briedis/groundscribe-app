@@ -225,7 +225,7 @@ async def test_a_prompted_reply_that_is_wrong_climbs_the_same_ladder(harness: Ha
         RetryType.CONTENT_REPAIR,
     ]
     feedback = harness.client.received_requests[1]
-    assert [m.role for m in feedback.messages] == ["system", "user", "user"]
+    assert [m.role for m in feedback.messages] == ["system", "user", "assistant", "user"]
     assert "JSON schema:" in feedback.messages[1].content
 
 

@@ -8,12 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from groundscribe.llm.adapters.ollama import (
-    DEFAULT_BASE_URL,
-    DEFAULT_KEEP_ALIVE,
-    UNPARSED_ARGUMENTS_KEY,
-    OllamaClient,
-)
+from groundscribe.llm.adapters.ollama import DEFAULT_KEEP_ALIVE, OllamaClient
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
     LLMNetworkError,
@@ -22,7 +17,7 @@ from groundscribe.llm.errors import (
     LLMTimeoutError,
 )
 from groundscribe.llm.protocol import LLMRequest, RuntimeConfig
-from groundscribe.provenance.schemas import Message, TokenUsage, ToolDefinition
+from groundscribe.provenance.schemas import Message, TokenUsage
 
 BASE_URL = "http://localhost:11434"
 
@@ -74,9 +69,16 @@ def _request(**fields: Any) -> LLMRequest:
 def test_nothing_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://elsewhere.example.com:11434")
 
-    client = OllamaClient(model="example-model")
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.example.com:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.example.com:3128")
 
-    assert client._base_url == DEFAULT_BASE_URL
+    client = OllamaClient(model="example-model", base_url=BASE_URL)
+
+    http = client._client()
+    assert http.trust_env is False
+    assert http.follow_redirects is False
+    assert http._mounts == {}
+    assert client._base_url == BASE_URL
     assert client.metadata.provider == "ollama"
     assert client.retry_policy.max_attempts == 3
 
@@ -159,17 +161,6 @@ def test_thinking_is_off_unless_an_effort_is_named(effort: str | None, think: ob
     assert payload["think"] == think
 
 
-def test_tools_are_offered_as_functions() -> None:
-    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
-    tool = ToolDefinition(name="lookup", version="1", parameters={"type": "object"})
-
-    payload = client.build_payload(_request(tools=(tool,)))
-
-    assert payload["tools"] == [
-        {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
-    ]
-
-
 async def test_the_answer_is_returned_as_text_with_its_usage() -> None:
     response = await _client(Recorder(httpx.Response(200, json=ANSWER))).complete(_request())
 
@@ -178,32 +169,49 @@ async def test_the_answer_is_returned_as_text_with_its_usage() -> None:
     assert response.usage == TokenUsage(input_tokens=9, output_tokens=4)
 
 
-async def test_truncation_and_tool_calls_survive() -> None:
-    body = {
-        "done_reason": "length",
-        "message": {
-            "tool_calls": [
-                {"function": {"name": "a", "arguments": {"q": 1}}},
-                {"id": "c2", "function": {"name": "b", "arguments": '{"q": 2}'}},
-                {"function": {"name": "c", "arguments": "{not json"}},
-                {"function": {"name": "d", "arguments": "[1]"}},
-                {"function": {"name": "e"}},
-            ]
-        },
-    }
+def test_there_is_no_default_endpoint() -> None:
+    with pytest.raises(TypeError, match="base_url"):
+        OllamaClient(model="example-model")  # type: ignore[call-arg]
+
+
+async def test_truncation_survives() -> None:
+    body = {"done_reason": "length", "message": {"content": ""}}
 
     response = await _client(Recorder(httpx.Response(200, json=body))).complete(_request())
 
     assert response.truncated is True
     assert response.text == ""
-    assert [call.call_id for call in response.tool_calls][:2] == ["call_0", "c2"]
-    assert [call.arguments for call in response.tool_calls] == [
-        {"q": 1},
-        {"q": 2},
-        {UNPARSED_ARGUMENTS_KEY: "{not json"},
-        {UNPARSED_ARGUMENTS_KEY: "[1]"},
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
         {},
-    ]
+        {"message": None},
+        {"message": "text"},
+        {"message": {"content": "x"}, "eval_count": "lots"},
+        {"message": {"content": "x"}, "prompt_eval_count": [1]},
+    ],
+)
+async def test_a_malformed_answer_is_a_provider_error(body: dict[str, Any]) -> None:
+    with pytest.raises(LLMProviderError, match="not a chat reply"):
+        await _client(Recorder(httpx.Response(200, json=body))).complete(_request())
+
+
+async def test_an_error_body_under_a_200_is_a_failure() -> None:
+    answer = httpx.Response(200, json={"error": "model runner has stopped"})
+
+    with pytest.raises(LLMProviderError, match="model runner has stopped"):
+        await _client(Recorder(answer)).complete(_request())
+
+
+async def test_a_malformed_stream_frame_is_a_provider_error() -> None:
+    frames = '{"message": "text"}\n'
+
+    with pytest.raises(LLMProviderError, match="not a chat reply"):
+        _ = [
+            c async for c in _client(Recorder(httpx.Response(200, text=frames))).stream(_request())
+        ]
 
 
 @pytest.mark.parametrize(

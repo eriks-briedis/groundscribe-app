@@ -30,6 +30,10 @@ class ModelTarget:
     model: str
     structured_output_mode: StructuredOutputMode = StructuredOutputMode.NATIVE_SCHEMA
     max_output_tokens: int | None = None
+    #: How much context each call may use. It matters on a locally hosted model,
+    #: where the window is allocated per call: without it Ollama uses its own
+    #: small default and silently drops whatever part of the prompt is over it.
+    context_window: int | None = None
     temperature: float | None = None
     timeout_seconds: float | None = None
     connection_id: str | None = None
@@ -49,6 +53,7 @@ class ModelTarget:
             model_revision=metadata.model_revision,
             temperature=self.temperature,
             max_output_tokens=self.max_output_tokens,
+            context_window=self.context_window,
             structured_output_mode=(
                 self.structured_output_mode
                 if structured_output_mode is None

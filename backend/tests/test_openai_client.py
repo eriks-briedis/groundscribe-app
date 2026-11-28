@@ -11,8 +11,6 @@ import pytest
 from pydantic import BaseModel, Field
 
 from groundscribe.llm.adapters.openai import (
-    DEFAULT_BASE_URL,
-    UNPARSED_ARGUMENTS_KEY,
     OpenAIClient,
     schema_rejected,
     strict_schema,
@@ -26,7 +24,7 @@ from groundscribe.llm.errors import (
     LLMTimeoutError,
 )
 from groundscribe.llm.protocol import LLMRequest, RuntimeConfig
-from groundscribe.provenance.schemas import Message, TokenUsage, ToolDefinition
+from groundscribe.provenance.schemas import Message, TokenUsage
 
 BASE_URL = "https://api.example.com/v1"
 KEY = "sk-test-0123456789abcdef"
@@ -87,10 +85,23 @@ def test_nothing_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("OPENAI_API_KEY", "sk-from-the-environment")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://elsewhere.example.com/v1")
 
-    client = OpenAIClient(model="example-model")
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.com:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.example.com:3128")
+    monkeypatch.setenv("SSL_CERT_FILE", "/nonexistent/ca.pem")
 
-    assert client._base_url == DEFAULT_BASE_URL
+    client = OpenAIClient(model="example-model", base_url=BASE_URL)
+
+    assert client._base_url == BASE_URL
     assert "authorization" not in client._headers()
+    http = client._client()
+    assert http.trust_env is False
+    assert http.follow_redirects is False
+    assert http._mounts == {}
+
+
+def test_there_is_no_default_endpoint() -> None:
+    with pytest.raises(TypeError, match="base_url"):
+        OpenAIClient(model="example-model")  # type: ignore[call-arg]
 
 
 async def test_the_key_and_address_given_are_the_ones_used() -> None:
@@ -148,7 +159,6 @@ def test_only_the_settings_the_request_names_are_sent() -> None:
                 max_output_tokens=256,
                 stop_sequences=("END",),
                 reasoning_effort="low",
-                tool_choice="auto",
                 structured_output_mode=StructuredOutputMode.NONE,
             )
         )
@@ -163,7 +173,6 @@ def test_only_the_settings_the_request_names_are_sent() -> None:
         "max_completion_tokens": 256,
         "stop": ["END"],
         "reasoning_effort": "low",
-        "tool_choice": "auto",
     }
 
 
@@ -189,17 +198,6 @@ def test_the_structured_output_mode_comes_from_the_request() -> None:
     }
     assert response_format(StructuredOutputMode.PROMPTED, output_schema=schema) is None
     assert response_format(StructuredOutputMode.NONE) is None
-
-
-def test_tools_are_offered_as_functions() -> None:
-    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
-    tool = ToolDefinition(name="lookup", version="1", parameters={"type": "object"})
-
-    payload = client.build_payload(_request(tools=(tool,)))
-
-    assert payload["tools"] == [
-        {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
-    ]
 
 
 # ---------------------------------------------------------------- the answer
@@ -233,40 +231,71 @@ async def test_a_missing_usage_block_is_zero_tokens() -> None:
     assert response.usage == TokenUsage()
 
 
-async def test_refusals_truncation_and_tool_calls_survive() -> None:
-    body = {
-        "choices": [
-            {
-                "finish_reason": "length",
-                "message": {
-                    "refusal": "no",
-                    "tool_calls": [
-                        {"id": "c1", "function": {"name": "a", "arguments": '{"q": 1}'}},
-                        {"function": {"name": "b", "arguments": "{not json"}},
-                        {"function": {"name": "c", "arguments": {"already": "decoded"}}},
-                        {"function": {"name": "d", "arguments": "[1]"}},
-                        {"function": {"name": "e"}},
-                    ],
-                },
-            }
-        ]
-    }
+async def test_refusals_and_truncation_survive() -> None:
+    body = {"choices": [{"finish_reason": "length", "message": {"refusal": "no"}}]}
 
     response = await _client(Recorder(httpx.Response(200, json=body))).complete(_request())
 
     assert response.refusal == "no"
     assert response.truncated is True
-    assert [(call.call_id, call.name) for call in response.tool_calls][:2] == [
-        ("c1", "a"),
-        ("call_1", "b"),
-    ]
-    assert [call.arguments for call in response.tool_calls] == [
-        {"q": 1},
-        {UNPARSED_ARGUMENTS_KEY: "{not json"},
-        {"already": "decoded"},
-        {UNPARSED_ARGUMENTS_KEY: "[1]"},
+    assert response.text == ""
+
+
+async def test_a_content_filter_stop_is_a_refusal_not_an_answer() -> None:
+    body = {"choices": [{"finish_reason": "content_filter", "message": {"content": "Half a"}}]}
+
+    response = await _client(Recorder(httpx.Response(200, json=body))).complete(_request())
+
+    assert response.refusal == "the endpoint's content filter stopped the answer"
+    assert response.stop_reason == "content_filter"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"choices": [None]},
+        {"choices": []},
+        {"choices": "nope"},
         {},
-    ]
+        {"choices": [{"message": "text"}]},
+        {"choices": [{"message": {"content": "x"}}], "usage": {"prompt_tokens": "many"}},
+        {"choices": [{"message": {"content": "x"}}], "usage": {"prompt_tokens": 1e400}},
+        {
+            "choices": [{"message": {"content": "x"}}],
+            "usage": {"prompt_tokens": 1, "prompt_tokens_details": {"cached_tokens": [1]}},
+        },
+    ],
+)
+async def test_a_malformed_answer_is_a_provider_error(body: dict[str, Any]) -> None:
+    answer = httpx.Response(200, content=json.dumps(body).encode())
+
+    with pytest.raises(LLMProviderError, match="not a chat completion"):
+        await _client(Recorder(answer)).complete(_request())
+
+
+async def test_deeply_nested_json_from_the_endpoint_is_a_provider_error() -> None:
+    answer = httpx.Response(200, content=b"[" * 100_000 + b"]" * 100_000)
+
+    with pytest.raises(LLMProviderError, match="not a JSON object"):
+        await _client(Recorder(answer)).complete(_request())
+
+
+async def test_an_error_body_under_a_200_is_a_failure() -> None:
+    answer = httpx.Response(200, json={"error": {"message": f"upstream said no to {KEY}"}})
+
+    with pytest.raises(LLMProviderError, match="answered with an error") as raised:
+        await _client(Recorder(answer)).complete(_request())
+
+    assert KEY not in str(raised.value)
+
+
+async def test_a_malformed_stream_frame_is_a_provider_error() -> None:
+    frames = 'data: {"choices": [null]}\n'
+
+    with pytest.raises(LLMProviderError, match="not a chat completion chunk"):
+        _ = [
+            c async for c in _client(Recorder(httpx.Response(200, text=frames))).stream(_request())
+        ]
 
 
 # ---------------------------------------------------------------- failures
@@ -404,6 +433,38 @@ def test_an_open_mapping_is_left_open() -> None:
 
     assert "properties" not in notes
     assert notes["additionalProperties"] == {"type": "string"}
+
+
+class Citation(BaseModel):
+    """Fields that share their names with JSON Schema keywords."""
+
+    format: str
+    pattern: str = Field(min_length=1)
+    default: str = "none"
+    enum: list[str] = Field(default_factory=list)
+
+
+def test_a_property_named_like_a_keyword_is_still_a_property() -> None:
+    strict = strict_schema(Citation.model_json_schema())
+
+    assert sorted(strict["properties"]) == ["default", "enum", "format", "pattern"]
+    assert strict["required"] == ["default", "enum", "format", "pattern"]
+    # The keywords of those names are still stripped one level down.
+    assert strict["properties"]["pattern"] == {"title": "Pattern", "type": "string"}
+    assert "default" not in strict["properties"]["default"]
+
+
+def test_a_definition_named_like_a_keyword_is_kept_and_enum_values_are_data() -> None:
+    schema = {
+        "$defs": {"format": {"type": "string", "minLength": 2, "enum": ["a", {"format": "x"}]}},
+        "type": "object",
+        "properties": {"kind": {"$ref": "#/$defs/format"}, "fixed": {"const": {"default": 1}}},
+    }
+
+    strict = strict_schema(schema)
+
+    assert strict["$defs"]["format"] == {"type": "string", "enum": ["a", {"format": "x"}]}
+    assert strict["properties"]["fixed"] == {"const": {"default": 1}}
 
 
 def test_strict_schema_leaves_non_schemas_alone() -> None:

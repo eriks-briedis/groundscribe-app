@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from groundscribe.llm.adapters import OllamaClient, OpenAIClient
+from groundscribe.llm.adapters import AnthropicClient, OllamaClient, OpenAIClient
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.llm.protocol import (
@@ -23,8 +23,9 @@ from groundscribe.provenance.schemas import Message
     "client",
     [
         FakeLLMClient(),
-        OpenAIClient(model="example-model"),
-        OllamaClient(model="example-model"),
+        OpenAIClient(model="example-model", base_url="https://api.example.com/v1"),
+        OllamaClient(model="example-model", base_url="http://localhost:11434"),
+        AnthropicClient(model="example-model", base_url="https://api.example.com"),
     ],
 )
 def test_every_client_satisfies_the_protocol(client: object) -> None:
@@ -74,7 +75,31 @@ def test_the_runtime_config_serialises_to_plain_json() -> None:
 
     assert stored["structured_output_mode"] == "prompted"
     assert stored["stop_sequences"] == ["END"]
-    assert stored["retry_policy"] == {"version": "1", "max_attempts": 3, "backoff_seconds": 0.0}
+    assert stored["retry_policy"] == {
+        "version": "2",
+        "max_attempts": 3,
+        "backoff_seconds": 1.0,
+        "max_backoff_seconds": 30.0,
+        "max_timeout_retries": 1,
+    }
+
+
+@pytest.mark.parametrize(
+    ("attempt", "retry_after", "wait"),
+    [
+        (1, None, 1.0),
+        (2, None, 2.0),
+        (3, None, 4.0),
+        (10, None, 30.0),
+        (1, 12.0, 12.0),
+        (3, 2.0, 4.0),
+        (1, 3600.0, 30.0),
+    ],
+)
+def test_the_wait_doubles_honours_retry_after_and_is_capped(
+    attempt: int, retry_after: float | None, wait: float
+) -> None:
+    assert RetryPolicy().wait_seconds(attempt, retry_after=retry_after) == wait
 
 
 def test_a_retry_policy_needs_at_least_one_attempt() -> None:

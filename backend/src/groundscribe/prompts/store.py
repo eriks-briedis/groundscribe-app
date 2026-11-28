@@ -25,7 +25,7 @@ import yaml
 from jinja2 import Environment, StrictUndefined, TemplateError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from groundscribe.provenance.schemas import EffectiveRequest, Message, ToolDefinition
+from groundscribe.provenance.schemas import EffectiveRequest, Message
 
 METADATA_FILENAME = "metadata.yaml"
 TEMPLATE_SUFFIX = ".jinja2"
@@ -83,7 +83,6 @@ class RenderedPrompt(BaseModel):
         self,
         *,
         provider_config: dict[str, Any] | None = None,
-        tool_definitions: tuple[ToolDefinition, ...] = (),
         output_schema: dict[str, Any] | None = None,
         extra_messages: tuple[Message, ...] = (),
     ) -> EffectiveRequest:
@@ -99,7 +98,6 @@ class RenderedPrompt(BaseModel):
             rendered_prompt=self.rendered_prompt,
             template_variables=dict(self.variables),
             messages=[*self.messages, *extra_messages],
-            tool_definitions=list(tool_definitions),
             output_schema=output_schema,
             output_schema_version=self.output_schema_version,
             provider_config=provider_config or {},

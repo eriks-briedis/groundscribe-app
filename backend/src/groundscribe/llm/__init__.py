@@ -3,20 +3,30 @@
 The narrow :class:`~groundscribe.llm.protocol.LLMClient` protocol is at the
 centre: callers import from here, never from a provider SDK. Adapters live in
 :mod:`groundscribe.llm.adapters` — the one package permitted to know a provider
-exists.
+exists. A client is built from what a person entered by
+:func:`~groundscribe.llm.factory.build_client`, and probed by
+:func:`groundscribe.llm.connection_test.test_connection`.
 """
 
 from __future__ import annotations
 
+from groundscribe.llm.capabilities import ModelLister
+from groundscribe.llm.endpoint import EndpointValidationError, validate_base_url
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
+    LLMAuthenticationError,
     LLMError,
+    LLMInvalidRequestError,
+    LLMModelNotFoundError,
     LLMNetworkError,
+    LLMNotFoundError,
     LLMProviderError,
     LLMRateLimitError,
     LLMSchemaRejected,
     LLMTimeoutError,
+    ModelListUnavailable,
 )
+from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.protocol import (
     LLMClient,
     LLMRequest,
@@ -26,20 +36,27 @@ from groundscribe.llm.protocol import (
     RuntimeConfig,
     StreamChunk,
     TokenUsage,
-    ToolCall,
 )
 from groundscribe.llm.target import ModelTarget
 
 __all__ = [
+    "ApiType",
+    "EndpointValidationError",
+    "LLMAuthenticationError",
     "LLMClient",
     "LLMError",
+    "LLMInvalidRequestError",
+    "LLMModelNotFoundError",
     "LLMNetworkError",
+    "LLMNotFoundError",
     "LLMProviderError",
     "LLMRateLimitError",
     "LLMRequest",
     "LLMResponse",
     "LLMSchemaRejected",
     "LLMTimeoutError",
+    "ModelListUnavailable",
+    "ModelLister",
     "ModelTarget",
     "ProviderMetadata",
     "RetryPolicy",
@@ -47,5 +64,6 @@ __all__ = [
     "StreamChunk",
     "StructuredOutputMode",
     "TokenUsage",
-    "ToolCall",
+    "build_client",
+    "validate_base_url",
 ]

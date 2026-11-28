@@ -7,10 +7,10 @@ translate; everyone else programs against the protocol.
 
 Capabilities are expressed through the shape of one request rather than as a
 method each: a request carrying an ``output_schema`` is structured generation,
-one carrying ``tools`` is tool calling, and one carrying neither is text
-generation.
+and one without is text generation. There is no tool calling: nothing in the
+application offers a model tools, so the interface has no place for them.
 
-``Message``, ``ToolDefinition`` and ``TokenUsage`` come from the provenance
+``Message`` and ``TokenUsage`` come from the provenance
 schemas rather than being redefined: they are the same value objects the
 recorder stores, and two definitions would let the sent request and the recorded
 request drift.
@@ -25,7 +25,7 @@ from typing import Any, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, Field
 
 from groundscribe.llm.enums import StructuredOutputMode
-from groundscribe.provenance.schemas import Message, TokenUsage, ToolDefinition
+from groundscribe.provenance.schemas import Message, TokenUsage
 
 __all__ = [
     "LENGTH_STOP",
@@ -37,7 +37,6 @@ __all__ = [
     "RuntimeConfig",
     "StreamChunk",
     "TokenUsage",
-    "ToolCall",
     "request_timeout",
 ]
 
@@ -65,15 +64,35 @@ class RetryPolicy(BaseModel):
     Versioned because it is a policy: "why did this call give up after two
     attempts?" is only answerable if the record names the policy that decided so.
 
-    ``backoff_seconds`` defaults to zero, which keeps tests deterministic; a
-    deployment sets a real value.
+    Only failures that could end differently are retried at all: a refused
+    request (400, 401, 403, 404, 422) is never re-sent, whatever this says.
+
+    The wait before a retry is ``backoff_seconds``, doubling each time, or the
+    provider's own ``Retry-After`` when it named a longer one — and never more
+    than ``max_backoff_seconds`` either way, so a provider cannot park a job for
+    an hour by asking. There is no jitter: one person's connection is not a
+    thundering herd, and a wait that is a pure function of the attempt number is
+    one a test can assert.
+
+    ``max_timeout_retries`` is separate from ``max_attempts`` because a read
+    timeout is the one failure after which the request may well have run, and
+    been billed, anyway. It is retried at most this many times per call.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    version: str = "1"
+    version: str = "2"
     max_attempts: int = Field(default=3, ge=1)
-    backoff_seconds: float = Field(default=0.0, ge=0.0)
+    backoff_seconds: float = Field(default=1.0, ge=0.0)
+    max_backoff_seconds: float = Field(default=30.0, ge=0.0)
+    max_timeout_retries: int = Field(default=1, ge=0)
+
+    def wait_seconds(self, attempt: int, *, retry_after: float | None = None) -> float:
+        """How long to wait before retry number ``attempt`` (counted from one)."""
+        wait = self.backoff_seconds * (2.0 ** (attempt - 1))
+        if retry_after is not None:
+            wait = max(wait, retry_after)
+        return min(wait, self.max_backoff_seconds)
 
 
 class RuntimeConfig(BaseModel):
@@ -99,7 +118,6 @@ class RuntimeConfig(BaseModel):
     context_window: int | None = None
     reasoning_effort: str | None = None
     structured_output_mode: StructuredOutputMode = StructuredOutputMode.NATIVE_SCHEMA
-    tool_choice: str | None = None
     stop_sequences: tuple[str, ...] = ()
     api_version: str | None = None
     client_version: str | None = None
@@ -128,20 +146,6 @@ def request_timeout(request: LLMRequest, default: float) -> float:
 LENGTH_STOP = "length"
 
 
-class ToolCall(BaseModel):
-    """A tool the model asked to run, as the model asked for it.
-
-    ``arguments`` are the model's own, un-normalised: what it *asked* for is the
-    evidence, and normalising would hide a malformed request.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    call_id: str
-    name: str
-    arguments: dict[str, Any] = Field(default_factory=dict)
-
-
 class LLMRequest(BaseModel):
     """One call, as handed to a client (post-render).
 
@@ -163,7 +167,6 @@ class LLMRequest(BaseModel):
     prompt: str = ""
     schema_name: str | None = None
     messages: tuple[Message, ...] = ()
-    tools: tuple[ToolDefinition, ...] = ()
     output_schema: dict[str, Any] | None = None
     runtime: RuntimeConfig | None = None
 
@@ -178,9 +181,9 @@ class LLMRequest(BaseModel):
 class LLMResponse(BaseModel):
     """What a client returned, before anything has been validated.
 
-    Deliberately permissive: an unparseable body, a refusal and a tool call are
-    all *successful* calls that produced no usable structured result, and each
-    has to survive into the record rather than being raised away.
+    Deliberately permissive: an unparseable body and a refusal are both
+    *successful* calls that produced no usable structured result, and each has
+    to survive into the record rather than being raised away.
 
     ``output`` is the convenience form for scripted answers; ``text`` is what the
     provider actually emitted.
@@ -188,7 +191,6 @@ class LLMResponse(BaseModel):
 
     output: dict[str, Any] = Field(default_factory=dict)
     text: str = ""
-    tool_calls: tuple[ToolCall, ...] = ()
     refusal: str | None = None
     usage: TokenUsage = Field(default_factory=TokenUsage)
     #: Why the provider stopped generating, in the provider's own word. Kept

@@ -7,9 +7,9 @@ unvalidated. Which model is not decided here: every call is handed a
 
 The ladder is the interesting part:
 
-1. **feedback retry** — re-send the original request with the validation errors
-   appended. The model keeps its full task context and is told only what was
-   wrong.
+1. **feedback retry** — re-send the original request with the rejected answer
+   and the validation errors appended. The model keeps its full task context,
+   sees what it wrote, and is told what was wrong with it.
 2. **constrained repair** — replace the task framing with the dedicated repair
    prompt carrying the schema, the rejected output and the errors. By this point
    the original framing has failed twice, and repeating it is what keeps it
@@ -37,7 +37,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum, auto
@@ -54,7 +54,7 @@ from groundscribe.llm.errors import (
     LLMSchemaRejected,
     LLMTimeoutError,
 )
-from groundscribe.llm.protocol import LLMRequest, LLMResponse, RetryPolicy, RuntimeConfig
+from groundscribe.llm.protocol import LLMRequest, LLMResponse, RuntimeConfig
 from groundscribe.llm.target import ModelTarget
 from groundscribe.prompts import PromptStore, RenderedPrompt
 from groundscribe.provenance import models
@@ -204,6 +204,7 @@ class _Call:
     parent: models.ModelInvocation | None = None
     retry_type: RetryType | None = None
     transport_failures: int = 0
+    timeouts: int = 0
 
     def failed(self, error_type: str, reason: str) -> GenerationFailed:
         """The failure to raise, carrying every attempt made.
@@ -228,10 +229,14 @@ class StructuredGenerator:
         recorder: ProvenanceRecorder,
         prompts: PromptStore,
         repair_policy: RepairPolicy | None = None,
+        sleep: Callable[[float], Awaitable[None]] | None = None,
     ) -> None:
         self._recorder = recorder
         self._prompts = prompts
         self._repair = repair_policy or RepairPolicy()
+        #: How a wait between retries is spent. A test hands in a recorder and
+        #: asserts the waits without waiting them.
+        self._sleep = sleep
 
     async def generate[T: BaseModel](
         self,
@@ -329,8 +334,10 @@ class StructuredGenerator:
         """Ask ``target`` for prose, recorded the way a structured call is.
 
         There is nothing to validate, so there is no ladder: transport failures
-        are retried under the client's policy, and a refusal or a cut-off answer
-        raises :class:`GenerationFailed`.
+        are retried under the client's policy, and a refusal, a cut-off answer
+        or an empty one raises :class:`GenerationFailed`. An empty answer is a
+        failure rather than a result because nothing downstream can use it, and
+        accepting it would put a blank where a person asked for a draft.
         """
         call = _Call(operation, target, call_key or template_id)
         runtime = target.runtime_config(structured_output_mode=StructuredOutputMode.NONE)
@@ -351,6 +358,17 @@ class StructuredGenerator:
                 started_at=started_at,
             )
             raise call.failed(InvocationOutcome.TRUNCATED.value, _TRUNCATED_MESSAGE)
+        if not text.strip():
+            self._record(
+                call,
+                request,
+                InvocationOutcome.PROVIDER_ERROR,
+                text,
+                _EMPTY_MESSAGE,
+                usage=response.usage,
+                started_at=started_at,
+            )
+            raise call.failed(InvocationOutcome.PROVIDER_ERROR.value, _EMPTY_MESSAGE)
         invocation = self._record(
             call,
             request,
@@ -373,9 +391,20 @@ class StructuredGenerator:
         """Send one request, retrying transport failures, and return the answer.
 
         Each failed send is recorded as an attempt of its own before the next is
-        made. Gives up — by raising :class:`GenerationFailed` — when the retry
-        policy is spent, the attempt ceiling is reached, or the provider refused
-        the schema itself.
+        made. Gives up — by raising :class:`GenerationFailed` — when the failure
+        is one that cannot end differently, the retry policy is spent, or the
+        attempt ceiling is reached.
+
+        What is retried, and how often:
+
+        * A refused request (400, 401, 403, 404, 422, a rejected schema) —
+          never. It would be refused identically.
+        * A connection that failed, a rate limit, a 5xx — up to the policy's
+          ``max_attempts``, waiting between tries.
+        * A read timeout — at most ``max_timeout_retries`` times (once, by
+          default). The request was sent, so the provider may have run the
+          whole generation and billed for it; each retry can pay for the same
+          work again, and a model too slow for the timeout stays too slow.
         """
         while True:
             started_at = self._recorder.clock()
@@ -388,22 +417,41 @@ class StructuredGenerator:
                 invocation = self._record(
                     call, request, transport.outcome, "", str(exc), started_at=started_at
                 )
-                if isinstance(exc, LLMSchemaRejected):
-                    # Recorded, then escalated — never retried, for the reason a
-                    # truncated response is not: every rung re-sends the schema
-                    # the provider just refused.
-                    raise call.failed(transport.outcome.value, _schema_reason(exc)) from exc
+                if not exc.retryable:
+                    # Recorded, then escalated — never retried. A refused schema
+                    # is re-sent by every rung, and a rejected key or an unknown
+                    # model is refused the same way however often it is asked.
+                    reason = _schema_reason(exc) if isinstance(exc, LLMSchemaRejected) else str(exc)
+                    raise call.failed(transport.outcome.value, reason) from exc
+                policy = runtime.retry_policy
                 call.transport_failures += 1
+                if isinstance(exc, LLMTimeoutError):
+                    call.timeouts += 1
                 spent = (
-                    call.transport_failures >= runtime.retry_policy.max_attempts
+                    call.transport_failures >= policy.max_attempts
+                    or call.timeouts > policy.max_timeout_retries
                     or len(call.attempts) >= self._repair.max_total_attempts
                 )
                 if spent:
                     raise call.failed(transport.outcome.value, str(exc)) from exc
-                await _wait(runtime.retry_policy, call.transport_failures)
+                await self._wait(
+                    policy.wait_seconds(
+                        call.transport_failures,
+                        retry_after=exc.retry_after if isinstance(exc, LLMRateLimitError) else None,
+                    )
+                )
                 call.parent, call.retry_type = invocation, transport.retry_type
                 continue
             return response, started_at
+
+    async def _wait(self, seconds: float) -> None:
+        """Pause before re-sending.
+
+        Looked up at call time rather than bound at construction, so the default
+        is whatever ``asyncio.sleep`` is when the wait happens.
+        """
+        if seconds > 0:
+            await (self._sleep or asyncio.sleep)(seconds)
 
     def _refuse_if_refused(
         self,
@@ -444,14 +492,13 @@ class StructuredGenerator:
         sent as one of their own, so the request keeps the shape the template
         gave it.
         """
-        instructions = self._prompts.render(
-            self._repair.prompted_template_id,
-            {
-                "schema_name": schema.__name__,
-                "output_schema": json.dumps(output_schema, indent=2, sort_keys=True),
-            },
-        ).rendered_prompt
-        body = f"{rendered.rendered_prompt.rstrip()}\n\n{instructions}"
+        instructions = render_schema_instructions(
+            self._prompts,
+            schema_name=schema.__name__,
+            output_schema=output_schema,
+            template_id=self._repair.prompted_template_id,
+        )
+        body = append_schema_instructions(rendered.rendered_prompt, instructions)
         # A rendering always ends with the user message built from its prompt.
         messages = (*rendered.messages[:-1], Message(role="user", content=body))
         return rendered.model_copy(update={"rendered_prompt": body, "messages": messages})
@@ -489,6 +536,13 @@ class StructuredGenerator:
                 self._repair.feedback_template_id, {"validation_errors": list(errors)}
             )
             extra = (Message(role="user", content=feedback.rendered_prompt),)
+            if rejected_output.strip():
+                # The model's own answer goes back as its turn, so the errors
+                # that follow are about something it can see. Without it the
+                # feedback names fields of a reply the model no longer has. An
+                # empty reply is left out: there is nothing to show, and an
+                # empty turn is itself refused by some endpoints.
+                extra = (Message(role="assistant", content=rejected_output), *extra)
 
         return rendered.to_effective_request(
             provider_config=provider_config,
@@ -550,20 +604,35 @@ class StructuredGenerator:
         return invocation
 
 
-async def _wait(policy: RetryPolicy, attempt: int) -> None:
-    """Pause before re-sending, doubling each time.
+#: The template that tells a model the schema when nothing else enforces it.
+PROMPTED_TEMPLATE_ID = RepairPolicy().prompted_template_id
 
-    Doubling rather than a flat wait, because the two things being retried want
-    different patience. A dropped connection clears in a moment; a rate limit
-    does not. Neither is fixed by trying again in zero seconds, and the first
-    retry is still prompt.
 
-    Zero stays the default so the suite stays fast and deterministic. It is a
-    *test* default, not a recommendation.
+def render_schema_instructions(
+    prompts: PromptStore,
+    *,
+    schema_name: str,
+    output_schema: dict[str, Any],
+    template_id: str = PROMPTED_TEMPLATE_ID,
+) -> str:
+    """The words that stand in for a schema the endpoint cannot enforce.
+
+    A function of its own so that anything which needs to know how a model
+    behaves under the prompted mode — the connection test, above all — sends
+    exactly the text a real generation sends, rather than a paraphrase of it.
     """
-    if policy.backoff_seconds <= 0:
-        return
-    await asyncio.sleep(policy.backoff_seconds * (2 ** (attempt - 1)))
+    return prompts.render(
+        template_id,
+        {
+            "schema_name": schema_name,
+            "output_schema": json.dumps(output_schema, indent=2, sort_keys=True),
+        },
+    ).rendered_prompt
+
+
+def append_schema_instructions(prompt: str, instructions: str) -> str:
+    """A prompt with the schema instructions placed after it."""
+    return f"{prompt.rstrip()}\n\n{instructions}"
 
 
 def _classify_transport(exc: LLMError) -> _Transport:
@@ -583,6 +652,14 @@ _TRUNCATED_MESSAGE = (
     "the model stopped because it reached the output budget for this call, so the "
     "answer is cut off and cannot be used. Raise the maximum output tokens for "
     "this model connection, or give the call less to produce."
+)
+
+
+#: What a person is told when a call for prose came back with none.
+_EMPTY_MESSAGE = (
+    "the model returned an empty answer. If it is a reasoning model it may have "
+    "spent the whole output budget before writing anything; raise the maximum "
+    "output tokens for this model connection, or try again."
 )
 
 
@@ -658,11 +735,21 @@ def _parse(raw: str) -> tuple[dict[str, Any] | None, str | None]:
     """
     try:
         loaded = json.loads(strip_code_fence(raw))
-    except json.JSONDecodeError as exc:
-        return None, f"response is not valid JSON: {exc}"
+    except (ValueError, RecursionError) as exc:
+        # Not only a syntax error: a number with thousands of digits is refused
+        # as a ``ValueError``, and nesting a thousand levels deep overflows the
+        # parser's stack. Each is a reply that cannot be used, and none may
+        # leave here as an exception.
+        return None, f"response is not valid JSON: {_brief(exc)}"
     if not isinstance(loaded, dict):
         return None, f"response is not a JSON object but {type(loaded).__name__}"
     return loaded, None
+
+
+def _brief(exc: BaseException) -> str:
+    """An exception as one short line, for feeding back to a model."""
+    text = str(exc) or type(exc).__name__
+    return text if len(text) <= 200 else f"{text[:200]}…"
 
 
 def format_validation_errors(exc: ValidationError) -> list[str]:
@@ -678,12 +765,15 @@ def format_validation_errors(exc: ValidationError) -> list[str]:
 
 
 __all__ = [
+    "PROMPTED_TEMPLATE_ID",
     "GenerationFailed",
     "GenerationResult",
     "RepairPolicy",
     "RepairRung",
     "StructuredGenerator",
     "TextResult",
+    "append_schema_instructions",
     "format_validation_errors",
+    "render_schema_instructions",
     "strip_code_fence",
 ]

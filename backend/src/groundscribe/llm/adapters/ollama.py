@@ -1,14 +1,15 @@
 """Ollama, over its native ``/api/chat`` wire format.
 
-No key, no account, no bytes leaving the machine.
+On the machine it usually runs on: no key, no account, no bytes leaving it.
 
 **No SDK**, for the reason the OpenAI adapter gives: the request is a dict posted
 with ``httpx``, so a test can assert what was actually sent rather than what a
 mock was told.
 
-**Nothing comes from the environment.** The address is a constructor argument: a
-machine that happens to be running Ollama for something else has not thereby
-volunteered it to this application.
+**Nothing comes from the environment, and there is no default address.** The
+address is a constructor argument: a machine that happens to be running Ollama
+for something else has not thereby volunteered it to this application. Proxy and
+certificate variables are not read either.
 
 **The native endpoint, not the OpenAI-compatible one.** Ollama serves
 ``/v1/chat/completions`` too, and reusing :class:`~groundscribe.llm.adapters.openai.OpenAIClient`
@@ -33,12 +34,28 @@ from typing import Any, ClassVar, Final
 
 import httpx
 
+from groundscribe.llm.capabilities import ALL_STRUCTURED_OUTPUT_MODES
+from groundscribe.llm.endpoint import (
+    http_timeout,
+    network_failure,
+    redirect_target,
+    retry_after_seconds,
+    safe_detail,
+    validate_api_key,
+    validate_base_url,
+    without_suffix,
+)
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
+    LLMAuthenticationError,
+    LLMInvalidRequestError,
+    LLMModelNotFoundError,
     LLMNetworkError,
+    LLMNotFoundError,
     LLMProviderError,
     LLMRateLimitError,
     LLMTimeoutError,
+    ModelListUnavailable,
 )
 from groundscribe.llm.protocol import (
     LLMRequest,
@@ -48,11 +65,8 @@ from groundscribe.llm.protocol import (
     RuntimeConfig,
     StreamChunk,
     TokenUsage,
-    ToolCall,
     request_timeout,
 )
-
-DEFAULT_BASE_URL: Final = "http://localhost:11434"
 
 #: Recorded on every invocation as ``client_version``. Bump it when the request
 #: this module builds changes shape: a record that cannot name the client build
@@ -67,14 +81,35 @@ CLIENT_VERSION: Final = "ollama-native-chat/1"
 #: application drives the provider, which is why it belongs to the client.
 DEFAULT_KEEP_ALIVE: Final = "15m"
 
-#: What a tool call's arguments become when the model emits something that is not
-#: an object. Kept rather than dropped — the malformed request the model actually
-#: made is the evidence explaining whatever failed next.
-UNPARSED_ARGUMENTS_KEY: Final = "__unparsed__"
+CHAT_PATH: Final = "/api/chat"
+TAGS_PATH: Final = "/api/tags"
+
+#: Listing models is a lookup, not a generation; it gets a lookup's patience.
+LIST_TIMEOUT_SECONDS: Final = 30.0
+
+#: What a server without a model listing answers when asked for one.
+_NO_SUCH_LISTING: Final = frozenset({404, 405, 501})
+
+#: The 4xx statuses that describe a moment rather than the request. Every other
+#: 4xx says the request itself is unacceptable and is never re-sent.
+_WORTH_RETRYING: Final = frozenset({408, 409, 425})
+
+#: What reading a body that is not shaped like an answer raises: a list where an
+#: object was expected, a word where a number was, a number too large to hold.
+_MALFORMED: Final = (AttributeError, TypeError, ValueError, LookupError, ArithmeticError)
 
 
 class OllamaClient:
-    """Talks to a local Ollama server, and to nothing else."""
+    """Talks to one Ollama server, and to nothing else.
+
+    ``base_url`` is the server's root (``http://localhost:11434``); ``/api/chat``
+    and ``/api/tags`` are appended. A trailing ``/api`` is accepted and means the
+    same address.
+
+    ``api_key`` is for a server that sits behind one, and is sent as a bearer
+    token as the Ollama API documents; a local server needs none, and then no
+    ``Authorization`` header is sent.
+    """
 
     provider: ClassVar[str] = "ollama"
 
@@ -82,14 +117,18 @@ class OllamaClient:
         self,
         *,
         model: str,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: str,
+        api_key: str | None = None,
         timeout_seconds: float = 600.0,
         retry_policy: RetryPolicy | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         model_revision: str | None = None,
         keep_alive: str = DEFAULT_KEEP_ALIVE,
     ) -> None:
-        self._base_url = base_url.rstrip("/")
+        self._key = validate_api_key(api_key)
+        self._base_url = without_suffix(
+            validate_base_url(base_url, full_path_suffixes=(CHAT_PATH,)), "/api"
+        )
         self._timeout = timeout_seconds
         self._transport = transport
         self._keep_alive = keep_alive
@@ -100,6 +139,14 @@ class OllamaClient:
             model_revision=model_revision,
             api_version="api",
             client_version=CLIENT_VERSION,
+        )
+
+    def __repr__(self) -> str:
+        """Never the key: a repr ends up in logs and tracebacks."""
+        key = "set" if self._key else "none"
+        return (
+            f"OllamaClient(model={self._metadata.model!r}, "
+            f"base_url={self._base_url!r}, api_key=<{key}>)"
         )
 
     # ------------------------------------------------------------------
@@ -119,7 +166,7 @@ class OllamaClient:
         payload = self.build_payload(request)
         async with self._client(request_timeout(request, self._timeout)) as http:
             response = await self._send(http, payload)
-            return self._interpret(response.json())
+        return self._answer(response)
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[StreamChunk]:
         """The same call, incrementally.
@@ -127,15 +174,45 @@ class OllamaClient:
         Newline-delimited JSON; the token counts arrive on the final frame.
         """
         payload = self.build_payload(request) | {"stream": True}
-        async with (
-            self._client(request_timeout(request, self._timeout)) as http,
-            http.stream("POST", "/api/chat", json=payload) as response,
-        ):
-            self._raise_for_status(response, model=str(payload.get("model", "")))
-            async for line in response.aiter_lines():
-                chunk = _decode_stream_line(line)
-                if chunk is not None:
-                    yield chunk
+        timeout = request_timeout(request, self._timeout)
+        try:
+            async with (
+                self._client(timeout) as http,
+                http.stream("POST", CHAT_PATH, json=payload) as response,
+            ):
+                if response.status_code >= 300:
+                    # An error body is not streamed to anyone; it has to be read
+                    # before it can be reported.
+                    await response.aread()
+                self._raise_for_status(response, model=str(payload.get("model", "")))
+                async for line in response.aiter_lines():
+                    chunk = self._stream_chunk(line)
+                    if chunk is not None:
+                        yield chunk
+        except httpx.HTTPError as exc:
+            raise self._transport_failure(exc, timeout) from None
+
+    # ------------------------------------------------------------------
+    # Optional capabilities
+    # ------------------------------------------------------------------
+
+    @property
+    def structured_output_modes(self) -> tuple[StructuredOutputMode, ...]:
+        """All three: a schema, ``format: json`` and prompted are distinct requests."""
+        return ALL_STRUCTURED_OUTPUT_MODES
+
+    async def list_models(self) -> tuple[str, ...]:
+        """The models the server has pulled, from ``GET {base}/api/tags``."""
+        timeout = min(self._timeout, LIST_TIMEOUT_SECONDS)
+        async with self._client(timeout) as http:
+            try:
+                response = await http.get(TAGS_PATH)
+            except httpx.HTTPError as exc:
+                raise self._transport_failure(exc, timeout) from None
+        if response.status_code in _NO_SUCH_LISTING:
+            raise ModelListUnavailable("this server does not offer a model list")
+        self._raise_for_status(response, model="")
+        return _model_names(self._json(response))
 
     # ------------------------------------------------------------------
     # Building the request
@@ -167,99 +244,187 @@ class OllamaClient:
                 payload["format"] = constraint
             payload["think"] = _thinking(runtime)
 
-        if request.tools:
-            payload["tools"] = [
-                {
-                    "type": "function",
-                    "function": {
-                        # No description: `ToolDefinition` does not carry one, and
-                        # synthesising a sentence here would put words in the
-                        # record that no offer actually made.
-                        "name": tool.name,
-                        "parameters": tool.parameters,
-                    },
-                }
-                for tool in request.tools
-            ]
         return payload
 
     # ------------------------------------------------------------------
     # Reading the answer
     # ------------------------------------------------------------------
 
-    def _interpret(self, body: Mapping[str, Any]) -> LLMResponse:
-        """Translate one answer, keeping everything that explains it.
+    def _answer(self, response: httpx.Response) -> LLMResponse:
+        """One successful status, read as a chat answer or refused as one.
 
-        The body is returned as *text*, never parsed into ``output``: the raw
-        response is what gets stored, and an adapter that parsed it here would lose the
-        malformed answer that explains a repair round.
-
-        An empty answer comes back as an empty answer. On a thinking model with a
-        budget too tight for the reasoning trace that is exactly what the provider
-        returns, and the trace has to be able to show it rather than raise it away.
+        A 200 is not yet an answer: it can carry an error, or be valid JSON
+        that is not a chat reply at all. Either way the call failed, and it has
+        to fail as a provider error that gets recorded rather than as whatever
+        exception the first missing key raises.
         """
-        message = body.get("message") or {}
-        return LLMResponse(
-            text=str(message.get("content") or ""),
-            tool_calls=tuple(_tool_calls(message.get("tool_calls") or ())),
-            usage=_usage(body),
-            # ``done_reason`` is ``"length"`` when generation stopped at
-            # ``num_predict``. Without it a body cut off mid-string is
-            # indistinguishable from a model that emitted nonsense, and the two
-            # have nothing in common: one is a budget, the other is a prompt.
-            stop_reason=str(body.get("done_reason") or "") or None,
-        )
+        body = self._json(response)
+        if body.get("error"):
+            detail = safe_detail(str(body["error"]), self._key)
+            raise LLMProviderError(f"ollama server answered with an error: {detail}")
+        try:
+            return _interpret(body)
+        except _MALFORMED:
+            raise LLMProviderError(
+                "ollama server answered in a form that is not a chat reply"
+            ) from None
 
     # ------------------------------------------------------------------
     # Transport
     # ------------------------------------------------------------------
 
     def _client(self, timeout: float | None = None) -> httpx.AsyncClient:
+        headers = {"content-type": "application/json"}
+        if self._key:
+            headers["authorization"] = f"Bearer {self._key}"
         return httpx.AsyncClient(
             base_url=self._base_url,
-            timeout=self._timeout if timeout is None else timeout,
+            timeout=http_timeout(self._timeout if timeout is None else timeout),
             transport=self._transport,
-            headers={"content-type": "application/json"},
+            headers=headers,
+            # The prompt goes to the address that was entered, and to no address
+            # that address would rather it went to.
+            follow_redirects=False,
+            # Nor through a proxy, or under a certificate bundle, that some
+            # variable in the process environment names.
+            trust_env=False,
         )
 
     async def _send(self, http: httpx.AsyncClient, payload: dict[str, Any]) -> httpx.Response:
         model = str(payload.get("model", ""))
         try:
-            response = await http.post("/api/chat", json=payload)
-        except httpx.TimeoutException as exc:
-            raise LLMTimeoutError(
-                f"ollama timed out after {self._timeout}s at {self._base_url}: {exc}"
-            ) from None
+            response = await http.post(CHAT_PATH, json=payload)
         except httpx.HTTPError as exc:
-            # The commonest failure on a local provider by a wide margin, so the
-            # message names the fix: the server is not running, or it is not where
-            # this installation was told to look.
-            raise LLMNetworkError(
-                f"ollama unreachable at {self._base_url} ({exc}) — is the server "
-                "running, and is this its address?"
-            ) from None
+            timeout = http.timeout.read if http.timeout.read is not None else self._timeout
+            raise self._transport_failure(exc, timeout) from None
         self._raise_for_status(response, model=model)
         return response
 
+    def _transport_failure(
+        self, exc: httpx.HTTPError, timeout: float
+    ) -> LLMTimeoutError | LLMNetworkError:
+        """The typed failure for a call that produced no HTTP answer at all."""
+        detail = safe_detail(str(exc) or type(exc).__name__, self._key)
+        if isinstance(exc, httpx.TimeoutException) and not isinstance(
+            exc, httpx.ConnectTimeout | httpx.PoolTimeout
+        ):
+            return LLMTimeoutError(
+                f"ollama timed out after {timeout}s at {self._base_url}: {detail}"
+            )
+        # The commonest failure on a local provider by a wide margin, so the
+        # message names the fix: the server is not running, or it is not where
+        # this installation was told to look.
+        return LLMNetworkError(
+            f"ollama unreachable at {self._base_url} ({detail}) — is the server "
+            "running, and is this its address?",
+            reason=network_failure(exc),
+        )
+
+    def _json(self, response: httpx.Response) -> Mapping[str, Any]:
+        """The body of a successful answer, which has to be a JSON object.
+
+        An address that serves a web page answers 200 as well, and that must
+        read as a wrong address rather than as an empty reply from a model.
+        """
+        try:
+            body = response.json()
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, Mapping):
+            raise LLMProviderError(
+                "ollama server answered with something that is not a JSON object; "
+                "the base URL probably does not point at an Ollama server",
+                status_code=response.status_code,
+            )
+        return body
+
+    def _stream_chunk(self, line: str) -> StreamChunk | None:
+        """One frame as a chunk; an error frame as the failure it is."""
+        frame = _stream_frame(line)
+        if frame is None:
+            return None
+        if frame.get("error"):
+            detail = safe_detail(str(frame["error"]), self._key)
+            raise LLMProviderError(f"ollama failed while streaming: {detail}")
+        try:
+            return _chunk(frame)
+        except _MALFORMED:
+            raise LLMProviderError(
+                "ollama server streamed a frame that is not a chat reply"
+            ) from None
+
     def _raise_for_status(self, response: httpx.Response, *, model: str) -> None:
         """Turn a status into the typed failure the repair ladder branches on."""
-        if response.status_code < 400:
+        status = response.status_code
+        target = redirect_target(response)
+        if target is not None:
+            raise LLMProviderError(
+                f"ollama server answered with a redirect to {safe_detail(target, self._key)}; "
+                "redirects are not followed, so enter the final address as the base URL",
+                status_code=status,
+            )
+        if status < 400:
             return
-        detail = _error_detail(response)
-        if response.status_code == 429:
-            raise LLMRateLimitError(f"ollama rate-limited the call: {detail}")
-        if response.status_code == 404:
+        complaint = _error_detail(response)
+        detail = safe_detail(complaint, self._key)
+        if status in (401, 403):
+            raise LLMAuthenticationError(
+                f"ollama server rejected the API key ({status}): {detail}", status_code=status
+            )
+        if status == 429:
+            raise LLMRateLimitError(
+                f"ollama rate-limited the call: {detail}",
+                retry_after=retry_after_seconds(response),
+            )
+        if status == 404 and _names_a_model(response):
             # The failure a person actually hits on the first call after naming a
             # model, and the one where naming the fix saves the most time.
-            raise LLMProviderError(
-                f"ollama has no model {model!r} ({detail}) — pull it first: ollama pull {model}"
+            raise LLMModelNotFoundError(
+                f"ollama has no model {model!r} ({detail}) — pull it first: ollama pull {model}",
+                status_code=status,
             )
-        raise LLMProviderError(f"ollama returned {response.status_code}: {detail}")
+        if status == 404:
+            raise LLMNotFoundError(
+                f"nothing answers at {self._base_url}{CHAT_PATH} (404): {detail}. "
+                "The base URL is the server's root, for example http://localhost:11434",
+                status_code=status,
+            )
+        if status < 500 and status not in _WORTH_RETRYING:
+            raise LLMInvalidRequestError(
+                f"ollama refused the request ({status}): {detail}", status_code=status
+            )
+        raise LLMProviderError(f"ollama returned {status}: {detail}", status_code=status)
 
 
 # ----------------------------------------------------------------------
 # Translation, kept outside the client so each piece is checkable alone
 # ----------------------------------------------------------------------
+
+
+def _interpret(body: Mapping[str, Any]) -> LLMResponse:
+    """Translate one answer, keeping everything that explains it.
+
+    The body is returned as *text*, never parsed into ``output``: the raw
+    response is what gets stored, and an adapter that parsed it here would lose
+    the malformed answer that explains a repair round.
+
+    An empty answer comes back as an empty answer. On a thinking model with a
+    budget too tight for the reasoning trace that is exactly what the provider
+    returns, and the trace has to be able to show it rather than raise it away.
+
+    Raises one of ``_MALFORMED`` for a body that is not a chat reply; the caller
+    turns that into a provider error.
+    """
+    message = body["message"]
+    return LLMResponse(
+        text=str(message.get("content") or ""),
+        usage=_usage(body),
+        # ``done_reason`` is ``"length"`` when generation stopped at
+        # ``num_predict``. Without it a body cut off mid-string is
+        # indistinguishable from a model that emitted nonsense, and the two have
+        # nothing in common: one is a budget, the other is a prompt.
+        stop_reason=str(body.get("done_reason") or "") or None,
+    )
 
 
 def _messages(request: LLMRequest) -> list[dict[str, str]]:
@@ -347,38 +512,6 @@ def _thinking(runtime: RuntimeConfig) -> Any:
     return effort
 
 
-def _tool_calls(raw: Any) -> list[ToolCall]:
-    """What the model asked to run, as it asked for it.
-
-    Ollama returns arguments already decoded and carries no call id, so one is
-    synthesised from position — otherwise a call cannot be matched to its result.
-    """
-    calls: list[ToolCall] = []
-    for index, call in enumerate(raw):
-        function = call.get("function") or {}
-        calls.append(
-            ToolCall(
-                call_id=str(call.get("id") or f"call_{index}"),
-                name=str(function.get("name") or ""),
-                arguments=_arguments(function.get("arguments")),
-            )
-        )
-    return calls
-
-
-def _arguments(raw: Any) -> dict[str, Any]:
-    """The model's own arguments, un-normalised, kept even when malformed."""
-    if isinstance(raw, Mapping):
-        return dict(raw)
-    if not isinstance(raw, str) or not raw:
-        return {}
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return {UNPARSED_ARGUMENTS_KEY: raw}
-    return parsed if isinstance(parsed, dict) else {UNPARSED_ARGUMENTS_KEY: raw}
-
-
 def _usage(body: Mapping[str, Any]) -> TokenUsage:
     """Tokens as reported, under Ollama's own names.
 
@@ -393,17 +526,47 @@ def _usage(body: Mapping[str, Any]) -> TokenUsage:
 
 
 def _error_detail(response: httpx.Response) -> str:
-    """The provider's own message, which is the useful half of a failure."""
+    """The provider's own message, which is the useful half of a failure.
+
+    Unbounded and unscrubbed: this is what the classification reads. Anything
+    that leaves in an exception goes through ``safe_detail`` first.
+    """
     try:
         body = response.json()
-    except ValueError:
-        return response.text[:500]
+    except (ValueError, RecursionError):
+        return response.text
     if isinstance(body, Mapping):
-        return str(body.get("error") or body)[:500]
-    return str(body)[:500]
+        return str(body.get("error") or body)
+    return str(body)
 
 
-def _decode_stream_line(line: str) -> StreamChunk | None:
+def _names_a_model(response: httpx.Response) -> bool:
+    """Whether a 404 came from Ollama itself, about a model it does not have.
+
+    Ollama answers an unknown model with a JSON object carrying ``error``. A 404
+    in any other form was produced by whatever else is listening at that
+    address, which means the address is wrong rather than the model.
+    """
+    try:
+        body = response.json()
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(body, Mapping) and bool(body.get("error"))
+
+
+def _model_names(body: Mapping[str, Any]) -> tuple[str, ...]:
+    """The names out of a tag listing, or the news that this is not one."""
+    entries = body.get("models")
+    if not isinstance(entries, list):
+        raise ModelListUnavailable("this server's model list is not in the expected form")
+    return tuple(
+        str(entry.get("name") or entry.get("model"))
+        for entry in entries
+        if isinstance(entry, Mapping) and (entry.get("name") or entry.get("model"))
+    )
+
+
+def _stream_frame(line: str) -> dict[str, Any] | None:
     """One newline-delimited JSON frame.
 
     Ollama streams NDJSON rather than server-sent events, so there is no ``data:``
@@ -414,9 +577,13 @@ def _decode_stream_line(line: str) -> StreamChunk | None:
         return None
     try:
         frame = json.loads(line)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return None
+    return frame if isinstance(frame, dict) else None
 
+
+def _chunk(frame: Mapping[str, Any]) -> StreamChunk | None:
+    """The text and usage one frame carries, or nothing when it carries neither."""
     text = str((frame.get("message") or {}).get("content") or "")
     usage = _usage(frame) if frame.get("done") else None
     if not text and usage is None:
@@ -425,9 +592,9 @@ def _decode_stream_line(line: str) -> StreamChunk | None:
 
 
 __all__ = [
+    "CHAT_PATH",
     "CLIENT_VERSION",
-    "DEFAULT_BASE_URL",
     "DEFAULT_KEEP_ALIVE",
-    "UNPARSED_ARGUMENTS_KEY",
+    "TAGS_PATH",
     "OllamaClient",
 ]
