@@ -20,7 +20,7 @@ from groundscribe.accounts.passwords import Passwords
 from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
-from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome
+from groundscribe.jobs.worker import FailureHook, JobContext, JobHandler, JobOutcome
 from groundscribe.paths import BLOBS_DIRNAME, DATABASE_FILENAME, KEYS_DIRNAME, data_dir, local_path
 from groundscribe.privacy.encryption import (
     BLOBS_KEY_NAME,
@@ -30,7 +30,7 @@ from groundscribe.privacy.encryption import (
     SecretBox,
 )
 from groundscribe.prompts import PromptStore, prompts_root
-from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source
+from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source, fail_extraction
 from groundscribe.storage.blob_store import BlobStorage, BlobStore
 
 #: Where the database lives, if not in the data directory.
@@ -148,12 +148,16 @@ async def _extract_source(context: JobContext) -> JobOutcome:
 #: here fails loudly when a worker claims it.
 JOB_HANDLERS: dict[str, JobHandler] = {EXTRACT_SOURCE: _extract_source}
 
+#: What to do when a job of a kind has failed for good, by name.
+JOB_FAILURE_HOOKS: dict[str, FailureHook] = {EXTRACT_SOURCE: fail_extraction}
+
 
 __all__ = [
     "BLOB_ROOT_ENV",
     "DATABASE_PASSWORD_ENV",
     "DATABASE_URL_ENV",
     "ENCRYPT_BLOBS_ENV",
+    "JOB_FAILURE_HOOKS",
     "JOB_HANDLERS",
     "KEY_ROOT_ENV",
     "blob_root",

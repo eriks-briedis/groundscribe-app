@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from groundscribe.llm import ApiType, EndpointValidationError, LLMClient, build_client
+from groundscribe.llm import (
+    ApiType,
+    EndpointPolicy,
+    EndpointValidationError,
+    LLMClient,
+    build_client,
+)
 from groundscribe.llm.adapters import AnthropicClient, OllamaClient, OpenAIClient
 from groundscribe.llm.capabilities import ModelLister
+from groundscribe.llm.endpoint import MODEL_ENDPOINTS_ENV
 
 KEY = "sk-test-0123456789abcdef"
 
@@ -98,3 +105,61 @@ def test_nothing_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -
     assert isinstance(client, AnthropicClient)
     assert client._base_url == "https://api.example.com"
     assert "x-api-key" not in client._headers()
+
+
+# ---------------------------------------------------------------- where a connection may point
+
+
+@pytest.mark.parametrize("api_type", list(ApiType))
+@pytest.mark.parametrize(
+    "base_url", ["http://localhost:11434", "http://192.168.1.20:8080", "http://[::1]:11434"]
+)
+def test_under_the_public_policy_a_local_address_builds_no_client(
+    api_type: ApiType, base_url: str
+) -> None:
+    with pytest.raises(EndpointValidationError, match="public internet"):
+        build_client(api_type, base_url=base_url, model="m", endpoints=EndpointPolicy.PUBLIC)
+
+
+def test_under_the_public_policy_a_public_address_builds_a_client() -> None:
+    client = build_client(
+        "openai_compatible",
+        base_url="https://93.184.216.34/v1",
+        model="m",
+        endpoints=EndpointPolicy.PUBLIC,
+    )
+
+    assert isinstance(client, OpenAIClient)
+
+
+def test_a_local_address_is_allowed_when_nothing_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(MODEL_ENDPOINTS_ENV, raising=False)
+
+    assert isinstance(
+        build_client("ollama", base_url="http://localhost:11434", model="m"), OllamaClient
+    )
+    assert isinstance(
+        build_client("ollama", base_url="http://10.0.0.5:11434", model="m"), OllamaClient
+    )
+
+
+def test_the_installations_setting_is_the_policy_unless_a_caller_names_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(MODEL_ENDPOINTS_ENV, "public")
+
+    with pytest.raises(EndpointValidationError, match="public internet"):
+        build_client("ollama", base_url="http://localhost:11434", model="m")
+    assert isinstance(
+        build_client(
+            "ollama", base_url="http://localhost:11434", model="m", endpoints=EndpointPolicy.ANY
+        ),
+        OllamaClient,
+    )
+
+
+def test_a_base_url_that_is_not_a_url_is_refused_before_any_name_is_looked_up() -> None:
+    with pytest.raises(EndpointValidationError, match="http:// or https://"):
+        build_client(
+            "ollama", base_url="ftp://example.com", model="m", endpoints=EndpointPolicy.PUBLIC
+        )

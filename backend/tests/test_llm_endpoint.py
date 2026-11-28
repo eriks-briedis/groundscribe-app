@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import ssl
+from collections.abc import Callable
 
 import httpx
 import pytest
@@ -11,8 +12,11 @@ import pytest
 from groundscribe.llm.endpoint import (
     CONNECT_TIMEOUT_SECONDS,
     MAX_ERROR_DETAIL,
+    MODEL_ENDPOINTS_ENV,
     REDACTED_KEY,
+    EndpointPolicy,
     EndpointValidationError,
+    check_endpoint_allowed,
     http_timeout,
     network_failure,
     redirect_target,
@@ -23,7 +27,9 @@ from groundscribe.llm.endpoint import (
     validate_base_url,
     without_suffix,
 )
-from groundscribe.llm.errors import LLMNetworkError, LLMTimeoutError
+from groundscribe.llm.errors import LLMError, LLMNetworkError, LLMTimeoutError
+from groundscribe.llm.factory import build_client
+from groundscribe.llm.protocol import LLMRequest
 
 KEY = "sk-test-0123456789abcdef"
 
@@ -165,3 +171,169 @@ def test_only_a_3xx_answer_is_a_redirect() -> None:
     assert redirect_target(httpx.Response(307)) == "an unnamed address"
     assert redirect_target(httpx.Response(200)) is None
     assert redirect_target(httpx.Response(404)) is None
+
+
+# ---------------------------------------------------------------- where an endpoint may be
+
+PUBLIC = EndpointPolicy.PUBLIC
+
+NOT_PUBLIC = [
+    "http://127.0.0.1:11434",
+    "http://127.1",
+    "http://10.0.0.5/v1",
+    "http://172.16.0.1/v1",
+    "http://172.31.255.254/v1",
+    "http://192.168.1.20:8080",
+    "http://169.254.169.254/latest",
+    "http://0.0.0.0:8000",
+    "http://100.64.0.1/v1",
+    "http://[::1]:11434",
+    "http://[::]/v1",
+    "http://[fe80::1]/v1",
+    "http://[fd12:3456::1]/v1",
+    "http://[fc00::1]/v1",
+    "http://[::ffff:127.0.0.1]/v1",
+    "http://[::ffff:10.0.0.1]/v1",
+    "http://2130706433/v1",
+    "http://0x7f.0.0.1/v1",
+    "http://localhost:11434",
+    "http://224.0.0.1/v1",
+]
+
+PUBLIC_ADDRESSES = [
+    "https://93.184.216.34/v1",
+    "https://8.8.8.8",
+    "https://[2606:4700:4700::1111]/v1",
+]
+
+
+def _names(answers: dict[str, list[str]]) -> Callable[[str, int], list[str]]:
+    def resolve(host: str, port: int) -> list[str]:
+        if host not in answers:
+            raise socket.gaierror("no such host")
+        return answers[host]
+
+    return resolve
+
+
+def _nobody_asks(host: str, port: int) -> list[str]:
+    raise AssertionError("an installation that allows any address resolves nothing")
+
+
+def test_any_address_is_the_default_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(MODEL_ENDPOINTS_ENV, raising=False)
+
+    assert EndpointPolicy.from_env() is EndpointPolicy.ANY
+    assert EndpointPolicy.from_env({}) is EndpointPolicy.ANY
+    assert EndpointPolicy.from_env({MODEL_ENDPOINTS_ENV: "  "}) is EndpointPolicy.ANY
+
+
+@pytest.mark.parametrize(
+    ("value", "policy"),
+    [
+        ("any", EndpointPolicy.ANY),
+        ("public", PUBLIC),
+        (" Public ", PUBLIC),
+        ("ANY", EndpointPolicy.ANY),
+    ],
+)
+def test_the_setting_names_a_policy(value: str, policy: EndpointPolicy) -> None:
+    assert EndpointPolicy.from_env({MODEL_ENDPOINTS_ENV: value}) is policy
+
+
+def test_a_setting_that_names_no_policy_is_refused_not_ignored() -> None:
+    with pytest.raises(ValueError, match="GROUNDSCRIBE_MODEL_ENDPOINTS must be 'any' or 'public'"):
+        EndpointPolicy.from_env({MODEL_ENDPOINTS_ENV: "private"})
+
+
+@pytest.mark.parametrize("url", [*NOT_PUBLIC, *PUBLIC_ADDRESSES, "http://nowhere.invalid"])
+def test_under_any_every_address_is_allowed_and_nothing_is_resolved(url: str) -> None:
+    check_endpoint_allowed(url, EndpointPolicy.ANY, resolve=_nobody_asks)
+
+
+@pytest.mark.parametrize("url", NOT_PUBLIC)
+def test_under_public_an_address_that_is_not_public_is_refused(url: str) -> None:
+    with pytest.raises(
+        EndpointValidationError, match="only connects to model endpoints on the public"
+    ):
+        check_endpoint_allowed(url, PUBLIC)
+
+
+@pytest.mark.parametrize("url", PUBLIC_ADDRESSES)
+def test_under_public_a_public_address_is_allowed(url: str) -> None:
+    check_endpoint_allowed(url, PUBLIC)
+
+
+def test_under_public_a_name_is_judged_by_what_it_resolves_to() -> None:
+    resolve = _names(
+        {
+            "models.example.com": ["93.184.216.34", "2606:4700:4700::1111"],
+            "intranet.example.com": ["10.1.2.3"],
+            "split.example.com": ["93.184.216.34", "10.1.2.3"],
+            "v6.example.com": ["fd00::7"],
+            "empty.example.com": [],
+        }
+    )
+
+    check_endpoint_allowed("https://models.example.com/v1", PUBLIC, resolve=resolve)
+    for refused in ("intranet", "split", "v6", "empty"):
+        with pytest.raises(EndpointValidationError, match=f"{refused}.example.com is not one"):
+            check_endpoint_allowed(f"https://{refused}.example.com/v1", PUBLIC, resolve=resolve)
+
+
+def test_under_public_an_answer_that_is_not_an_address_is_not_trusted() -> None:
+    resolve = _names({"odd.example.com": ["not-an-address"]})
+
+    with pytest.raises(EndpointValidationError, match=r"odd\.example\.com is not one"):
+        check_endpoint_allowed("https://odd.example.com/v1", PUBLIC, resolve=resolve)
+
+
+def test_under_public_a_name_that_does_not_resolve_is_refused_in_words() -> None:
+    with pytest.raises(
+        EndpointValidationError, match="host name in the base URL could not be found"
+    ):
+        check_endpoint_allowed("https://typo.example.com/v1", PUBLIC, resolve=_names({}))
+
+
+def test_the_port_the_name_is_resolved_for_is_the_one_in_the_address() -> None:
+    asked: list[tuple[str, int]] = []
+
+    def resolve(host: str, port: int) -> list[str]:
+        asked.append((host, port))
+        return ["93.184.216.34"]
+
+    for url in ("https://a.example.com", "http://b.example.com", "http://c.example.com:11434/v1"):
+        check_endpoint_allowed(url, PUBLIC, resolve=resolve)
+
+    assert asked == [("a.example.com", 443), ("b.example.com", 80), ("c.example.com", 11434)]
+
+
+# ---------------------------------------------------------------- what an endpoint says back
+
+BODY = "x" * 400 + "SECRET-PAST-THE-LIMIT" + "y" * 5000
+
+
+@pytest.mark.parametrize("api_type", ["openai_compatible", "anthropic", "ollama"])
+@pytest.mark.parametrize("status", [200, 400, 401, 404, 429, 500, 502, 529])
+async def test_a_body_that_is_not_json_is_not_read_back_beyond_the_error_limit(
+    api_type: str, status: int
+) -> None:
+    client = build_client(
+        api_type,
+        base_url="http://models.example.com",
+        model="example-model",
+        api_key=KEY,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(status, text=f"<html>{BODY}</html>")
+        ),
+    )
+    request = LLMRequest(call_key="call", prompt="hi")
+
+    with pytest.raises(LLMError) as raised:
+        await client.complete(request)
+    with pytest.raises(LLMError) as streamed:
+        _ = [chunk async for chunk in client.stream(request)]
+
+    for failure in (raised.value, streamed.value):
+        assert "SECRET-PAST-THE-LIMIT" not in str(failure)
+        assert len(str(failure)) < MAX_ERROR_DETAIL + 200

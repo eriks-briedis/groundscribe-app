@@ -6,23 +6,36 @@ left over are paired by their text, which covers a document whose ids were
 assigned afresh (an import, a paste). A pair whose text differs is compared
 word by word.
 
+A block whose text is the same but whose type, heading level or nesting depth
+differs is ``changed`` with ``format_changed`` set; the diff as a whole says
+whether the two documents are ``identical`` and whether they differ in
+``only_formatting`` (marks, links, rules, list kinds and the like, which the
+blocks' text does not show).
+
 The cost is bounded. Above :data:`WORD_DIFF_MAX_CHARS` of text the comparison
-stops at whole blocks, and says so in ``granularity``.
+stops at whole blocks, and says so in ``granularity``. A pair of blocks too
+long to compare word by word within :data:`WORD_DIFF_BUDGET` is shown as one
+deletion and one insertion, and marked ``coarse``.
 """
 
 from __future__ import annotations
 
 import re
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from enum import StrEnum
 
-from groundscribe.document.canonical import Document
-from groundscribe.document.text import Block, blocks, count_words
+from groundscribe.document.canonical import Document, canonical_bytes
+from groundscribe.document.text import Block, blocks, count_words, text_block_nodes
 
 #: Combined text of both documents above which blocks are not compared word by word.
 WORD_DIFF_MAX_CHARS = 200_000
+
+#: The most pairs of tokens (old tokens times new tokens) that one pair of
+#: blocks may be compared over word by word. The matcher's time grows with that
+#: product, and holds the interpreter for all of it.
+WORD_DIFF_BUDGET = 1_000_000
 
 #: How many pairs of leftover blocks may be compared for similarity.
 SIMILARITY_MAX_PAIRS = 10_000
@@ -31,8 +44,10 @@ SIMILARITY_MAX_PAIRS = 10_000
 #: count as one block, edited.
 SIMILARITY_THRESHOLD = 0.6
 
-# A word, a run of whitespace, or one other character.
-_TOKEN = re.compile(r"\w+|\s+|[^\w\s]")
+# A word or one other character, with the whitespace after it; and whitespace
+# that opens the text. Whitespace on its own would be the most repeated token
+# of any text, which is what makes the matcher slow.
+_TOKEN = re.compile(r"\w+\s*|[^\w\s]\s*|\s+")
 # Spaces and full stops are in every block, so likeness is judged on words alone.
 _WORD = re.compile(r"\w+")
 
@@ -66,21 +81,43 @@ class Segment:
 
 @dataclass(frozen=True)
 class BlockDiff:
-    """One block of either document. ``block_id`` and ``block_type`` are the
-    newer document's, or the older one's for a block that was removed."""
+    """One block of either document.
+
+    ``block_id``, ``block_type``, ``level`` (a heading's) and ``depth`` are the
+    newer document's, or the older one's for a block that was removed.
+    ``format_changed``: its type, level or depth differs from the older
+    block's. ``coarse``: too long to compare by word, so the segments are the
+    whole old text and the whole new text.
+    """
 
     change: Change
     block_type: str
     block_id: str
+    level: int | None
+    depth: int
+    format_changed: bool
+    coarse: bool
     segments: tuple[Segment, ...]
 
 
 @dataclass(frozen=True)
 class DocumentDiff:
+    """``identical``: the two documents are the same bytes. ``only_formatting``:
+    they are not, and no block's text was added, removed, moved or edited."""
+
     granularity: Granularity
+    identical: bool
+    only_formatting: bool
     words_added: int
     words_removed: int
     blocks: tuple[BlockDiff, ...]
+
+
+@dataclass(frozen=True)
+class _Leveled(Block):
+    """A block with its heading level, which the document's text blocks do not carry."""
+
+    level: int | None
 
 
 def diff(old: Document, new: Document) -> DocumentDiff:
@@ -88,7 +125,7 @@ def diff(old: Document, new: Document) -> DocumentDiff:
 
     A removed block appears after the block it used to follow.
     """
-    before, after = blocks(old), blocks(new)
+    before, after = _leveled(old), _leveled(new)
     size = sum(len(block.text) for block in (*before, *after))
     granularity = Granularity.WORD if size <= WORD_DIFF_MAX_CHARS else Granularity.BLOCK
     pairs = _paired(before, after, by_similarity=granularity is Granularity.WORD)
@@ -104,15 +141,20 @@ def diff(old: Document, new: Document) -> DocumentDiff:
             entries.append(_matched(before[was], block, position in moved, granularity))
         entries.extend(_removed(before[index]) for index in removed_after.get(position, ()))
 
+    identical = canonical_bytes(old) == canonical_bytes(new)
     return DocumentDiff(
         granularity=granularity,
+        identical=identical,
+        only_formatting=not identical and all(_keeps_its_text(entry) for entry in entries),
         words_added=_words(entries, Op.INSERT),
         words_removed=_words(entries, Op.DELETE),
         blocks=tuple(entries),
     )
 
 
-def _paired(before: list[Block], after: list[Block], *, by_similarity: bool) -> dict[int, int]:
+def _paired(
+    before: list[_Leveled], after: list[_Leveled], *, by_similarity: bool
+) -> dict[int, int]:
     """Which block of ``before`` each block of ``after`` continues, by position."""
     pairs: dict[int, int] = {}
     position_of_id = {block.id: index for index, block in enumerate(before)}
@@ -154,6 +196,8 @@ def _closest(words: list[str], candidates: dict[int, list[str]]) -> int | None:
     matcher.set_seq2(words)
     best, best_ratio = None, SIMILARITY_THRESHOLD
     for index, candidate in candidates.items():
+        if len(candidate) * len(words) > WORD_DIFF_BUDGET:
+            continue
         matcher.set_seq1(candidate)
         # The cheap upper bounds first: most candidates are nothing alike.
         if matcher.real_quick_ratio() < best_ratio or matcher.quick_ratio() < best_ratio:
@@ -212,34 +256,82 @@ def _removed_by_anchor(
     return anchored
 
 
-def _added(block: Block) -> BlockDiff:
-    return BlockDiff(Change.ADDED, block.type, block.id, _whole(Op.INSERT, block.text))
+def _added(block: _Leveled) -> BlockDiff:
+    return BlockDiff(
+        Change.ADDED,
+        block.type,
+        block.id,
+        block.level,
+        block.depth,
+        format_changed=False,
+        coarse=False,
+        segments=_whole(Op.INSERT, block.text),
+    )
 
 
-def _removed(block: Block) -> BlockDiff:
-    return BlockDiff(Change.REMOVED, block.type, block.id, _whole(Op.DELETE, block.text))
+def _removed(block: _Leveled) -> BlockDiff:
+    return BlockDiff(
+        Change.REMOVED,
+        block.type,
+        block.id,
+        block.level,
+        block.depth,
+        format_changed=False,
+        coarse=False,
+        segments=_whole(Op.DELETE, block.text),
+    )
 
 
-def _matched(old: Block, new: Block, moved: bool, granularity: Granularity) -> BlockDiff:
+def _matched(old: _Leveled, new: _Leveled, moved: bool, granularity: Granularity) -> BlockDiff:
+    format_changed = (old.type, old.level, old.depth) != (new.type, new.level, new.depth)
     if moved:
         change = Change.MOVED
-    elif (old.text, old.type) == (new.text, new.type):
+    elif old.text == new.text and not format_changed:
         change = Change.UNCHANGED
     else:
         change = Change.CHANGED
-    return BlockDiff(change, new.type, new.id, _segments(old.text, new.text, granularity))
+    segments, coarse = _segments(old.text, new.text, granularity)
+    return BlockDiff(
+        change,
+        new.type,
+        new.id,
+        new.level,
+        new.depth,
+        format_changed=format_changed,
+        coarse=coarse,
+        segments=segments,
+    )
+
+
+def _keeps_its_text(entry: BlockDiff) -> bool:
+    """Whether the block is in place and its words are as they were."""
+    return entry.change in (Change.UNCHANGED, Change.CHANGED) and all(
+        segment.op is Op.EQUAL for segment in entry.segments
+    )
 
 
 def _whole(op: Op, text: str) -> tuple[Segment, ...]:
     return (Segment(op, text),) if text else ()
 
 
-def _segments(old: str, new: str, granularity: Granularity) -> tuple[Segment, ...]:
+def tokenise(text: str) -> list[str]:
+    """The words and marks of ``text``, each with the whitespace after it.
+
+    Joined, the tokens are ``text``.
+    """
+    return _TOKEN.findall(text)
+
+
+def _segments(old: str, new: str, granularity: Granularity) -> tuple[tuple[Segment, ...], bool]:
+    """How ``new`` differs from ``old``, and whether that is only the whole of each."""
     if old == new:
-        return _whole(Op.EQUAL, new)
+        return _whole(Op.EQUAL, new), False
+    whole = (*_whole(Op.DELETE, old), *_whole(Op.INSERT, new))
     if granularity is Granularity.BLOCK:
-        return (*_whole(Op.DELETE, old), *_whole(Op.INSERT, new))
-    old_tokens, new_tokens = _TOKEN.findall(old), _TOKEN.findall(new)
+        return whole, False
+    old_tokens, new_tokens = tokenise(old), tokenise(new)
+    if len(old_tokens) * len(new_tokens) > WORD_DIFF_BUDGET:
+        return whole, True
     matcher = SequenceMatcher(None, old_tokens, new_tokens, autojunk=False)
     pieces: list[Segment] = []
     for tag, old_from, old_to, new_from, new_to in matcher.get_opcodes():
@@ -248,39 +340,14 @@ def _segments(old: str, new: str, granularity: Granularity) -> tuple[Segment, ..
             continue
         pieces.extend(_whole(Op.DELETE, "".join(old_tokens[old_from:old_to])))
         pieces.extend(_whole(Op.INSERT, "".join(new_tokens[new_from:new_to])))
-    return _readable(pieces)
+    return tuple(pieces), False
 
 
-def _readable(pieces: list[Segment]) -> tuple[Segment, ...]:
-    """Merge neighbouring changes so a rewritten phrase reads as one change.
-
-    Two changed words with only a space between them would otherwise come out
-    as change, space, change. The space joins both sides instead, and within a
-    run of changes everything deleted comes before everything inserted.
-    """
-    merged: list[Segment] = []
-    deleted, inserted = "", ""
-
-    def flush() -> None:
-        nonlocal deleted, inserted
-        merged.extend((*_whole(Op.DELETE, deleted), *_whole(Op.INSERT, inserted)))
-        deleted, inserted = "", ""
-
-    for index, piece in enumerate(pieces):
-        if piece.op is Op.DELETE:
-            deleted += piece.text
-        elif piece.op is Op.INSERT:
-            inserted += piece.text
-        elif piece.text.isspace() and 0 < index < len(pieces) - 1:
-            # Opcodes alternate, so an equal piece inside the list has a change
-            # on both sides.
-            deleted += piece.text
-            inserted += piece.text
-        else:
-            flush()
-            merged.append(piece)
-    flush()
-    return tuple(merged)
+def _leveled(document: Document) -> list[_Leveled]:
+    return [
+        _Leveled(**asdict(block), level=node["attrs"].get("level"))
+        for block, (node, _depth) in zip(blocks(document), text_block_nodes(document), strict=True)
+    ]
 
 
 def _words(entries: list[BlockDiff], op: Op) -> int:
@@ -295,6 +362,7 @@ def _words(entries: list[BlockDiff], op: Op) -> int:
 __all__ = [
     "SIMILARITY_MAX_PAIRS",
     "SIMILARITY_THRESHOLD",
+    "WORD_DIFF_BUDGET",
     "WORD_DIFF_MAX_CHARS",
     "BlockDiff",
     "Change",
@@ -303,4 +371,5 @@ __all__ = [
     "Op",
     "Segment",
     "diff",
+    "tokenise",
 ]

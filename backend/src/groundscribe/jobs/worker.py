@@ -18,6 +18,13 @@ anything that must stay responsive: ``groundscribe worker run`` gives it the
 process's loop, and a server runs it through :class:`WorkerThread`, on a loop
 and a thread of its own.
 
+**A job that fails for good can say so to what it was about.** A kind may
+register a failure hook: it runs, in a transaction of its own, once a job of
+that kind has used its last attempt, so the thing the job was working on (a
+source revision that says "processing") does not wait for ever for a result
+that will not come. A hook that raises is logged and changes nothing about the
+job.
+
 **Handlers should not block that loop for long.** The heartbeat that keeps a
 running job's lease alive is a task on it; slow synchronous work belongs in
 ``asyncio.to_thread``.
@@ -41,6 +48,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.db import TransactionFactory
 from groundscribe.jobs import schemas
+from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import DEFAULT_LEASE, JobQueue
 from groundscribe.observability.logging import Correlation, event_logger
@@ -53,6 +61,9 @@ DEFAULT_HEARTBEAT_SECONDS = 30.0
 DEFAULT_RECOVER_SECONDS = 60.0
 
 Sleeper = Callable[[float], Awaitable[None]]
+
+#: Told that a job failed for good, with the session of its own transaction.
+FailureHook = Callable[[Session, schemas.Job], None]
 
 
 class UnknownJobKind(Exception):
@@ -120,6 +131,7 @@ class Worker:
         *,
         transaction: TransactionFactory,
         handlers: Mapping[str, JobHandler],
+        on_failed: Mapping[str, FailureHook] | None = None,
         worker_id: str = "worker",
         lease: timedelta = DEFAULT_LEASE,
         heartbeat_seconds: float = DEFAULT_HEARTBEAT_SECONDS,
@@ -128,6 +140,7 @@ class Worker:
     ) -> None:
         self._transaction = transaction
         self._handlers = dict(handlers)
+        self._on_failed = dict(on_failed or {})
         self.worker_id = worker_id
         self._lease = lease
         self._heartbeat_seconds = heartbeat_seconds
@@ -152,6 +165,8 @@ class Worker:
             reclaimed = tuple(schemas.Job.model_validate(job) for job in lost)
         for job in reclaimed:
             self._emit(job, "job.reclaimed", level=logging.WARNING, error_type=job.error_type)
+            if job.status is JobStatus.FAILED:
+                self._tell_failed_for_good(job)
         return reclaimed
 
     # ------------------------------------------------------------------
@@ -294,7 +309,24 @@ class Worker:
             held = queue.fail(job.id, worker_id=self.worker_id, **detail)
             if held:
                 queue.append_event(job.id, "job.failed", detail)
+            for_good = held and session.get_one(Job, job.id).status is JobStatus.FAILED
         self._log_outcome(job, "job.failed", held, level=logging.ERROR, **detail)
+        if for_good:
+            self._tell_failed_for_good(job)
+
+    def _tell_failed_for_good(self, job: schemas.Job) -> None:
+        hook = self._on_failed.get(job.kind)
+        if hook is None:
+            return
+        try:
+            with self._transaction() as session:
+                hook(session, schemas.Job.model_validate(session.get_one(Job, job.id)))
+        except Exception as exc:
+            # The job is already failed, and whatever the hook would have done
+            # is left undone: no reason to stop the worker.
+            self._log.error(
+                "job.failure_hook_failed", _correlation(job), kind=job.kind, exception=exc
+            )
 
     def _release(self, job: schemas.Job) -> None:
         with self._transaction() as session:
@@ -394,6 +426,7 @@ class WorkerThread:
 __all__ = [
     "DEFAULT_HEARTBEAT_SECONDS",
     "DEFAULT_RECOVER_SECONDS",
+    "FailureHook",
     "JobContext",
     "JobHandler",
     "JobOutcome",

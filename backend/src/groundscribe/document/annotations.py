@@ -1,8 +1,9 @@
 """Listing the claims and comments marked in a document.
 
 A port of ``extractAnnotations`` in ``frontend/src/editor/anchors.ts``, which is
-the reference: the two must agree on every document, and the shared fixtures in
-``backend/tests/fixtures/documents`` hold them to it.
+the reference: the two must agree on every document. The same fixture files in
+``backend/tests/fixtures/documents`` are read by the backend tests and by a web
+test (``frontend/src/editor/fixtures.test.ts``), which holds them to it.
 """
 
 from __future__ import annotations

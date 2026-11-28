@@ -161,8 +161,8 @@ def _insert_project_with_a_revision(connection: Connection, project_id: str) -> 
     connection.execute(
         text(
             "INSERT INTO projects (id, user_id, title, title_is_custom, created_at, updated_at, "
-            f"last_opened_at, document_etag) VALUES ('{project_id}', 'writer', 'Article', 0, "
-            f"{_AT}, {_AT}, {_AT}, 'etag')"
+            f"document_etag) VALUES ('{project_id}', 'writer', 'Article', 0, "
+            f"{_AT}, {_AT}, 'etag')"
         )
     )
     connection.execute(

@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import itertools
 import random
+import time
 
 import pytest
 
-from document_helpers import block_id, doc, heading, paragraph
+from document_helpers import block_id, doc, heading, paragraph, text
 from groundscribe.document import Document, blocks
 from groundscribe.document import diff as diff_module
-from groundscribe.document.diff import BlockDiff, Change, DocumentDiff, Granularity, Op, diff
+from groundscribe.document.diff import (
+    WORD_DIFF_BUDGET,
+    BlockDiff,
+    Change,
+    DocumentDiff,
+    Granularity,
+    Op,
+    diff,
+    tokenise,
+)
 
 WORDS = ("alpha", "beta", "gamma", "delta", "six", "ten", "tests", "passed", "failed", "the")
 
@@ -52,9 +62,9 @@ def test_an_edited_block_is_changed_with_the_words_that_differ() -> None:
     )
     assert _segments(block) == [
         ("equal", "We moved the suite. "),
-        ("delete", "6"),
-        ("insert", "9"),
-        ("equal", " of 10 tests passed."),
+        ("delete", "6 "),
+        ("insert", "9 "),
+        ("equal", "of 10 tests passed."),
     ]
 
 
@@ -66,9 +76,9 @@ def test_a_rewritten_phrase_reads_as_one_change_not_word_space_word() -> None:
 
     assert _segments(block) == [
         ("equal", "a "),
-        ("delete", "decent first result"),
-        ("insert", "truly awful outcome"),
-        ("equal", " today"),
+        ("delete", "decent first result "),
+        ("insert", "truly awful outcome "),
+        ("equal", "today"),
     ]
 
 
@@ -81,8 +91,9 @@ def test_inserted_and_deleted_words_keep_their_spacing() -> None:
     assert _segments(block) == [
         ("equal", "The reranker was "),
         ("insert", "switched "),
-        ("equal", "off for this"),
-        ("delete", " run"),
+        ("equal", "off for "),
+        ("delete", "this run"),
+        ("insert", "this"),
         ("equal", "."),
     ]
 
@@ -152,9 +163,9 @@ def test_a_block_moved_and_edited_is_moved_with_its_edit_in_the_segments() -> No
     assert found.blocks[0].change is Change.MOVED
     assert _segments(found.blocks[0]) == [
         ("equal", "the "),
-        ("delete", "third"),
-        ("insert", "last"),
-        ("equal", " point"),
+        ("delete", "third "),
+        ("insert", "last "),
+        ("equal", "point"),
     ]
 
 
@@ -209,7 +220,7 @@ def test_an_edited_block_under_a_new_id_is_paired_by_likeness() -> None:
         ("changed", block_id(12)),
         ("added", block_id(13)),
     ]
-    assert ("delete", "200") in _segments(found.blocks[1])
+    assert ("delete", "200 ") in _segments(found.blocks[1])
     assert (found.words_added, found.words_removed) == (9, 2)
 
 
@@ -312,3 +323,246 @@ def test_on_any_pair_of_documents_the_segments_rebuild_both_texts() -> None:
 
 def _is_old(block: BlockDiff) -> bool:
     return block.change is not Change.ADDED
+
+
+# ---------------------------------------------------------------- bounded cost
+
+
+def _long_paragraph(number: int, words: int, *, every: int | None = None) -> dict[str, object]:
+    """``words`` distinct words; with ``every``, each that-numbered word is replaced."""
+    return paragraph(
+        number,
+        " ".join(
+            f"edit{index}" if every and index % every == 0 else f"word{index}"
+            for index in range(words)
+        ),
+    )
+
+
+def test_a_two_thousand_word_paragraph_with_many_edits_is_compared_at_once_and_coarsely() -> None:
+    old = doc(_long_paragraph(1, 2000))
+    new = doc(_long_paragraph(1, 2000, every=7))
+
+    started = time.perf_counter()
+    found = diff(old, new)
+    elapsed = time.perf_counter() - started
+
+    (block,) = found.blocks
+    assert elapsed < 1
+    assert (block.change, block.coarse) == (Change.CHANGED, True)
+    assert [segment.op for segment in block.segments] == [Op.DELETE, Op.INSERT]
+    assert _side(block, Op.INSERT) == blocks(old)[0].text
+    assert _side(block, Op.DELETE) == blocks(new)[0].text
+    assert (found.words_added, found.words_removed) == (2000, 2000)
+
+
+def test_a_six_hundred_word_paragraph_with_a_dozen_edits_is_still_compared_by_word() -> None:
+    old = doc(_long_paragraph(1, 600))
+    new = doc(_long_paragraph(1, 600, every=50))
+
+    (block,) = diff(old, new).blocks
+
+    assert block.coarse is False
+    assert [segment.op for segment in block.segments].count(Op.INSERT) == 12
+    assert _side(block, Op.INSERT) == blocks(old)[0].text
+
+
+def test_the_budget_is_on_the_product_of_the_two_token_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = doc(paragraph(1, "one two three"))
+    new = doc(paragraph(1, "one two four"))
+    monkeypatch.setattr(diff_module, "WORD_DIFF_BUDGET", 9)
+    assert diff(old, new).blocks[0].coarse is False
+
+    monkeypatch.setattr(diff_module, "WORD_DIFF_BUDGET", 8)
+    assert diff(old, new).blocks[0].coarse is True
+
+
+def test_the_budget_is_a_million_token_pairs() -> None:
+    assert WORD_DIFF_BUDGET == 1_000_000
+
+
+def test_blocks_too_big_to_compare_are_not_matched_by_likeness(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = doc(paragraph(1, "The suite counted the easy wins and hid four failures."))
+    new = doc(paragraph(2, "The suite counted the easy wins and hid five failures."))
+    monkeypatch.setattr(diff_module, "WORD_DIFF_BUDGET", 10)
+
+    assert _shape(diff(old, new)) == [("removed", block_id(1)), ("added", block_id(2))]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "",
+        "plain words here",
+        "  leading and trailing  ",
+        "tabs\tand\nnewlines \n\n and \u00a0no-break",
+        "punctuation, (like) this -- and... that!",
+        "naïve café 数据 \U0001d518nicode",
+    ],
+)
+def test_joined_tokens_are_the_text_and_whitespace_follows_its_word(words: str) -> None:
+    pieces = tokenise(words)
+
+    assert "".join(pieces) == words
+    assert all(not piece[0].isspace() for piece in pieces[1:])
+
+
+def test_repeated_spaces_are_not_a_token_of_their_own() -> None:
+    assert tokenise("a b  c") == ["a ", "b  ", "c"]
+
+
+# ---------------------------------------------------------------- formatting and structure
+
+
+def _kinds_of(found: DocumentDiff) -> list[tuple[str, bool]]:
+    return [(block.change.value, block.format_changed) for block in found.blocks]
+
+
+def _with_marks(number: int, content: str, *marks: dict[str, object]) -> dict[str, object]:
+    return paragraph(number, text(content, *marks))
+
+
+def test_a_new_heading_level_is_a_format_change_and_carries_the_levels() -> None:
+    old = doc(heading(1, "Results", level=2))
+    new = doc(heading(1, "Results", level=3))
+
+    found = diff(old, new)
+
+    (block,) = found.blocks
+    assert (block.change, block.format_changed, block.level, block.depth) == (
+        Change.CHANGED,
+        True,
+        3,
+        0,
+    )
+    assert _segments(block) == [("equal", "Results")]
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_a_paragraph_wrapped_in_a_quotation_is_a_format_change_by_depth() -> None:
+    old = doc(paragraph(1, "Quote me."))
+    new = doc({"type": "blockquote", "content": [paragraph(1, "Quote me.")]})
+
+    found = diff(old, new)
+
+    (block,) = found.blocks
+    assert (block.change, block.format_changed, block.level, block.depth) == (
+        Change.CHANGED,
+        True,
+        None,
+        1,
+    )
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_a_list_made_deeper_is_a_format_change() -> None:
+    def item(number: int, *children: dict[str, object]) -> dict[str, object]:
+        return {"type": "listItem", "content": [paragraph(number, f"Item {number}"), *children]}
+
+    old = doc({"type": "bulletList", "content": [item(1), item(2)]})
+    new = doc(
+        {"type": "bulletList", "content": [item(1, {"type": "bulletList", "content": [item(2)]})]}
+    )
+
+    found = diff(old, new)
+
+    assert _kinds_of(found) == [("unchanged", False), ("changed", True)]
+    assert [block.depth for block in found.blocks] == [2, 4]
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_a_removed_heading_keeps_the_older_levels() -> None:
+    old = doc(heading(1, "Gone", level=2), paragraph(2, "Stays."))
+    new = doc(paragraph(2, "Stays."))
+
+    removed = diff(old, new).blocks[0]
+
+    assert (removed.change, removed.level, removed.format_changed) == (Change.REMOVED, 2, False)
+
+
+@pytest.mark.parametrize(
+    ("old_marks", "new_marks"),
+    [
+        ([], [{"type": "bold"}]),
+        ([{"type": "bold"}], [{"type": "italic"}]),
+        (
+            [{"type": "link", "attrs": {"href": "https://example.com/a"}}],
+            [{"type": "link", "attrs": {"href": "https://example.com/b"}}],
+        ),
+    ],
+    ids=["bold", "italic-for-bold", "link-target"],
+)
+def test_a_mark_changed_on_the_same_text_is_only_formatting(
+    old_marks: list[dict[str, object]], new_marks: list[dict[str, object]]
+) -> None:
+    old = doc(_with_marks(1, "Read the docs.", *old_marks))
+    new = doc(_with_marks(1, "Read the docs.", *new_marks))
+
+    found = diff(old, new)
+
+    assert _kinds_of(found) == [("unchanged", False)]
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_a_horizontal_rule_added_is_only_formatting() -> None:
+    old = doc(paragraph(1, "Above."), paragraph(2, "Below."))
+    new = doc(paragraph(1, "Above."), {"type": "horizontalRule"}, paragraph(2, "Below."))
+
+    found = diff(old, new)
+
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_a_list_changed_from_bullets_to_numbers_is_only_formatting() -> None:
+    def items(kind: str) -> dict[str, object]:
+        content = [{"type": "listItem", "content": [paragraph(1, "First step.")]}]
+        return {"type": kind, "content": content}
+
+    found = diff(doc(items("bulletList")), doc(items("orderedList")))
+
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_identical_documents_are_identical_and_not_only_formatting() -> None:
+    document = doc(heading(1, "Title"), paragraph(2, "Body text."))
+
+    found = diff(document, doc(heading(1, "Title"), paragraph(2, "Body text.")))
+
+    assert (found.identical, found.only_formatting) == (True, False)
+
+
+def test_a_text_edit_is_neither_identical_nor_only_formatting() -> None:
+    found = diff(doc(paragraph(1, "6 of 10.")), doc(paragraph(1, "9 of 10.")))
+
+    assert (found.identical, found.only_formatting) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        doc(paragraph(1, "Same."), paragraph(2, "Extra.")),
+        doc(),
+    ],
+    ids=["a block added", "a block removed"],
+)
+def test_an_added_or_removed_block_is_not_only_formatting(new: Document) -> None:
+    found = diff(doc(paragraph(1, "Same.")), new)
+
+    assert found.only_formatting is False
+
+
+def test_a_moved_block_is_not_only_formatting() -> None:
+    old = doc(paragraph(1, "one"), paragraph(2, "two"), paragraph(3, "three"))
+    new = doc(paragraph(3, "three"), paragraph(1, "one"), paragraph(2, "two"))
+
+    assert diff(old, new).only_formatting is False
+
+
+def test_a_text_edit_together_with_a_format_change_is_not_only_formatting() -> None:
+    found = diff(doc(paragraph(1, "6 of 10.")), doc(heading(1, "9 of 10.", level=2)))
+
+    assert (found.blocks[0].format_changed, found.only_formatting) == (True, False)

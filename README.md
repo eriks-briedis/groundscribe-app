@@ -13,21 +13,23 @@ Source links and automated checks help you inspect a draft. They are not a
 guarantee that it is true.
 
 > **Status: under construction.** The paragraphs above describe where the
-> project is going, not what it does today. What works today:
+> project is going, not what it does today. What exists now:
 >
-> - **Accounts**, in the web app: first-run setup, sign-in and sign-out,
->   one-time setup and reset links, changing a password, a person's own
->   sessions, and administrator-managed accounts, with per-user ownership
+> - **Accounts and sign-in**, in the web app: first-run setup, sign-in and
+>   sign-out, one-time setup and reset links, changing a password, a person's
+>   own sessions, and administrator-managed accounts, with per-user ownership
 >   enforced on the server.
-> - **Projects, documents and version history**, in the API: create, save,
->   autosave, name, compare and restore. The editor screens that use them are
->   being built.
+> - **Projects**, in the web app: create, list, rename and delete.
+> - **The editor**, with autosave, version history (name, compare, restore)
+>   and Markdown export.
+> - **Sources**, at the API level: upload, text extraction and search. Their
+>   screen is being built.
+> - **Model clients and the connection test** exist in the code, but a model
+>   cannot be configured from the application yet.
 >
-> Planned, and not usable yet: model connections, uploading sources, drafting
-> with a model, claim checking against sources, comments for the model, and
-> export. The code for calling a model and recording what it answered exists,
-> but nothing in the application reaches it yet. The full list is in
-> [`app-description.md`](app-description.md); this file is updated as each
+> Planned, and not usable yet: configuring a model, drafting with a model,
+> claim checking against sources and comments for the model. The full list is
+> in [`app-description.md`](app-description.md); this file is updated as each
 > feature lands.
 >
 > A licence has not been chosen yet.
@@ -86,6 +88,10 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 
 - [Installation](docs/installation.md): running it, backup, upgrades, HTTPS, PostgreSQL, settings.
 - [Architecture](docs/architecture.md): how the parts fit together.
+- [API](docs/api.md): a tour of the HTTP routes.
+- [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
+- [Sources](docs/sources.md): what can be added, how it is read, and the limits.
+- [Model connections](docs/models.md): the model layer and the connection test.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
 - [Product description](app-description.md): what the application must do.

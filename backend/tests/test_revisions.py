@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import Any
 
 import pytest
+from sqlalchemy import Select, event
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import ORMExecuteState
 
-from account_helpers import Browser, SteppedClock
+from account_helpers import Browser, SteppedClock, add_user
 from document_helpers import block_id, doc, heading, paragraph
+from groundscribe.app.runtime import Runtime
 from groundscribe.document import Document
+from groundscribe.projects.content import prepare
+from groundscribe.projects.library import ProjectLibrary
+from groundscribe.projects.models import Project
+from groundscribe.projects.revisions import RevisionLog
+from groundscribe.projects.saving import DocumentSaver
 from project_helpers import create_project, open_document, revisions, saved
 
 ORIGINAL = doc(
@@ -21,6 +32,7 @@ EDITED = doc(
     paragraph(2, "We moved the suite. 9 of 10 tests passed."),
     paragraph(3, "The reranker was switched off for this run."),
 )
+OTHER = doc(heading(1, "Notes on a failed retrieval eval"), paragraph(2, "Typed afterwards."))
 
 
 @pytest.fixture
@@ -170,7 +182,7 @@ def test_restoring_adds_a_new_head_with_the_old_document_and_keeps_history(
 
     assert response.status_code == 200
     restored = response.json()
-    assert set(restored) == {"etag", "revision", "document"}
+    assert set(restored) == {"etag", "revision", "document", "project"}
     assert restored["document"] == ORIGINAL
     assert restored["revision"]["ordinal"] == 3
     assert (restored["revision"]["kind"], restored["revision"]["summary"]) == (
@@ -253,13 +265,50 @@ def test_a_revision_is_compared_with_the_head_unless_told_otherwise(
 ) -> None:
     found = _diff(writer, project_id, 1)
 
-    assert set(found) == {"revision", "against", "granularity", "summary", "blocks"}
+    assert set(found) == {
+        "revision",
+        "against",
+        "granularity",
+        "identical",
+        "only_formatting",
+        "summary",
+        "blocks",
+    }
+    assert (found["identical"], found["only_formatting"]) == (False, False)
     assert (found["revision"]["ordinal"], found["against"]["ordinal"]) == (1, 2)
     assert found["against"]["is_head"] is True
     assert found["granularity"] == "word"
     assert found["summary"] == {"words_added": 1, "words_removed": 1}
     assert _diff(writer, project_id, 1, against="head") == found
     assert _diff(writer, project_id, 1, against=2) == found
+
+
+def test_a_revision_compared_with_itself_is_identical(writer: Browser, project_id: str) -> None:
+    found = _diff(writer, project_id, 2, against=2)
+
+    assert (found["identical"], found["only_formatting"]) == (True, False)
+    assert {block["change"] for block in found["blocks"]} == {"unchanged"}
+
+
+def test_a_heading_level_that_changed_alone_is_reported_as_only_formatting(
+    writer: Browser, project_id: str
+) -> None:
+    etag = _etag(writer, project_id)
+    releveled = doc(
+        heading(1, "Notes on a failed retrieval eval", level=2),
+        EDITED["content"][1],
+        EDITED["content"][2],
+    )
+    saved(writer, project_id, releveled, etag, checkpoint=True)
+
+    found = _diff(writer, project_id, 2)
+
+    assert (found["identical"], found["only_formatting"]) == (False, True)
+    assert [(b["change"], b["format_changed"], b["level"]) for b in found["blocks"]] == [
+        ("changed", True, 2),
+        ("unchanged", False, None),
+        ("unchanged", False, None),
+    ]
 
 
 def test_an_edit_is_a_changed_block_with_word_level_segments(
@@ -271,17 +320,25 @@ def test_an_edit_is_a_changed_block_with_word_level_segments(
         "change": "unchanged",
         "block_type": "heading",
         "block_id": block_id(1),
+        "level": 1,
+        "depth": 0,
+        "format_changed": False,
+        "coarse": False,
         "segments": [{"op": "equal", "text": "Notes on a failed retrieval eval"}],
     }
     assert edited == {
         "change": "changed",
         "block_type": "paragraph",
         "block_id": block_id(2),
+        "level": None,
+        "depth": 0,
+        "format_changed": False,
+        "coarse": False,
         "segments": [
             {"op": "equal", "text": "We moved the suite. "},
-            {"op": "delete", "text": "6"},
-            {"op": "insert", "text": "9"},
-            {"op": "equal", "text": " of 10 tests passed."},
+            {"op": "delete", "text": "6 "},
+            {"op": "insert", "text": "9 "},
+            {"op": "equal", "text": "of 10 tests passed."},
         ],
     }
     assert untouched["change"] == "unchanged"
@@ -293,8 +350,8 @@ def test_comparing_the_other_way_round_swaps_inserts_and_deletes(
     found = _diff(writer, project_id, 2, against=1)
 
     assert (found["revision"]["ordinal"], found["against"]["ordinal"]) == (2, 1)
-    assert {"op": "delete", "text": "9"} in found["blocks"][1]["segments"]
-    assert {"op": "insert", "text": "6"} in found["blocks"][1]["segments"]
+    assert {"op": "delete", "text": "9 "} in found["blocks"][1]["segments"]
+    assert {"op": "insert", "text": "6 "} in found["blocks"][1]["segments"]
 
 
 def test_inserted_deleted_and_moved_blocks_are_told_apart(writer: Browser) -> None:
@@ -339,3 +396,89 @@ def test_comparing_with_a_revision_that_does_not_exist_is_not_found(
     response = writer.get(f"/projects/{project_id}/revisions/1/diff", params={"against": 9})
 
     assert (response.status_code, response.json()) == (404, {"detail": "No such revision."})
+
+
+# ---------------------------------------------------------------- naming and saving at once
+
+
+def _project_with_young_autosave(runtime: Runtime) -> tuple[str, str]:
+    """A project whose head is an unnamed autosave: the one a save would replace."""
+    with runtime.transaction() as session:
+        owner = add_user(session, "writer")
+        log = RevisionLog(session, runtime.blobs)
+        project = ProjectLibrary(session, log, clock=runtime.clock).create(
+            owner, title=None, prepared=prepare(ORIGINAL)
+        )
+        project_id, base = project.id, project.document_etag
+    with runtime.transaction() as session:
+        log = RevisionLog(session, runtime.blobs)
+        DocumentSaver(session, log, clock=runtime.clock).save(
+            session.get_one(Project, project_id), prepare(EDITED), base_etag=base
+        )
+    return project_id, prepare(EDITED).etag
+
+
+def test_naming_takes_the_project_lock_before_it_reads_the_revision(runtime: Runtime) -> None:
+    """On PostgreSQL the lock is what keeps a save from replacing a head while it is named."""
+    project_id, _ = _project_with_young_autosave(runtime)
+    seen: list[str] = []
+
+    def record(state: ORMExecuteState) -> None:
+        if isinstance(state.statement, Select):
+            sql = str(
+                state.statement.compile(dialect=make_url("postgresql+psycopg://").get_dialect()())
+            )
+            seen.append(
+                "lock" if "FOR UPDATE" in sql else "revisions" if "revisions" in sql else ""
+            )
+
+    with runtime.transaction() as session:
+        event.listen(session, "do_orm_execute", record)
+        project = session.get_one(Project, project_id)
+        RevisionLog(session, runtime.blobs).name(project, 2, "Good version")
+
+    assert seen.index("lock") < seen.index("revisions")
+
+
+def test_naming_a_head_and_saving_over_it_at_once_end_in_one_of_two_orders(
+    runtime: Runtime,
+) -> None:
+    """Whichever gets the lock first: the name stays on the text it was given on.
+
+    SQLite serialises every writer, so this shows the outcomes and not the race
+    itself; the race exists only where writers do not exclude each other.
+    """
+    project_id, base = _project_with_young_autosave(runtime)
+    naming_holds_the_lock, naming_may_commit = threading.Event(), threading.Event()
+
+    def name_it() -> None:
+        with runtime.transaction() as session:
+            project = session.get_one(Project, project_id)
+            RevisionLog(session, runtime.blobs).name(project, 2, "Good version")
+            naming_holds_the_lock.set()
+            naming_may_commit.wait(timeout=10)
+
+    def save_over_it() -> None:
+        with runtime.transaction() as session:
+            project = session.get_one(Project, project_id)
+            log = RevisionLog(session, runtime.blobs)
+            DocumentSaver(session, log, clock=runtime.clock).save(
+                project, prepare(OTHER), base_etag=base
+            )
+
+    namer = threading.Thread(target=name_it)
+    saver = threading.Thread(target=save_over_it)
+    namer.start()
+    assert naming_holds_the_lock.wait(timeout=10)
+    saver.start()
+    time.sleep(0.3)
+    naming_may_commit.set()
+    namer.join(timeout=20)
+    saver.join(timeout=20)
+
+    with runtime.read_transaction() as session:
+        log = RevisionLog(session, runtime.blobs)
+        project = session.get_one(Project, project_id)
+        named = log.get(project, 2)
+        assert (named.name, log.document(named)) == ("Good version", EDITED)
+        assert [r.ordinal for r in log.newest_first(project)] == [3, 2, 1]

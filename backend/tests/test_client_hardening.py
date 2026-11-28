@@ -339,8 +339,9 @@ async def test_an_endpoint_without_stream_options_streams_without_usage() -> Non
     chunks = [chunk async for chunk in client.stream(_request())]
     again = [chunk async for chunk in client.stream(_request())]
 
-    assert [chunk.text for chunk in chunks] == ["ready"]
-    assert [chunk.text for chunk in again] == ["ready"]
+    assert "".join(chunk.text for chunk in chunks) == "ready"
+    assert "".join(chunk.text for chunk in again) == "ready"
+    assert chunks[-1].usage is None
     assert "stream_options" in script.bodies[0]
     assert "stream_options" not in script.bodies[1]
     assert "stream_options" not in script.bodies[2]
@@ -359,7 +360,7 @@ async def test_both_adaptations_can_be_needed_by_one_stream() -> None:
 
     chunks = [chunk async for chunk in client.stream(_request(max_output_tokens=8))]
 
-    assert [chunk.text for chunk in chunks] == ["ready"]
+    assert "".join(chunk.text for chunk in chunks) == "ready"
     assert len(script.requests) == 3
     assert script.bodies[2]["max_tokens"] == 8
     assert len(client.compatibility_notes) == 2
@@ -440,7 +441,7 @@ async def test_a_stream_frame_that_is_not_an_object_is_skipped() -> None:
 
     chunks = [c async for c in _openai(Script(httpx.Response(200, text=frames))).stream(_request())]
 
-    assert [chunk.text for chunk in chunks] == ["ok"]
+    assert [chunk.text for chunk in chunks if chunk.text] == ["ok"]
     assert chunks[0].usage is None
 
 

@@ -11,7 +11,12 @@ exists. A client is built from what a person entered by
 from __future__ import annotations
 
 from groundscribe.llm.capabilities import ModelLister
-from groundscribe.llm.endpoint import EndpointValidationError, validate_base_url
+from groundscribe.llm.endpoint import (
+    EndpointPolicy,
+    EndpointValidationError,
+    check_endpoint_allowed,
+    validate_base_url,
+)
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
     LLMAuthenticationError,
@@ -41,6 +46,7 @@ from groundscribe.llm.target import ModelTarget
 
 __all__ = [
     "ApiType",
+    "EndpointPolicy",
     "EndpointValidationError",
     "LLMAuthenticationError",
     "LLMClient",
@@ -65,5 +71,6 @@ __all__ = [
     "StructuredOutputMode",
     "TokenUsage",
     "build_client",
+    "check_endpoint_allowed",
     "validate_base_url",
 ]

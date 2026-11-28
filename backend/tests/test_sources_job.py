@@ -7,10 +7,10 @@ import threading
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.engine import Engine
 
-from account_helpers import Browser
+from account_helpers import Browser, SteppedClock
 from groundscribe.app import bootstrap
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
@@ -20,6 +20,7 @@ from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import Worker
 from groundscribe.projects.models import Project
 from groundscribe.sources.extract.result import Extraction
+from groundscribe.sources.extraction_job import fail_extraction
 from groundscribe.sources.formats import extract as real_extract
 from groundscribe.sources.library import SourceLibrary
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
@@ -354,6 +355,94 @@ async def test_no_transaction_is_held_and_the_loop_is_free_while_a_file_is_read(
     assert sources(writer, project["id"])[0]["revision"]["status"] == "ready"
 
 
+# ---------------------------------------------------------------- a job that fails for good
+
+TRY_AGAIN = "The file could not be processed. Try again."
+
+
+def _break_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fall_over(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("the database fell over")
+
+    monkeypatch.setattr("groundscribe.sources.extraction_job._record", fall_over)
+
+
+async def test_a_revision_whose_job_fails_on_every_attempt_is_failed_and_can_be_retried(
+    writer: Browser, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+    with monkeypatch.context() as broken:
+        _break_writing(broken)
+        await _run(runtime)
+
+    revision = _revision(runtime, added["id"])
+    assert _job(runtime, job_id).status is JobStatus.FAILED
+    assert (revision.status.value, revision.status_detail, revision.job_id) == (
+        "failed",
+        TRY_AGAIN,
+        None,
+    )
+    retried = writer.post(f"/projects/{project['id']}/sources/{added['id']}/retry")
+    await _run(runtime)
+    assert retried.status_code == 200
+    assert _revision(runtime, added["id"]).status.value == "ready"
+
+
+async def test_a_revision_stays_processing_while_its_job_has_attempts_left(
+    writer: Browser, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+    _break_writing(monkeypatch)
+
+    await extraction_worker(runtime).run_once()
+
+    assert _job(runtime, job_id).status is JobStatus.PENDING
+    assert _revision(runtime, added["id"]).status.value == "processing"
+
+
+async def test_a_revision_whose_worker_vanished_on_the_last_attempt_is_failed(
+    writer: Browser, runtime: Runtime, clock: SteppedClock
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+    worker = extraction_worker(runtime, clock=clock)
+    for _ in range(3):
+        with runtime.transaction() as session:
+            JobQueue(session, clock=clock).claim(worker_id="dead-worker")
+        clock.advance(hours=1)
+        worker.recover()
+
+    assert _job(runtime, job_id).status is JobStatus.FAILED
+    revision = _revision(runtime, added["id"])
+    assert (revision.status.value, revision.status_detail, revision.job_id) == (
+        "failed",
+        TRY_AGAIN,
+        None,
+    )
+
+
+async def test_a_failed_job_does_not_touch_a_revision_that_has_a_newer_job(
+    writer: Browser, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    first_job = _revision(runtime, added["id"]).job_id or ""
+    with runtime.transaction() as session:
+        session.get_one(SourceRevision, _revision(runtime, added["id"]).id).job_id = "newer-job"
+    _break_writing(monkeypatch)
+
+    await _run(runtime)
+
+    assert _job(runtime, first_job).status is JobStatus.FAILED
+    revision = _revision(runtime, added["id"])
+    assert (revision.status.value, revision.job_id) == ("processing", "newer-job")
+
+
 # ---------------------------------------------------------------- retrying
 
 
@@ -399,6 +488,41 @@ async def test_a_file_that_was_read_or_is_being_read_is_not_retried(
     assert _count(runtime, Job) == 1
 
 
+async def test_a_revision_stuck_processing_behind_a_finished_job_is_retried(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+    with runtime.transaction() as session:
+        job = session.get_one(Job, job_id)
+        job.status, job.active_key = JobStatus.FAILED, None
+
+    retried = writer.post(f"/projects/{project['id']}/sources/{added['id']}/retry")
+    await _run(runtime)
+
+    assert retried.status_code == 200
+    assert retried.json()["revision"]["job_id"] != job_id
+    assert _revision(runtime, added["id"]).status.value == "ready"
+
+
+async def test_a_revision_stuck_processing_whose_job_is_gone_is_retried(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+    with runtime.transaction() as session:
+        session.execute(delete(JobEvent).where(JobEvent.job_id == job_id))
+        session.execute(delete(Job).where(Job.id == job_id))
+
+    retried = writer.post(f"/projects/{project['id']}/sources/{added['id']}/retry")
+    await _run(runtime)
+
+    assert retried.status_code == 200
+    assert _revision(runtime, added["id"]).status.value == "ready"
+
+
 async def test_only_the_current_revision_is_retried(writer: Browser, runtime: Runtime) -> None:
     project = create_project(writer)
     added = uploaded(writer, project["id"], "whiteboard-photo.png", b"\x89PNG")
@@ -420,6 +544,14 @@ async def test_the_process_runs_the_job_against_its_own_storage(
     monkeypatch.setattr(bootstrap, "build_runtime", lambda: runtime)
     project = create_project(writer)
     added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
-    await Worker(transaction=runtime.transaction, handlers=bootstrap.JOB_HANDLERS).run_until_idle()
+    await Worker(
+        transaction=runtime.transaction,
+        handlers=bootstrap.JOB_HANDLERS,
+        on_failed=bootstrap.JOB_FAILURE_HOOKS,
+    ).run_until_idle()
 
     assert _revision(runtime, added["id"]).status.value == "ready"
+
+
+def test_the_process_registers_the_hook_that_fails_a_revision_with_its_job() -> None:
+    assert {"extract_source": fail_extraction} == bootstrap.JOB_FAILURE_HOOKS

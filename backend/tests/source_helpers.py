@@ -17,7 +17,7 @@ from account_helpers import Browser
 from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
 from groundscribe.sources.extract.result import Extraction
-from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source
+from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source, fail_extraction
 
 # ---------------------------------------------------------------- what an extractor owes
 
@@ -162,13 +162,18 @@ def segments(
 # ---------------------------------------------------------------- the worker
 
 
-def extraction_worker(runtime: Runtime) -> Worker:
+def extraction_worker(runtime: Runtime, **options: Any) -> Worker:
     """A worker that reads sources against ``runtime``'s database and storage."""
 
     async def handle(context: JobContext) -> JobOutcome:
         return await extract_source(context, blobs=runtime.blobs, clock=runtime.clock)
 
-    return Worker(transaction=runtime.transaction, handlers={EXTRACT_SOURCE: handle})
+    return Worker(
+        transaction=runtime.transaction,
+        handlers={EXTRACT_SOURCE: handle},
+        on_failed={EXTRACT_SOURCE: fail_extraction},
+        **options,
+    )
 
 
 def read_sources(runtime: Runtime) -> None:

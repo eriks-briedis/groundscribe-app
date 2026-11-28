@@ -214,6 +214,7 @@
         "type": "object"
       },
       "DiffBlock": {
+        "description": "One block of the comparison.\n\n``block_type``, ``block_id``, ``level`` and ``depth`` are those of the\n``against`` revision, or of ``revision`` for a removed block. ``level`` is\na heading's and otherwise null; ``depth`` counts the quotations, lists and\nlist items around the block.",
         "properties": {
           "block_id": {
             "title": "Block Id",
@@ -225,6 +226,29 @@
           },
           "change": {
             "$ref": "#/components/schemas/Change"
+          },
+          "coarse": {
+            "title": "Coarse",
+            "type": "boolean"
+          },
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
+          "format_changed": {
+            "title": "Format Changed",
+            "type": "boolean"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
           },
           "segments": {
             "items": {
@@ -238,6 +262,10 @@
           "change",
           "block_type",
           "block_id",
+          "level",
+          "depth",
+          "format_changed",
+          "coarse",
           "segments"
         ],
         "title": "DiffBlock",
@@ -665,11 +693,6 @@
             "title": "Id",
             "type": "string"
           },
-          "last_opened_at": {
-            "format": "date-time",
-            "title": "Last Opened At",
-            "type": "string"
-          },
           "revision_ordinal": {
             "title": "Revision Ordinal",
             "type": "integer"
@@ -681,6 +704,10 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "title_is_custom": {
+            "title": "Title Is Custom",
+            "type": "boolean"
           },
           "updated_at": {
             "format": "date-time",
@@ -695,9 +722,9 @@
         "required": [
           "id",
           "title",
+          "title_is_custom",
           "created_at",
           "updated_at",
-          "last_opened_at",
           "revision_ordinal",
           "word_count",
           "source_count"
@@ -774,6 +801,9 @@
             "title": "Etag",
             "type": "string"
           },
+          "project": {
+            "$ref": "#/components/schemas/ProjectOut"
+          },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
           }
@@ -781,7 +811,8 @@
         "required": [
           "etag",
           "revision",
-          "document"
+          "document",
+          "project"
         ],
         "title": "RestoredDocument",
         "type": "object"
@@ -871,6 +902,14 @@
           "granularity": {
             "$ref": "#/components/schemas/Granularity"
           },
+          "identical": {
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "only_formatting": {
+            "title": "Only Formatting",
+            "type": "boolean"
+          },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
           },
@@ -882,6 +921,8 @@
           "revision",
           "against",
           "granularity",
+          "identical",
+          "only_formatting",
           "summary",
           "blocks"
         ],
@@ -1080,6 +1121,9 @@
             "title": "Etag",
             "type": "string"
           },
+          "project": {
+            "$ref": "#/components/schemas/ProjectOut"
+          },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
           },
@@ -1092,7 +1136,8 @@
         "required": [
           "etag",
           "revision",
-          "saved_at"
+          "saved_at",
+          "project"
         ],
         "title": "SavedDocument",
         "type": "object"

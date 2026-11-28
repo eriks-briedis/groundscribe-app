@@ -60,7 +60,7 @@ nodes always differ in their marks.
 | `bold` | none | |
 | `italic` | none | |
 | `code` | none | Inline code. |
-| `link` | `href` | Only `http:`, `https:` and `mailto:` addresses without whitespace or control characters. Rendered with `rel="noopener noreferrer nofollow"`. See *Links* below. |
+| `link` | `href` | Only `http:`, `https:` and `mailto:` addresses without whitespace or control characters (see *Links*). Rendered with `rel="noopener noreferrer nofollow"`. |
 | `claim` | `claimId` | Annotation, see below. At most one claim on any text. |
 | `comment` | `commentId` | Annotation. Several comments may cover the same text. |
 
@@ -68,7 +68,14 @@ Within one text node the marks are listed in the order of this table.
 
 ### Links
 
-The rule for `href` is applied wherever a link can enter a document:
+An `href` is refused if it contains a space, tab, vertical tab, form feed, line
+feed, carriage return, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029,
+U+202F, U+205F, U+3000 or U+FEFF (what JavaScript's `\s` matches), or any C0 or
+C1 control character (U+0000 to U+001F and U+007F to U+009F), or if it does not
+start with `http://`, `https://` or `mailto:` in any letter case.
+
+The rule is applied wherever a link can enter a document, by the editor and by
+the server alike:
 
 - **Loading JSON** (`documentFromJSON`, the editor's `initialDocument` and
   `setDocument`): a `link` mark whose `href` is not allowed, or is not a
@@ -108,8 +115,10 @@ Lists, list items, quotations and rules have no id.
 ## What the server accepts
 
 The server stores a document only if it fits this page exactly
-(`groundscribe.document.validate`). It refuses, with a message naming the
-place and the rule:
+(`groundscribe.document.validate`). It refuses, with a sentence a writer can
+read that ends with the place in parentheses, for example "The article contains
+a link that cannot be saved: an address must start with http://, https:// or
+mailto: and have no spaces or control characters (doc.content[3].content[0]).":
 
 - a node or mark type not listed above, or one where it may not appear;
 - an attribute that is missing, unknown or of the wrong type (`language` and
@@ -117,15 +126,17 @@ place and the rule:
 - a text block without an `id`, an `id` of another shape, or one used twice;
 - a mark repeated on one piece of text (several `comment` marks with
   different ids are fine);
-- a link to anything but `http:`, `https:` or `mailto:`;
+- a link to anything but `http:`, `https:` or `mailto:`, or one that breaks
+  the rule under *Links*;
 - half of a surrogate pair in any text;
 - more than 2 MB as JSON, or nodes nested more than 100 levels deep.
 
 The order of marks within a text node is kept as sent, not checked.
 
 `backend/tests/fixtures/documents/` holds documents next to the blocks,
-annotations and title a reader must find in them. An implementation in any
-language can be run against those files.
+annotations and title a reader must find in them. The same fixture files are
+read by the backend tests and by a web test
+(`frontend/src/editor/fixtures.test.ts`).
 
 ## Annotations
 

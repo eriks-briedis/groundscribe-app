@@ -131,6 +131,75 @@ async def test_a_failed_job_with_attempts_left_is_run_again(
     assert _job(transaction, job_id).result == {"attempt": 2}
 
 
+async def test_the_failure_hook_of_a_kind_runs_once_when_a_job_fails_for_good(
+    transaction: TransactionFactory,
+) -> None:
+    told: list[tuple[str, JobStatus]] = []
+
+    def hook(session: Session, job: schemas.Job) -> None:
+        told.append((job.id, JobStatus(session.get_one(Job, job.id).status)))
+
+    async def explode(context: JobContext) -> JobOutcome:
+        raise RuntimeError("down")
+
+    job_id = _enqueue(transaction, kind="explode", max_attempts=2)
+    worker = _worker(transaction, {"explode": explode}, on_failed={"explode": hook})
+
+    await worker.run_once()
+    assert told == []
+    await worker.run_once()
+
+    assert told == [(job_id, JobStatus.FAILED)]
+
+
+async def test_a_kind_without_a_failure_hook_fails_as_before(
+    transaction: TransactionFactory,
+) -> None:
+    def hook(session: Session, job: schemas.Job) -> None:
+        raise AssertionError("another kind's hook")
+
+    job_id = _enqueue(transaction, kind="mystery")
+
+    await _worker(transaction, {}, on_failed={"other": hook}).run_once()
+
+    assert _job(transaction, job_id).status is JobStatus.FAILED
+
+
+async def test_a_failure_hook_that_breaks_is_logged_and_the_job_stays_failed(
+    transaction: TransactionFactory, captured: Captured
+) -> None:
+    def hook(session: Session, job: schemas.Job) -> None:
+        session.execute(select(Job.id))
+        raise RuntimeError("hook fault")
+
+    job_id = _enqueue(transaction, kind="mystery")
+
+    await _worker(transaction, {}, on_failed={"mystery": hook}).run_once()
+
+    assert _job(transaction, job_id).status is JobStatus.FAILED
+    (failure,) = [line for line in captured.lines() if line["event"] == "job.failure_hook_failed"]
+    assert failure["job_id"] == job_id
+    assert "hook fault" in failure["traceback"]
+
+
+async def test_a_job_reclaimed_for_the_last_time_runs_its_failure_hook(
+    transaction: TransactionFactory,
+) -> None:
+    told: list[str] = []
+    clock = Clock()
+    with transaction() as session:
+        queue = JobQueue(session, clock=clock)
+        job_id = queue.enqueue(kind="abandoned", max_attempts=1).id
+        queue.claim(worker_id="dead-worker")
+    clock.advance(DEFAULT_LEASE + timedelta(seconds=1))
+
+    _worker(
+        transaction, {}, clock=clock, on_failed={"abandoned": lambda _s, job: told.append(job.id)}
+    ).recover()
+
+    assert told == [job_id]
+
+
 async def test_run_until_idle_drains_the_queue_up_to_a_limit(
     transaction: TransactionFactory,
 ) -> None:

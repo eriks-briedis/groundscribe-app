@@ -16,6 +16,9 @@ and "never let the key into an error message" must not be able to differ.
 - **Nothing from the process environment.** Proxy and certificate variables
   are not read (``trust_env=False``): they could route a prompt and a key
   through a host nobody entered.
+- **Where it may point is the installation's decision.** An address is
+  checked syntactically by :func:`validate_base_url`, and against the
+  installation's :class:`EndpointPolicy` by :func:`check_endpoint_allowed`.
 - **Whatever the endpoint says is untrusted text.** It is cut to a fixed length
   and has the key removed, in every spelling it might be echoed in, before it
   may enter an exception message. So are the credentials in any URL it names.
@@ -23,11 +26,14 @@ and "never let the key into an error message" must not be able to differ.
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from enum import StrEnum
 from typing import Final
 from urllib.parse import quote, quote_plus, urlsplit
 
@@ -45,6 +51,9 @@ MAX_ERROR_DETAIL: Final = 300
 REDACTED_KEY: Final = "[REDACTED:api_key]"
 
 _SCHEMES: Final = frozenset({"http", "https"})
+
+#: The setting that decides where a model endpoint may be.
+MODEL_ENDPOINTS_ENV: Final = "GROUNDSCRIBE_MODEL_ENDPOINTS"
 
 
 class EndpointValidationError(ValueError):
@@ -102,6 +111,101 @@ def validate_base_url(url: str, *, full_path_suffixes: Sequence[str] = ()) -> st
                 f"Enter the base URL only, without {suffix} at the end: it is added for you."
             )
     return normalised
+
+
+class EndpointPolicy(StrEnum):
+    """Where this installation lets a person point a model connection.
+
+    The server makes the request, so an address a person chooses is an address
+    the server reaches: on its own machine, or inside its own network.
+    """
+
+    #: Any address. Installations commonly run a model on the same machine or
+    #: network, so this is what an installation gets unless it says otherwise.
+    ANY = "any"
+    #: Only addresses on the public internet.
+    PUBLIC = "public"
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> EndpointPolicy:
+        """The installation's setting, ``any`` when it names none.
+
+        A value that is neither is a refusal to start, not ``any``: an operator
+        who typed ``private`` and got no restriction would never know.
+        """
+        source = os.environ if environ is None else environ
+        raw = source.get(MODEL_ENDPOINTS_ENV, "").strip().lower()
+        if not raw:
+            return cls.ANY
+        try:
+            return cls(raw)
+        except ValueError:
+            raise ValueError(
+                f"{MODEL_ENDPOINTS_ENV} must be 'any' or 'public', not {raw!r}"
+            ) from None
+
+
+#: Every address a host name answers to, as text.
+Resolver = Callable[[str, int], Sequence[str]]
+
+
+def _resolve(host: str, port: int) -> list[str]:
+    """What the system's resolver says ``host`` is, for a stream connection.
+
+    Numeric spellings of an address (``2130706433``, ``0x7f.1``) are resolved by
+    the same call, so they are judged as the address they mean.
+    """
+    return [str(info[4][0]) for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+
+
+def check_endpoint_allowed(
+    url: str, policy: EndpointPolicy, *, resolve: Resolver = _resolve
+) -> None:
+    """Refuse ``url`` if the policy does not let this server connect to it.
+
+    ``url`` has been through :func:`validate_base_url`. Under
+    :attr:`EndpointPolicy.ANY` nothing is checked. Under
+    :attr:`EndpointPolicy.PUBLIC` the host is resolved and **every** address it
+    answers to has to be public: loopback, private, link-local, unique-local,
+    unspecified, shared (carrier-grade) and every other range that is not
+    globally reachable are refused, for IPv4 and IPv6, and so is an IPv4 address
+    written as an IPv4-mapped IPv6 one.
+
+    The limit of this check: the client resolves the name again when it
+    connects, so a host whose answer changes between the two (a DNS rebinding
+    with a short lifetime) is not caught. Closing that needs the check made on
+    the address actually connected to, in a transport of our own; refusing when
+    *any* address is non-public is what a check made beforehand can do. It
+    blocks, as name resolution does, so a caller in an event loop runs it in a
+    thread.
+    """
+    if policy is EndpointPolicy.ANY:
+        return
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    try:
+        addresses = resolve(host, port)
+    except OSError:
+        raise EndpointValidationError(
+            "The host name in the base URL could not be found. Check it for typing mistakes."
+        ) from None
+    if not addresses or any(not _is_public(address) for address in addresses):
+        raise EndpointValidationError(
+            "This installation only connects to model endpoints on the public internet, "
+            f"and {host} is not one. Ask whoever runs it, or use an address that is."
+        )
+
+
+def _is_public(address: str) -> bool:
+    """Whether ``address`` is reachable from anywhere on the internet."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
 
 
 def validate_api_key(api_key: str | None) -> str:
@@ -255,8 +359,12 @@ def redirect_target(response: httpx.Response) -> str | None:
 __all__ = [
     "CONNECT_TIMEOUT_SECONDS",
     "MAX_ERROR_DETAIL",
+    "MODEL_ENDPOINTS_ENV",
     "REDACTED_KEY",
+    "EndpointPolicy",
     "EndpointValidationError",
+    "Resolver",
+    "check_endpoint_allowed",
     "http_timeout",
     "network_failure",
     "redirect_target",

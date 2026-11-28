@@ -9,18 +9,17 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from groundscribe.api.deps import CurrentUser, RuntimeDep, SessionDep
+from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
 from groundscribe.api.project_access import (
     CONFLICT_RESPONSE,
     conflict_response,
+    current_project_out,
     owned_project,
-    project_out,
     revision_log,
     revision_out,
 )
 from groundscribe.api.project_schemas import OpenedDocument, SavedDocument, SaveDocumentRequest
 from groundscribe.projects.content import prepare
-from groundscribe.projects.library import ProjectLibrary
 from groundscribe.projects.saving import Conflict, DocumentSaver
 
 router = APIRouter(prefix="/projects/{project_id}/document", tags=["document"])
@@ -28,16 +27,14 @@ router = APIRouter(prefix="/projects/{project_id}/document", tags=["document"])
 
 @router.get("", operation_id="open_document")
 def open_document(
-    project_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+    project_id: str, user: CurrentUser, session: ReadSessionDep, runtime: RuntimeDep
 ) -> OpenedDocument:
     """The project's current document, and the etag the next save must name."""
     project = owned_project(session, project_id, user)
     log = revision_log(session, runtime)
     head = log.head(project)
-    library = ProjectLibrary(session, log, clock=runtime.clock)
-    library.mark_opened(project)
     return OpenedDocument(
-        project=project_out(project, head, library.source_count(project)),
+        project=current_project_out(session, runtime, project, head),
         document=log.document(head),
         etag=project.document_etag,
         revision=revision_out(head, project),
@@ -71,6 +68,7 @@ def save_document(
         etag=outcome.etag,
         revision=revision_out(outcome.revision, project),
         saved_at=outcome.revision.updated_at,
+        project=current_project_out(session, runtime, project, outcome.revision),
     )
 
 

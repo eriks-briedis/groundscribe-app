@@ -54,7 +54,20 @@ STREAMING = "connection_test.streaming"
 VALID = '{"answer": true, "confidence": "high"}'
 PROSE = "Yes, seven is greater than three, and I am highly confident."
 
-Outcome = LLMResponse | Exception | str
+Single = LLMResponse | Exception | str
+Outcome = Single | list[Single]
+
+PAUSE = "The endpoint did not answer in time. Run the test again."
+
+
+class Sleeps:
+    """Stands in for the pause before a second try, and remembers how long each was."""
+
+    def __init__(self) -> None:
+        self.seconds: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.seconds.append(seconds)
 
 
 class ScriptedClient:
@@ -69,7 +82,7 @@ class ScriptedClient:
         script: dict[str, Outcome],
         *,
         provider: str = "openai",
-        models: Sequence[str] | Exception | None = None,
+        models: Sequence[str] | Exception | list[Any] | None = None,
         modes: tuple[StructuredOutputMode, ...] | None = None,
         notes: tuple[str, ...] | None = None,
     ) -> None:
@@ -93,7 +106,13 @@ class ScriptedClient:
 
     def _outcome(self, request: LLMRequest) -> LLMResponse:
         self.requests.append(request)
-        outcome = self._script[request.call_key]
+        scripted = self._script[request.call_key]
+        # One outcome per try, the last for every try after.
+        outcome = (
+            (scripted.pop(0) if len(scripted) > 1 else scripted[0])
+            if isinstance(scripted, list)
+            else scripted
+        )
         if isinstance(outcome, Exception):
             raise outcome
         return LLMResponse(text=outcome) if isinstance(outcome, str) else outcome
@@ -116,9 +135,12 @@ class ListingClient(ScriptedClient):
 
     async def list_models(self) -> tuple[str, ...]:
         self.list_calls += 1
-        if isinstance(self._models, Exception):
-            raise self._models
-        return tuple(self._models or ())
+        outcome = self._models
+        if isinstance(outcome, list):
+            outcome = outcome.pop(0) if len(outcome) > 1 else outcome[0]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return tuple(outcome or ())
 
 
 def _working(**overrides: Any) -> dict[str, Outcome]:
@@ -133,7 +155,7 @@ def _working(**overrides: Any) -> dict[str, Outcome]:
 
 
 async def _run(client: ScriptedClient, **kwargs: Any) -> ConnectionReport:
-    report = await probe.test_connection(client, model=MODEL, **kwargs)
+    report = await probe.test_connection(client, model=MODEL, **({"sleep": Sleeps()} | kwargs))
     # Holds for every run in this file: the bound, the shape, and the secret.
     assert report.model_calls == len(client.requests) <= MAX_MODEL_CALLS
     assert [check.name for check in report.checks] == list(CheckName)
@@ -171,19 +193,39 @@ async def test_a_fully_working_endpoint_takes_three_model_calls() -> None:
     assert report.model == MODEL
 
 
-async def test_the_most_a_test_can_cost_is_five_model_calls() -> None:
+async def test_the_most_a_test_can_cost_is_ten_model_calls() -> None:
+    """Every call fails the first time in a way that passes, then answers as the row needs."""
+    passing = LLMTimeoutError("slow")
     client = ListingClient(
-        _working(**{NATIVE: LLMSchemaRejected("no"), JSON_MODE: PROSE, PROMPTED: PROSE})
+        {
+            COMPLETION: [passing, "ready"],
+            NATIVE: [passing, LLMSchemaRejected("no")],
+            JSON_MODE: [passing, PROSE],
+            PROMPTED: [passing, PROSE],
+            STREAMING: [passing, "ready to go"],
+        }
     )
 
     report = await _run(client)
 
-    assert MAX_MODEL_CALLS == 5
-    assert report.model_calls == 5
-    assert client.keys == [COMPLETION, NATIVE, JSON_MODE, PROMPTED, STREAMING]
+    assert MAX_MODEL_CALLS == 2 * (2 + len(ALL_STRUCTURED_OUTPUT_MODES)) == 10
+    assert report.model_calls == 10
+    assert client.keys == [
+        key for key in (COMPLETION, NATIVE, JSON_MODE, PROMPTED, STREAMING) for _ in range(2)
+    ]
 
 
-async def test_every_probe_is_small_explicit_and_never_retried() -> None:
+async def test_a_working_endpoint_is_never_asked_twice() -> None:
+    client = ScriptedClient(_working())
+    sleeps = Sleeps()
+
+    await _run(client, sleep=sleeps)
+
+    assert client.keys == [COMPLETION, NATIVE, STREAMING]
+    assert sleeps.seconds == []
+
+
+async def test_every_probe_is_small_explicit_and_not_retried_by_the_client() -> None:
     client = ScriptedClient(_working())
 
     await _run(client, timeout_seconds=12.0)
@@ -224,14 +266,11 @@ def test_the_function_is_not_mistaken_for_a_test() -> None:
         (LLMNetworkError(f"refused {KEY}", reason="connect"), "Nothing accepted the connection"),
         (LLMNetworkError("no such host", reason="dns"), "host name in the base URL"),
         (LLMNetworkError("bad cert", reason="tls"), "certificate"),
-        (LLMNetworkError("reset"), "could not be reached"),
-        (LLMTimeoutError("slow"), "did not answer within 60 seconds"),
         (LLMAuthenticationError(f"bad key {KEY}", status_code=401), "rejected the API key"),
         (LLMAuthenticationError("forbidden", status_code=403), "HTTP 403"),
         (LLMNotFoundError("nothing here", status_code=404), "must include the version segment"),
         (LLMProviderError("moved", status_code=302), "redirect"),
         (LLMProviderError("a web page", status_code=200), "not as a model API"),
-        (LLMProviderError("exploded", status_code=503), "server error (HTTP 503)"),
         (LLMProviderError("who knows"), "not in the form this API type expects"),
         (LLMError("who knows"), "not in the form this API type expects"),
     ],
@@ -287,8 +326,6 @@ async def test_a_wrong_base_url_gets_the_hint_for_its_api_type(provider: str, hi
     ("outcome", "says"),
     [
         (LLMModelNotFoundError(f"no model {KEY}", status_code=404), "does not know the model"),
-        (LLMRateLimitError("slow", retry_after=20.0), "Wait 20 seconds"),
-        (LLMRateLimitError("slow"), "Wait a moment"),
         (LLMProviderError("bad request", status_code=400), "rejected a minimal chat request"),
         (LLMResponse(refusal="no"), "declined"),
         (LLMResponse(text="  ", stop_reason="length"), "whole test budget of 1024 tokens"),
@@ -374,7 +411,7 @@ async def test_a_rejected_schema_falls_back_to_json_mode() -> None:
 
 
 async def test_a_schema_request_that_errors_falls_back_too() -> None:
-    client = ScriptedClient(_working(**{NATIVE: LLMProviderError("boom", status_code=500)}))
+    client = ScriptedClient(_working(**{NATIVE: LLMProviderError("boom", status_code=400)}))
 
     report = await _run(client)
 
@@ -475,7 +512,6 @@ async def test_a_client_that_declares_nothing_is_tried_in_every_mode() -> None:
     "outcome",
     [
         LLMProviderError(f"stream not supported {KEY}", status_code=400),
-        LLMTimeoutError("slow"),
         LLMResponse(text=""),
     ],
 )
@@ -501,11 +537,11 @@ async def test_a_stream_that_never_ends_is_cut_off_by_the_tests_own_timeout() ->
 
     report = await _run(Trickling(_working()), timeout_seconds=0.05)
 
-    assert report.check(CheckName.STREAMING).status is CheckStatus.NOT_AVAILABLE
+    assert report.check(CheckName.STREAMING).status is CheckStatus.INCONCLUSIVE
     assert report.usable is True
 
 
-async def test_a_completion_that_never_returns_is_a_timeout() -> None:
+async def test_a_completion_that_never_returns_is_a_timeout_that_proves_nothing() -> None:
     class Hanging(ScriptedClient):
         async def complete(self, request: LLMRequest) -> LLMResponse:
             self.requests.append(request)
@@ -514,8 +550,225 @@ async def test_a_completion_that_never_returns_is_a_timeout() -> None:
 
     report = await _run(Hanging({}), timeout_seconds=0.05)
 
+    assert report.check(CheckName.REACHABLE).status is CheckStatus.INCONCLUSIVE
+    assert report.check(CheckName.REACHABLE).detail == PAUSE
+    assert report.model_calls == 2
+
+
+# ---------------------------------------------------------------- a failure that passes
+
+TRANSIENT = [
+    pytest.param(LLMTimeoutError("slow"), id="timeout"),
+    pytest.param(LLMRateLimitError("slow down"), id="rate limit"),
+    pytest.param(LLMProviderError("overloaded", status_code=529), id="overloaded"),
+    pytest.param(LLMProviderError("exploded", status_code=503), id="server error"),
+    pytest.param(LLMNetworkError("reset"), id="network"),
+]
+
+
+@pytest.mark.parametrize("failure", TRANSIENT)
+async def test_a_failure_that_passes_is_tried_once_more_after_a_pause(failure: LLMError) -> None:
+    client = ListingClient(_working(**{COMPLETION: [failure, "ready"]}))
+    sleeps = Sleeps()
+
+    report = await _run(client, sleep=sleeps)
+
+    assert client.keys == [COMPLETION, COMPLETION, NATIVE, STREAMING]
+    assert sleeps.seconds == [2.0]
+    assert report.check(CheckName.COMPLETION).status is CheckStatus.WORKS
+    assert report.usable is True
+
+
+@pytest.mark.parametrize("failure", TRANSIENT)
+async def test_when_the_second_try_fails_too_the_first_check_is_inconclusive(
+    failure: LLMError,
+) -> None:
+    client = ListingClient({COMPLETION: failure}, models=(MODEL,))
+
+    report = await _run(client)
+
+    assert _statuses(report) == {
+        "reachable": "inconclusive",
+        "completion": "skipped",
+        "structured_output": "skipped",
+        "streaming": "skipped",
+        "model_list": "skipped",
+    }
+    assert report.check(CheckName.REACHABLE).detail == PAUSE
+    assert (report.usable, report.structured_output_mode, report.model_calls) == (False, None, 2)
+
+
+@pytest.mark.parametrize(
+    ("failure", "pause"),
+    [
+        (LLMRateLimitError("slow", retry_after=3.0), 3.0),
+        (LLMRateLimitError("slow", retry_after=0.5), 0.5),
+        (LLMRateLimitError("slow", retry_after=90.0), 5.0),
+        (LLMRateLimitError("slow"), 2.0),
+        (LLMTimeoutError("slow"), 2.0),
+    ],
+)
+async def test_the_pause_is_two_seconds_or_what_the_endpoint_asked_for_up_to_five(
+    failure: LLMError, pause: float
+) -> None:
+    sleeps = Sleeps()
+
+    await _run(ScriptedClient(_working(**{COMPLETION: [failure, "ready"]})), sleep=sleeps)
+
+    assert sleeps.seconds == [pause]
+
+
+async def test_the_default_pause_really_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    waited: list[float] = []
+
+    async def record(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr(asyncio, "sleep", record)
+    client = ScriptedClient(_working(**{COMPLETION: [LLMTimeoutError("slow"), "ready"]}))
+
+    await probe.test_connection(client, model=MODEL)
+
+    assert waited == [2.0]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        LLMAuthenticationError("bad key", status_code=401),
+        LLMNetworkError("no such host", reason="dns"),
+        LLMNetworkError("refused", reason="connect"),
+        LLMNetworkError("bad cert", reason="tls"),
+        LLMProviderError("a web page", status_code=200),
+        LLMProviderError("bad request", status_code=400),
+    ],
+)
+async def test_a_failure_that_does_not_pass_is_not_tried_again(failure: LLMError) -> None:
+    client = ScriptedClient({COMPLETION: failure})
+    sleeps = Sleeps()
+
+    await _run(client, sleep=sleeps)
+
+    assert client.keys == [COMPLETION]
+    assert sleeps.seconds == []
+
+
+async def test_a_failure_that_passes_and_then_one_that_does_not_is_reported_as_the_second() -> None:
+    client = ScriptedClient(
+        {COMPLETION: [LLMTimeoutError("slow"), LLMAuthenticationError("bad", status_code=401)]}
+    )
+
+    report = await _run(client)
+
     assert report.check(CheckName.REACHABLE).status is CheckStatus.FAILED
-    assert "did not answer within 0.05 seconds" in report.check(CheckName.REACHABLE).detail
+    assert "rejected the API key" in report.check(CheckName.REACHABLE).detail
+
+
+async def test_a_structured_probe_that_gets_no_answer_twice_downgrades_nothing() -> None:
+    client = ScriptedClient(_working(**{NATIVE: LLMTimeoutError("slow")}))
+
+    report = await _run(client)
+
+    assert report.check(CheckName.STRUCTURED_OUTPUT).status is CheckStatus.INCONCLUSIVE
+    assert report.check(CheckName.STRUCTURED_OUTPUT).detail == PAUSE
+    assert report.structured_output_mode is None
+    assert report.usable is False
+    assert [(a.mode, a.outcome) for a in report.structured_output_attempts] == [
+        (StructuredOutputMode.NATIVE_SCHEMA, StructuredAttemptOutcome.INCONCLUSIVE)
+    ]
+    assert client.keys == [COMPLETION, NATIVE, NATIVE, STREAMING]
+    assert report.check(CheckName.STREAMING).status is CheckStatus.WORKS
+
+
+async def test_a_structured_probe_that_gets_no_answer_once_is_tried_again_and_counts() -> None:
+    client = ScriptedClient(_working(**{NATIVE: [LLMRateLimitError("slow down"), VALID]}))
+
+    report = await _run(client)
+
+    assert report.structured_output_mode is StructuredOutputMode.NATIVE_SCHEMA
+    assert [a.outcome for a in report.structured_output_attempts] == [
+        StructuredAttemptOutcome.WORKS
+    ]
+
+
+async def test_a_mode_refused_on_its_second_try_still_counts_against_it() -> None:
+    client = ScriptedClient(
+        _working(**{NATIVE: [LLMTimeoutError("slow"), LLMSchemaRejected("no schemas")]})
+    )
+
+    report = await _run(client)
+
+    assert report.structured_output_mode is StructuredOutputMode.JSON_MODE
+    assert [a.outcome for a in report.structured_output_attempts] == [
+        StructuredAttemptOutcome.SCHEMA_REJECTED,
+        StructuredAttemptOutcome.WORKS,
+    ]
+
+
+async def test_a_stream_that_gets_no_answer_twice_is_inconclusive_not_unavailable() -> None:
+    client = ScriptedClient(_working(**{STREAMING: LLMTimeoutError("slow")}))
+
+    report = await _run(client)
+
+    streaming = report.check(CheckName.STREAMING)
+    assert (streaming.status, streaming.detail) == (CheckStatus.INCONCLUSIVE, PAUSE)
+    assert report.streaming is False
+    assert report.usable is True
+    assert client.keys == [COMPLETION, NATIVE, STREAMING, STREAMING]
+
+
+async def test_a_stream_cut_off_once_and_then_whole_works() -> None:
+    client = ScriptedClient(
+        _working(**{STREAMING: [LLMNetworkError("stream ended before it was complete"), "go on"]})
+    )
+
+    report = await _run(client)
+
+    assert report.check(CheckName.STREAMING).status is CheckStatus.WORKS
+
+
+async def test_a_model_list_that_gets_no_answer_twice_is_inconclusive() -> None:
+    client = ListingClient(_working(), models=LLMTimeoutError("slow"))
+
+    report = await _run(client)
+
+    listing = report.check(CheckName.MODEL_LIST)
+    assert (listing.status, listing.detail) == (CheckStatus.INCONCLUSIVE, PAUSE)
+    assert client.list_calls == 2
+    assert report.model_ids == ()
+
+
+async def test_a_model_list_that_gets_no_answer_once_is_read_the_second_time() -> None:
+    client = ListingClient(_working(), models=[LLMRateLimitError("slow"), (MODEL,)])
+
+    report = await _run(client)
+
+    assert report.check(CheckName.MODEL_LIST).status is CheckStatus.WORKS
+    assert report.model_ids == (MODEL,)
+    assert report.model_calls == 3
+
+
+async def test_a_real_client_whose_stream_is_cut_off_leaves_streaming_inconclusive() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        if body.get("stream"):
+            return httpx.Response(200, text='data: {"choices": [{"delta": {"content": "rea"}}]}\n')
+        if "response_format" in body:
+            return httpx.Response(200, json={"choices": [{"message": {"content": VALID}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ready"}}]})
+
+    client = build_client(
+        "openai_compatible",
+        base_url="https://api.example.com/v1",
+        api_key=KEY,
+        model=MODEL,
+        transport=httpx.MockTransport(answer),
+    )
+
+    report = await probe.test_connection(client, model=MODEL, sleep=Sleeps())
+
+    assert report.check(CheckName.STREAMING).status is CheckStatus.INCONCLUSIVE
+    assert report.streaming is False
 
 
 # ---------------------------------------------------------------- model list
@@ -525,7 +778,7 @@ async def test_a_completion_that_never_returns_is_a_timeout() -> None:
     ("models", "says"),
     [
         (ModelListUnavailable("no listing"), "Not available. Optional"),
-        (LLMProviderError(f"exploded {KEY}", status_code=500), "could not be read"),
+        (LLMProviderError(f"refused {KEY}", status_code=400), "could not be read"),
         ((), "empty model list"),
     ],
 )
@@ -649,3 +902,18 @@ async def test_a_real_client_turns_statuses_into_the_right_row(
     assert says in report.check(row).detail
     assert report.usable is False
     assert KEY not in report.model_dump_json()
+
+
+async def test_a_model_list_that_never_returns_is_inconclusive() -> None:
+    class Hanging(ListingClient):
+        async def list_models(self) -> tuple[str, ...]:
+            self.list_calls += 1
+            await asyncio.sleep(30)
+            raise AssertionError("unreachable")
+
+    client = Hanging(_working())
+
+    report = await _run(client, timeout_seconds=0.05)
+
+    assert report.check(CheckName.MODEL_LIST).status is CheckStatus.INCONCLUSIVE
+    assert client.list_calls == 2

@@ -475,3 +475,76 @@ def test_strict_schema_leaves_non_schemas_alone() -> None:
     assert strict_schema(
         {"propertyNames": {"enum": [1, 2]}, "additionalProperties": {"type": "string"}}
     ) == {"additionalProperties": {"type": "string"}}
+
+
+# ---------------------------------------------------------------- how a stream ends
+
+
+def _frames(*frames: dict[str, Any], done: bool = True) -> Recorder:
+    lines = [f"data: {json.dumps(frame)}" for frame in frames]
+    return Recorder(
+        httpx.Response(200, text="\n".join([*lines, *(["data: [DONE]"] if done else []), ""]))
+    )
+
+
+def _delta(**delta: Any) -> dict[str, Any]:
+    return {"choices": [{"delta": delta}]}
+
+
+def _finish(reason: str) -> dict[str, Any]:
+    return {"choices": [{"delta": {}, "finish_reason": reason}]}
+
+
+USAGE = {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}
+
+
+@pytest.mark.parametrize("reason", ["stop", "length", "tool_calls"])
+async def test_the_last_chunk_of_a_stream_carries_the_finish_reason_as_complete_does(
+    reason: str,
+) -> None:
+    handler = _frames(_delta(content="Hel"), _finish(reason), USAGE)
+    whole = Recorder(
+        httpx.Response(
+            200, json={"choices": [{"message": {"content": "x"}, "finish_reason": reason}]}
+        )
+    )
+
+    chunks = [chunk async for chunk in _client(handler).stream(_request())]
+
+    assert (
+        chunks[-1].stop_reason == reason == (await _client(whole).complete(_request())).stop_reason
+    )
+    assert chunks[-1].usage == TokenUsage(input_tokens=3, output_tokens=2)
+    assert "".join(chunk.text for chunk in chunks) == "Hel"
+
+
+async def test_a_refusal_streamed_in_pieces_is_one_refusal() -> None:
+    handler = _frames(_delta(refusal="I can't "), _delta(refusal="help."), _finish("stop"))
+
+    last = [chunk async for chunk in _client(handler).stream(_request())][-1]
+
+    assert (last.refusal, last.stop_reason) == ("I can't help.", "stop")
+
+
+async def test_a_stream_stopped_by_the_content_filter_is_a_refusal_as_it_is_when_not_streamed() -> (
+    None
+):
+    handler = _frames(_delta(content="Par"), _finish("content_filter"))
+
+    last = [chunk async for chunk in _client(handler).stream(_request())][-1]
+
+    assert last.refusal == "the endpoint's content filter stopped the answer"
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [(), (_delta(content="Hel"),), (_delta(content="Hel"), _finish("stop"), USAGE)],
+    ids=["nothing", "text only", "no [DONE]"],
+)
+async def test_a_stream_that_closes_before_done_is_a_network_failure(
+    frames: tuple[dict[str, Any], ...],
+) -> None:
+    with pytest.raises(LLMNetworkError, match="ended before it was complete") as raised:
+        _ = [chunk async for chunk in _client(_frames(*frames, done=False)).stream(_request())]
+
+    assert raised.value.retryable is True

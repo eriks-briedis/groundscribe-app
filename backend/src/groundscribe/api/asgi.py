@@ -21,7 +21,7 @@ from groundscribe.api.access_log import hide_setup_tokens
 from groundscribe.api.app import create_app
 from groundscribe.api.http import HttpSettings
 from groundscribe.api.site import create_site
-from groundscribe.app.bootstrap import JOB_HANDLERS, build_runtime
+from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, build_runtime
 from groundscribe.config import load_env_file
 from groundscribe.jobs.worker import Worker
 from groundscribe.observability.logging import configure_logging
@@ -49,6 +49,7 @@ def served_site(*, with_worker: bool = True) -> Starlette:
         Worker(
             transaction=build_runtime().transaction,
             handlers=JOB_HANDLERS,
+            on_failed=JOB_FAILURE_HOOKS,
             worker_id=SERVE_WORKER_ID,
         )
         if with_worker

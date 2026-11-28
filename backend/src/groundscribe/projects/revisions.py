@@ -47,8 +47,22 @@ class RevisionLog:
             raise NotFound("No such revision.")
         return found
 
-    def name(self, revision: Revision, name: str | None) -> None:
-        """Give the revision a name, or clear it with ``None``."""
+    def lock(self, project: Project) -> None:
+        """Take the project's row lock, and read its row again.
+
+        Whoever changes the project's history takes it first, so two of them
+        run one after the other and the second sees what the first wrote.
+        SQLite needs no row lock: a writing transaction there already holds the
+        database's.
+        """
+        self._session.refresh(project, with_for_update=True)
+
+    def name(self, project: Project, ordinal: int, name: str | None) -> Revision:
+        """Give revision ``ordinal`` a name, or clear it with ``None``.
+
+        Under the project lock, so a save cannot replace the document of the
+        revision while it is being named.
+        """
         if name is not None:
             name = name.strip()
             if not name or len(name) > MAX_NAME_LENGTH:
@@ -56,7 +70,10 @@ class RevisionLog:
                     f"A version name must be 1 to {MAX_NAME_LENGTH} characters long.",
                     field="name",
                 )
+        self.lock(project)
+        revision = self.get(project, ordinal)
         revision.name = name
+        return revision
 
     def newest_first(self, project: Project) -> list[Revision]:
         return list(

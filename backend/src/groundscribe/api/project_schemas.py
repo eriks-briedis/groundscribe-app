@@ -27,9 +27,11 @@ class ProjectOut(BaseModel):
 
     id: str
     title: str
+    #: The person named the project; otherwise the title follows the document's
+    #: first heading on every save.
+    title_is_custom: bool
     created_at: datetime
     updated_at: datetime
-    last_opened_at: datetime
     #: The current revision's number and length.
     revision_ordinal: int
     word_count: int
@@ -86,6 +88,9 @@ class SavedDocument(BaseModel):
     etag: str
     revision: RevisionOut
     saved_at: datetime
+    #: The project as the save left it: its title follows the document's
+    #: heading unless the person renamed it.
+    project: ProjectOut
 
 
 class SaveConflict(BaseModel):
@@ -110,6 +115,7 @@ class RestoredDocument(BaseModel):
     etag: str
     revision: RevisionOut
     document: dict[str, Any]
+    project: ProjectOut
 
 
 class DiffSegment(BaseModel):
@@ -118,9 +124,23 @@ class DiffSegment(BaseModel):
 
 
 class DiffBlock(BaseModel):
+    """One block of the comparison.
+
+    ``block_type``, ``block_id``, ``level`` and ``depth`` are those of the
+    ``against`` revision, or of ``revision`` for a removed block. ``level`` is
+    a heading's and otherwise null; ``depth`` counts the quotations, lists and
+    list items around the block.
+    """
+
     change: Change
     block_type: str
     block_id: str
+    level: int | None
+    depth: int
+    #: The block's type, heading level or depth differs, whatever its text.
+    format_changed: bool
+    #: Too long to compare word by word: ``segments`` are the whole of each text.
+    coarse: bool
     segments: list[DiffSegment]
 
 
@@ -139,6 +159,11 @@ class RevisionDiff(BaseModel):
     revision: RevisionOut
     against: RevisionOut
     granularity: Granularity
+    #: The two documents are byte for byte the same.
+    identical: bool
+    #: They are not, yet no block was added, removed, moved or changed in its
+    #: text: only marks, links, rules, list kinds, levels or nesting differ.
+    only_formatting: bool
     summary: DiffSummary
     blocks: list[DiffBlock]
 

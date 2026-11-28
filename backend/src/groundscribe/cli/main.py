@@ -16,7 +16,7 @@ from groundscribe.accounts.first_run import setup_required
 from groundscribe.accounts.management import COMMAND_LINE, AccountManager
 from groundscribe.api.asgi import served_site
 from groundscribe.api.openapi import contract_app, contract_path, export_schema
-from groundscribe.app.bootstrap import JOB_HANDLERS, blob_root, build_runtime
+from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, blob_root, build_runtime
 from groundscribe.app.migrate import upgrade_database
 from groundscribe.config import load_env_file
 from groundscribe.jobs.worker import Worker
@@ -127,7 +127,10 @@ def worker_run(
     """Run queued jobs until stopped, recovering any a previous worker abandoned."""
     configure_logging()
     worker = Worker(
-        transaction=build_runtime().transaction, handlers=JOB_HANDLERS, worker_id=worker_id
+        transaction=build_runtime().transaction,
+        handlers=JOB_HANDLERS,
+        on_failed=JOB_FAILURE_HOOKS,
+        worker_id=worker_id,
     )
     if once:
         reclaimed = worker.recover()

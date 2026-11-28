@@ -71,7 +71,7 @@ def test_a_save_stores_the_document_and_answers_with_the_new_etag(
 
     answer = saved(writer, project_id, draft("6 of 10 tests passed."), etag)
 
-    assert set(answer) == {"etag", "revision", "saved_at"}
+    assert set(answer) == {"etag", "revision", "saved_at", "project"}
     assert answer["etag"] not in ("", etag)
     assert answer["revision"]["ordinal"] == 2
     assert (answer["revision"]["kind"], answer["revision"]["word_count"]) == ("autosave", 6)
@@ -110,7 +110,12 @@ def test_a_document_that_does_not_validate_is_refused_and_nothing_is_stored(
     response = save(writer, project_id, broken, etag)
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "doc.content[1]: unknown node type 'image'."}
+    assert response.json() == {
+        "detail": (
+            "The article contains a kind of content the editor does not have, "
+            "'image' (doc.content[1])."
+        )
+    }
     assert open_document(writer, project_id)["etag"] == etag
     assert len(revisions(writer, project_id)) == 1
 
@@ -186,15 +191,44 @@ def test_keeping_mine_saves_over_the_other_change_and_keeps_it_in_history(
 def test_keeping_mine_never_replaces_the_other_tabs_autosave_in_place(
     writer: Browser, project_id: str, etag: str
 ) -> None:
-    """Both are autosaves inside the window; the one written over must still be recoverable."""
+    """The client sends the etag the 409 named, which is the current one."""
+    other = saved(writer, project_id, draft("Autosaved in the other tab."), etag)
+
+    kept = saved(writer, project_id, draft("Typed in this tab."), other["etag"], force=True)
+
+    assert kept["revision"]["ordinal"] == 3
+    assert _kinds(writer, project_id) == [(1, "created"), (2, "autosave"), (3, "autosave")]
+    stored = writer.get(f"/projects/{project_id}/revisions/2").json()
+    assert stored["document"] == draft("Autosaved in the other tab.")
+
+
+def test_keeping_mine_with_the_stale_etag_never_replaces_the_other_tabs_autosave(
+    writer: Browser, project_id: str, etag: str
+) -> None:
     saved(writer, project_id, draft("Autosaved in the other tab."), etag)
 
     kept = saved(writer, project_id, draft("Typed in this tab."), etag, force=True)
 
     assert kept["revision"]["ordinal"] == 3
     assert _kinds(writer, project_id) == [(1, "created"), (2, "autosave"), (3, "autosave")]
-    other = writer.get(f"/projects/{project_id}/revisions/2").json()
-    assert other["document"] == draft("Autosaved in the other tab.")
+    stored = writer.get(f"/projects/{project_id}/revisions/2").json()
+    assert stored["document"] == draft("Autosaved in the other tab.")
+
+
+def test_two_tabs_then_keep_mine_ends_with_three_revisions_and_both_texts(
+    writer: Browser, project_id: str, etag: str
+) -> None:
+    """Tab B autosaves, tab A is refused, then A presses "Keep mine" with the 409's etag."""
+    saved(writer, project_id, draft("Tab B."), etag)
+    refused = save(writer, project_id, draft("Tab A."), etag)
+    assert refused.status_code == 409
+
+    kept = saved(writer, project_id, draft("Tab A."), refused.json()["current_etag"], force=True)
+
+    assert kept["revision"]["ordinal"] == 3
+    assert [r["ordinal"] for r in revisions(writer, project_id)] == [3, 2, 1]
+    assert writer.get(f"/projects/{project_id}/revisions/2").json()["document"] == draft("Tab B.")
+    assert open_document(writer, project_id)["document"] == draft("Tab A.")
 
 
 def test_a_stale_save_of_what_is_already_stored_is_not_a_conflict(

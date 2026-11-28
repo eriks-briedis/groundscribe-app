@@ -14,6 +14,7 @@ from groundscribe.accounts.models import User
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.api.project_schemas import ProjectOut, RevisionOut, SaveConflict
 from groundscribe.app.runtime import Runtime
+from groundscribe.projects.library import ProjectLibrary
 from groundscribe.projects.models import Project, Revision
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.projects.saving import Conflict
@@ -40,13 +41,21 @@ def project_out(project: Project, head: Revision, source_count: int) -> ProjectO
     return ProjectOut(
         id=project.id,
         title=project.title,
+        title_is_custom=project.title_is_custom,
         created_at=project.created_at,
         updated_at=project.updated_at,
-        last_opened_at=project.last_opened_at,
         revision_ordinal=head.ordinal,
         word_count=head.word_count,
         source_count=source_count,
     )
+
+
+def current_project_out(
+    session: Session, runtime: Runtime, project: Project, head: Revision
+) -> ProjectOut:
+    """The project as it stands now, with its sources counted."""
+    sources = ProjectLibrary(session, revision_log(session, runtime), clock=runtime.clock)
+    return project_out(project, head, sources.source_count(project))
 
 
 def revision_out(revision: Revision, project: Project) -> RevisionOut:
@@ -76,6 +85,7 @@ __all__ = [
     "CONFLICT_DETAIL",
     "CONFLICT_RESPONSE",
     "conflict_response",
+    "current_project_out",
     "owned_project",
     "project_out",
     "revision_log",

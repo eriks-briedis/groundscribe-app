@@ -35,7 +35,6 @@ class Project(Base):
     title_is_custom: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
-    last_opened_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     head_revision_id: Mapped[str | None] = mapped_column(
         # Added after both tables exist, since each references the other.
         ForeignKey("revisions.id", name="fk_projects_head_revision_id_revisions", use_alter=True),

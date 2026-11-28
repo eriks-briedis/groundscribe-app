@@ -406,6 +406,7 @@ file.
 | `GROUNDSCRIBE_SETUP_TOKEN_HOURS` | `72` | How long a setup or password-reset link works. |
 | `GROUNDSCRIBE_WEB_ROOT` | the build in the image, or `frontend/dist` in a checkout | The directory of the built web app. |
 | `GROUNDSCRIBE_PROMPTS_ROOT` | the templates shipped with the application | Where prompt templates are read from. |
+| `GROUNDSCRIBE_MODEL_ENDPOINTS` | `any` | Where a model connection may point. `any` allows every address, local and private ones included, because a model on the same machine or network is common. `public` refuses an address that is loopback, private, link-local, unique-local or otherwise not on the public internet, after resolving its host name. See [models.md](models.md#where-an-endpoint-may-be). |
 
 Read by the Compose files only:
 

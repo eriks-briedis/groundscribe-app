@@ -136,16 +136,17 @@ and no clock:
 Validation is strict: a node or mark type the schema does not have is refused,
 never stored, because nothing downstream would know what to do with it. It
 also refuses a document over 2 MB or nested more than 100 levels deep. The
-message names the place (`doc.content[2]: unknown node type 'table'.`) and
-never repeats the text.
+message is a sentence a writer can read, ends with the place in parentheses
+(`The article contains a kind of content the editor does not have, 'table'
+(doc.content[2]).`) and never repeats the text.
 
 Offsets in anchors and annotations count UTF-16 code units, as the editor
 does. `document.utf16` converts between those and Python string indexes.
 
 The fixtures in `backend/tests/fixtures/documents/` hold a document next to
 the blocks, annotations, title and word count expected of it. They are written
-by hand from the format description, and they are the contract a reader in
-another language is held to.
+by hand from the format description, and the same fixture files are read by
+the backend tests and by a web test (`frontend/src/editor/fixtures.test.ts`).
 
 ## Projects and revisions
 
@@ -170,8 +171,9 @@ revision, the *head*, and carries that document's hash as `document_etag`.
 4. An **autosave** replaces the head revision's document in place when the
    head is itself an unnamed autosave created less than ten minutes ago
    (`AUTOSAVE_WINDOW`) and the save continues from it (`base_etag` is
-   current); otherwise it adds a revision. A forced save always adds one, so
-   the text it writes over stays in the history. A writing session
+   current); otherwise it adds a revision. A forced save always adds a
+   revision, even when it names the current etag as "keep mine" does after a
+   409, so the text it writes over stays in the history. A writing session
    therefore leaves a recoverable revision at least every ten minutes, without
    one per pause in typing. The window runs from when the revision was created,
    so steady typing cannot keep one revision alive for hours.
@@ -191,7 +193,14 @@ unseen.
 
 **Titles.** A project's title is its own field. Until the person renames the
 project it follows the document's title on every save: the first level-1
-heading, else how the text begins.
+heading, else how the text begins. `title_is_custom` says which, and a save
+or restore answers with the project, so the client shows the title the server
+derived.
+
+**Naming** a revision takes the project's row lock too, before it reads the
+revision, so a save cannot replace the document of a head that is being named.
+Opening a document only reads: it writes nothing and does not wait for a
+writer.
 
 **Deleting** a project deletes its revisions. Jobs and operations that named
 the project stay, with the project cleared. Stored bytes are content-addressed
@@ -200,8 +209,15 @@ and may be shared, so they are left in place until someone runs
 
 **Comparing** two revisions (`document.diff`) pairs blocks by id, then pairs
 the rest by their text, and marks each block unchanged, changed, added, removed
-or moved. A changed block is compared word by word. Above 200,000 characters
-the comparison stops at whole blocks and says so (`granularity`).
+or moved. A changed block is compared word by word, each word with the
+whitespace after it. A block whose text is the same but whose type, heading
+level or nesting depth differs is `changed` with `format_changed`; the diff
+says whether the documents are `identical` and whether they differ in
+`only_formatting` (marks, links, rules, list kinds), which no block's text
+shows. The cost is bounded: above 200,000 characters the comparison stops at
+whole blocks and says so (`granularity`), and a pair of blocks whose token
+counts multiply to more than `WORD_DIFF_BUDGET` (1,000,000) is shown as one
+deletion and one insertion and marked `coarse`.
 
 ## Sources
 
@@ -265,7 +281,15 @@ a failed job: its revision becomes `unreadable` with a sentence saying why, or
 content), and the job completes. A revision that is gone by the time the text is
 ready, because its source was deleted, is dropped without a trace. A job gets
 three attempts, so a database that was busy once does not strand a revision.
-`POST .../retry` reads a revision that is `unreadable` or `failed` again.
+`POST .../retry` reads a revision that is `unreadable` or `failed` again, and
+one that says `processing` though its job is gone or has ended.
+A job that fails on every attempt, or whose worker vanished on the last one,
+would leave its revision `processing` for ever; a kind can register a failure
+hook with the worker, and the hook for this kind marks the revision `failed`
+("The file could not be processed. Try again.") and clears its `job_id`. The
+hook runs in a transaction of its own after the job is failed; if it breaks,
+that is logged and the retry rule above still lets the person read the file
+again.
 
 **Limits** (`sources.limits`): 25 MB per file, 2,000,000 pasted characters,
 200 sources per project, 5,000,000 characters of extracted text (the text is
@@ -293,7 +317,10 @@ Slow work runs in the worker, not in a request.
   `JobContext` with `transaction()` for short units of database work,
   `emit()` for progress events and `cancelled()`. It reads its inputs in one
   transaction, makes the model call with **no transaction open**, and writes
-  the result in another. Editing therefore never waits on a model.
+  the result in another. Editing therefore never waits on a model. A kind may
+  also register a failure hook, which runs once a job of that kind has failed
+  for good (its last attempt failed, or its worker vanished on it), in a
+  transaction of its own; one that raises is logged and changes nothing.
 - **Events.** Progress is appended to `job_events` and streamed to the browser
   as server-sent events from `GET /jobs/{id}/events`, to the job's owner only.
   A stream is one long response, so it re-checks every few seconds that the
@@ -324,7 +351,10 @@ Clients by API dialect:
 
 All three share `llm.endpoint`: the base URL and key are validated, redirects
 are never followed, waits are bounded, and whatever an endpoint sends back is
-truncated and has the key removed before it can enter an error message.
+truncated and has the key removed before it can enter an error message. The
+installation decides where a connection may point (`GROUNDSCRIBE_MODEL_ENDPOINTS`,
+see [models.md](models.md#where-an-endpoint-may-be)); the client factory
+enforces it.
 Listing models is optional and lives in its own protocol
 (`llm.capabilities.ModelLister`).
 

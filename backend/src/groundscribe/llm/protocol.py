@@ -220,14 +220,20 @@ class LLMResponse(BaseModel):
 class StreamChunk(BaseModel):
     """One incremental piece of a streamed response.
 
-    Usage arrives on the final chunk for most providers, so it is optional here
-    rather than repeated on every chunk.
+    The final chunk, and only that one, carries what is known only at the end:
+    ``usage``, and why the provider stopped as :class:`LLMResponse` has it.
+    Each is optional here rather than repeated on every chunk. A stream that
+    ends without its final chunk is not complete, and raises instead.
     """
 
     model_config = ConfigDict(frozen=True)
 
     text: str = ""
     usage: TokenUsage | None = None
+    #: As :attr:`LLMResponse.stop_reason`, in the same words.
+    stop_reason: str | None = None
+    #: As :attr:`LLMResponse.refusal`: why the model or the endpoint declined.
+    refusal: str | None = None
 
 
 @runtime_checkable

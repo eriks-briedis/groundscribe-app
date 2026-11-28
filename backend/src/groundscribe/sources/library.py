@@ -162,16 +162,29 @@ class SourceLibrary:
         return revision
 
     def retry(self, project: Project, source: Source) -> SourceRevision:
-        """Read the current revision again, if reading it did not work."""
+        """Read the current revision again, if reading it did not work.
+
+        That includes one that says ``processing`` though no job is reading it.
+        """
         revision = self.current(source)
         if revision.status is RevisionStatus.READY:
             raise NotRetryable("This source has been read. There is nothing to retry.")
-        if revision.status is RevisionStatus.PROCESSING:
+        if revision.status is RevisionStatus.PROCESSING and self._is_being_read(revision):
             raise NotRetryable("This source is still being read.")
         revision.status = RevisionStatus.PROCESSING
         revision.status_detail = None
         self._queue_extraction(project, revision)
         return revision
+
+    def _is_being_read(self, revision: SourceRevision) -> bool:
+        """Whether a job that has yet to finish is reading ``revision``.
+
+        A revision can stay ``processing`` behind a job that is gone or ended
+        without saying so; nothing is reading that one, and waiting would be
+        for ever.
+        """
+        job = None if revision.job_id is None else self._queue.get(revision.job_id)
+        return job is not None and not job.status.is_terminal
 
     def delete(self, project: Project, source: Source) -> None:
         """Remove the source with its revisions and segments.

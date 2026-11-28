@@ -27,7 +27,6 @@ def upgrade() -> None:
     sa.Column('title_is_custom', sa.Boolean(), nullable=False),
     sa.Column('created_at', groundscribe.db.UTCDateTime(), nullable=False),
     sa.Column('updated_at', groundscribe.db.UTCDateTime(), nullable=False),
-    sa.Column('last_opened_at', groundscribe.db.UTCDateTime(), nullable=False),
     sa.Column('head_revision_id', sa.String(), nullable=True),
     sa.Column('document_etag', sa.String(), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name='fk_projects_user_id_users'),

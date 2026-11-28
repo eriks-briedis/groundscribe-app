@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from groundscribe.accounts.context import Clock
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.domain.models import ArtifactSnapshot
+from groundscribe.jobs import schemas
 from groundscribe.jobs.worker import JobContext, JobOutcome
 from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.sources.enums import RevisionStatus
@@ -32,6 +33,9 @@ from groundscribe.storage.snapshot_store import SnapshotStore
 EXTRACT_SOURCE = "extract_source"
 
 COULD_NOT_PROCESS = "The file could not be processed."
+
+#: Said of a revision whose job gave up, which the person can try again.
+GAVE_UP = "The file could not be processed. Try again."
 
 #: Segments written by one statement.
 _INSERT_BATCH = 2000
@@ -71,6 +75,24 @@ async def extract_source(context: JobContext, *, blobs: BlobStorage, clock: Cloc
         _record(session, SnapshotStore(session, blobs), revision, reading, clock)
     context.emit("source.extracted", {"status": reading.status.value})
     return JobOutcome(result={"status": reading.status.value})
+
+
+def fail_extraction(session: Session, job: schemas.Job) -> None:
+    """Mark the revision of a job that failed for good as failed, so it can be retried.
+
+    Not a revision that has moved on: one read since, or given a newer job.
+    """
+    revision = session.get(SourceRevision, job.payload["source_revision_id"])
+    if (
+        revision is None
+        or revision.status is not RevisionStatus.PROCESSING
+        or revision.job_id != job.id
+    ):
+        return
+    revision.status = RevisionStatus.FAILED
+    revision.status_detail = GAVE_UP
+    revision.extracted_at = job.completed_at
+    revision.job_id = None
 
 
 async def _read(context: JobContext, file_name: str, data: bytes) -> _Reading:
@@ -131,4 +153,4 @@ def _record(
         session.execute(insert(SourceSegment), list(batch))
 
 
-__all__ = ["COULD_NOT_PROCESS", "EXTRACT_SOURCE", "extract_source"]
+__all__ = ["COULD_NOT_PROCESS", "EXTRACT_SOURCE", "GAVE_UP", "extract_source", "fail_extraction"]

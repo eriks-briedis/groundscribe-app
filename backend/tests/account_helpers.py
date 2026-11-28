@@ -100,7 +100,6 @@ def add_project(session: Session, project_id: str, *, owner_id: str) -> Project:
         title_is_custom=False,
         created_at=START,
         updated_at=START,
-        last_opened_at=START,
         document_etag="",
     )
     session.add(project)

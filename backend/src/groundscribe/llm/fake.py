@@ -193,7 +193,9 @@ class FakeLLMClient:
         """Stream the scripted outcome as chunks, ending with usage."""
         response = await self.complete(request)
         yield StreamChunk(text=response.raw_text)
-        yield StreamChunk(usage=response.usage)
+        yield StreamChunk(
+            usage=response.usage, stop_reason=response.stop_reason, refusal=response.refusal
+        )
 
 
 __all__ = [

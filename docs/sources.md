@@ -37,7 +37,7 @@ A revision has one of four states:
 | `processing` | Stored, and waiting to be read. It takes seconds; the web app follows the job |
 | `ready` | Its text is read and can be opened, searched and checked against |
 | `unreadable` | The file is kept but has no text to read. `status_detail` says why |
-| `failed` | The reader broke on this file. The fault is logged, never the file's content |
+| `failed` | The reader broke on this file, or the job that reads it gave up on every attempt. The fault is logged, never the file's content |
 
 A file is `unreadable` when it is empty or only whitespace, is not the kind of
 file its extension says (including a PDF that needs a password, a PDF with no
@@ -45,7 +45,8 @@ text because it is a scan, and text that is not text), is too long, would
 unpack to too much, or is a kind that is not read at all (images,
 spreadsheets, anything unknown). **The original is kept in every case and can
 be downloaded byte for byte**, and the revision can be cited by hand. `retry`
-reads an `unreadable` or `failed` revision again.
+reads an `unreadable` or `failed` revision again, and also one that still says
+`processing` after its job has ended or disappeared.
 
 A file can also be read only in part and still be `ready`: `status_detail` then
 says what was left out.

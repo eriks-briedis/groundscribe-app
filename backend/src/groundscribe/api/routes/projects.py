@@ -10,7 +10,12 @@ from fastapi import APIRouter
 from sqlalchemy.orm import Session
 
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
-from groundscribe.api.project_access import owned_project, project_out, revision_log
+from groundscribe.api.project_access import (
+    current_project_out,
+    owned_project,
+    project_out,
+    revision_log,
+)
 from groundscribe.api.project_schemas import CreateProjectRequest, ProjectOut, RenameProjectRequest
 from groundscribe.app.runtime import Runtime
 from groundscribe.document import empty_document
@@ -55,11 +60,9 @@ def rename_project(
 ) -> ProjectOut:
     """Give the project a title of its own; it no longer follows the document's."""
     project = owned_project(session, project_id, user)
-    library = _library(session, runtime)
-    library.rename(project, body.title)
-    return project_out(
-        project, revision_log(session, runtime).head(project), library.source_count(project)
-    )
+    _library(session, runtime).rename(project, body.title)
+    head = revision_log(session, runtime).head(project)
+    return current_project_out(session, runtime, project, head)
 
 
 @router.delete("/{project_id}", operation_id="delete_project", status_code=204)

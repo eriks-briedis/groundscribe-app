@@ -60,7 +60,6 @@ class ProjectLibrary:
             title_is_custom=title is not None,
             created_at=now,
             updated_at=now,
-            last_opened_at=now,
             document_etag=prepared.etag,
         )
         self._session.add(project)
@@ -100,9 +99,6 @@ class ProjectLibrary:
         """Give the project a title of the person's own; it stops following the document."""
         project.title = clean_title(title)
         project.title_is_custom = True
-
-    def mark_opened(self, project: Project) -> None:
-        project.last_opened_at = self._clock()
 
     def delete(self, project: Project) -> None:
         """Remove the project, its revisions and its sources.

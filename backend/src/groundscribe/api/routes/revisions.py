@@ -16,6 +16,7 @@ from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, Sessi
 from groundscribe.api.project_access import (
     CONFLICT_RESPONSE,
     conflict_response,
+    current_project_out,
     owned_project,
     revision_log,
     revision_out,
@@ -75,9 +76,7 @@ def name_revision(
 ) -> RevisionOut:
     """Name a version, or clear its name with ``null``."""
     project = owned_project(session, project_id, user)
-    log = revision_log(session, runtime)
-    revision = log.get(project, ordinal)
-    log.name(revision, body.name)
+    revision = revision_log(session, runtime).name(project, ordinal, body.name)
     return revision_out(revision, project)
 
 
@@ -111,6 +110,7 @@ def restore_revision(
         etag=outcome.etag,
         revision=revision_out(outcome.revision, project),
         document=log.document(outcome.revision),
+        project=current_project_out(session, runtime, project, outcome.revision),
     )
 
 
@@ -133,12 +133,18 @@ def diff_revision(
         revision=revision_out(revision, project),
         against=revision_out(other, project),
         granularity=found.granularity,
+        identical=found.identical,
+        only_formatting=found.only_formatting,
         summary=DiffSummary(words_added=found.words_added, words_removed=found.words_removed),
         blocks=[
             DiffBlock(
                 change=block.change,
                 block_type=block.block_type,
                 block_id=block.block_id,
+                level=block.level,
+                depth=block.depth,
+                format_changed=block.format_changed,
+                coarse=block.coarse,
                 segments=[
                     DiffSegment(op=segment.op, text=segment.text) for segment in block.segments
                 ],

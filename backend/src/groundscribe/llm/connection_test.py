@@ -10,10 +10,19 @@ capability on a line of its own.
 
 **It is small and bounded.** At most :data:`MAX_MODEL_CALLS` model calls: one
 plain completion, at most one per structured-output mode, one streamed
-completion; a working endpoint takes three. Listing the models is one further
-request that calls no model. Each is limited to ``timeout_seconds``, none is
-retried, and a check whose precondition failed is reported as skipped rather
-than attempted.
+completion, and a second try of each that failed in a way that passes; a working
+endpoint takes three. Listing the models is one further request (two at most)
+that calls no model. Each is limited to ``timeout_seconds``, and a check whose
+precondition failed is reported as skipped rather than attempted.
+
+**A failure that passes is not a finding.** A rate limit, an overloaded or
+failing server, a timeout and a connection that broke off say nothing about
+what the endpoint supports. Each such failure is tried once more after a short
+pause; if the second try fails the same way the check is ``inconclusive``, and
+nothing is concluded from it: a structured-output mode is not given up on, and
+a stream is not called unavailable. Failures that are the endpoint's answer
+(a rejected key, a schema it refuses, a wrong path, a host that does not exist)
+are reported at once.
 
 **Structured output is verified, not assumed.** Some gateways accept a JSON
 schema and silently ignore it. The schema probe therefore asks a question in
@@ -34,9 +43,9 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from enum import StrEnum
-from typing import Final
+from typing import Final, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -75,8 +84,15 @@ from groundscribe.paths import prompts_root
 from groundscribe.prompts import PromptStore
 
 #: The most model calls one test can make: a plain completion, one attempt per
-#: structured-output mode, and a streamed completion.
-MAX_MODEL_CALLS: Final = 2 + len(ALL_STRUCTURED_OUTPUT_MODES)
+#: structured-output mode, and a streamed completion, each tried a second time.
+MAX_MODEL_CALLS: Final = 2 * (2 + len(ALL_STRUCTURED_OUTPUT_MODES))
+
+#: How long to wait before the second try of a check that failed in a way that
+#: passes, unless the endpoint named a wait of its own.
+RETRY_PAUSE_SECONDS: Final = 2.0
+
+#: The longest wait an endpoint can ask for: the person is watching the test.
+MAX_RETRY_PAUSE_SECONDS: Final = 5.0
 
 #: How long each request of the test may take.
 #:
@@ -144,13 +160,16 @@ class CheckStatus(StrEnum):
 
     ``NOT_AVAILABLE`` is an ordinary answer for an optional capability, not a
     fault. ``SKIPPED`` means the check was not attempted because an earlier one
-    it depends on did not pass.
+    it depends on did not pass. ``INCONCLUSIVE`` means the endpoint did not
+    answer, twice: nothing is known about the capability, and testing again may
+    find out.
     """
 
     WORKS = "works"
     NOT_AVAILABLE = "not_available"
     FAILED = "failed"
     SKIPPED = "skipped"
+    INCONCLUSIVE = "inconclusive"
 
 
 class StructuredAttemptOutcome(StrEnum):
@@ -163,6 +182,8 @@ class StructuredAttemptOutcome(StrEnum):
     NOT_HONOURED = "not_honoured"
     #: The request failed for some other reason.
     ERROR = "error"
+    #: The endpoint did not answer, twice, so nothing is known about the mode.
+    INCONCLUSIVE = "inconclusive"
 
 
 class StructuredAttempt(BaseModel):
@@ -198,7 +219,8 @@ class ConnectionReport(BaseModel):
     model: str
     #: Always all five checks, in :class:`CheckName` order.
     checks: tuple[CheckResult, ...]
-    #: Reachable, completes, and has some structured-output mode that works.
+    #: Reachable, completes, and has some structured-output mode that works. Not
+    #: so when a check is ``inconclusive``: the row says which.
     usable: bool
     #: The strongest mode that produced a valid reply, or ``None``.
     structured_output_mode: StructuredOutputMode | None
@@ -209,7 +231,8 @@ class ConnectionReport(BaseModel):
     model_ids: tuple[str, ...] = ()
     #: How the client had to adapt to this endpoint, one sentence each.
     notes: tuple[str, ...] = ()
-    #: How many model calls the test made; never more than ``MAX_MODEL_CALLS``.
+    #: How many model calls the test made, second tries included; never more
+    #: than ``MAX_MODEL_CALLS``.
     model_calls: int
     total_ms: int
 
@@ -238,6 +261,8 @@ _BASE_URL_HINTS: Final = {
     "ollama": "For Ollama enter the server's root, for example http://localhost:11434.",
 }
 
+_NO_ANSWER: Final = "The endpoint did not answer in time. Run the test again."
+
 _ONE_PIECE: Final = "Drafts and edits will arrive in one piece. Nothing else is affected."
 _BY_HAND: Final = "Optional: keep typing the model identifier by hand."
 
@@ -249,13 +274,14 @@ async def test_connection(
     prompts: PromptStore | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] | None = None,
 ) -> ConnectionReport:
     """Probe ``client`` with ``model`` and report what works.
 
     Never raises for anything the endpoint does: every failure becomes a row.
     ``prompts`` is where the prompted-mode instructions are rendered from and
-    defaults to the shipped templates; ``clock`` exists so tests get stable
-    timings.
+    defaults to the shipped templates; ``clock`` and ``sleep`` exist so tests
+    get stable timings and do not wait.
     """
     probe = _Probe(
         client=client,
@@ -263,6 +289,7 @@ async def test_connection(
         prompts=prompts or PromptStore(prompts_root()),
         timeout=timeout_seconds,
         clock=clock,
+        sleep=sleep or asyncio.sleep,
     )
     return await probe.run()
 
@@ -283,12 +310,14 @@ class _Probe:
         prompts: PromptStore,
         timeout: float,
         clock: Callable[[], float],
+        sleep: Callable[[float], Awaitable[None]],
     ) -> None:
         self._client = client
         self._model = model
         self._prompts = prompts
         self._timeout = timeout
         self._clock = clock
+        self._sleep = sleep
         self._calls = 0
         self._results: dict[CheckName, CheckResult] = {}
 
@@ -308,6 +337,8 @@ class _Probe:
                 if self._works(CheckName.REACHABLE)
                 else "the endpoint could not be used"
             )
+            if self._inconclusive(CheckName.REACHABLE):
+                reason = "the endpoint did not answer"
             self._skip(CheckName.COMPLETION, "the endpoint could not be used")
             self._skip(CheckName.STRUCTURED_OUTPUT, reason)
             self._skip(CheckName.STREAMING, reason)
@@ -345,7 +376,14 @@ class _Probe:
         """
         started = self._clock()
         try:
-            response = await self._complete(StructuredOutputMode.NONE, _PLAIN_PROMPT, "completion")
+            response = await self._twice(
+                lambda: self._complete(StructuredOutputMode.NONE, _PLAIN_PROMPT, "completion")
+            )
+        except _NoAnswer:
+            self._set(
+                CheckName.REACHABLE, CheckStatus.INCONCLUSIVE, _NO_ANSWER, self._elapsed_ms(started)
+            )
+            return
         except LLMError as exc:
             elapsed = self._elapsed_ms(started)
             reached, detail = self._first_failure(exc)
@@ -380,11 +418,6 @@ class _Probe:
         belongs on the completion row; ``False`` means nothing can be said about
         the model at all, and it belongs on the first row.
         """
-        if isinstance(exc, LLMTimeoutError):
-            return False, (
-                f"The endpoint did not answer within {self._timeout:g} seconds. Check the "
-                "base URL, and that the server is running and not still loading the model."
-            )
         if isinstance(exc, LLMNetworkError):
             return False, _NETWORK_DETAILS[exc.reason]
         if isinstance(exc, LLMAuthenticationError):
@@ -407,12 +440,6 @@ class _Probe:
                 "The endpoint answered “not found” (HTTP 404), so the base URL is probably "
                 f"wrong. {self._base_url_hint()}"
             )
-        if isinstance(exc, LLMRateLimitError):
-            wait = f" {exc.retry_after:g} seconds" if exc.retry_after else " a moment"
-            return (
-                True,
-                f"The endpoint is rate limiting this key right now. Wait{wait} and test again.",
-            )
         if isinstance(exc, LLMProviderError) and exc.status_code is not None:
             return self._status_failure(exc.status_code)
         return False, (
@@ -430,11 +457,6 @@ class _Probe:
             return False, (
                 "The address answered, but not as a model API; it probably serves a web "
                 f"page. {self._base_url_hint()}"
-            )
-        if status >= 500:
-            return False, (
-                f"The endpoint answered with a server error (HTTP {status}). It can be "
-                "reached but is not working right now; try again, or check the server."
             )
         return True, (
             f"The endpoint rejected a minimal chat request (HTTP {status}). It may not "
@@ -470,6 +492,16 @@ class _Probe:
                 continue
             outcome = await self._try_mode(mode)
             attempts.append(StructuredAttempt(mode=mode, outcome=outcome))
+            if outcome is StructuredAttemptOutcome.INCONCLUSIVE:
+                # No answer says nothing about this mode, and the weaker ones
+                # would only be chosen because this one could not be asked.
+                self._set(
+                    CheckName.STRUCTURED_OUTPUT,
+                    CheckStatus.INCONCLUSIVE,
+                    _NO_ANSWER,
+                    self._elapsed_ms(started),
+                )
+                return None, tuple(attempts)
             ignored = ignored or (
                 mode is StructuredOutputMode.NATIVE_SCHEMA
                 and outcome is StructuredAttemptOutcome.NOT_HONOURED
@@ -501,12 +533,16 @@ class _Probe:
 
     async def _try_mode(self, mode: StructuredOutputMode) -> StructuredAttemptOutcome:
         try:
-            response = await self._complete(
-                mode,
-                self._structured_prompt(mode),
-                f"structured.{mode.value}",
-                output_schema=ConnectionProbe.model_json_schema(),
+            response = await self._twice(
+                lambda: self._complete(
+                    mode,
+                    self._structured_prompt(mode),
+                    f"structured.{mode.value}",
+                    output_schema=ConnectionProbe.model_json_schema(),
+                )
             )
+        except _NoAnswer:
+            return StructuredAttemptOutcome.INCONCLUSIVE
         except LLMSchemaRejected:
             return StructuredAttemptOutcome.SCHEMA_REJECTED
         except LLMError:
@@ -535,25 +571,39 @@ class _Probe:
     async def _check_streaming(self) -> None:
         started = self._clock()
         request = self._request(StructuredOutputMode.NONE, _PLAIN_PROMPT, "streaming")
-        text = ""
-        self._calls += 1
         try:
-            async with asyncio.timeout(self._timeout):
-                async for chunk in self._client.stream(request):
-                    text += chunk.text
-        except (LLMError, TimeoutError):
-            text = ""
-        if text.strip():
-            status, detail = (
-                CheckStatus.WORKS,
-                "Works. Drafts and edits appear as they are written.",
-            )
-        else:
+            text = await self._twice(lambda: self._streamed(request))
+        except _NoAnswer:
+            status, detail = CheckStatus.INCONCLUSIVE, _NO_ANSWER
+        except LLMError:
             status, detail = (
                 CheckStatus.NOT_AVAILABLE,
                 f"Not available on this endpoint. {_ONE_PIECE}",
             )
+        else:
+            if text.strip():
+                status, detail = (
+                    CheckStatus.WORKS,
+                    "Works. Drafts and edits appear as they are written.",
+                )
+            else:
+                status, detail = (
+                    CheckStatus.NOT_AVAILABLE,
+                    f"Not available on this endpoint. {_ONE_PIECE}",
+                )
         self._set(CheckName.STREAMING, status, detail, self._elapsed_ms(started))
+
+    async def _streamed(self, request: LLMRequest) -> str:
+        """The text of one counted streamed call, held to the test's own timeout."""
+        self._calls += 1
+        text = ""
+        try:
+            async with asyncio.timeout(self._timeout):
+                async for chunk in self._client.stream(request):
+                    text += chunk.text
+        except TimeoutError:
+            raise LLMTimeoutError("the connection test timed out") from None
+        return text
 
     # ------------------------------------------------------------------
     # Model list
@@ -565,11 +615,18 @@ class _Probe:
             self._set(CheckName.MODEL_LIST, CheckStatus.NOT_AVAILABLE, f"Not available. {_BY_HAND}")
             return ()
         try:
-            async with asyncio.timeout(self._timeout):
-                model_ids = await self._client.list_models()
+            model_ids = await self._twice(self._listed)
+        except _NoAnswer:
+            self._set(
+                CheckName.MODEL_LIST,
+                CheckStatus.INCONCLUSIVE,
+                _NO_ANSWER,
+                self._elapsed_ms(started),
+            )
+            return ()
         except ModelListUnavailable:
             model_ids, detail = (), f"Not available. {_BY_HAND}"
-        except (LLMError, TimeoutError):
+        except LLMError:
             model_ids, detail = (), f"The model list could not be read. {_BY_HAND}"
         else:
             detail = f"The endpoint returned an empty model list. {_BY_HAND}"
@@ -586,9 +643,37 @@ class _Probe:
         self._set(CheckName.MODEL_LIST, CheckStatus.WORKS, f"Available: {count}. {listed}", elapsed)
         return model_ids
 
+    async def _listed(self) -> tuple[str, ...]:
+        """One read of the model list, held to the test's own timeout."""
+        assert isinstance(self._client, ModelLister)
+        try:
+            async with asyncio.timeout(self._timeout):
+                return await self._client.list_models()
+        except TimeoutError:
+            raise LLMTimeoutError("the connection test timed out") from None
+
     # ------------------------------------------------------------------
     # Plumbing
     # ------------------------------------------------------------------
+
+    async def _twice(self, attempt: Callable[[], Awaitable[_T]]) -> _T:
+        """``attempt``, and once more after a pause if it failed in a way that passes.
+
+        Raises :class:`_NoAnswer` when the second try fails that way too. A
+        failure that is an answer is raised as it is, from either try.
+        """
+        try:
+            return await attempt()
+        except LLMError as first:
+            if not _passes(first):
+                raise
+            await self._sleep(_pause(first))
+        try:
+            return await attempt()
+        except LLMError as second:
+            if _passes(second):
+                raise _NoAnswer from None
+            raise
 
     def _request(
         self,
@@ -652,12 +737,45 @@ class _Probe:
         if name not in self._results:
             self._set(name, CheckStatus.SKIPPED, f"Not tested, because {reason}.")
 
+    def _inconclusive(self, name: CheckName) -> bool:
+        result = self._results.get(name)
+        return result is not None and result.status is CheckStatus.INCONCLUSIVE
+
     def _works(self, name: CheckName) -> bool:
         result = self._results.get(name)
         return result is not None and result.status is CheckStatus.WORKS
 
     def _elapsed_ms(self, started: float) -> int:
         return max(0, round((self._clock() - started) * 1000))
+
+
+_T = TypeVar("_T")
+
+
+class _NoAnswer(Exception):
+    """A check's second try failed in a way that passes, as its first did."""
+
+
+def _passes(exc: LLMError) -> bool:
+    """Whether a failure says something about the moment, and nothing about the endpoint.
+
+    A rate limit, a server that is overloaded or failing, a timeout, and a
+    connection that broke off. Not a host that does not exist, a refused
+    connection or a certificate: those are the address, and the same address
+    gives the same answer a moment later.
+    """
+    if isinstance(exc, LLMRateLimitError | LLMTimeoutError):
+        return True
+    if isinstance(exc, LLMNetworkError):
+        return exc.reason == "other"
+    return isinstance(exc, LLMProviderError) and (exc.status_code or 0) >= 500
+
+
+def _pause(exc: LLMError) -> float:
+    """How long to wait before the second try: the endpoint's own figure, up to a limit."""
+    if isinstance(exc, LLMRateLimitError) and exc.retry_after is not None:
+        return min(exc.retry_after, MAX_RETRY_PAUSE_SECONDS)
+    return RETRY_PAUSE_SECONDS
 
 
 _REACHED: Final = "Works. The endpoint answered and accepted the request."
@@ -733,7 +851,9 @@ def _structured_detail(mode: StructuredOutputMode, earlier: list[StructuredAttem
 __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "MAX_MODEL_CALLS",
+    "MAX_RETRY_PAUSE_SECONDS",
     "PROBE_MAX_OUTPUT_TOKENS",
+    "RETRY_PAUSE_SECONDS",
     "CheckName",
     "CheckResult",
     "CheckStatus",

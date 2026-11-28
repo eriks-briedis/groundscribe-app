@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 import pytest
@@ -11,6 +12,11 @@ from document_helpers import CASES, block_id, claim, comment, doc, heading, para
 from groundscribe.document import InvalidDocument, canonical_bytes, empty_document, validate
 from groundscribe.document.schema import CHILDREN, MARKS
 from groundscribe.document.validation import MAX_DEPTH, MAX_DOCUMENT_BYTES, is_allowed_href
+
+#: What JavaScript's ``\\s`` matches, which the editor refuses in an address.
+JAVASCRIPT_WHITESPACE = " \t\x0b\x0c\n\r\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(
+    chr(code) for code in range(0x2000, 0x200B)
+)
 
 
 def _link(href: object) -> dict[str, Any]:
@@ -70,159 +76,293 @@ def test_several_comments_may_cover_the_same_text() -> None:
     validate(doc(paragraph(1, text("both", claim("c-1"), comment("m-1"), comment("m-2")))))
 
 
-INVALID: list[tuple[str, object, str]] = [
-    ("not an object", ["doc"], "doc: a node must be an object"),
-    ("the root is not a doc", paragraph(1, "text"), "doc: a paragraph is not allowed here"),
-    ("an empty doc", {"type": "doc", "content": []}, "doc: a doc cannot be empty"),
-    ("a doc without content", {"type": "doc"}, "doc: a doc cannot be empty"),
-    ("content that is not a list", {"type": "doc", "content": {}}, "content must be a list"),
+INVALID: list[tuple[str, object, str, str]] = [
+    (
+        "not an object",
+        ["doc"],
+        "contains something that is neither a block nor a piece of text",
+        "doc",
+    ),
+    (
+        "the root is not a doc",
+        paragraph(1, "text"),
+        "has a paragraph in a place where the editor does not allow one",
+        "doc",
+    ),
+    (
+        "an empty doc",
+        {"type": "doc", "content": []},
+        "contains a doc with nothing in it, which cannot be saved",
+        "doc",
+    ),
+    (
+        "a doc without content",
+        {"type": "doc"},
+        "contains a doc with nothing in it, which cannot be saved",
+        "doc",
+    ),
+    (
+        "content that is not a list",
+        {"type": "doc", "content": {}},
+        "contains a doc whose content is malformed",
+        "doc",
+    ),
     (
         "an unknown node type",
         doc({"type": "table", "content": []}),
-        r"doc\.content\[0\]: unknown node type 'table'",
+        "contains a kind of content the editor does not have, 'table'",
+        "doc.content[0]",
     ),
-    ("a node without a type", doc({"content": []}), "unknown node type of type NoneType"),
-    ("a node type that is not a string", doc({"type": 7}), "unknown node type of type int"),
+    (
+        "a node without a type",
+        doc({"content": []}),
+        "contains a kind of content the editor does not have, a value of type NoneType",
+        "doc.content[0]",
+    ),
+    (
+        "a node type that is not a string",
+        doc({"type": 7}),
+        "contains a kind of content the editor does not have, a value of type int",
+        "doc.content[0]",
+    ),
     (
         "an unknown key on a node",
         doc({**paragraph(1, "text"), "style": "color: red"}),
-        "a paragraph has no 'style'",
+        "contains a paragraph with an unknown setting, 'style'",
+        "doc.content[0]",
     ),
-    ("text at the top level", doc(text("loose")), "a text is not allowed here"),
+    (
+        "text at the top level",
+        doc(text("loose")),
+        "has a text in a place where the editor does not allow one",
+        "doc.content[0]",
+    ),
     (
         "a hard break in a heading",
         doc({**heading(1, "One line"), "content": [text("One"), {"type": "hardBreak"}]}),
-        r"content\[1\]: a hardBreak is not allowed here",
+        "has a hardBreak in a place where the editor does not allow one",
+        "doc.content[0].content[1]",
     ),
-    ("a hard break in code", doc(_code({"type": "hardBreak"})), "a hardBreak is not allowed here"),
-    ("a block inside a paragraph", doc(paragraph(1, paragraph(2))), "a paragraph is not allowed"),
-    ("empty text", doc(paragraph(1, text(""))), "text must be a string that is not empty"),
+    (
+        "a hard break in code",
+        doc(_code({"type": "hardBreak"})),
+        "has a hardBreak in a place where the editor does not allow one",
+        "doc.content[0].content[0]",
+    ),
+    (
+        "a block inside a paragraph",
+        doc(paragraph(1, paragraph(2))),
+        "has a paragraph in a place where the editor does not allow one",
+        "doc.content[0].content[0]",
+    ),
+    (
+        "empty text",
+        doc(paragraph(1, text(""))),
+        "contains a piece of text that is empty or not text",
+        "doc.content[0].content[0]",
+    ),
     (
         "text that is not a string",
         doc(paragraph(1, text("x") | {"text": 5})),
-        "text must be a string",
+        "contains a piece of text that is empty or not text",
+        "doc.content[0].content[0]",
     ),
     (
         "text with content",
         doc(paragraph(1, text("x") | {"content": []})),
-        "a text has no 'content'",
+        "contains a text with an unknown setting, 'content'",
+        "doc.content[0].content[0]",
     ),
-    ("a block without an id", doc({"type": "paragraph"}), "a paragraph needs the attribute id"),
+    (
+        "a block without an id",
+        doc({"type": "paragraph"}),
+        "contains a paragraph without its id",
+        "doc.content[0]",
+    ),
     (
         "attrs that are not an object",
         doc({"type": "paragraph", "attrs": "p1"}),
-        "attrs must be an object",
+        "contains a paragraph whose attributes are malformed",
+        "doc.content[0]",
     ),
     (
         "an id of the wrong shape",
         doc({"type": "paragraph", "attrs": {"id": "Not-An-Id!"}}),
-        "id must be ten characters from a-z and 0-9",
+        "contains an id that is not ten characters from a-z and 0-9",
+        "doc.content[0]",
     ),
     (
         "an id used twice",
         doc(paragraph(1, "one"), paragraph(1, "two")),
-        r"doc\.content\[1\]: the id b000000001 is used by an earlier block",
+        "contains two blocks with the same id, b000000001",
+        "doc.content[1]",
     ),
     (
         "an unknown attribute",
         doc({"type": "paragraph", "attrs": {"id": block_id(1), "align": "center"}}),
-        "the attrs of a paragraph has no 'align'",
+        "contains a paragraph with an unknown setting, 'align'",
+        "doc.content[0]",
     ),
-    ("a heading without a level", doc({**heading(1, "x"), "attrs": {"id": block_id(1)}}), "level"),
-    ("a level-4 heading", doc(heading(1, "Too deep", level=4)), "level must be 1, 2 or 3"),
-    ("a level that is a boolean", doc(heading(1, "x", level=True)), "level must be 1, 2 or 3"),
-    ("a language that is a number", doc(_code(language=3)), "language must be a string or null"),
+    (
+        "a heading without a level",
+        doc({**heading(1, "x"), "attrs": {"id": block_id(1)}}),
+        "contains a heading without its level",
+        "doc.content[0]",
+    ),
+    (
+        "a level-4 heading",
+        doc(heading(1, "Too deep", level=4)),
+        "contains a heading level other than 1, 2 or 3",
+        "doc.content[0]",
+    ),
+    (
+        "a level that is a boolean",
+        doc(heading(1, "x", level=True)),
+        "contains a heading level other than 1, 2 or 3",
+        "doc.content[0]",
+    ),
+    (
+        "a language that is a number",
+        doc(_code(language=3)),
+        "contains a code language that is neither text nor empty",
+        "doc.content[0]",
+    ),
     (
         "a list start that is not an integer",
         doc({"type": "orderedList", "attrs": {"start": "3"}, "content": [_item(paragraph(1))]}),
-        "start must be an integer",
+        "contains a list start that is not a whole number",
+        "doc.content[0]",
     ),
-    ("an empty list", doc({"type": "bulletList", "content": []}), "a bulletList cannot be empty"),
+    (
+        "an empty list",
+        doc({"type": "bulletList", "content": []}),
+        "contains a bulletList with nothing in it, which cannot be saved",
+        "doc.content[0]",
+    ),
     (
         "a list holding a paragraph",
         doc({"type": "bulletList", "content": [paragraph(1)]}),
-        "a paragraph is not allowed here",
+        "has a paragraph in a place where the editor does not allow one",
+        "doc.content[0].content[0]",
     ),
     (
         "a list item that starts with a list",
         doc({"type": "bulletList", "content": [_item({"type": "horizontalRule"})]}),
-        "a listItem must start with a paragraph",
+        "contains a list item that does not start with a paragraph",
+        "doc.content[0].content[0]",
     ),
-    ("an empty quotation", doc({"type": "blockquote"}), "a blockquote cannot be empty"),
+    (
+        "an empty quotation",
+        doc({"type": "blockquote"}),
+        "contains a blockquote with nothing in it, which cannot be saved",
+        "doc.content[0]",
+    ),
     (
         "a rule with content",
         doc({"type": "horizontalRule", "content": []}),
-        "a horizontalRule has no 'content'",
+        "contains a horizontalRule with an unknown setting, 'content'",
+        "doc.content[0]",
     ),
     (
         "marks that are not a list",
         doc(paragraph(1, text("x") | {"marks": "bold"})),
-        "marks must be",
+        "contains text whose formatting is malformed",
+        "doc.content[0].content[0]",
     ),
-    ("a mark that is not an object", doc(paragraph(1, text("x") | {"marks": ["bold"]})), "a mark"),
+    (
+        "a mark that is not an object",
+        doc(paragraph(1, text("x") | {"marks": ["bold"]})),
+        "contains text whose formatting is malformed",
+        "doc.content[0].content[0]",
+    ),
     (
         "an unknown mark type",
         doc(paragraph(1, text("x", {"type": "underline"}))),
-        "unknown mark type 'underline'",
+        "contains a kind of formatting the editor does not have, 'underline'",
+        "doc.content[0].content[0]",
     ),
     (
         "an unknown key on a mark",
         doc(paragraph(1, text("x", {"type": "bold", "class": "big"}))),
-        "the mark bold has no 'class'",
+        "contains bold formatting with an unknown setting, 'class'",
+        "doc.content[0].content[0]",
     ),
     (
         "attrs on a mark that takes none",
         doc(paragraph(1, text("x", {"type": "bold", "attrs": {"weight": 700}}))),
-        "the mark bold takes no attrs",
+        "contains bold formatting with settings it does not take",
+        "doc.content[0].content[0]",
     ),
     (
         "formatting inside code",
         doc(_code(text("x", {"type": "bold"}))),
-        "the mark bold is not allowed here",
+        "has bold formatting in a place where the editor does not allow it",
+        "doc.content[0].content[0]",
     ),
     (
         "a mark repeated",
         doc(paragraph(1, text("x", {"type": "bold"}, {"type": "bold"}))),
-        "repeated",
+        "contains text with bold formatting applied twice",
+        "doc.content[0].content[0]",
     ),
     (
         "two claims on the same text",
         doc(paragraph(1, text("x", claim("c-1"), claim("c-2")))),
-        "the mark claim is repeated",
+        "contains text with claim formatting applied twice",
+        "doc.content[0].content[0]",
     ),
     (
         "the same comment twice",
         doc(paragraph(1, text("x", comment("m-1"), comment("m-1")))),
-        "the mark comment is repeated",
+        "contains text with comment formatting applied twice",
+        "doc.content[0].content[0]",
     ),
-    ("a claim without an id", doc(paragraph(1, text("x", {"type": "claim"}))), "claimId"),
+    (
+        "a claim without an id",
+        doc(paragraph(1, text("x", {"type": "claim"}))),
+        "contains claim formatting that needs exactly one setting, claimId",
+        "doc.content[0].content[0]",
+    ),
     (
         "a claim with an extra attribute",
         doc(paragraph(1, text("x", {"type": "claim", "attrs": {"claimId": "c", "state": "ok"}}))),
-        "the mark claim needs exactly the attribute claimId",
+        "contains claim formatting that needs exactly one setting, claimId",
+        "doc.content[0].content[0]",
     ),
     (
         "an empty comment id",
         doc(paragraph(1, text("x", comment("")))),
-        "commentId must be a string",
+        "contains comment formatting with an empty or malformed commentId",
+        "doc.content[0].content[0]",
     ),
-    ("a link that is not a string", doc(paragraph(1, text("x", _link(None)))), "href must be"),
+    (
+        "a link that is not a string",
+        doc(paragraph(1, text("x", _link(None)))),
+        "contains link formatting with an empty or malformed href",
+        "doc.content[0].content[0]",
+    ),
     (
         "a script link",
         doc(paragraph(1, text("x", _link("javascript:alert(1)")))),
-        "a link must be an http, https or mailto address",
+        "contains a link that cannot be saved: an address must start with http://, "
+        "https:// or mailto: and have no spaces or control characters",
+        "doc.content[0].content[0]",
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    ("document", "message"), [case[1:] for case in INVALID], ids=[case[0] for case in INVALID]
+    ("document", "sentence", "path"),
+    [case[1:] for case in INVALID],
+    ids=[case[0] for case in INVALID],
 )
 def test_a_document_the_editor_could_not_have_made_is_refused(
-    document: object, message: str
+    document: object, sentence: str, path: str
 ) -> None:
-    with pytest.raises(InvalidDocument, match=message):
+    with pytest.raises(InvalidDocument) as refused:
         validate(document)
+
+    assert str(refused.value) == f"The article {sentence} ({path})."
 
 
 @pytest.mark.parametrize(
@@ -254,6 +394,8 @@ def test_links_to_the_web_and_to_mail_are_allowed(href: str) -> None:
         f"https://example.com/{chr(0xA0)}",
         f"https://example.com/{chr(0xFEFF)}",
         "",
+        *(f"https://example.com/{character}" for character in JAVASCRIPT_WHITESPACE),
+        *(f"https://example.com/{chr(code)}" for code in (*range(0x20), *range(0x7F, 0xA0))),
     ],
 )
 def test_any_other_address_is_not_a_link(href: str) -> None:
@@ -274,7 +416,7 @@ def test_a_long_made_up_type_name_is_cut_short_in_the_message() -> None:
     with pytest.raises(InvalidDocument) as refused:
         validate(doc({"type": "x" * 5000}))
 
-    assert len(str(refused.value)) < 120
+    assert len(str(refused.value)) < 160
 
 
 def test_a_document_at_the_size_limit_is_accepted_and_one_over_is_refused() -> None:
@@ -320,3 +462,34 @@ def test_validation_does_not_change_the_document() -> None:
     validate(document)
 
     assert document == before
+
+
+def test_an_address_is_refused_for_characters_python_and_javascript_disagree_on() -> None:
+    """U+0085 is whitespace to Python's ``\\s`` only, and a control character to both."""
+    assert not is_allowed_href("https://example.com/\u0085")
+    assert not is_allowed_href("https://example.com/\u009f")
+    assert is_allowed_href("https://example.com/\u00a1\u180e\u200b")
+
+
+def test_an_address_may_start_with_the_scheme_in_any_case() -> None:
+    assert is_allowed_href("MailTo:writer@example.com")
+    assert not is_allowed_href("xhttps://example.com")
+
+
+def _refusal_of(document: object) -> str:
+    with pytest.raises(InvalidDocument) as refused:
+        validate(document)
+    return str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [case[1] for case in INVALID]
+    + [
+        doc(paragraph(1, "x" * (MAX_DOCUMENT_BYTES + 1))),
+        doc(paragraph(1, "broken \ud83d emoji")),
+        _nested(MAX_DEPTH),
+    ],
+)
+def test_every_refusal_is_a_sentence_for_a_writer_ending_in_the_path(document: object) -> None:
+    assert re.fullmatch(r"The article [^()]*\(doc[\w.\[\]]*\)\.", _refusal_of(document))

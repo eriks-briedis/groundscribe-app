@@ -53,6 +53,7 @@ from groundscribe.llm.errors import (
     LLMAuthenticationError,
     LLMInvalidRequestError,
     LLMModelNotFoundError,
+    LLMNetworkError,
     LLMNotFoundError,
     LLMProviderError,
     LLMRateLimitError,
@@ -101,6 +102,9 @@ _MALFORMED: Final = (AttributeError, TypeError, ValueError, LookupError, Arithme
 
 #: What a refusal reads as when the endpoint's filter, not the model, made it.
 CONTENT_FILTER_STOP: Final = "content_filter"
+
+#: The data that ends a Chat Completions stream.
+_DONE: Final = "[DONE]"
 
 
 class OpenAIClient:
@@ -184,7 +188,9 @@ class OpenAIClient:
         """The same call, incrementally.
 
         Usage is requested with the stream and arrives on its final frame, unless
-        the endpoint turned out not to accept the request for it.
+        the endpoint turned out not to accept the request for it. It is yielded
+        with the finish reason in the final chunk, when ``[DONE]`` arrives; a
+        stream that closes without it is cut off and raises.
         """
         payload = self.build_payload(request) | {"stream": True}
         if self._stream_usage:
@@ -200,11 +206,18 @@ class OpenAIClient:
                         adapted = self._adapted(response, payload)
                         if adapted is None:
                             self._raise_for_status(response)
+                            ending = _StreamEnding()
                             async for line in response.aiter_lines():
-                                chunk = self._stream_chunk(line)
+                                if _is_done(line):
+                                    yield ending.chunk()
+                                    return
+                                chunk = self._stream_chunk(line, ending)
                                 if chunk is not None:
                                     yield chunk
-                            return
+                            raise LLMNetworkError(
+                                "openai stream ended before it was complete: no [DONE] "
+                                "arrived, so the answer may be cut off"
+                            )
                         payload = adapted
                 except httpx.HTTPError as exc:
                     raise transport_failure(exc, label="openai", key=self._key) from None
@@ -345,7 +358,7 @@ class OpenAIClient:
             )
         return body
 
-    def _stream_chunk(self, line: str) -> StreamChunk | None:
+    def _stream_chunk(self, line: str, ending: _StreamEnding) -> StreamChunk | None:
         """One server-sent frame as a chunk; an error frame as the failure it is."""
         frame = _stream_frame(line)
         if frame is None:
@@ -354,7 +367,7 @@ class OpenAIClient:
             detail = safe_detail(_error_text(frame["error"]), self._key)
             raise LLMProviderError(f"openai failed while streaming: {detail}")
         try:
-            return _chunk(frame)
+            return ending.take(frame)
         except _MALFORMED:
             raise LLMProviderError(
                 "openai endpoint streamed a frame that is not a chat completion chunk"
@@ -448,21 +461,27 @@ def _interpret(body: Mapping[str, Any]) -> LLMResponse:
     choice = body["choices"][0]
     message = choice.get("message") or {}
     stop_reason = choice.get("finish_reason") or None
-    refusal = message.get("refusal") or None
-    if refusal is None and stop_reason == CONTENT_FILTER_STOP:
-        # The endpoint's filter cut the answer off. Whatever text precedes it
-        # is not an answer anyone chose to give, so it is a refusal, not a
-        # result.
-        refusal = "the endpoint's content filter stopped the answer"
     return LLMResponse(
         text=str(message.get("content") or ""),
-        refusal=str(refusal) if refusal is not None else None,
+        refusal=_refusal(message.get("refusal"), stop_reason),
         usage=_usage(body.get("usage")),
         # Why it stopped, kept because "the answer was cut off" and "the answer
         # was wrong" are different problems with different fixes, and a body
         # that ends mid-string cannot tell them apart on its own.
         stop_reason=str(stop_reason) if stop_reason is not None else None,
     )
+
+
+def _refusal(said: Any, stop_reason: Any) -> str | None:
+    """Why the model declined, or the endpoint's filter stopped it, if either did."""
+    if said:
+        return str(said)
+    if stop_reason == CONTENT_FILTER_STOP:
+        # The endpoint's filter cut the answer off. Whatever text precedes it
+        # is not an answer anyone chose to give, so it is a refusal, not a
+        # result.
+        return "the endpoint's content filter stopped the answer"
+    return None
 
 
 def _messages(request: LLMRequest) -> list[dict[str, str]]:
@@ -804,7 +823,7 @@ def _stream_frame(line: str) -> dict[str, Any] | None:
     if not line.startswith("data:"):
         return None
     payload = line[len("data:") :].strip()
-    if not payload or payload == "[DONE]":
+    if not payload or payload == _DONE:
         return None
     try:
         frame = json.loads(payload)
@@ -813,14 +832,43 @@ def _stream_frame(line: str) -> dict[str, Any] | None:
     return frame if isinstance(frame, dict) else None
 
 
-def _chunk(frame: Mapping[str, Any]) -> StreamChunk | None:
-    """The text and usage one frame carries, or nothing when it carries neither."""
-    choices = frame.get("choices") or []
-    text = str((choices[0].get("delta") or {}).get("content") or "") if choices else ""
-    usage = _usage(frame.get("usage")) if frame.get("usage") else None
-    if not text and usage is None:
-        return None
-    return StreamChunk(text=text, usage=usage)
+def _is_done(line: str) -> bool:
+    """Whether the line is the sentinel that ends a Chat Completions stream."""
+    return line.startswith("data:") and line[len("data:") :].strip() == _DONE
+
+
+class _StreamEnding:
+    """What a stream says along the way that only counts at its end.
+
+    The finish reason comes on one frame, a refusal in pieces and the usage on a
+    frame of its own; the final chunk is these, together.
+    """
+
+    def __init__(self) -> None:
+        self._stop_reason: str | None = None
+        self._refusal: list[str] = []
+        self._usage: TokenUsage | None = None
+
+    def take(self, frame: Mapping[str, Any]) -> StreamChunk | None:
+        """Note what ``frame`` adds to the ending; the chunk of its text, if it has any."""
+        choices = frame.get("choices") or []
+        choice = choices[0] if choices else {}
+        delta = choice.get("delta") or {}
+        if delta.get("refusal"):
+            self._refusal.append(str(delta["refusal"]))
+        if choice.get("finish_reason"):
+            self._stop_reason = str(choice["finish_reason"])
+        if frame.get("usage"):
+            self._usage = _usage(frame["usage"])
+        text = str(delta.get("content") or "")
+        return StreamChunk(text=text) if text else None
+
+    def chunk(self) -> StreamChunk:
+        return StreamChunk(
+            usage=self._usage,
+            stop_reason=self._stop_reason,
+            refusal=_refusal("".join(self._refusal), self._stop_reason),
+        )
 
 
 __all__ = [

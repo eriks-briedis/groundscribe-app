@@ -112,7 +112,7 @@ they hold is in [sources.md](sources.md).
 | `PATCH /projects/{project_id}/sources/{source_id}` | Renames it or changes its `role`: `{name?, role?}` |
 | `DELETE /projects/{project_id}/sources/{source_id}` | Deletes it with its revisions and segments |
 | `POST /projects/{project_id}/sources/{source_id}/revisions` | Replaces the file: `multipart/form-data` with `file` and optionally `name`. Adds a revision and makes it current; the earlier ones stay |
-| `POST /projects/{project_id}/sources/{source_id}/retry` | Reads the current revision again; 409 unless it is `unreadable` or `failed` |
+| `POST /projects/{project_id}/sources/{source_id}/retry` | Reads the current revision again; 409 unless it is `unreadable` or `failed`, or says `processing` though its job is gone or finished |
 | `GET .../{source_id}/revisions/{ordinal}/segments?offset=&limit=&around=` | `{total, segments}`; `limit` 200 by default, at most 1000; `around` (a segment's ordinal) centres the page on it |
 | `GET .../{source_id}/revisions/{ordinal}/changes` | `{previous_ordinal, added, removed_count}`: the segments of this revision that the one before has no match for, and how many of the older revision's have none here; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/text` | `{text, locator_kind, char_count}`: the whole extracted text, which the segments' offsets point into; 409 until the revision is read |
@@ -135,15 +135,21 @@ added."}`, and nothing is stored. A project holds at most 200 sources (409).
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/document` | The current document, its `etag` and head revision |
+| `GET /projects/{project_id}/document` | The current document, its `etag` and head revision. It only reads |
 | `PUT /projects/{project_id}/document` | Saves `{document, base_etag, checkpoint?, force?}` |
 
 A save names the `etag` it was edited from. The answer is `{etag, revision,
-saved_at}`; keep the new `etag` for the next save. On 409, show the person the
-choice: reload, or keep their text by sending the same save with `force: true`.
+saved_at, project}`; keep the new `etag` for the next save. `project` is the
+project as the save left it, with the title the server derived from the first
+heading unless the person renamed the project (`title_is_custom`). On 409, show
+the person the choice: reload, or keep their text by sending the same save with
+`force: true` (the `current_etag` from the 409 may be used as `base_etag`).
 Without `checkpoint` the save is an autosave and may update the latest revision
-in place; with it, the save always leaves a revision of its own. The rules are
-in [architecture.md](architecture.md#projects-and-revisions).
+in place; with `checkpoint` or `force`, the save always leaves a revision of its
+own. The rules are in [architecture.md](architecture.md#projects-and-revisions).
+
+A project is `{id, title, title_is_custom, created_at, updated_at,
+revision_ordinal, word_count, source_count}`.
 
 ### Revisions
 
@@ -154,10 +160,20 @@ Revisions are addressed by `ordinal`, counted from 1 within the project.
 | `GET /projects/{project_id}/revisions` | Lists them, newest first, without documents |
 | `GET /projects/{project_id}/revisions/{ordinal}` | One revision with its document |
 | `PATCH /projects/{project_id}/revisions/{ordinal}` | Names it (`{"name": "..."}`, 1 to 80 characters) or clears the name (`null`) |
-| `POST /projects/{project_id}/revisions/{ordinal}/restore` | Makes its document current again as a new revision; takes `{base_etag, force?}` like a save |
+| `POST /projects/{project_id}/revisions/{ordinal}/restore` | Makes its document current again as a new revision; takes `{base_etag, force?}` like a save and answers `{etag, revision, document, project}` |
 | `GET /projects/{project_id}/revisions/{ordinal}/diff?against=` | What changed from this revision to `against` (an ordinal, or `head`, the default) |
 
-In a diff, each block has a `change` (`unchanged`, `changed`, `added`,
-`removed`, `moved`) and `segments` of `{op, text}`. A `delete` segment is text
-only in `{ordinal}`; an `insert` segment is text only in `against`. A `moved`
-block may also have been edited: its segments say so.
+A diff is `{revision, against, granularity, identical, only_formatting,
+summary, blocks}`. `identical` says the two documents are the same bytes;
+`only_formatting` that they are not, yet no block was added, removed, moved or
+changed in its text (marks, links, rules, list kinds, heading levels or nesting
+differ). Each block has a `change` (`unchanged`, `changed`, `added`, `removed`,
+`moved`), its `block_type`, `block_id`, `level` (a heading's, else null) and
+`depth` (the quotations, lists and list items around it), `format_changed` (its
+type, level or depth differs, whatever its text) and `coarse`, and `segments`
+of `{op, text}`. A `delete` segment is text only in `{ordinal}`; an `insert`
+segment is text only in `against`. A `moved` block may also have been edited:
+its segments say so. A `coarse` block was too long to compare word by word: its
+segments are the whole old text as one `delete` and the whole new text as one
+`insert`. Words carry the whitespace after them, so a segment may end in a
+space.

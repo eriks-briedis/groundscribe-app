@@ -121,3 +121,4 @@ async def test_streaming_yields_the_text_then_the_usage() -> None:
 
     assert [chunk.text for chunk in chunks] == ["streamed", ""]
     assert chunks[-1].usage == TokenUsage(input_tokens=1, output_tokens=1)
+    assert chunks[-1].stop_reason is None

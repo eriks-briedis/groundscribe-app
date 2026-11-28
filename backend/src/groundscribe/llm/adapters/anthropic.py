@@ -56,6 +56,7 @@ from groundscribe.llm.errors import (
     LLMError,
     LLMInvalidRequestError,
     LLMModelNotFoundError,
+    LLMNetworkError,
     LLMNotFoundError,
     LLMProviderError,
     LLMRateLimitError,
@@ -86,11 +87,11 @@ MODELS_PATH: Final = "/v1/models"
 
 #: What ``max_tokens`` is when the request names no budget.
 #:
-#: The API refuses a request without one, so there has to be a number. This one
-#: is within the output limit of every model the API serves, so it cannot itself
-#: be the reason a call is refused; a connection that wants longer answers sets
-#: its own.
-DEFAULT_MAX_TOKENS: Final = 4096
+#: The API refuses a request without one, so there has to be a number. A model
+#: that thinks before it answers spends the same budget on its thinking, so a
+#: small one ends long answers early. A request that names a budget always sends
+#: that instead.
+DEFAULT_MAX_TOKENS: Final = 16384
 
 #: Listing models is a lookup, not a generation; it gets a lookup's patience.
 LIST_TIMEOUT_SECONDS: Final = 30.0
@@ -187,10 +188,14 @@ class AnthropicClient:
 
         Text arrives as it is generated. The token counts are split across the
         stream — the prompt's at the start, the answer's at the end — and are
-        yielded once, together, when the second half arrives.
+        yielded once, with the stop reason, in the final chunk when the stream
+        ends. A stream that closes before ``message_stop`` is cut off, however
+        much text it delivered, and raises.
         """
         payload = self.build_payload(request) | {"stream": True}
         opening: Mapping[str, Any] = {}
+        closing: StreamChunk | None = None
+        complete = False
         try:
             async with (
                 self._client(request_timeout(request, self._timeout)) as http,
@@ -215,10 +220,18 @@ class AnthropicClient:
                         if text:
                             yield StreamChunk(text=text)
                     elif kind == "message_delta":
-                        closing = _mapping(event.get("usage"))
-                        yield StreamChunk(usage=self._stream_usage({**opening, **closing}))
+                        closing = self._closing_chunk(opening, event)
+                    elif kind == "message_stop":
+                        complete = True
+                        if closing is not None:
+                            yield closing
         except httpx.HTTPError as exc:
             raise transport_failure(exc, label="anthropic", key=self._key) from None
+        if not complete:
+            raise LLMNetworkError(
+                "anthropic stream ended before it was complete: no message_stop arrived, "
+                "so the answer may be cut off"
+            )
 
     # ------------------------------------------------------------------
     # Optional capabilities
@@ -330,13 +343,21 @@ class AnthropicClient:
                 "anthropic endpoint answered in a form that is not a message"
             ) from None
 
-    def _stream_usage(self, raw: Mapping[str, Any]) -> TokenUsage:
+    def _closing_chunk(self, opening: Mapping[str, Any], event: Mapping[str, Any]) -> StreamChunk:
+        """What the stream's last ``message_delta`` says: the counts and why it stopped."""
+        delta = _mapping(event.get("delta"))
+        stop_reason = str(delta.get("stop_reason") or "") or None
         try:
-            return _usage(raw)
+            usage = _usage({**opening, **_mapping(event.get("usage"))})
         except _MALFORMED:
             raise LLMProviderError(
                 "anthropic endpoint streamed token counts that are not numbers"
             ) from None
+        return StreamChunk(
+            usage=usage,
+            stop_reason=_stop_reason(stop_reason),
+            refusal=_refusal(delta) if stop_reason == "refusal" else None,
+        )
 
     def _raise_for_status(self, response: httpx.Response) -> None:
         """Turn a status into the typed failure the repair ladder branches on."""
@@ -509,11 +530,17 @@ def _interpret(body: Mapping[str, Any]) -> LLMResponse:
         text="".join(str(block.get("text") or "") for block in blocks if _is(block, "text")),
         refusal=_refusal(body) if stop_reason == "refusal" else None,
         usage=_usage(_mapping(body.get("usage"))),
-        # ``max_tokens`` is this API's word for what the protocol calls a length
-        # stop. It is the one reason translated, because the generator acts on
-        # it; every other reason is kept as the provider gave it.
-        stop_reason=LENGTH_STOP if stop_reason in _LENGTH_STOPS else stop_reason,
+        stop_reason=_stop_reason(stop_reason),
     )
+
+
+def _stop_reason(reason: str | None) -> str | None:
+    """``max_tokens`` is this API's word for what the protocol calls a length stop.
+
+    It is the one reason translated, because the generator acts on it; every
+    other reason is kept as the provider gave it.
+    """
+    return LENGTH_STOP if reason in _LENGTH_STOPS else reason
 
 
 def _is(block: Mapping[str, Any], kind: str) -> bool:

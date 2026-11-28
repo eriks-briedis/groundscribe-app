@@ -1,5 +1,9 @@
 # Model connections
 
+> **Status.** Connections cannot be entered in the application yet. This page
+> describes the model layer as built: the clients, the connection test and the
+> rules they follow, which exist in the code and are exercised by its tests.
+
 GroundScribe has no model of its own. Drafting, requested edits and claim
 checking go to an endpoint you configure, with a key you supply. Writing,
 saving, version history and export never need one.
@@ -18,7 +22,9 @@ sent while you write, save or export.
   model or address.
 - **Nothing from the environment.** The address, key and model come from the
   connection only. Environment variables are not read: no key or base URL
-  variables, and no proxy or certificate variables either.
+  variables, and no proxy or certificate variables either. The one setting
+  that applies is the installation's, on where an address may be
+  ([below](#where-an-endpoint-may-be)).
 - **No redirects.** A redirect would send your text and key to an address you
   did not enter. A redirecting endpoint is reported as an error that names the
   target, so you can enter that address if it is the right one.
@@ -71,7 +77,10 @@ own API. GroundScribe appends `/v1/messages`. A base URL ending in `/v1` is
 accepted and means the same address.
 
 The Messages API requires an output budget on every request. A request that
-names none sends 4096 tokens.
+names none sends 16384 tokens, because a model that thinks before it answers
+spends the same budget on its thinking and would end long answers early. A
+request that names a budget (`max_output_tokens` of the connection's target)
+always sends that one.
 
 ### Ollama
 
@@ -98,10 +107,24 @@ field and then ignore it, and the test is what finds that out.
 ## The connection test
 
 The test sends a few small requests and reports each capability separately.
-It makes at most five model calls: one plain completion, at most three for
-structured output and one streamed completion. Reading the model list is one
-more request that calls no model. Each request has a 60-second limit and is
-never retried. Nothing is stored.
+A working endpoint takes three model calls: one plain completion, one for
+structured output and one streamed completion. The most it can make is ten:
+a plain completion, up to three structured-output modes and a streamed
+completion, each with a second try (see below). Reading the model list is one
+more request, or two, that calls no model. Each request has a
+60-second limit and the client does not retry it. Nothing is stored.
+
+A rate limit, an overloaded or failing server (5xx, 529), a timeout and a
+connection that broke off say nothing about what the endpoint supports. Each
+is tried once more after a pause of 2 seconds, or the `Retry-After` the
+endpoint named, at most 5 seconds. If the second try fails the same way the
+check is **inconclusive** and nothing is concluded from it. In particular a
+structured-output mode is not given up on because the endpoint did not answer:
+the report then has no structured-output mode and the connection is not usable
+yet, and the detail says "The endpoint did not answer in time. Run the test
+again." A host name that does not exist, a refused connection, a certificate
+that is not accepted, a rejected key and a refused schema are answers, and are
+reported at once.
 
 | Check | Works when | Needed for |
 |---|---|---|
@@ -111,7 +134,7 @@ never retried. Nothing is stored.
 | `streaming` | A streamed request delivered text | Optional |
 | `model_list` | The endpoint listed its models | Optional |
 
-Each check ends in one of four ways:
+Each check ends in one of five ways:
 
 - **works**
 - **not available**: the normal result for an optional capability the endpoint
@@ -119,6 +142,7 @@ Each check ends in one of four ways:
   model list, the model identifier is typed by hand.
 - **failed**: the detail says what to change.
 - **skipped**: not attempted, because a check it depends on did not pass.
+- **inconclusive**: the endpoint did not answer, twice. Test again.
 
 A connection is **usable** when `reachable`, `completion` and
 `structured_output` all work.
@@ -166,6 +190,30 @@ The connection test picks the strongest mode that works:
 4. Last, it tries the prompted mode, with the same instruction text a real
    claim check sends.
 
+## Where an endpoint may be
+
+The server makes the requests to a model endpoint, so an address a user enters
+is an address the server reaches: on its own machine or inside its own network
+as readily as on the internet. The setting `GROUNDSCRIBE_MODEL_ENDPOINTS` says
+which are allowed. `any`, the default, allows every address, because a
+self-hosted installation commonly runs its model on the same machine or
+network (Ollama on `localhost` is the ordinary case). `public` refuses an
+address that is loopback, private, link-local, unique-local, unspecified,
+shared (carrier-grade) or otherwise not on the public internet, for IPv4 and
+IPv6, including an IPv4 address written as an IPv6 one and numeric spellings
+such as `2130706433`.
+
+Under `public` the host name is resolved when the connection is built and
+**every** address it answers to must be public; one that is not refuses the
+whole name. That is a check made beforehand: the client resolves the name again
+when it connects, so a name whose answer changes between the two (DNS
+rebinding with a very short lifetime) is not caught. Closing that would need
+the check made on the address actually connected to. Choose `public` where
+users should not be able to point the server at your own network, and keep
+the server's network access limited as well. Whatever the setting, what an
+endpoint sends back is never shown to the user beyond a scrubbed excerpt of at
+most 300 characters in an error message.
+
 ## Timeouts and retries
 
 - Connecting is limited to 10 seconds. A generation is limited to the
@@ -176,6 +224,11 @@ The connection test picks the strongest mode that works:
   `Retry-After` header is honoured. No wait exceeds 30 seconds.
 - A read timeout is retried once at most. The request was sent, so the
   provider may have run it and charged for it.
+- A streamed reply that ends without the provider's closing event (Anthropic's
+  `message_stop`, a Chat Completions `[DONE]`, Ollama's final frame) was cut
+  off, however much text arrived: it is a network failure, not a short answer.
+  The last chunk of a complete stream carries the stop reason, as a plain call
+  would, and a refusal.
 - An error message never contains the key. Whatever the endpoint sends back is
   cut to 300 characters first.
 
@@ -187,7 +240,7 @@ The model layer is `backend/src/groundscribe/llm/`.
 |---|---|
 | `protocol.py` | `LLMClient`, the request and response shapes, `RetryPolicy` |
 | `capabilities.py` | Optional protocols: `ModelLister` and two small ones the connection test reads |
-| `endpoint.py` | Base URL and key validation, timeouts, error-text scrubbing |
+| `endpoint.py` | Base URL and key validation, the installation's endpoint policy, timeouts, error-text scrubbing |
 | `errors.py` | The failure classes, each marked retryable or not |
 | `adapters/` | One client per API dialect |
 | `factory.py` | `ApiType` and `build_client` |
@@ -224,6 +277,8 @@ Tests expected, against `httpx.MockTransport` (see `test_anthropic_client.py`):
 - every status and transport failure mapped to its error class, the same for
   `stream` as for `complete`;
 - the key absent from every error and from `repr`;
+- how a stream ends: the stop reason on the last chunk, a refusal, and a stream
+  cut off before its closing event;
 - redirects not followed, malformed bodies, and the model list;
 - one connection test run through `build_client` for the new type.
 

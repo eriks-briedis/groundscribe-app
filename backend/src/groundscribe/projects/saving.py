@@ -9,7 +9,8 @@ own again with ``force``.
 continues from the head, while the head is itself a recent autosave, replaces
 that revision's document. A session therefore leaves a revision at least every
 :data:`AUTOSAVE_WINDOW`, and anything the person saved, named or restored stays
-exactly as it was. So does text a forced save writes over.
+exactly as it was. A forced save always adds a revision, so the text it writes
+over stays too.
 
 Neither needs a model, a score or an approval.
 """
@@ -85,8 +86,9 @@ class DocumentSaver:
             return Conflict(project.document_etag, head)
 
         now = self._clock()
-        # A forced save replaces somebody else's text, which must stay in history.
-        if not checkpoint and continues_head and _absorbs(head, now):
+        # A forced save always adds a revision: even when it names the current
+        # etag, as "keep mine" does after a 409, the head may be another tab's.
+        if not checkpoint and not force and continues_head and _absorbs(head, now):
             self._log.replace_head_document(project, prepared, now=now)
             return Saved(prepared.etag, head)
         kind = RevisionKind.SAVED if checkpoint else RevisionKind.AUTOSAVE
@@ -122,13 +124,8 @@ class DocumentSaver:
         return Saved(project.document_etag, restored)
 
     def _locked_head(self, project: Project) -> Revision:
-        """The head revision, read after taking the project's row lock.
-
-        Two saves to one project then run one after the other, and the second
-        sees what the first wrote. SQLite needs no row lock: a writing
-        transaction there already holds the database's.
-        """
-        self._session.refresh(project, with_for_update=True)
+        """The head revision, read after taking the project's row lock."""
+        self._log.lock(project)
         return self._log.head(project)
 
 

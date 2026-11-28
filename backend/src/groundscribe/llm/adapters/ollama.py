@@ -171,7 +171,9 @@ class OllamaClient:
     async def stream(self, request: LLMRequest) -> AsyncIterator[StreamChunk]:
         """The same call, incrementally.
 
-        Newline-delimited JSON; the token counts arrive on the final frame.
+        Newline-delimited JSON; the token counts and the reason it stopped
+        arrive on the final frame, and are yielded in the final chunk. A stream
+        that closes before that frame is cut off and raises.
         """
         payload = self.build_payload(request) | {"stream": True}
         timeout = request_timeout(request, self._timeout)
@@ -186,11 +188,20 @@ class OllamaClient:
                     await response.aread()
                 self._raise_for_status(response, model=str(payload.get("model", "")))
                 async for line in response.aiter_lines():
-                    chunk = self._stream_chunk(line)
+                    frame = self._stream_frame(line)
+                    if frame is None:
+                        continue
+                    chunk = self._chunk(frame)
                     if chunk is not None:
                         yield chunk
+                    if frame.get("done"):
+                        return
         except httpx.HTTPError as exc:
             raise self._transport_failure(exc, timeout) from None
+        raise LLMNetworkError(
+            "ollama stream ended before it was complete: no final frame arrived, "
+            "so the answer may be cut off"
+        )
 
     # ------------------------------------------------------------------
     # Optional capabilities
@@ -338,14 +349,16 @@ class OllamaClient:
             )
         return body
 
-    def _stream_chunk(self, line: str) -> StreamChunk | None:
-        """One frame as a chunk; an error frame as the failure it is."""
+    def _stream_frame(self, line: str) -> dict[str, Any] | None:
+        """One frame; an error frame as the failure it is."""
         frame = _stream_frame(line)
-        if frame is None:
-            return None
-        if frame.get("error"):
+        if frame is not None and frame.get("error"):
             detail = safe_detail(str(frame["error"]), self._key)
             raise LLMProviderError(f"ollama failed while streaming: {detail}")
+        return frame
+
+    def _chunk(self, frame: Mapping[str, Any]) -> StreamChunk | None:
+        """The chunk a frame carries, or the news that it is not a chat reply."""
         try:
             return _chunk(frame)
         except _MALFORMED:
@@ -583,12 +596,15 @@ def _stream_frame(line: str) -> dict[str, Any] | None:
 
 
 def _chunk(frame: Mapping[str, Any]) -> StreamChunk | None:
-    """The text and usage one frame carries, or nothing when it carries neither."""
+    """The text one frame carries, and on the final frame the usage and stop reason."""
     text = str((frame.get("message") or {}).get("content") or "")
-    usage = _usage(frame) if frame.get("done") else None
-    if not text and usage is None:
-        return None
-    return StreamChunk(text=text, usage=usage)
+    if not frame.get("done"):
+        return StreamChunk(text=text) if text else None
+    return StreamChunk(
+        text=text,
+        usage=_usage(frame),
+        stop_reason=str(frame.get("done_reason") or "") or None,
+    )
 
 
 __all__ = [

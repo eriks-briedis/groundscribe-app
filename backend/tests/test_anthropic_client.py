@@ -225,6 +225,20 @@ def test_the_default_budget_is_the_clients_to_set() -> None:
     assert client.build_payload(_request(runtime=_runtime()))["max_tokens"] == 900
 
 
+def test_the_default_budget_leaves_room_for_a_model_that_thinks_first() -> None:
+    assert DEFAULT_MAX_TOKENS == 16384
+    assert _client(_answering()).build_payload(_request())["max_tokens"] == 16384
+
+
+@pytest.mark.parametrize("budget", [100, 64_000])
+def test_a_budget_the_request_names_beats_every_default(budget: int) -> None:
+    client = _client(_answering(), default_max_tokens=900)
+
+    payload = client.build_payload(_request(runtime=_runtime(max_output_tokens=budget)))
+
+    assert payload["max_tokens"] == budget
+
+
 def test_system_messages_become_the_system_field() -> None:
     request = LLMRequest(
         call_key="call",
@@ -713,3 +727,99 @@ async def test_a_failed_model_list_is_typed(
 ) -> None:
     with pytest.raises(expected):
         await _client(Recorder(response)).list_models()
+
+
+# ---------------------------------------------------------------- how a stream ends
+
+
+def _stream_of(*events: dict[str, Any] | str) -> Recorder:
+    return Recorder(httpx.Response(200, text=_sse(*events)))
+
+
+def _text(text: str) -> dict[str, Any]:
+    return {
+        "type": "content_block_delta",
+        "index": 0,
+        "delta": {"type": "text_delta", "text": text},
+    }
+
+
+def _finish(stop_reason: str, **delta: Any) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": stop_reason, **delta},
+            "usage": {"output_tokens": 2},
+        },
+        {"type": "message_stop"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("said", "mapped"),
+    [
+        ("end_turn", "end_turn"),
+        ("max_tokens", "length"),
+        ("model_context_window_exceeded", "length"),
+        ("stop_sequence", "stop_sequence"),
+    ],
+)
+async def test_the_last_chunk_of_a_stream_carries_the_stop_reason_as_complete_maps_it(
+    said: str, mapped: str
+) -> None:
+    streamed = _stream_of(
+        {"type": "message_start", "message": {"usage": {"input_tokens": 3}}},
+        _text("Hel"),
+        *_finish(said),
+    )
+    whole = _answering(ANSWER | {"stop_reason": said})
+
+    chunks = [chunk async for chunk in _client(streamed).stream(_request())]
+
+    assert (
+        chunks[-1].stop_reason == mapped == (await _client(whole).complete(_request())).stop_reason
+    )
+    assert chunks[-1].usage == TokenUsage(input_tokens=3, output_tokens=2)
+    assert all(chunk.stop_reason is None for chunk in chunks[:-1])
+
+
+async def test_a_refusal_in_a_stream_is_surfaced_as_a_refusal_is_when_not_streamed() -> None:
+    says = "I can't help with that."
+    details = {"stop_details": {"type": "refusal", "explanation": says}}
+    streamed = _stream_of(*_finish("refusal", **details))
+    whole = _answering(ANSWER | {"stop_reason": "refusal"} | details)
+
+    last = [chunk async for chunk in _client(streamed).stream(_request())][-1]
+
+    assert (last.stop_reason, last.refusal) == ("refusal", says)
+    assert (await _client(whole).complete(_request())).refusal == says
+
+
+async def test_a_refusal_with_no_explanation_is_still_a_refusal_in_a_stream() -> None:
+    last = [chunk async for chunk in _client(_stream_of(*_finish("refusal"))).stream(_request())][
+        -1
+    ]
+
+    assert last.refusal == "the model declined to answer"
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [],
+        [_text("Hel")],
+        [_text("Hel"), _finish("end_turn")[0]],
+    ],
+    ids=["nothing", "text only", "no message_stop"],
+)
+async def test_a_stream_that_closes_before_message_stop_is_a_network_failure(
+    events: list[dict[str, Any]],
+) -> None:
+    received: list[str] = []
+
+    with pytest.raises(LLMNetworkError, match="ended before it was complete") as raised:
+        async for chunk in _client(_stream_of(*events)).stream(_request()):
+            received.append(chunk.text)
+
+    assert raised.value.retryable is True
+    assert received == ["Hel"] if events else received == []

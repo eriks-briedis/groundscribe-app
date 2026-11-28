@@ -257,3 +257,43 @@ async def test_a_failed_stream_is_typed_like_any_other_failure() -> None:
 
     with pytest.raises(LLMProviderError):
         _ = [chunk async for chunk in _client(handler).stream(_request())]
+
+
+# ---------------------------------------------------------------- how a stream ends
+
+
+def _ndjson(*frames: dict[str, Any]) -> Recorder:
+    return Recorder(httpx.Response(200, text="\n".join(json.dumps(frame) for frame in frames)))
+
+
+@pytest.mark.parametrize("reason", ["stop", "length", "load"])
+async def test_the_last_chunk_of_a_stream_carries_done_reason_as_complete_does(
+    reason: str,
+) -> None:
+    streamed = _ndjson(
+        {"message": {"content": "Hel"}},
+        {"done": True, "done_reason": reason, "prompt_eval_count": 3, "eval_count": 2},
+    )
+    whole = Recorder(httpx.Response(200, json=ANSWER | {"done_reason": reason}))
+
+    chunks = [chunk async for chunk in _client(streamed).stream(_request())]
+
+    assert (
+        chunks[-1].stop_reason == reason == (await _client(whole).complete(_request())).stop_reason
+    )
+    assert chunks[-1].usage == TokenUsage(input_tokens=3, output_tokens=2)
+    assert all(chunk.stop_reason is None for chunk in chunks[:-1])
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [(), ({"message": {"content": "Hel"}},)],
+    ids=["nothing", "no done frame"],
+)
+async def test_a_stream_that_closes_before_the_done_frame_is_a_network_failure(
+    frames: tuple[dict[str, Any], ...],
+) -> None:
+    with pytest.raises(LLMNetworkError, match="ended before it was complete") as raised:
+        _ = [chunk async for chunk in _client(_ndjson(*frames)).stream(_request())]
+
+    assert raised.value.retryable is True

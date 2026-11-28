@@ -6,7 +6,9 @@ and adding one is a code change that comes with its tests.
 
 Everything a client needs arrives as an argument. Nothing is read from the
 environment, and there is no default address: a call goes to the endpoint that
-was entered or it does not go anywhere.
+was entered or it does not go anywhere. The one thing the installation decides,
+and the environment tells, is where an endpoint may be
+(:class:`~groundscribe.llm.endpoint.EndpointPolicy`).
 """
 
 from __future__ import annotations
@@ -19,7 +21,13 @@ import httpx
 from groundscribe.llm.adapters.anthropic import AnthropicClient
 from groundscribe.llm.adapters.ollama import OllamaClient
 from groundscribe.llm.adapters.openai import OpenAIClient
-from groundscribe.llm.endpoint import EndpointValidationError, validate_api_key
+from groundscribe.llm.endpoint import (
+    EndpointPolicy,
+    EndpointValidationError,
+    check_endpoint_allowed,
+    validate_api_key,
+    validate_base_url,
+)
 from groundscribe.llm.protocol import LLMClient
 
 #: How long one generation may take when the connection names no limit.
@@ -65,13 +73,16 @@ def build_client(
     api_key: str | None = None,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     transport: httpx.AsyncBaseTransport | None = None,
+    endpoints: EndpointPolicy | None = None,
 ) -> LLMClient:
     """The client for one connection.
 
     Raises :class:`~groundscribe.llm.endpoint.EndpointValidationError` when a
-    value cannot be used as entered; the message is written for the person who
-    entered it.
+    value cannot be used as entered, or the installation does not allow the
+    address; the message is written for the person who entered it.
 
+    ``endpoints`` is where the installation lets a connection point: the
+    ``GROUNDSCRIBE_MODEL_ENDPOINTS`` setting unless a caller says otherwise.
     ``transport`` exists for tests, which hand in a scripted one.
     """
     dialect = _api_type(api_type)
@@ -79,6 +90,9 @@ def build_client(
     key = validate_api_key(api_key) or None
     if not timeout > 0:
         raise EndpointValidationError("The timeout must be a positive number of seconds.")
+    check_endpoint_allowed(
+        validate_base_url(base_url), EndpointPolicy.from_env() if endpoints is None else endpoints
+    )
 
     if dialect is ApiType.OPENAI_COMPATIBLE:
         return OpenAIClient(
