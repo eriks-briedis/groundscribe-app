@@ -1,0 +1,100 @@
+/**
+ * Stable ids on text blocks.
+ *
+ * An anchor names a block by id, so an id must survive edits and must never
+ * be shared by two blocks. Splitting a paragraph or pasting a copied one
+ * produces a second node with the same id; that copy gets a fresh one.
+ */
+import { Extension } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { Transform } from '@tiptap/pm/transform';
+
+import { TEXT_BLOCK_TYPES } from './schema/extensions';
+
+const ID_LENGTH = 10;
+const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+export function generateBlockId(): string {
+  const random = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
+  return Array.from(random, (byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
+}
+
+function carriesId(node: ProseMirrorNode): boolean {
+  return (TEXT_BLOCK_TYPES as readonly string[]).includes(node.type.name);
+}
+
+interface IdentifiedBlock {
+  pos: number;
+  node: ProseMirrorNode;
+}
+
+function identifiedBlocks(doc: ProseMirrorNode): IdentifiedBlock[] {
+  const blocks: IdentifiedBlock[] = [];
+  doc.descendants((node, pos) => {
+    if (!carriesId(node)) return true;
+    blocks.push({ pos, node });
+    return false;
+  });
+  return blocks;
+}
+
+/**
+ * The positions whose id must be replaced: blocks without one, and every
+ * holder of a duplicated id except `keeper(id)` (by default the first).
+ */
+function blocksNeedingIds(doc: ProseMirrorNode, keeper: (id: string) => number | undefined): number[] {
+  const holders = new Map<string, number[]>();
+  const needing: number[] = [];
+  for (const { pos, node } of identifiedBlocks(doc)) {
+    const id = node.attrs.id as string | null;
+    if (!id) needing.push(pos);
+    else holders.set(id, [...(holders.get(id) ?? []), pos]);
+  }
+  for (const [id, positions] of holders) {
+    if (positions.length < 2) continue;
+    const preferred = keeper(id);
+    const kept = preferred !== undefined && positions.includes(preferred) ? preferred : positions[0];
+    needing.push(...positions.filter((pos) => pos !== kept));
+  }
+  return needing;
+}
+
+/** Gives every text block of a document a unique id, keeping the ids it already has. */
+export function ensureBlockIds(doc: ProseMirrorNode): ProseMirrorNode {
+  const transform = new Transform(doc);
+  for (const pos of blocksNeedingIds(doc, () => undefined)) {
+    transform.setNodeAttribute(pos, 'id', generateBlockId());
+  }
+  return transform.doc;
+}
+
+const blockIdKey = new PluginKey('blockIds');
+
+/** Where the block that held `id` before the transactions sits after them. */
+function positionAfter(id: string, before: ProseMirrorNode, transactions: readonly Transaction[]): number | undefined {
+  const original = identifiedBlocks(before).find(({ node }) => node.attrs.id === id);
+  if (!original) return undefined;
+  return transactions.reduce((pos, transaction) => transaction.mapping.map(pos), original.pos);
+}
+
+export const BlockIds = Extension.create({
+  name: 'blockIds',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: blockIdKey,
+        appendTransaction(transactions, oldState, newState) {
+          if (!transactions.some((transaction) => transaction.docChanged)) return null;
+          // The block that had the id before keeps it; the copy is renamed.
+          const needing = blocksNeedingIds(newState.doc, (id) => positionAfter(id, oldState.doc, transactions));
+          if (needing.length === 0) return null;
+          const transaction = newState.tr;
+          for (const pos of needing) transaction.setNodeAttribute(pos, 'id', generateBlockId());
+          return transaction;
+        },
+      }),
+    ];
+  },
+});

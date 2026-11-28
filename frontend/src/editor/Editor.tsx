@@ -1,0 +1,191 @@
+/**
+ * The article editor: toolbar, sheet and prose.
+ *
+ * The component is uncontrolled. It starts from `initialDocument`, reports
+ * every change through `onChange`, and is driven from outside through its
+ * ref (`EditorHandle`). Nothing here reaches the network.
+ */
+import { EditorContent, useEditor } from '@tiptap/react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+
+import { ensureBlockIds } from './blockIds';
+import { documentFromJSON, documentToJSON } from './schema/schema';
+
+import type { Anchor } from './anchors';
+import {
+  addComment,
+  applyClaims,
+  getSelection,
+  removeAnnotation,
+  replaceAnchor,
+  scrollToAnnotation,
+  setDocument,
+  type ApplyClaimsResult,
+  type ClaimPlacement,
+  type EditorSelection,
+  type ReplaceResult,
+  type SetDocumentOptions,
+} from './commands';
+import { editorExtensions } from './extensions';
+import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
+import { EditorToolbar } from './toolbar/EditorToolbar';
+import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment } from './types';
+
+import './editor.css';
+
+export interface HistoryState {
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export interface EditorHandle {
+  undo(): void;
+  redo(): void;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  focus(): void;
+  getDocument(): DocumentJSON;
+  setDocument(doc: DocumentJSON, options?: SetDocumentOptions): void;
+  getSelection(): EditorSelection;
+  /** Marks the current selection as the text of a comment. False when nothing is selected. */
+  addComment(commentId: string): boolean;
+  /** Removes an annotation from all of its text. False when it was not in the document. */
+  removeAnnotation(kind: AnnotationKind, id: string): boolean;
+  applyClaims(placements: readonly ClaimPlacement[]): ApplyClaimsResult;
+  replaceAnchor(anchor: Anchor, markdown: string): ReplaceResult;
+  /** False when the annotation is not in the document. */
+  scrollToAnnotation(kind: AnnotationKind, id: string): boolean;
+}
+
+export interface EditorProps {
+  ref?: Ref<EditorHandle>;
+  /** Read once, when the editor is created. Use `setDocument` to load another. */
+  initialDocument?: DocumentJSON;
+  /** Called on every change to the document. The caller debounces saving. */
+  onChange?: (doc: DocumentJSON) => void;
+  onSelectionChange?: (selection: EditorSelection) => void;
+  onHistoryChange?: (history: HistoryState) => void;
+  /** State by claim id. A claim without an entry is shown as unchecked. */
+  claimStates?: Readonly<Record<string, EditorClaimState>>;
+  selectedClaimId?: string | null;
+  /** The comments to show. A comment mark whose id is not listed is not drawn. */
+  comments?: readonly EditorComment[];
+  onClaimClick?: (claimId: string) => void;
+  onCommentClick?: (commentId: string) => void;
+  /** The author asked to comment on the selection (toolbar button or Mod-Alt-M). */
+  onRequestComment?: () => void;
+  readOnly?: boolean;
+  ariaLabel: string;
+}
+
+const NO_CLAIM_STATES: Readonly<Record<string, EditorClaimState>> = {};
+const NO_COMMENTS: readonly EditorComment[] = [];
+
+function contentAttributes(ariaLabel: string, readOnly: boolean): Record<string, string> {
+  return {
+    class: 'prose editor__content',
+    role: 'textbox',
+    'aria-multiline': 'true',
+    'aria-label': ariaLabel,
+    'aria-readonly': String(readOnly),
+  };
+}
+
+/** A ref that always holds the latest props, for callbacks created once. */
+function useLatest<Value>(value: Value) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+export function Editor(props: EditorProps) {
+  const {
+    ref,
+    initialDocument,
+    claimStates = NO_CLAIM_STATES,
+    selectedClaimId = null,
+    comments = NO_COMMENTS,
+    readOnly = false,
+    ariaLabel,
+  } = props;
+  const latest = useLatest(props);
+  const [linkOpen, setLinkOpen] = useState(false);
+  // Validated and given block ids once; an invalid document throws rather than load in part.
+  const [content] = useState(() => (initialDocument ? documentToJSON(ensureBlockIds(documentFromJSON(initialDocument))) : undefined));
+  const history = useRef<HistoryState>({ canUndo: false, canRedo: false });
+
+  const presentation = useMemo<AnnotationPresentation>(
+    () => ({ claimStates, selectedClaimId, comments }),
+    [claimStates, selectedClaimId, comments],
+  );
+
+  const editor = useEditor({
+    extensions: editorExtensions({
+      initial: presentation,
+      onClaimClick: (claimId) => latest.current.onClaimClick?.(claimId),
+      onCommentClick: (commentId) => latest.current.onCommentClick?.(commentId),
+      onRequestLink: () => setLinkOpen(true),
+      onRequestComment: () => latest.current.onRequestComment?.(),
+    }),
+    content,
+    editable: !readOnly,
+    editorProps: { attributes: contentAttributes(ariaLabel, readOnly) },
+    shouldRerenderOnTransaction: false,
+    onUpdate: ({ editor: updated }) => latest.current.onChange?.(updated.getJSON() as DocumentJSON),
+    onTransaction: ({ editor: current, transaction }) => {
+      if (transaction.docChanged || transaction.selectionSet) latest.current.onSelectionChange?.(getSelection(current));
+      const next = { canUndo: current.can().undo(), canRedo: current.can().redo() };
+      if (next.canUndo === history.current.canUndo && next.canRedo === history.current.canRedo) return;
+      history.current = next;
+      latest.current.onHistoryChange?.(next);
+    },
+  });
+
+  useEffect(() => {
+    editor.setOptions({ editable: !readOnly, editorProps: { attributes: contentAttributes(ariaLabel, readOnly) } });
+  }, [editor, readOnly, ariaLabel]);
+
+  useEffect(() => {
+    editor.view.dispatch(presentAnnotations(editor.state, presentation));
+  }, [editor, presentation]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      undo: () => editor.commands.undo(),
+      redo: () => editor.commands.redo(),
+      canUndo: () => editor.can().undo(),
+      canRedo: () => editor.can().redo(),
+      focus: () => editor.commands.focus(),
+      getDocument: () => editor.getJSON() as DocumentJSON,
+      setDocument: (doc, options) => setDocument(editor, doc, options),
+      getSelection: () => getSelection(editor),
+      addComment: (commentId) => addComment(editor, commentId),
+      removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
+      applyClaims: (placements) => applyClaims(editor, placements),
+      replaceAnchor: (anchor, markdown) => replaceAnchor(editor, anchor, markdown),
+      scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
+    }),
+    [editor],
+  );
+
+  return (
+    <div className="editor">
+      {readOnly ? null : (
+        <EditorToolbar
+          editor={editor}
+          linkOpen={linkOpen}
+          onLinkOpenChange={setLinkOpen}
+          onRequestComment={() => latest.current.onRequestComment?.()}
+        />
+      )}
+      <div className="editor__canvas">
+        <article className="prose-sheet editor__sheet">
+          <EditorContent editor={editor} />
+        </article>
+      </div>
+    </div>
+  );
+}

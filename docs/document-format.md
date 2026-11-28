@@ -1,0 +1,254 @@
+# Document format
+
+An article is stored as one JSON document: the editor's ProseMirror tree,
+unchanged. This page describes that JSON so it can be read without the editor,
+in any language. The schema lives in `frontend/src/editor/schema/`; the
+Markdown conversion in `frontend/src/editor/markdown/`.
+
+## Shape
+
+Every node is an object with a `type`. Depending on the type it has `attrs`,
+`content` (child nodes, in order) or, for text, `text` and optional `marks`.
+Absent `content` means no children.
+
+```json
+{
+  "type": "doc",
+  "content": [
+    { "type": "heading", "attrs": { "id": "k3v9x0a1bq", "level": 1 },
+      "content": [{ "type": "text", "text": "Notes on a failed retrieval eval" }] },
+    { "type": "paragraph", "attrs": { "id": "p7m2c4d8zt" },
+      "content": [
+        { "type": "text", "text": "We moved the suite. " },
+        { "type": "text", "text": "6 of 10 tests passed",
+          "marks": [{ "type": "claim", "attrs": { "claimId": "c-17" } }] },
+        { "type": "text", "text": "." }
+      ] }
+  ]
+}
+```
+
+The title of an article is its first level-1 heading. That is a convention;
+the schema does not treat it specially.
+
+### Nodes
+
+| `type` | `attrs` | `content` | Notes |
+|---|---|---|---|
+| `doc` | none | one or more blocks | The root. An empty article is one empty paragraph. |
+| `paragraph` | `id` | text and `hardBreak` | |
+| `heading` | `id`, `level` (1, 2 or 3) | text only | One line: no hard breaks. |
+| `codeBlock` | `id`, `language` (string or `null`) | text only | Line ends are `\n` inside the text. Text carries no formatting marks, but may carry annotation marks. |
+| `blockquote` | none | one or more blocks | |
+| `bulletList` | none | one or more `listItem` | |
+| `orderedList` | `start` (integer, default 1) | one or more `listItem` | |
+| `listItem` | none | a `paragraph`, then any blocks | Nested lists are blocks inside an item. |
+| `horizontalRule` | none | none | |
+| `hardBreak` | none | none | Inline; a line break inside a paragraph. |
+| `text` | none | `text` (never empty), `marks` | Inline. |
+
+"Blocks" are `paragraph`, `heading`, `codeBlock`, `blockquote`, `bulletList`,
+`orderedList` and `horizontalRule`.
+
+### Marks
+
+A text node's `marks` is a list; all marks combine freely, and adjacent text
+nodes always differ in their marks.
+
+| `type` | `attrs` | Notes |
+|---|---|---|
+| `bold` | none | |
+| `italic` | none | |
+| `code` | none | Inline code. |
+| `link` | `href` | Only `http:`, `https:` and `mailto:` addresses without whitespace or control characters. Rendered with `rel="noopener noreferrer nofollow"`. |
+| `claim` | `claimId` | Annotation, see below. At most one claim on any text. |
+| `comment` | `commentId` | Annotation. Several comments may cover the same text. |
+
+Within one text node the marks are listed in the order of this table.
+
+### Block ids
+
+The three node types that hold text (`paragraph`, `heading`, `codeBlock`) each
+carry an `id`: ten characters from `a-z0-9`, random, unique in the document.
+
+- An id is assigned when the block is created and kept through every edit to
+  the block, including a change of type (paragraph to heading).
+- When a split or a paste would leave two blocks with one id, the block that
+  had the id before keeps it and the other gets a new one.
+- A document loaded without ids (or with duplicates) is given ids on load.
+
+Lists, list items, quotations and rules have no id.
+
+## Annotations
+
+A claim or a comment is a mark that carries **only an id**. What the id means
+(a claim's state and evidence, a comment's text and status) is stored outside
+the document, keyed by that id. Nothing about state is ever written into the
+document, so a finished check or a status change does not alter it.
+
+Consequences:
+
+- An annotation moves with its text through cut, paste and drag, and survives
+  formatting. Formatting may split it over several text nodes, and it may run
+  over several blocks; it is still one annotation.
+- Annotations are not inclusive: text typed directly before or after one is
+  not part of it. Text typed inside one is.
+- An id in the document with no record outside it is inert. A claim without a
+  known state is shown as *unchecked*; a comment mark whose comment is not
+  listed is not shown at all.
+
+**Paste rule.** An id identifies one annotation in one place. When pasted
+content carries an id that is still present elsewhere in the document (a
+copy), the pasted text arrives without that mark. When the id is no longer in
+the document (the text was cut, so this is a move), the mark is kept. Text the
+paste is about to replace does not count as "elsewhere", and dragging text to
+another place in the editor is a move.
+
+### Reading annotations from a document
+
+To list annotations, walk the text blocks in document order and, inside each,
+its inline children with a running offset (see *Plain text of a block*). For
+each `claim` or `comment` mark on a child, the piece `[offset, offset + length)`
+belongs to that annotation. Join the pieces of one annotation:
+
+- `text`: the text of all its pieces, concatenated in document order;
+- `blockId`, `start`, `end`: the block and range of its **first unbroken
+  piece** (pieces that touch within the first block are one piece).
+
+`extractAnnotations` in `frontend/src/editor/anchors.ts` is the reference
+implementation and returns `{ id, kind, blockId, start, end, text }`.
+
+## Anchors
+
+Anything that points at text from outside the document uses an anchor:
+
+```ts
+interface Anchor {
+  blockId: string; // the id of a paragraph, heading or code block
+  start: number;   // offsets in that block's plain text
+  end: number;
+  quote: string;   // the text between them when the anchor was made
+}
+```
+
+### Plain text of a block
+
+Concatenate the block's children in order: a `text` node contributes its
+`text`, a `hardBreak` contributes one `\n`. Marks contribute nothing.
+
+Offsets count **UTF-16 code units**, as JavaScript strings do. A reader in a
+language that counts code points (Python) or bytes (Go, Rust) must convert:
+characters outside the Basic Multilingual Plane count as two.
+
+A range that spans several blocks is anchored by its part in the first block.
+
+### Staleness rule
+
+An anchor **resolves** against a document when:
+
+1. a text block with `blockId` exists, and
+2. its plain text between `start` and `end` equals `quote`; or, failing that,
+   `quote` is not empty and occurs **exactly once** in the block's plain text,
+   in which case the anchor resolves to that occurrence (the text moved within
+   its block).
+
+Otherwise it is **stale**: `block-missing` when the block is gone,
+`text-changed` in every other case. A stale anchor is never applied. This is
+what keeps a claim check or a proposed edit that was computed against older
+text from landing on text the author has changed since.
+
+## Markdown
+
+Conversion is done in one place and is bound to the schema above. Parsing uses
+a CommonMark parser (markdown-it) with HTML and all extensions off.
+
+A document exported and imported again is the same document, apart from block
+ids and annotations and the cases under *Not representable*. This is checked
+by a property test over generated documents.
+
+### Mapping
+
+| Document | Exported as | Also read from |
+|---|---|---|
+| `paragraph` | text, blank line between blocks | lines of a paragraph are joined with a space |
+| `heading` level 1–3 | `#`, `##`, `###` | setext headings; levels 4–6 become level 3 |
+| `codeBlock` | fenced with backticks, the fence longer than any run of backticks inside; `language` as the info string | `~~~` fences; indented code; only the first word of the info string is kept |
+| `blockquote` | `> ` on every line | |
+| `bulletList` | `- item`; a list directly after another bullet list uses `*` (then `+`) so they stay two lists | `*`, `+` |
+| `orderedList` | `1. item`, numbered from `start`; a list directly after another uses `1)` | `1)` |
+| `listItem` | content indented by the width of the marker; lists whose items are single paragraphs (optionally with a nested list) are written without blank lines | tight and loose lists read the same |
+| `horizontalRule` | `---` (`___` directly after a list marker) | `***`, `___` |
+| `hardBreak` | backslash at the end of the line | two trailing spaces |
+| `bold` | `**text**` | `__text__` |
+| `italic` | `_text_` | `*text*` |
+| `code` | `` `text` ``, with a longer fence if the text has backticks | |
+| `link` | `[text](href)` | `<https://example.com>`, reference links |
+| `claim`, `comment` | not written | never produced by import |
+| block `id` | not written | new ids are assigned on import |
+
+Text is escaped so that it reads back as text: characters that would start
+Markdown syntax get a backslash (`*`, `` ` ``, `[`, `]`, `<`, `\` always; `#`,
+`>`, `-`, `+`, `=`, `~` and `1.` only where they would start a block; `_`
+unless it is inside a word; `&` only when it would form a character
+reference). Whitespace the parser would trim, and a character next to an
+emphasis delimiter that would stop the delimiter from working, are written as
+numeric character references (`&#x20;`).
+
+### Export options
+
+`documentToMarkdown(doc, options)`:
+
+- `footnotes: Record<claimId, string>`. Each claim with an entry gets `[^n]`
+  after the last of its text, numbered in document order, and the entries are
+  listed at the end as `[^n]: text`. The text is plain text and is escaped.
+- `comments: Record<commentId, string>`. Each comment with an entry is written
+  as a line `<!-- Comment: text -->` after the block in which it starts.
+- `includeTodos` (default `true`). When `false`, visible TODO markers are
+  left out. The rule: a line of a paragraph is a marker when its text,
+  ignoring leading whitespace, starts with `TODO:` (upper case, with the
+  colon); lines are the parts of a paragraph between hard breaks. A marker
+  line is removed, a paragraph left with no lines is removed, a list item
+  whose first paragraph is removed goes with all its content, and a list or
+  quotation left empty is removed. Headings, code blocks and a `TODO:` in the
+  middle of a line are kept.
+
+### Not representable
+
+Markdown has no form for these, so export leaves them out:
+
+- an empty paragraph, except as the only content of a list item, a quotation
+  or the document (an empty first paragraph of a list item is also kept when
+  the next block in the item is not a paragraph);
+- a hard break at the end of a paragraph;
+- marks on a hard break;
+- a `language` containing whitespace or a backtick.
+
+### Unsupported input
+
+Nothing in imported Markdown is dropped silently, and nothing becomes HTML.
+
+| Input | Becomes |
+|---|---|
+| Raw HTML, HTML comments | the source as visible text |
+| Tables, footnotes, strikethrough and other extensions | the source as visible text in a paragraph |
+| Images | the source `![alt](address)` as visible text |
+| A link to anything but `http:`, `https:` or `mailto:` | the source `[text](address)` as visible text |
+| Heading levels 4–6 | a level-3 heading |
+| A hard break inside a heading | a space |
+| A link title | not kept (the link is) |
+
+An exported `<!-- Comment: … -->` line is therefore visible text if the file
+is imported again.
+
+Pasting plain text into the editor uses the same parser when the text is
+clearly a Markdown document: more than one line, with a heading (`# `), a code
+fence, or at least two list items. Otherwise, and inside a code block, pasted
+text stays as it is.
+
+## Keyboard access to annotations
+
+In the editor, `F8` and `Shift+F8` move the caret to the next and previous
+annotation. `Alt+Enter` opens the annotation at the caret, as a click would (a
+claim before a comment when the text is both). The state icon after a claim
+and the number after a comment carry text labels ("Contradicted",
+"Comment 2"), so a state is never conveyed by colour alone.

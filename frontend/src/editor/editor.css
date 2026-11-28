@@ -1,0 +1,288 @@
+/*
+ * Editor chrome: the toolbar, the canvas the sheet lies on, and the prose
+ * elements and annotation pieces that `styles/prose.css` does not cover.
+ * Colours come from the tokens only.
+ */
+
+.editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Toolbar ------------------------------------------------------------ */
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.editor-toolbar__button,
+.editor-toolbar__comment {
+  height: 34px;
+}
+
+.editor-toolbar__button--bold,
+.editor-toolbar__button--italic {
+  width: 34px;
+  padding: 0;
+}
+
+.editor-toolbar__button--bold {
+  font-weight: 700;
+}
+
+.editor-toolbar__button--italic {
+  font-family: var(--font-prose);
+  font-style: italic;
+}
+
+.editor-toolbar__button--menu::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.editor-toolbar__button[aria-pressed='true'] {
+  background: var(--primary-tint);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.editor-toolbar__comment {
+  margin-left: auto;
+  padding: 0 12px;
+}
+
+.editor-toolbar__anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.editor-menu,
+.editor-link {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  left: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-dialog);
+}
+
+.editor-menu {
+  min-width: 160px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-menu__item {
+  height: var(--control-sm);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+}
+
+.editor-menu__item:hover,
+.editor-menu__item:focus-visible {
+  background: var(--surface-subtle);
+}
+
+.editor-menu__item[aria-checked='true'] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.editor-link {
+  width: min(340px, 80vw);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Canvas and sheet --------------------------------------------------- */
+
+.editor__canvas {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 32px;
+}
+
+.editor__sheet {
+  width: 100%;
+}
+
+.editor__sheet:focus-within {
+  border-color: var(--border-strong);
+}
+
+/* The caret shows where focus is; the sheet's border shows that it is here. */
+.editor__content:focus-visible {
+  outline: none;
+}
+
+.editor__content {
+  min-height: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .editor-toolbar {
+    padding: 8px 12px;
+  }
+
+  .editor__canvas {
+    padding: 16px 12px;
+  }
+}
+
+/* Prose elements ----------------------------------------------------- */
+
+.editor__content h3 {
+  margin-top: 4px;
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.editor__content ul,
+.editor__content ol {
+  margin: 0;
+  padding-left: 26px;
+}
+
+.editor__content li + li,
+.editor__content li > * + * {
+  margin-top: 6px;
+}
+
+.editor__content blockquote {
+  margin: 0;
+  padding-left: 16px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.editor__content blockquote > * + * {
+  margin-top: 12px;
+}
+
+.editor__content pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.editor__content :not(pre) > code {
+  padding: 1px 4px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-xs);
+}
+
+.editor__content hr {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.editor__content hr.ProseMirror-selectednode {
+  border-top-color: var(--focus-ring);
+}
+
+.editor__content .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* Annotations -------------------------------------------------------- */
+
+.editor__content [data-claim-id],
+.editor__content [data-comment-id] {
+  cursor: pointer;
+}
+
+.claim--resolved {
+  text-decoration-style: solid;
+  text-decoration-color: var(--border-strong);
+  text-decoration-thickness: 1px;
+}
+
+.claim--resolved.claim--selected {
+  background: var(--claim-unchecked-tint);
+}
+
+.claim-icon--resolved {
+  color: var(--text-faint);
+}
+
+.editor__content .claim-icon,
+.comment-badge {
+  user-select: none;
+}
+
+/* A comment the model has answered with a proposal, and one already applied. */
+.comment-mark--proposed {
+  box-shadow: inset 0 -2px 0 var(--secondary);
+}
+
+.comment-mark--applied {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--secondary);
+}
+
+.comment-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  color: var(--text-inverse);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 2px;
+}
+
+.comment-badge--applied {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}

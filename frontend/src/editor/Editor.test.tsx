@@ -1,0 +1,348 @@
+import type { Editor as TiptapEditor } from '@tiptap/core';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { Editor, type EditorHandle, type EditorProps } from './Editor';
+import { PLACEHOLDER } from './extensions';
+import { bold, claim, comment, doc, paragraph, placeCaret, rangeOf, select, stubLayout, text, type } from './testing';
+import type { DocumentJSON } from './types';
+
+beforeAll(stubLayout);
+
+const article = () =>
+  doc(
+    { type: 'heading', attrs: { id: 'title', level: 1 }, content: [text('Notes')] },
+    paragraph('intro', text('We moved. ', comment('m1')), text('6 of 10 tests passed', claim('c1'), comment('m1')), text('. Fine.', comment('m1'))),
+    paragraph('next', text('The old index passed 8 of 10', claim('c2')), text('. Latency stayed low', claim('c3')), text('.')),
+  );
+
+function renderEditor(props: Partial<EditorProps> = {}) {
+  const ref = createRef<EditorHandle>();
+  const view = render(<Editor ref={ref} ariaLabel="Article" initialDocument={article()} {...props} />);
+  const content = screen.getByRole('textbox', { name: 'Article' });
+  const handle = () => {
+    if (!ref.current) throw new Error('The editor has no handle yet');
+    return ref.current;
+  };
+  // The live editor behind the DOM, for making selections and typing as a user would.
+  const live = (content as HTMLElement & { editor: TiptapEditor }).editor;
+  return { ...view, content, handle, live };
+}
+
+const toolbar = () => screen.getByRole('toolbar', { name: 'Formatting' });
+const button = (name: string | RegExp) => within(toolbar()).getByRole('button', { name });
+
+describe('<Editor>', () => {
+  it('shows the document as a labelled multi-line text box', () => {
+    const { content } = renderEditor();
+    expect(content).toHaveAttribute('aria-multiline', 'true');
+    expect(content).toHaveAttribute('contenteditable', 'true');
+    expect(content).toHaveTextContent('6 of 10 tests passed');
+    expect(content).toHaveClass('prose');
+  });
+
+  it('shows a placeholder in an empty document', () => {
+    const { content } = renderEditor({ initialDocument: undefined });
+    expect(content.querySelector('[data-placeholder]')).toHaveAttribute('data-placeholder', PLACEHOLDER);
+  });
+
+  it('refuses to load a document that does not fit the schema', () => {
+    const invalid = doc({ type: 'table' });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => render(<Editor ariaLabel="Article" initialDocument={invalid} />)).toThrow();
+  });
+
+  it('reports every document change, and none on load or on a moved caret', () => {
+    const onChange = vi.fn<(changed: DocumentJSON) => void>();
+    const { live } = renderEditor({ onChange });
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => type(live, 'Then '));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(onChange.mock.calls[0]?.[0])).toContain('"text":"Then "');
+  });
+
+  it('reports the selection with its anchor', () => {
+    const onSelectionChange = vi.fn();
+    const { live } = renderEditor({ onSelectionChange });
+    act(() => select(live, 'old index'));
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      anchor: { blockId: 'next', start: 4, end: 13, quote: 'old index' },
+      text: 'old index',
+      empty: false,
+    });
+  });
+
+  it('reports when undo and redo become possible', () => {
+    const onHistoryChange = vi.fn();
+    const { live, handle } = renderEditor({ onHistoryChange });
+    expect(handle().canUndo()).toBe(false);
+    act(() => type(live, 'x'));
+    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: true, canRedo: false });
+    act(() => handle().undo());
+    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: false, canRedo: true });
+    expect(handle().canRedo()).toBe(true);
+    act(() => handle().redo());
+    expect(live.state.doc.textContent.startsWith('x')).toBe(true);
+  });
+
+  it('returns the document through its handle, with every block id', () => {
+    const { handle } = renderEditor();
+    expect(handle().getDocument()).toEqual(article());
+  });
+
+  it('is not editable and has no toolbar when read-only', () => {
+    const { content } = renderEditor({ readOnly: true });
+    expect(content).toHaveAttribute('contenteditable', 'false');
+    expect(content).toHaveAttribute('aria-readonly', 'true');
+    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+  });
+});
+
+describe('annotations in the editor', () => {
+  const presentation: Partial<EditorProps> = {
+    claimStates: { c1: 'contradicted', c2: 'evidence' },
+    selectedClaimId: 'c2',
+    comments: [{ id: 'm1', number: 4, status: 'pending' }],
+  };
+
+  it('draws each claim in its state, with a labelled icon after it', () => {
+    const { content } = renderEditor(presentation);
+    const contradicted = within(content).getByText('6 of 10 tests passed');
+    expect(contradicted).toHaveClass('claim', 'claim--contradicted');
+    expect(within(content).getByRole('img', { name: 'Contradicted' })).toBeInTheDocument();
+    expect(within(content).getByText('The old index passed 8 of 10')).toHaveClass('claim--evidence', 'claim--selected');
+    expect(within(content).getByRole('img', { name: 'Evidence-linked' })).toBeInTheDocument();
+  });
+
+  it('draws a claim without a state as unchecked', () => {
+    const { content } = renderEditor(presentation);
+    expect(within(content).getByText('. Latency stayed low')).toHaveClass('claim--unchecked');
+    expect(within(content).getByRole('img', { name: 'Unchecked' })).toBeInTheDocument();
+  });
+
+  it('highlights a comment and shows its number after it', () => {
+    const { content } = renderEditor(presentation);
+    expect(within(content).getByText('We moved.')).toHaveClass('comment-mark');
+    expect(within(content).getByRole('img', { name: 'Comment 4' })).toHaveTextContent('4');
+  });
+
+  it('does not draw a comment it was not told about', () => {
+    const { content } = renderEditor({ comments: [] });
+    expect(content.querySelector('.comment-mark, .comment-badge')).toBeNull();
+  });
+
+  it('repaints when the states change, without changing the document', () => {
+    const onChange = vi.fn();
+    const { content, rerender } = renderEditor({ ...presentation, onChange });
+    rerender(<Editor ariaLabel="Article" initialDocument={article()} onChange={onChange} claimStates={{ c1: 'resolved' }} comments={[]} />);
+    expect(within(content).getByText('6 of 10 tests passed')).toHaveClass('claim--resolved');
+    expect(within(content).getByRole('img', { name: 'Resolved' })).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the state out of the saved document', () => {
+    const { handle } = renderEditor(presentation);
+    expect(JSON.stringify(handle().getDocument())).not.toMatch(/contradicted|evidence|pending/);
+  });
+
+  it('reports a clicked claim, its icon, a clicked comment and its badge', async () => {
+    const onClaimClick = vi.fn();
+    const onCommentClick = vi.fn();
+    const { content } = renderEditor({ ...presentation, onClaimClick, onCommentClick });
+    await userEvent.click(within(content).getByText('6 of 10 tests passed'));
+    await userEvent.click(within(content).getByRole('img', { name: 'Evidence-linked' }));
+    expect(onClaimClick.mock.calls).toEqual([['c1'], ['c2']]);
+    await userEvent.click(within(content).getByText('We moved.'));
+    await userEvent.click(within(content).getByRole('img', { name: 'Comment 4' }));
+    expect(onCommentClick.mock.calls).toEqual([['m1'], ['m1']]);
+  });
+
+  it('lets the keyboard step through annotations with F8 and open the one at the caret with Alt+Enter', () => {
+    const onClaimClick = vi.fn();
+    const onCommentClick = vi.fn();
+    const { content, live } = renderEditor({ ...presentation, onClaimClick, onCommentClick });
+    act(() => placeCaret(live, 1));
+    fireEvent.keyDown(content, { key: 'F8' });
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+    expect(onCommentClick).toHaveBeenCalledWith('m1');
+    fireEvent.keyDown(content, { key: 'F8' });
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+    expect(onClaimClick).toHaveBeenCalledWith('c1');
+    fireEvent.keyDown(content, { key: 'F8', shiftKey: true });
+    expect(live.state.selection.from).toBe(rangeOf(live, 'We moved.').from);
+  });
+});
+
+describe('<EditorToolbar>', () => {
+  it('is one tab stop and moves between its controls with the arrow keys', async () => {
+    renderEditor();
+    const items = within(toolbar()).getAllByRole('button');
+    expect(items.filter((item) => item.tabIndex === 0)).toHaveLength(1);
+
+    act(() => button(/Block type/).focus());
+    await userEvent.keyboard('{ArrowRight}');
+    expect(button('Bold')).toHaveFocus();
+    expect(button('Bold')).toHaveAttribute('tabindex', '0');
+    expect(button(/Block type/)).toHaveAttribute('tabindex', '-1');
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    // The disabled comment button is skipped: the last control that can act is Code.
+    expect(button('Code')).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(button(/Block type/)).toHaveFocus();
+  });
+
+  it('shows which marks are on at the selection and toggles them', async () => {
+    const { live } = renderEditor({ initialDocument: doc(paragraph('p', text('plain '), text('strong', bold))) });
+    act(() => select(live, 'strong'));
+    expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Italic')).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(button('Italic'));
+    expect(button('Italic')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(button('Bold'));
+    expect(button('Bold')).toHaveAttribute('aria-pressed', 'false');
+    expect(live.getJSON().content?.[0]?.content?.[1]).toEqual({ type: 'text', text: 'strong', marks: [{ type: 'italic' }] });
+  });
+
+  it('applies bold and italic from the keyboard', () => {
+    const { content, live } = renderEditor();
+    act(() => select(live, 'old index'));
+    fireEvent.keyDown(content, { key: 'b', ctrlKey: true });
+    fireEvent.keyDown(content, { key: 'i', ctrlKey: true });
+    expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Italic')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('changes the block type from its menu', async () => {
+    const { live } = renderEditor();
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    await userEvent.click(button('Block type: Paragraph'));
+    const menu = screen.getByRole('menu', { name: 'Block type' });
+    expect(within(menu).getByRole('menuitemradio', { name: 'Paragraph' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Heading 2' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(live.state.doc.child(1).type.name).toBe('heading');
+    expect(live.state.doc.child(1).attrs).toMatchObject({ level: 2, id: 'intro' });
+    expect(button('Block type: Heading 2')).toBeInTheDocument();
+  });
+
+  it('opens the block type menu from the keyboard and closes it with Escape', async () => {
+    renderEditor();
+    act(() => button(/Block type/).focus());
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitemradio', { name: 'Heading 1' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitemradio', { name: 'Heading 2' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(button(/Block type/)).toHaveFocus();
+  });
+
+  it('makes lists and quotations', async () => {
+    const { live } = renderEditor();
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    await userEvent.click(button('List'));
+    expect(live.state.doc.child(1).type.name).toBe('bulletList');
+    expect(button('List')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(button('Numbered list'));
+    expect(live.state.doc.child(1).type.name).toBe('orderedList');
+    await userEvent.click(button('Numbered list'));
+    await userEvent.click(button('Quote'));
+    expect(live.state.doc.child(1).type.name).toBe('blockquote');
+  });
+
+  it('makes inline code from a selection inside a paragraph and a code block otherwise', async () => {
+    const { live } = renderEditor();
+    act(() => select(live, 'old index'));
+    await userEvent.click(button('Code'));
+    expect(live.state.doc.child(2).type.name).toBe('paragraph');
+    expect(live.isActive('code')).toBe(true);
+
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    await userEvent.click(button('Code'));
+    expect(live.state.doc.child(1).type.name).toBe('codeBlock');
+    expect(button('Code')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('adds a link to the selection through the popover', async () => {
+    const { live } = renderEditor();
+    act(() => select(live, 'old index'));
+    await userEvent.click(button('Link'));
+    const address = within(screen.getByRole('dialog', { name: 'Link' })).getByLabelText('Link address');
+    expect(address).toHaveFocus();
+    await userEvent.type(address, 'example.com/results{Enter}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const anchor = screen.getByText('old index').closest('a');
+    expect(anchor).toHaveAttribute('href', 'https://example.com/results');
+    expect(anchor).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+    expect(button('Link')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('refuses an address that is not a web or mail link', async () => {
+    const { live } = renderEditor();
+    act(() => select(live, 'old index'));
+    await userEvent.click(button('Link'));
+    await userEvent.type(screen.getByLabelText('Link address'), 'javascript:alert(1){Enter}');
+    expect(screen.getByText(/Enter a web address/)).toBeInTheDocument();
+    expect(JSON.stringify(live.getJSON())).not.toContain('javascript');
+  });
+
+  it('edits and removes an existing link', async () => {
+    const linked = doc(paragraph('p', text('see '), text('the notes', { type: 'link', attrs: { href: 'https://example.com/a' } })));
+    const { content, live } = renderEditor({ initialDocument: linked });
+    act(() => placeCaret(live, rangeOf(live, 'notes').from));
+    await userEvent.click(button('Link'));
+    const address = screen.getByLabelText('Link address');
+    expect(address).toHaveValue('https://example.com/a');
+    await userEvent.clear(address);
+    await userEvent.type(address, 'https://example.com/b{Enter}');
+    expect(screen.getByText('the notes').closest('a')).toHaveAttribute('href', 'https://example.com/b');
+
+    await userEvent.click(button('Link'));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    expect(content.querySelector('a')).toBeNull();
+    expect(content).toHaveTextContent('see the notes');
+  });
+
+  it('opens the link popover with Mod+K and closes it with Escape', async () => {
+    const { content, live } = renderEditor();
+    act(() => select(live, 'old index'));
+    fireEvent.keyDown(content, { key: 'k', ctrlKey: true });
+    expect(await screen.findByRole('dialog', { name: 'Link' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers "Comment on selection" only while text is selected', async () => {
+    const onRequestComment = vi.fn();
+    const { live } = renderEditor({ onRequestComment });
+    expect(button('Comment on selection')).toBeDisabled();
+    act(() => select(live, 'old index'));
+    expect(button('Comment on selection')).toBeEnabled();
+    await userEvent.click(button('Comment on selection'));
+    expect(onRequestComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests a comment with Mod+Alt+M, and only with a selection', () => {
+    const onRequestComment = vi.fn();
+    const { content, live } = renderEditor({ onRequestComment });
+    fireEvent.keyDown(content, { key: 'm', code: 'KeyM', keyCode: 77, ctrlKey: true, altKey: true });
+    expect(onRequestComment).not.toHaveBeenCalled();
+    act(() => select(live, 'old index'));
+    fireEvent.keyDown(content, { key: 'm', code: 'KeyM', keyCode: 77, ctrlKey: true, altKey: true });
+    expect(onRequestComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds the comment mark when the application answers the request', () => {
+    const { live, handle } = renderEditor();
+    act(() => select(live, 'old index'));
+    act(() => {
+      expect(handle().addComment('m9')).toBe(true);
+    });
+    expect(JSON.stringify(handle().getDocument())).toContain('"commentId":"m9"');
+  });
+});

@@ -1,0 +1,31 @@
+/** The editor core. Everything the rest of the application may use is exported here. */
+export { Editor } from './Editor';
+export type { EditorHandle, EditorProps, HistoryState } from './Editor';
+export { EditorToolbar } from './toolbar/EditorToolbar';
+export type { EditorToolbarProps } from './toolbar/EditorToolbar';
+
+export type {
+  ApplyClaimsResult,
+  ClaimPlacement,
+  EditorSelection,
+  ReplaceResult,
+  SetDocumentOptions,
+} from './commands';
+
+export { anchorFromRange, blockText, extractAnnotations, resolveAnchor } from './anchors';
+export type { Anchor, AnchorResolution, ExtractedAnnotation, StaleReason } from './anchors';
+
+export { documentToMarkdown, markdownToDocument } from './markdown';
+export type { MarkdownExportOptions } from './markdown';
+
+export { documentFromJSON, documentToJSON } from './schema/schema';
+
+export type {
+  AnnotationKind,
+  CommentStatus,
+  DocumentJSON,
+  EditorClaimState,
+  EditorComment,
+  MarkJSON,
+  NodeJSON,
+} from './types';
