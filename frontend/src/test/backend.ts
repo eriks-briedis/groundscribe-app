@@ -55,7 +55,10 @@ export function fakeBackend(routes: Record<string, Route>): FakeBackend {
           headers: { 'content-type': 'application/json' },
         });
       }
-      const payload = typeof route === 'function' ? (route as (r: RecordedRequest) => unknown)(request) : route;
+      // Awaited, so a route can hold its answer back and a test can look at the screen meanwhile.
+      const payload: unknown = await (typeof route === 'function'
+        ? (route as (r: RecordedRequest) => unknown)(request)
+        : route);
       // A route may answer with a whole `Response` when the status is the point.
       if (payload instanceof Response) return payload;
       return new Response(JSON.stringify(payload), {
@@ -66,6 +69,23 @@ export function fakeBackend(routes: Record<string, Route>): FakeBackend {
   );
 
   return backend;
+}
+
+/** A refusal as the backend words one: a status, a `detail`, and any headers that matter. */
+export function refusal(
+  status: number,
+  detail: unknown,
+  headers: Record<string, string> = {},
+): Response {
+  return new Response(JSON.stringify({ detail }), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+}
+
+/** The answer to a command that has nothing to say back. */
+export function noContent(): Response {
+  return new Response(null, { status: 204 });
 }
 
 /** One frame a fake stream can deliver. */

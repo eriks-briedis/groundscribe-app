@@ -2,11 +2,12 @@
   "name": "groundscribe-e2e",
   "private": true,
   "type": "module",
-  "description": "Drives the app (or the design mock-ups) in a headless browser.",
+  "description": "End-to-end tests and screenshots: drives the app (or the design mock-ups) in a headless browser.",
   "scripts": {
     "shot": "node shot.mjs",
     "design": "python3 -m http.server 4173 --bind 127.0.0.1 --directory ../design",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"

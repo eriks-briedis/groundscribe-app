@@ -1,14 +1,39 @@
 /** The three page frames every screen sits in. */
 import type { ReactNode } from 'react';
 
+import { Banner } from '@/ui/Banner';
 import { LogoMark } from '@/ui/Icon';
 import { NavTabs, type NavTabItem } from '@/ui/Tabs';
 
 import { AppHeader, type AppHeaderProps } from './AppHeader';
+import { isAdministrator, useSession } from './session';
 
 import './layouts.css';
 
-export interface PageLayoutProps extends AppHeaderProps {
+/** The header, told who is signed in. Every framed screen shows the same person. */
+function SessionHeader(props: Pick<AppHeaderProps, 'project' | 'actions'>) {
+  const { user, signOut } = useSession();
+  return (
+    <AppHeader
+      {...props}
+      user={user ? { displayName: user.display_name, isAdmin: isAdministrator(user) } : undefined}
+      onSignOut={() => void signOut()}
+    />
+  );
+}
+
+/** Signing out is the one header action that can fail, so its failure is said under the header. */
+function SignOutProblem() {
+  const { signOutError } = useSession();
+  if (signOutError === null) return null;
+  return (
+    <Banner tone="error" title="You are still signed in." className="page__problem">
+      {signOutError}
+    </Banner>
+  );
+}
+
+export interface PageLayoutProps extends Pick<AppHeaderProps, 'project' | 'actions'> {
   /** Maximum content width in CSS pixels. */
   width?: number;
   children: ReactNode;
@@ -18,7 +43,8 @@ export interface PageLayoutProps extends AppHeaderProps {
 export function PageLayout({ width = 1160, children, ...header }: PageLayoutProps) {
   return (
     <div className="page">
-      <AppHeader {...header} />
+      <SessionHeader {...header} />
+      <SignOutProblem />
       <main className="page__content" style={{ maxWidth: width }}>
         {children}
       </main>
@@ -32,17 +58,18 @@ const SETTINGS_NAV: readonly NavTabItem[] = [
   { to: '/settings/sessions', label: 'Active sessions' },
 ];
 
-export interface SettingsLayoutProps extends Pick<AppHeaderProps, 'user' | 'onSignOut'> {
+export interface SettingsLayoutProps {
   children: ReactNode;
   /** Explanatory cards to the right of the main column. */
   aside?: ReactNode;
 }
 
 /** The header, the settings menu on the left, and the chosen settings page. */
-export function SettingsLayout({ user, onSignOut, children, aside }: SettingsLayoutProps) {
+export function SettingsLayout({ children, aside }: SettingsLayoutProps) {
   return (
     <div className="page">
-      <AppHeader user={user} onSignOut={onSignOut} />
+      <SessionHeader />
+      <SignOutProblem />
       <div className="page__content settings">
         <div className="settings__nav">
           <NavTabs label="Settings" variant="menu" items={SETTINGS_NAV} />
@@ -63,12 +90,14 @@ export interface AuthLayoutProps {
   lead: ReactNode;
   /** The bottom of the brand panel, under a rule. */
   footer?: ReactNode;
+  /** Maximum width of the form column in CSS pixels. */
+  width?: number;
   /** The form. */
   children: ReactNode;
 }
 
 /** The brand panel beside a centred form, for sign-in and the setup screens. */
-export function AuthLayout({ eyebrow, heading, lead, footer, children }: AuthLayoutProps) {
+export function AuthLayout({ eyebrow, heading, lead, footer, width = 440, children }: AuthLayoutProps) {
   return (
     <div className="auth">
       <section className="auth__brand">
@@ -87,7 +116,9 @@ export function AuthLayout({ eyebrow, heading, lead, footer, children }: AuthLay
         {footer ? <div className="auth__footer">{footer}</div> : null}
       </section>
       <main className="auth__main">
-        <div className="auth__form">{children}</div>
+        <div className="auth__form" style={{ maxWidth: width }}>
+          {children}
+        </div>
       </main>
     </div>
   );

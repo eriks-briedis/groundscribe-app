@@ -1,0 +1,54 @@
+/* Pieces the framed screens share: the title block, form cards, aside cards. */
+
+.screen-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The mock-ups set headings at the body's line height, not the tighter default. */
+.screen-head .page-title,
+.aside-card h2 {
+  line-height: var(--leading-ui);
+}
+
+.screen-lead {
+  max-width: 720px;
+  color: var(--text-muted);
+}
+
+.screen-lead .mono {
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+}
+
+.aside-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+}
+
+.aside-card h2 {
+  font-size: var(--text-base);
+}
+
+.aside-card p,
+.aside-card ul {
+  color: var(--text-muted);
+}
+
+.aside-card ul {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

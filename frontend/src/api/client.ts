@@ -2,12 +2,16 @@
  * The one way this application talks to the backend.
  *
  * This file knows how to send a request, how to report a failure and how to
- * follow a stream. It holds no product rules. Typed endpoints generated from
- * `contracts/openapi.json` join it once the contract exists; until then
- * `request` is a small typed helper over plain `fetch`.
+ * follow a stream. It holds no product rules. The typed endpoints in the
+ * sibling modules (`auth.ts`, `admin.ts`, `jobs.ts`) are built on `api`, a
+ * client typed from `contracts/openapi.json`; `request` remains for bodies the
+ * contract cannot type, such as a multipart upload.
  *
  * A guard test keeps `fetch` and `EventSource` out of every other directory.
  */
+import createClient, { type Middleware } from 'openapi-fetch';
+
+import type { paths } from '@contracts/api-types';
 
 /**
  * Where the API lives: same origin, under `/api`, which the dev server proxies
@@ -37,22 +41,46 @@ export function onUnauthorized(listener: UnauthorizedListener): void {
   unauthorized = listener;
 }
 
+/** What a failure carries besides its status and message. */
+export interface ApiErrorExtra {
+  /** Seconds the backend asked the caller to wait (`Retry-After`). */
+  retryAfter?: number | null;
+  /** The body field a validation error names, when it names one. */
+  field?: string | null;
+}
+
 /** A request that failed, carrying whatever the backend said about it. */
 export class ApiError extends Error {
+  readonly retryAfter: number | null;
+  readonly field: string | null;
+
   constructor(
     readonly status: number,
     readonly detail: string,
+    extra: ApiErrorExtra = {},
   ) {
     super(detail || `request failed with ${status}`);
     this.name = 'ApiError';
+    this.retryAfter = extra.retryAfter ?? null;
+    this.field = extra.field ?? null;
   }
 }
 
+/** Said when no answer arrived at all; status 0 marks it. */
+export const UNREACHABLE = 'The server could not be reached. Check the connection and try again.';
+
+/** Said for a 503: the backend's own sentence is written for a log, not a person. */
+export const BUSY = 'The server is busy and nothing was changed. Try again in a moment.';
+
 type Problem = { detail?: unknown };
+
+function problemDetail(problem: unknown): unknown {
+  return (problem as Problem | null | undefined)?.detail;
+}
 
 /** FastAPI's `detail` is a string for most errors and a list for validation ones. */
 function detailText(problem: unknown, fallback: string): string {
-  const detail = (problem as Problem | null | undefined)?.detail;
+  const detail = problemDetail(problem);
   if (detail === undefined || detail === null || detail === '') return fallback;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
@@ -66,19 +94,53 @@ function detailText(problem: unknown, fallback: string): string {
   return JSON.stringify(detail);
 }
 
+/** The body field the first validation problem points at: `["body", "login"]` is `login`. */
+function detailField(problem: unknown): string | null {
+  const detail = problemDetail(problem);
+  if (!Array.isArray(detail)) return null;
+  const first: unknown = detail[0];
+  if (typeof first !== 'object' || first === null || !('loc' in first)) return null;
+  const loc = (first as { loc: unknown }).loc;
+  const last: unknown = Array.isArray(loc) ? loc[loc.length - 1] : null;
+  return typeof last === 'string' && last !== 'body' ? last : null;
+}
+
+function retryAfterSeconds(response: Response): number | null {
+  const header = response.headers.get('Retry-After');
+  if (header === null) return null;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+}
+
+export interface FailureOptions {
+  /**
+   * False for the calls where 401 does not mean "the session ended": sign-in
+   * answers 401 to a wrong password, and signing out of a session that has
+   * already gone is no news.
+   */
+  expectSession?: boolean;
+}
+
+function failure(response: Response, problem: unknown, options: FailureOptions): ApiError {
+  if (response.status === 401 && options.expectSession !== false) unauthorized();
+  const detail = response.status === 503 ? BUSY : detailText(problem, response.statusText);
+  return new ApiError(response.status, detail, {
+    retryAfter: retryAfterSeconds(response),
+    field: detailField(problem),
+  });
+}
+
 /**
- * Turn a generated-client result into either the body or a thrown {@link ApiError}.
+ * Turn a typed-client result into either the body or a thrown {@link ApiError}.
  *
- * The shape is what `openapi-fetch` returns, so the typed endpoints can use it
- * unchanged.
+ * A response with no content resolves to `undefined`.
  */
-export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
-  if (result.data !== undefined) return result.data;
-  if (result.response.status === 401) unauthorized();
-  throw new ApiError(
-    result.response.status,
-    detailText(result.error, result.response.statusText),
-  );
+export function unwrap<T>(
+  result: { data?: T; error?: unknown; response: Response },
+  options: FailureOptions = {},
+): T {
+  if (result.response.ok) return result.data as T;
+  throw failure(result.response, result.error, options);
 }
 
 /** The CSRF token the backend handed this browser, if it has handed one over. */
@@ -118,6 +180,49 @@ export function requestHeaders(method: string, hasJsonBody: boolean): Record<str
   return headers;
 }
 
+/** The longest a busy backend makes a read wait before its one retry. */
+const MAX_RETRY_WAIT_SECONDS = 2;
+
+function wait(seconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+}
+
+/**
+ * Send a request, once, or twice for a read the backend was too busy to answer.
+ *
+ * Only a GET is repeated: it changes nothing, so asking again is safe. Anything
+ * else comes back as the 503 it was and the person decides whether to retry.
+ * `fetch` is looked up at call time so a test can replace it.
+ */
+async function transport(request: Request): Promise<Response> {
+  const retryable = request.method === 'GET';
+  try {
+    const first = await fetch(retryable ? request.clone() : request);
+    if (!retryable || first.status !== 503) return first;
+    await wait(Math.min(retryAfterSeconds(first) ?? 1, MAX_RETRY_WAIT_SECONDS));
+    return await fetch(request);
+  } catch {
+    throw new ApiError(0, UNREACHABLE);
+  }
+}
+
+const csrf: Middleware = {
+  onRequest({ request }) {
+    for (const [name, value] of Object.entries(requestHeaders(request.method, false))) {
+      request.headers.set(name, value);
+    }
+    return request;
+  },
+};
+
+/** The client typed from the contract. Endpoint modules call it and `unwrap` the result. */
+export const api = createClient<paths>({
+  baseUrl: API_BASE,
+  credentials: 'same-origin',
+  fetch: transport,
+});
+api.use(csrf);
+
 /**
  * Send one request and return its JSON body.
  *
@@ -141,12 +246,11 @@ export async function request<T = unknown>(
   if (isForm) init.body = body;
   else if (hasJsonBody) init.body = JSON.stringify(body);
 
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await transport(new Request(`${API_BASE}${path}`, init));
 
   if (!response.ok) {
-    if (response.status === 401) unauthorized();
     const problem: unknown = await response.json().catch(() => null);
-    throw new ApiError(response.status, detailText(problem, response.statusText));
+    throw failure(response, problem, {});
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();

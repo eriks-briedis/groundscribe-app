@@ -1,0 +1,101 @@
+/* The forms beside the brand panel: first run, sign-in, one-time links. */
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.auth-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-intro p,
+.auth-footnote {
+  color: var(--text-muted);
+}
+
+.auth-intro strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auth-intro .mono {
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.auth-footnote {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+/* The three "what if" notes under the sign-in form. */
+.auth-notes {
+  margin: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.auth-notes dt {
+  margin-bottom: 2px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-lockout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-lockout__timer {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The steps under the first-run pitch. The footer they sit in is muted; the current step is not. */
+.auth-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--text-md);
+}
+
+.auth-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.auth-steps li[aria-current] {
+  color: var(--brand-panel-text);
+  font-weight: 600;
+}
+
+.auth-steps__number {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.auth-steps__note {
+  font-weight: 400;
+  color: var(--brand-panel-text-muted);
+}
+
+/* The steps run the width of the panel, as the rule above them does. */
+.auth__footer:has(.auth-steps) {
+  max-width: none;
+}

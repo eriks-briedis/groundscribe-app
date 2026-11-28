@@ -1,0 +1,7 @@
+/* What went wrong, with the way to ask again under it. */
+.failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}

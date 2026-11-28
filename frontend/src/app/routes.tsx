@@ -1,99 +1,104 @@
 /**
  * The route table.
  *
- * Every screen is registered here, so this file is the map of the application.
- * Screens that are not built yet show a placeholder inside their real frame.
+ * Every screen is registered here, with who may open it, so this file is the
+ * map of the application. Screens that are not built yet show a placeholder
+ * inside their real frame. The development pages are not guarded: they need no
+ * backend.
  */
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 
-import { Button } from '@/ui/Button';
+import { AccountsScreen } from '@/screens/admin/AccountsScreen';
+import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
+import { SetupScreen } from '@/screens/auth/SetupScreen';
+import { SignInScreen } from '@/screens/auth/SignInScreen';
+import { PasswordScreen } from '@/screens/settings/PasswordScreen';
+import { SessionsScreen } from '@/screens/settings/SessionsScreen';
 import { EmptyState } from '@/ui/EmptyState';
 import { Spinner } from '@/ui/Spinner';
 
-import { AuthLayout, PageLayout, SettingsLayout } from './layouts';
+import { Guard, type Audience } from './guards';
+import { PageLayout, SettingsLayout } from './layouts';
+import { NotFoundScreen } from './NotFound';
 import type { Route, RouteParams } from './router';
+
+/** Wrap a screen in the guard that decides who may see it. */
+function guarded(audience: Audience, screen: ReactNode): ReactNode {
+  return <Guard audience={audience}>{screen}</Guard>;
+}
 
 function Placeholder({ screen }: { screen: string }) {
   return <EmptyState title={screen} description="This screen is not built yet." />;
 }
 
-function authScreen(screen: string) {
-  return (
-    <AuthLayout
-      heading="Write freely. Inspect the evidence."
-      lead="A writing editor for technical articles that keeps each factual claim next to the source passage it came from, and tells you when the supplied material does not support it."
-      footer="Source links and checks help you inspect a draft. They are not a guarantee that it is true."
-    >
-      <Placeholder screen={screen} />
-    </AuthLayout>
-  );
-}
-
 function pageScreen(screen: string) {
-  return (
+  return guarded(
+    'user',
     <PageLayout>
       <Placeholder screen={screen} />
-    </PageLayout>
+    </PageLayout>,
   );
 }
 
 function settingsScreen(screen: string) {
-  return (
+  return guarded(
+    'user',
     <SettingsLayout>
       <Placeholder screen={screen} />
-    </SettingsLayout>
+    </SettingsLayout>,
   );
 }
 
 function projectScreen(screen: string) {
   return function render({ projectId }: RouteParams) {
-    return (
+    return guarded(
+      'user',
       <PageLayout project={{ id: projectId ?? '', title: 'Untitled project' }}>
         <Placeholder screen={screen} />
-      </PageLayout>
+      </PageLayout>,
     );
   };
 }
 
+/** An unknown address. Signed out, it leads to sign-in like any other, so it reveals nothing. */
 export function NotFound() {
-  return (
-    <PageLayout>
-      <EmptyState
-        title="Page not found"
-        description="Nothing lives at this address."
-        action={
-          <Button href="/projects" variant="outline">
-            Go to Projects
-          </Button>
-        }
-      />
-    </PageLayout>
-  );
+  return guarded('user', <NotFoundScreen />);
 }
 
-// Behind the build-time flag so the gallery and its chunk stay out of production.
+// Behind the build-time flag so the development pages and their chunks stay out of production.
 const UiGallery = import.meta.env.DEV ? lazy(() => import('@/dev/UiGallery')) : null;
+const EditorPlayground = import.meta.env.DEV ? lazy(() => import('@/dev/EditorPlayground')) : null;
 
-const devRoutes: Route[] = UiGallery
-  ? [
-      {
-        path: '/_ui',
-        name: 'ui-gallery',
-        render: () => (
-          <Suspense fallback={<Spinner showLabel />}>
-            <UiGallery />
-          </Suspense>
-        ),
-      },
-    ]
-  : [];
+function devScreen(path: string, name: string, Screen: ReturnType<typeof lazy> | null): Route[] {
+  if (!Screen) return [];
+  return [
+    {
+      path,
+      name,
+      render: () => (
+        <Suspense fallback={<Spinner showLabel />}>
+          <Screen />
+        </Suspense>
+      ),
+    },
+  ];
+}
+
+const devRoutes: Route[] = [
+  ...devScreen('/_ui', 'ui-gallery', UiGallery),
+  ...devScreen('/_editor', 'editor-playground', EditorPlayground),
+];
 
 export const routes: readonly Route[] = [
   { path: '/', redirectTo: '/projects' },
 
-  { path: '/setup', name: 'first-run-setup', render: () => authScreen('First-run setup') },
-  { path: '/setup/:token', name: 'account-setup', render: () => authScreen('Account setup') },
-  { path: '/sign-in', name: 'sign-in', render: () => authScreen('Sign in') },
+  { path: '/setup', name: 'first-run-setup', render: () => guarded('first-run', <SetupScreen />) },
+  {
+    path: '/setup/:token',
+    name: 'account-setup',
+    render: ({ token }) => guarded('anyone', <SetupLinkScreen token={token ?? ''} />),
+  },
+  { path: '/sign-in', name: 'sign-in', render: () => guarded('guest', <SignInScreen />) },
 
   { path: '/projects', name: 'projects', render: () => pageScreen('Projects') },
   { path: '/projects/:projectId/sources', name: 'sources', render: projectScreen('Sources') },
@@ -103,10 +108,10 @@ export const routes: readonly Route[] = [
   { path: '/projects/:projectId/export', name: 'export', render: projectScreen('Export') },
 
   { path: '/settings/model', name: 'model-connection', render: () => settingsScreen('Model connection') },
-  { path: '/settings/password', name: 'password', render: () => settingsScreen('Password') },
-  { path: '/settings/sessions', name: 'sessions', render: () => settingsScreen('Active sessions') },
+  { path: '/settings/password', name: 'password', render: () => guarded('user', <PasswordScreen />) },
+  { path: '/settings/sessions', name: 'sessions', render: () => guarded('user', <SessionsScreen />) },
 
-  { path: '/admin/accounts', name: 'accounts', render: () => pageScreen('Accounts') },
+  { path: '/admin/accounts', name: 'accounts', render: () => guarded('admin', <AccountsScreen />) },
 
   ...devRoutes,
 ];

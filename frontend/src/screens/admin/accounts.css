@@ -1,0 +1,93 @@
+.accounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+.accounts__list {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.accounts__aside {
+  flex: 1 1 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.account__name {
+  font-weight: 600;
+}
+
+.account__you {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.account__login {
+  color: var(--text-muted);
+}
+
+.account__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.account__own-note {
+  color: var(--text-muted);
+}
+
+/* A disabled account is set back as a whole; its Enable button is not. */
+.table tr[data-status='disabled'] td {
+  color: var(--text-muted);
+}
+
+.create-account {
+  gap: 16px;
+  padding: 22px;
+}
+
+.create-account h2 {
+  font-family: var(--font-brand);
+  font-size: 18px;
+}
+
+/* Drawn with the text colour: it is the one thing on the page that will not be shown again. */
+.issued-link {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 22px;
+  border-color: var(--text);
+}
+
+.issued-link h2 {
+  font-size: var(--text-base);
+}
+
+.issued-link__url {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-sunken);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.issued-link__about {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.issued-link__copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: var(--text-sm);
+}

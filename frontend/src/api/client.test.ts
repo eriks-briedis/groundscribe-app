@@ -4,11 +4,16 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fakeBackend, fakeEventSource } from '@/test/backend';
+import { fakeBackend, fakeEventSource, noContent, refusal } from '@/test/backend';
+
+import { createAccount } from './admin';
+import { getAuthStatus, signIn, signOut } from './auth';
 
 import {
   ApiError,
+  BUSY,
   CSRF_COOKIE,
+  UNREACHABLE,
   csrfToken,
   onUnauthorized,
   parseFrames,
@@ -21,19 +26,17 @@ function clearCsrf() {
   document.cookie = `${CSRF_COOKIE}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
 }
 
-function sentInit(call = 0): RequestInit {
-  const mock = vi.mocked(globalThis.fetch);
-  return mock.mock.calls[call]?.[1] ?? {};
-}
-
-function sentHeaders(call = 0): Record<string, string> {
-  return (sentInit(call).headers ?? {}) as Record<string, string>;
+function sent(call = 0): Request {
+  const request = vi.mocked(globalThis.fetch).mock.calls[call]?.[0];
+  if (!(request instanceof Request)) throw new Error(`no request was sent as call ${call}`);
+  return request;
 }
 
 afterEach(() => {
   clearCsrf();
   onUnauthorized(() => undefined);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('request', () => {
@@ -52,7 +55,7 @@ describe('request', () => {
 
     await request('GET', '/projects');
 
-    expect(sentInit().credentials).toBe('same-origin');
+    expect(sent().credentials).toBe('same-origin');
   });
 
   it('sends the CSRF token on a state-changing request when the cookie is set', async () => {
@@ -62,8 +65,8 @@ describe('request', () => {
     await request('POST', '/projects', { title: 'Notes' });
 
     expect(csrfToken()).toBe('tok/123');
-    expect(sentHeaders()['X-CSRF-Token']).toBe('tok/123');
-    expect(sentHeaders()['content-type']).toBe('application/json');
+    expect(sent().headers.get('X-CSRF-Token')).toBe('tok/123');
+    expect(sent().headers.get('content-type')).toBe('application/json');
     expect(backend.commands[0]?.body).toEqual({ title: 'Notes' });
   });
 
@@ -73,7 +76,7 @@ describe('request', () => {
 
     await request('GET', '/projects');
 
-    expect(sentHeaders()['X-CSRF-Token']).toBeUndefined();
+    expect(sent().headers.has('X-CSRF-Token')).toBe(false);
   });
 
   it('sends no CSRF header before the backend has set the cookie', async () => {
@@ -82,7 +85,7 @@ describe('request', () => {
     await request('POST', '/auth/sign-in', { login: 'writer' });
 
     expect(csrfToken()).toBeNull();
-    expect('X-CSRF-Token' in sentHeaders()).toBe(false);
+    expect(sent().headers.has('X-CSRF-Token')).toBe(false);
   });
 
   it('throws what the backend said, with the status', async () => {
@@ -124,6 +127,102 @@ describe('request', () => {
     fakeBackend({ '/auth/sign-out': () => new Response(null, { status: 204 }) });
 
     await expect(request('POST', '/auth/sign-out')).resolves.toBeUndefined();
+  });
+});
+
+describe('a busy backend', () => {
+  it('is asked once more for a read, after the wait it named', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const backend = fakeBackend({
+      '/auth/status': () => {
+        calls += 1;
+        return calls === 1
+          ? refusal(503, 'the database is busy', { 'Retry-After': '1' })
+          : { setup_required: false, user: null };
+      },
+    });
+
+    const status = getAuthStatus();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect(status).resolves.toEqual({ setup_required: false, user: null });
+    expect(backend.requests).toHaveLength(2);
+  });
+
+  it('is reported after the second refusal of a read', async () => {
+    vi.useFakeTimers();
+    const backend = fakeBackend({
+      '/auth/status': () => refusal(503, 'the database is busy', { 'Retry-After': '5' }),
+    });
+
+    const status = getAuthStatus().catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(await status).toMatchObject({ status: 503, detail: BUSY, retryAfter: 5 });
+    expect(backend.requests).toHaveLength(2);
+  });
+
+  it('is not sent a command twice', async () => {
+    const backend = fakeBackend({
+      '/admin/users': () => refusal(503, 'the database is busy', { 'Retry-After': '5' }),
+    });
+
+    await expect(
+      createAccount({ display_name: 'Writer', login: 'writer', role: 'user' }),
+    ).rejects.toMatchObject({ status: 503, detail: BUSY });
+    expect(backend.commands).toHaveLength(1);
+  });
+});
+
+describe('the typed endpoints', () => {
+  it('send the CSRF token and a JSON body on a command', async () => {
+    document.cookie = `${CSRF_COOKIE}=tok; path=/`;
+    const backend = fakeBackend({ '/auth/sign-in': { id: 'u1' } });
+
+    await signIn('writer', 'a long passphrase');
+
+    expect(sent().headers.get('X-CSRF-Token')).toBe('tok');
+    expect(sent().credentials).toBe('same-origin');
+    expect(backend.commands[0]?.body).toEqual({ login: 'writer', password: 'a long passphrase' });
+  });
+
+  it('do not report a wrong password as a session that ended', async () => {
+    const listener = vi.fn();
+    onUnauthorized(listener);
+    fakeBackend({ '/auth/sign-in': () => refusal(401, 'The sign-in name or password is not correct.') });
+
+    await expect(signIn('writer', 'wrong')).rejects.toMatchObject({ status: 401 });
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('carry how long a paused sign-in has to wait', async () => {
+    fakeBackend({ '/auth/sign-in': () => refusal(429, 'Too many', { 'Retry-After': '840' }) });
+
+    await expect(signIn('writer', 'wrong')).rejects.toMatchObject({ status: 429, retryAfter: 840 });
+  });
+
+  it('name the field a validation error points at', async () => {
+    fakeBackend({
+      '/admin/users': () =>
+        refusal(422, [{ loc: ['body', 'login'], msg: 'String too long', type: 'string_too_long' }]),
+    });
+
+    await expect(
+      createAccount({ display_name: 'Writer', login: 'writer', role: 'user' }),
+    ).rejects.toMatchObject({ status: 422, detail: 'String too long', field: 'login' });
+  });
+
+  it('resolve a command that answers with no content', async () => {
+    fakeBackend({ '/auth/sign-out': () => noContent() });
+
+    await expect(signOut()).resolves.toBeUndefined();
+  });
+
+  it('say the server could not be reached when no answer arrives', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    await expect(getAuthStatus()).rejects.toMatchObject({ status: 0, detail: UNREACHABLE });
   });
 });
 

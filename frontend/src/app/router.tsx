@@ -168,7 +168,8 @@ const RouteContext = createContext<CurrentRoute>({
   params: EMPTY,
 });
 
-function Redirect({ to }: { to: string }) {
+/** Replace the current address with another one, as soon as this renders. */
+export function Redirect({ to }: { to: string }) {
   useEffect(() => {
     navigate(to, { replace: true });
   }, [to]);
