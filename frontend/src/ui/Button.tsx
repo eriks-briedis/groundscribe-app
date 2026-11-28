@@ -16,7 +16,7 @@
  * announced as unavailable and ignores clicks, but keeps the focus, so the
  * keyboard does not lose its place and a dialog's Escape and Tab keep working.
  */
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 import { Link } from '@/app/router';
 
@@ -35,11 +35,16 @@ interface CommonProps {
 }
 
 export type ButtonAsButtonProps = CommonProps &
-  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'children'> & { href?: undefined };
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'children'> & {
+    href?: undefined;
+    /** For moving focus to the button, for example after the field that replaced it closes. */
+    ref?: Ref<HTMLButtonElement>;
+  };
 
 export type ButtonAsLinkProps = CommonProps &
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'className' | 'children' | 'href'> & {
     href: string;
+    ref?: Ref<HTMLAnchorElement>;
   };
 
 export type ButtonProps = ButtonAsButtonProps | ButtonAsLinkProps;

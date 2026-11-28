@@ -4,35 +4,12 @@
  * version, and a second tab that saves first is told so instead of being
  * silently overwritten.
  */
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-const ADMIN_PASSWORD = 'first administrator passphrase';
+import { article, isCheckpoint, isSave, saveStatus, signedIn } from './helpers';
+
 const TITLE = 'Chunk overlap, a first look';
 const RENAMED = 'Chunk overlap, revisited';
-
-const isSave = (response: Response) =>
-  response.request().method() === 'PUT' && /\/projects\/[^/]+\/document$/.test(response.url());
-
-const article = (page: Page) => page.getByRole('textbox', { name: 'Article' });
-const saveStatus = (page: Page) => page.locator('[aria-live="polite"]');
-
-/** The first test of a run sets the server up; a later spec in the same run finds an account and signs in. */
-async function signedIn(page: Page) {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/(setup|sign-in)$/);
-  if (page.url().endsWith('/setup')) {
-    await page.getByLabel('Display name').fill('Admin');
-    await page.getByLabel('Sign-in name').fill('admin');
-    await page.getByLabel('Password', { exact: true }).fill(ADMIN_PASSWORD);
-    await page.getByLabel('Repeat password', { exact: true }).fill(ADMIN_PASSWORD);
-    await page.getByLabel('Repeat password', { exact: true }).press('Enter');
-  } else {
-    await page.getByLabel('Sign-in name').fill('admin');
-    await page.getByLabel('Password', { exact: true }).fill(ADMIN_PASSWORD);
-    await page.getByLabel('Password', { exact: true }).press('Enter');
-  }
-  await expect(page).toHaveURL(/\/projects$/);
-}
 
 test('a writer starts a project in one click, writes, and is warned before a second tab overwrites them', async ({
   context,
@@ -70,9 +47,7 @@ test('a writer starts a project in one click, writes, and is warned before a sec
   });
 
   await test.step('Ctrl+S saves at once and keeps a version', async () => {
-    const checkpoint = page.waitForResponse(
-      (response) => isSave(response) && response.request().postDataJSON().checkpoint === true,
-    );
+    const checkpoint = page.waitForResponse(isCheckpoint);
     await article(page).click();
     await page.keyboard.press('Control+S');
 

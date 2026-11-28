@@ -232,7 +232,7 @@ describe('annotations in the editor', () => {
 
 describe('<EditorToolbar>', () => {
   it('is one tab stop and moves between its controls with the arrow keys', async () => {
-    renderEditor();
+    renderEditor({ onRequestComment: vi.fn() });
     const items = within(toolbar()).getAllByRole('button');
     expect(items.filter((item) => item.tabIndex === 0)).toHaveLength(1);
 
@@ -403,6 +403,18 @@ describe('<EditorToolbar>', () => {
     expect(button('Comment on selection')).toBeEnabled();
     await userEvent.click(button('Comment on selection'));
     expect(onRequestComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no "Comment on selection" button when nothing can answer the request', () => {
+    renderEditor();
+    expect(within(toolbar()).queryByRole('button', { name: 'Comment on selection' })).not.toBeInTheDocument();
+  });
+
+  it('leaves Mod+Alt+M alone when nothing can answer the request', () => {
+    const { content, live } = renderEditor();
+    act(() => select(live, 'old index'));
+    const allowed = fireEvent.keyDown(content, { key: 'm', code: 'KeyM', keyCode: 77, ctrlKey: true, altKey: true });
+    expect(allowed).toBe(true);
   });
 
   it('requests a comment with Mod+Alt+M, and only with a selection', () => {

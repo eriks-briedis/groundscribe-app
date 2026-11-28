@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from 'react';
 
 import { AppHeader } from '@/app/AppHeader';
-import { DiffViewer } from '@/components/DiffViewer';
 import { Disclosure } from '@/components/Disclosure';
 import { Section } from '@/components/Section';
 import {
@@ -215,7 +214,11 @@ function Banners() {
       <Banner title="A check started on revision 14 finished after your edit." onDismiss={() => undefined}>
         Its results were kept only for sentences you did not change.
       </Banner>
-      <Banner tone="warning" title="One source is still extracting.">
+      <Banner
+        tone="warning"
+        title="One source is still extracting."
+        actions={<Button variant="secondary">Check again</Button>}
+      >
         Claims that rely on it stay unchecked until it finishes.
       </Banner>
       <Banner tone="error" title="The endpoint refused the key." onDismiss={() => undefined}>
@@ -505,24 +508,13 @@ export default function UiGallery() {
           action={<Button variant="primary">Add a source</Button>}
         />
       </Group>
-      <Group title="Disclosure, section and diff">
+      <Group title="Disclosure and section">
         <Disclosure summary="History" defaultOpen>
           rev 14 · Checked: supported
         </Disclosure>
         <Section title="Sources" note="5" open>
           eval-run-notes.md, retrieval-results.csv
         </Section>
-        <DiffViewer
-          diff={{
-            added: 1,
-            removed: 1,
-            lines: [
-              { kind: 'context', text: 'We moved the retrieval suite to the new index last week.' },
-              { kind: 'removed', text: '9 of 10 tests passed.' },
-              { kind: 'added', text: '6 of 10 tests passed.' },
-            ],
-          }}
-        />
       </Group>
       <Group title="Icons">
         <div className="gallery__row">

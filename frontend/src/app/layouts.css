@@ -55,6 +55,38 @@
   }
 }
 
+/* A list and the work beside it ------------------------------------- */
+
+.split {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.split__list {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.split__main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 24px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .split__main {
+    padding: 16px 16px 24px;
+  }
+}
+
 /* Settings ----------------------------------------------------------- */
 
 .settings {

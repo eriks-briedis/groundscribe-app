@@ -4,7 +4,7 @@
  * `label` is required: it is the button's accessible name and its tooltip,
  * since the icon alone says nothing to a screen reader.
  */
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 import { buttonClassName, type ButtonSize, type ButtonVariant } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -15,6 +15,7 @@ export interface IconButtonProps
   label: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function IconButton({

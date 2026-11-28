@@ -21,7 +21,8 @@ export interface EditorToolbarProps {
   editor: Editor;
   linkOpen: boolean;
   onLinkOpenChange: (open: boolean) => void;
-  onRequestComment: () => void;
+  /** Without it the toolbar has no comment button. */
+  onRequestComment?: () => void;
 }
 
 type ItemName = 'block' | 'bold' | 'italic' | 'link' | 'bulletList' | 'orderedList' | 'blockquote' | 'code' | 'comment';
@@ -126,16 +127,18 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
       <Toggle {...item('code')} pressed={state.code} onClick={() => toggleCode(editor)}>
         Code
       </Toggle>
-      <button
-        {...item('comment')}
-        type="button"
-        className={buttonClassName('primary', 'sm', false, 'editor-toolbar__comment')}
-        aria-keyshortcuts="Control+Alt+M Meta+Alt+M"
-        disabled={!state.hasSelection}
-        onClick={onRequestComment}
-      >
-        Comment on selection
-      </button>
+      {onRequestComment ? (
+        <button
+          {...item('comment')}
+          type="button"
+          className={buttonClassName('primary', 'sm', false, 'editor-toolbar__comment')}
+          aria-keyshortcuts="Control+Alt+M Meta+Alt+M"
+          disabled={!state.hasSelection}
+          onClick={onRequestComment}
+        >
+          Comment on selection
+        </button>
+      ) : null}
     </div>
   );
 }

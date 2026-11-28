@@ -84,7 +84,7 @@ describe('opening an article', () => {
     expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/projects/p-1/versions');
     expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/projects/p-1/export');
     expect(status()).toHaveTextContent('Saved, revision 3');
-    expect(document.title).toBe('Editor · GroundScribe');
+    await waitFor(() => expect(document.title).toBe('Chunk overlap, a first look · GroundScribe'));
   });
 
   it('shows only what exists: a Sources rail with nothing in it, and no evidence controls', async () => {
@@ -107,15 +107,17 @@ describe('opening an article', () => {
   });
 
   it('shows a spinner in the page while the article is being fetched', async () => {
-    let open: (answer: OpenedDocument) => void = () => undefined;
+    const request: { answer?: (opened: OpenedDocument) => void } = {};
     backendFor(WRITER, {
-      '/projects/p-1/document': () => new Promise((resolve) => (open = resolve)),
+      '/projects/p-1/document': () => new Promise((resolve) => (request.answer = resolve)),
     });
     openApp('/projects/p-1/editor');
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Loading');
+    // Until the request is in, the only spinner is the one for the session, and there is nothing to answer yet.
+    await waitFor(() => expect(request.answer).toBeDefined());
+    expect(screen.getByRole('status')).toHaveTextContent('Opening the article');
     expect(screen.queryByRole('textbox', { name: 'Article' })).not.toBeInTheDocument();
-    await act(async () => open(OPENED));
+    await act(async () => request.answer?.(OPENED));
     expect(await screen.findByRole('textbox', { name: 'Article' })).toBeInTheDocument();
   });
 
@@ -292,6 +294,46 @@ describe('renaming from the header', () => {
   });
 });
 
+describe('the title in the header after a save', () => {
+  it('follows the first heading of the saved text, in the header and in the tab', async () => {
+    articleBackend();
+    await openEditor();
+
+    typeText('Notes on ');
+    await pause();
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
+
+    expect(screen.getByRole('button', { name: 'Notes on Chunk overlap' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Notes on Chunk overlap · GroundScribe'));
+  });
+
+  it('stays as it was before the first save', async () => {
+    articleBackend();
+    await openEditor();
+
+    typeText('Notes on ');
+
+    expect(screen.getByRole('button', { name: 'Chunk overlap, a first look' })).toBeInTheDocument();
+  });
+
+  it('stays as the person named it once they rename the project', async () => {
+    articleBackend(undefined, { '/projects/p-1': () => ({ ...OPENED.project, title: 'Overlap, revisited' }) });
+    await openEditor();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Project title' }));
+    await user.type(screen.getByRole('textbox', { name: 'Project title' }), 'Overlap, revisited{Enter}');
+    await screen.findByRole('button', { name: 'Overlap, revisited' });
+
+    typeText('Notes on ');
+    await pause();
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
+
+    expect(screen.getByRole('button', { name: 'Overlap, revisited' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Overlap, revisited · GroundScribe'));
+  });
+});
+
 describe('when the article was changed elsewhere', () => {
   /** Opens the article, types, and gets the 409: another tab saved revision 9 in the meantime. */
   async function conflicted() {
@@ -309,7 +351,7 @@ describe('when the article was changed elsewhere', () => {
     await openEditor();
     typeText('Mine. ');
     await pause();
-    await screen.findByText('This article was changed somewhere else');
+    await screen.findByText('This article was changed somewhere else.');
     return {
       backend,
       answerSavesWith: (next: Save) => (answer = next),
@@ -320,7 +362,7 @@ describe('when the article was changed elsewhere', () => {
   it('warns above the sheet, says which revision, and stops saving', async () => {
     const { backend } = await conflicted();
 
-    const banner = screen.getByText('This article was changed somewhere else').closest('[role="status"]');
+    const banner = screen.getByText('This article was changed somewhere else.').closest('[role="status"]');
     expect(banner).toHaveTextContent(
       'Another tab or device saved a newer version (revision 9). Nothing was overwritten.',
     );
@@ -338,7 +380,7 @@ describe('when the article was changed elsewhere', () => {
 
     await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 10'));
     expect(saves(backend)[1]?.body).toMatchObject({ force: true });
-    expect(screen.queryByText('This article was changed somewhere else')).not.toBeInTheDocument();
+    expect(screen.queryByText('This article was changed somewhere else.')).not.toBeInTheDocument();
   });
 
   it('asks before throwing this tab\'s text away, and then shows the newer version', async () => {
@@ -368,7 +410,7 @@ describe('when the article was changed elsewhere', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveTextContent('Mine. ');
-    expect(screen.getByText('This article was changed somewhere else')).toBeInTheDocument();
+    expect(screen.getByText('This article was changed somewhere else.')).toBeInTheDocument();
     expect(backend.requests.filter((request) => request.method === 'GET' && request.path.endsWith('/document'))).toHaveLength(1);
   });
 });

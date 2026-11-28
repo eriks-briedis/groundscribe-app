@@ -18,6 +18,8 @@ export interface BannerProps {
   /** A bold lead-in before the message. */
   title?: ReactNode;
   children: ReactNode;
+  /** Buttons for what to do about it, in a row after the message. */
+  actions?: ReactNode;
   /** Shows a Dismiss button that calls this. */
   onDismiss?: () => void;
   className?: string;
@@ -29,7 +31,7 @@ export interface BannerProps {
  * The tone is carried by the icon as well as the border colour. Errors are
  * announced at once; the other tones wait for the screen reader to be idle.
  */
-export function Banner({ tone = 'info', title, children, onDismiss, className }: BannerProps) {
+export function Banner({ tone = 'info', title, children, actions, onDismiss, className }: BannerProps) {
   return (
     <div
       className={['banner', `banner--${tone}`, className ?? ''].filter(Boolean).join(' ')}
@@ -40,6 +42,7 @@ export function Banner({ tone = 'info', title, children, onDismiss, className }:
         {title ? <strong className="banner__title">{title} </strong> : null}
         {children}
       </span>
+      {actions ? <span className="banner__actions">{actions}</span> : null}
       {onDismiss ? (
         <Button size="sm" onClick={onDismiss}>
           Dismiss

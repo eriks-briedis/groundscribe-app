@@ -74,6 +74,28 @@ export function WorkspaceLayout({ rail, children, ...header }: WorkspaceLayoutPr
   );
 }
 
+export interface SplitLayoutProps extends Pick<AppHeaderProps, 'project' | 'actions'> {
+  /** The list on the left; with a narrow window it goes above the work instead of beside it. */
+  list: ReactNode;
+  children: ReactNode;
+}
+
+/** The project header above a list and the work it leads to; the page scrolls as a whole. */
+export function SplitLayout({ list, children, ...header }: SplitLayoutProps) {
+  return (
+    <div className="page">
+      <SessionHeader {...header} />
+      <SignOutProblem />
+      <div className="split">
+        <aside className="split__list">{list}</aside>
+        <main id="main" className="split__main">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
 const SETTINGS_NAV: readonly NavTabItem[] = [
   { to: '/settings/model', label: 'Model connection' },
   { to: '/settings/password', label: 'Password' },

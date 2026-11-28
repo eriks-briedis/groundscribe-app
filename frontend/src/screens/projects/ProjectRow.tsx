@@ -19,18 +19,18 @@ interface ProjectRowProps {
 
 export function ProjectRow({ project, onRename, onDelete }: ProjectRowProps) {
   const [renaming, setRenaming] = useState(false);
-  const row = useRef<HTMLLIElement>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(false);
   const editor = buildPath('/projects/:projectId/editor', { projectId: project.id });
 
   // The field that had focus is gone: hand it back to the button that opened it.
   useEffect(() => {
-    if (wasRenaming.current && !renaming) row.current?.querySelector<HTMLElement>('[data-rename]')?.focus();
+    if (wasRenaming.current && !renaming) renameButton.current?.focus();
     wasRenaming.current = renaming;
   }, [renaming]);
 
   return (
-    <li ref={row} className="card project-row">
+    <li className="card project-row">
       <div className="project-row__about">
         {renaming ? (
           <InlineRename
@@ -56,7 +56,7 @@ export function ProjectRow({ project, onRename, onDelete }: ProjectRowProps) {
         {renaming ? null : (
           <>
             <Button
-              data-rename=""
+              ref={renameButton}
               variant="quiet"
               aria-label={`Rename ${project.title}`}
               onClick={() => setRenaming(true)}

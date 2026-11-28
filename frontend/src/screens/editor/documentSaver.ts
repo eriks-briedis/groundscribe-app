@@ -30,6 +30,8 @@ export interface SavingView {
   problem: string | null;
   /** The ordinal of the revision saved elsewhere, while the status is `conflict`. */
   conflictRevision: number | null;
+  /** The text of the newest save the server accepted since the article was opened; `null` before the first. */
+  savedDocument: StoredDocument | null;
 }
 
 export type SendDocument = (...args: Parameters<typeof saveDocument>) => Promise<SaveOutcome>;
@@ -68,7 +70,7 @@ export class DocumentSaver {
   ) {
     this.document = initial.document;
     this.etag = initial.etag;
-    this.view = { status: 'saved', revision: initial.revision, problem: null, conflictRevision: null };
+    this.view = { status: 'saved', revision: initial.revision, problem: null, conflictRevision: null, savedDocument: null };
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -137,7 +139,7 @@ export class DocumentSaver {
     this.stopped = false;
     this.conflictEtag = null;
     this.failures = 0;
-    this.setView({ status: 'saved', revision: copy.revision, problem: null, conflictRevision: null });
+    this.setView({ status: 'saved', revision: copy.revision, problem: null, conflictRevision: null, savedDocument: null });
   };
 
   private readonly confirmLeaving = (event: BeforeUnloadEvent): void => {
@@ -192,10 +194,10 @@ export class DocumentSaver {
     const revision = outcome.revision.ordinal;
     // Text typed meanwhile goes out next, so an older text is never sent after a newer one.
     if (this.dirty || this.checkpoint) {
-      this.setView({ revision });
+      this.setView({ revision, savedDocument: document });
       void this.run();
     } else {
-      this.setView({ status: 'saved', revision, problem: null });
+      this.setView({ status: 'saved', revision, problem: null, savedDocument: document });
     }
   }
 

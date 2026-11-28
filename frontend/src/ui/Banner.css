@@ -20,6 +20,12 @@
   min-width: 0;
 }
 
+.banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .banner__title {
   font-weight: 600;
 }

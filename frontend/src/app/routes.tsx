@@ -13,9 +13,11 @@ import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
 import { EditorScreen } from '@/screens/editor/EditorScreen';
+import { ExportScreen } from '@/screens/export/ExportScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
+import { VersionsScreen } from '@/screens/versions/VersionsScreen';
 import { EmptyState } from '@/ui/EmptyState';
 import { Spinner } from '@/ui/Spinner';
 
@@ -105,8 +107,18 @@ export const routes: readonly Route[] = [
     title: 'Editor',
     render: ({ projectId }) => guarded('user', <EditorScreen key={projectId} projectId={projectId ?? ''} />),
   },
-  { path: '/projects/:projectId/versions', name: 'versions', title: 'Version history', render: projectScreen('Version history') },
-  { path: '/projects/:projectId/export', name: 'export', title: 'Export', render: projectScreen('Export') },
+  {
+    path: '/projects/:projectId/versions',
+    name: 'versions',
+    title: 'Version history',
+    render: ({ projectId }) => guarded('user', <VersionsScreen key={projectId} projectId={projectId ?? ''} />),
+  },
+  {
+    path: '/projects/:projectId/export',
+    name: 'export',
+    title: 'Export',
+    render: ({ projectId }) => guarded('user', <ExportScreen key={projectId} projectId={projectId ?? ''} />),
+  },
 
   { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => settingsScreen('Model connection') },
   { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },

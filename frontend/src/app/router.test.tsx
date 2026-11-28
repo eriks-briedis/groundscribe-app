@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   Link,
+  PageTitle,
   Router,
   buildPath,
   isCurrentPath,
   matchPath,
   matchRoute,
   navigate,
+  usePageTitle,
   useRoute,
   type Route,
 } from './router';
@@ -225,5 +227,57 @@ describe('Link', () => {
     await user.keyboard('{/Control}');
 
     expect(window.location.pathname).toBe('/projects');
+  });
+});
+
+describe('usePageTitle', () => {
+  /** What the guard does for every screen: names it after its route. */
+  function Screen({ title }: { title: string | null }) {
+    usePageTitle(title);
+    return (
+      <>
+        <PageTitle title={useRoute().title} />
+        <h1>Article</h1>
+      </>
+    );
+  }
+
+  const article = (title: string | null): Route[] => [
+    { path: '/article', name: 'article', title: 'Editor', render: () => <Screen title={title} /> },
+    { path: '/elsewhere', name: 'elsewhere', title: 'Elsewhere', render: () => <PageTitle title="Elsewhere" /> },
+  ];
+
+  it('replaces the title of the route while the screen is mounted', () => {
+    window.history.replaceState(null, '', '/article');
+    render(<Router routes={article('Notes on a failed retrieval eval')} notFound={null} />);
+
+    expect(document.title).toBe('Notes on a failed retrieval eval · GroundScribe');
+  });
+
+  it('follows the title as it changes', () => {
+    window.history.replaceState(null, '', '/article');
+    const { rerender } = render(<Router routes={article('First')} notFound={null} />);
+
+    rerender(<Router routes={article('Second')} notFound={null} />);
+
+    expect(document.title).toBe('Second · GroundScribe');
+  });
+
+  it('gives the title of the route back for null', () => {
+    window.history.replaceState(null, '', '/article');
+    const { rerender } = render(<Router routes={article('First')} notFound={null} />);
+
+    rerender(<Router routes={article(null)} notFound={null} />);
+
+    expect(document.title).toBe('Editor · GroundScribe');
+  });
+
+  it('is gone with the screen: the next screen names itself', () => {
+    window.history.replaceState(null, '', '/article');
+    render(<Router routes={article('First')} notFound={null} />);
+
+    act(() => navigate('/elsewhere'));
+
+    expect(document.title).toBe('Elsewhere · GroundScribe');
   });
 });

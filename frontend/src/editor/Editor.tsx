@@ -72,7 +72,10 @@ export interface EditorProps {
   comments?: readonly EditorComment[];
   onClaimClick?: (claimId: string) => void;
   onCommentClick?: (commentId: string) => void;
-  /** The author asked to comment on the selection (toolbar button or Mod-Alt-M). */
+  /**
+   * The author asked to comment on the selection (toolbar button or Mod-Alt-M).
+   * Without it the editor offers neither; whether it is given is read once, when the editor is created.
+   */
   onRequestComment?: () => void;
   readOnly?: boolean;
   ariaLabel: string;
@@ -111,6 +114,7 @@ export function Editor(props: EditorProps) {
     ariaLabel,
   } = props;
   const latest = useLatest(props);
+  const [commentable] = useState(() => props.onRequestComment !== undefined);
   const [linkOpen, setLinkOpen] = useState(false);
   // Validated and given block ids once; an invalid document throws rather than load in part.
   const [content] = useState(() => (initialDocument ? documentToJSON(ensureBlockIds(documentFromJSON(initialDocument))) : undefined));
@@ -127,7 +131,7 @@ export function Editor(props: EditorProps) {
       onClaimClick: (claimId) => latest.current.onClaimClick?.(claimId),
       onCommentClick: (commentId) => latest.current.onCommentClick?.(commentId),
       onRequestLink: () => setLinkOpen(true),
-      onRequestComment: () => latest.current.onRequestComment?.(),
+      onRequestComment: commentable ? () => latest.current.onRequestComment?.() : undefined,
     }),
     content,
     editable: !readOnly,
@@ -178,7 +182,7 @@ export function Editor(props: EditorProps) {
           editor={editor}
           linkOpen={linkOpen}
           onLinkOpenChange={setLinkOpen}
-          onRequestComment={() => latest.current.onRequestComment?.()}
+          onRequestComment={commentable ? () => latest.current.onRequestComment?.() : undefined}
         />
       )}
       <div className="editor__canvas">

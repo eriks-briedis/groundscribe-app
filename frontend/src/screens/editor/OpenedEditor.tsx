@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import { openDocument, renameProject, type OpenedDocument, type StoredDocument } from '@/api/projects';
 import { WorkspaceLayout } from '@/app/layouts';
+import { usePageTitle } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
 
+import { titleFromDocument } from './documentTitle';
 import { EditorActions } from './EditorActions';
 import { rememberProject } from './lastProject';
 import { ProjectTitle } from './ProjectTitle';
@@ -36,6 +38,7 @@ export function OpenedEditor({ opened }: { opened: OpenedDocument }) {
   const { project } = opened;
   const editor = useRef<EditorHandle>(null);
   const [title, setTitle] = useState(project.title);
+  const [renamedByHand, setRenamedByHand] = useState(false);
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false });
   const saving = useDocumentSaving(project.id, {
     document: opened.document,
@@ -43,11 +46,17 @@ export function OpenedEditor({ opened }: { opened: OpenedDocument }) {
     revision: opened.revision.ordinal,
   });
 
+  // The server takes an unnamed project's title from the first heading when it saves; this follows it without asking again.
+  const saved = saving.savedDocument;
+  const shownTitle = renamedByHand || saved === null ? title : titleFromDocument(saved, title);
+  usePageTitle(shownTitle);
+
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
 
   const rename = async (next: string) => {
     setTitle((await renameProject(project.id, next)).title);
+    setRenamedByHand(true);
   };
 
   const loadNewer = async () => {
@@ -59,7 +68,7 @@ export function OpenedEditor({ opened }: { opened: OpenedDocument }) {
 
   return (
     <WorkspaceLayout
-      project={{ id: project.id, title: <ProjectTitle title={title} onRename={rename} /> }}
+      project={{ id: project.id, title: <ProjectTitle title={shownTitle} onRename={rename} /> }}
       actions={
         <EditorActions
           projectId={project.id}

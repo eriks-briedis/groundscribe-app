@@ -40,6 +40,14 @@ describe('signed out', () => {
     expect(address()).toBe('/sign-in?next=%2Fsettings%2Fsessions');
   });
 
+  it.each(['/projects/p1/versions', '/projects/p1/export'])('sends %s to sign-in and remembers it', async (path) => {
+    backendFor(null);
+    openApp(path);
+
+    expect(await heading('Sign in')).toBeInTheDocument();
+    expect(address()).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
+  });
+
   it('sends the root address to plain sign-in', async () => {
     backendFor(null);
     openApp('/');
@@ -87,8 +95,6 @@ describe('signed in', () => {
   it.each([
     ['/projects/p1/sources', 'Sources'],
     ['/projects/p1/brief', 'Draft brief'],
-    ['/projects/p1/versions', 'Version history'],
-    ['/projects/p1/export', 'Export'],
     ['/settings/model', 'Model connection'],
   ])('keeps %s as the %s placeholder', async (path, name) => {
     backendFor(WRITER);

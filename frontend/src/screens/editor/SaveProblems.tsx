@@ -28,17 +28,23 @@ export function SaveProblems({ saving, onLoadNewer }: SaveProblemsProps) {
 
   return (
     <>
-      <Banner tone="warning" title="This article was changed somewhere else" className="save-problem">
+      <Banner
+        tone="warning"
+        title="This article was changed somewhere else."
+        className="save-problem"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(true)}>
+              Load the newer version
+            </Button>
+            <Button variant="secondary" onClick={saving.keepMine}>
+              Keep mine
+            </Button>
+          </>
+        }
+      >
         Another tab or device saved a newer version (revision {saving.conflictRevision}). Nothing was
         overwritten.
-        <span className="banner-actions">
-          <Button variant="secondary" onClick={() => setConfirming(true)}>
-            Load the newer version
-          </Button>
-          <Button variant="secondary" onClick={saving.keepMine}>
-            Keep mine
-          </Button>
-        </span>
       </Banner>
       {confirming ? (
         <ConfirmDialog

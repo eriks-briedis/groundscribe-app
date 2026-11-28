@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -72,6 +73,24 @@ describe('Button', () => {
     expect(link).toHaveClass('button--outline');
   });
 
+  it('hands its element to a ref, so that focus can be returned to it', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<Button ref={ref}>Rename</Button>);
+
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Rename' }));
+  });
+
+  it('hands its element to a ref when it is a link', () => {
+    const ref = createRef<HTMLAnchorElement>();
+    render(
+      <Button ref={ref} href="/projects">
+        Open
+      </Button>,
+    );
+
+    expect(ref.current).toBe(screen.getByRole('link', { name: 'Open' }));
+  });
+
   it('does not fire when disabled', async () => {
     const onClick = vi.fn();
     render(
@@ -87,6 +106,13 @@ describe('Button', () => {
 });
 
 describe('IconButton', () => {
+  it('hands its element to a ref', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<IconButton ref={ref} icon="undo" label="Undo" />);
+
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Undo' }));
+  });
+
   it('is named by its label, not by its icon', async () => {
     const onClick = vi.fn();
     render(<IconButton icon="undo" label="Undo" onClick={onClick} />);

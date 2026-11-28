@@ -10,21 +10,13 @@ import type { IssuedLink } from '@/api/admin';
 import { Button } from '@/ui/Button';
 
 import { RelativeTime } from '../shared/RelativeTime';
+import { selectContents } from '../shared/selectContents';
 
 type CopyState = 'idle' | 'copied' | 'select';
 
 /** The address the person opens: this server, as the administrator reached it. */
 function setupLinkUrl(token: string): string {
   return `${window.location.origin}/setup/${encodeURIComponent(token)}`;
-}
-
-function selectContents(element: HTMLElement | null): void {
-  if (!element) return;
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const selection = window.getSelection();
-  selection?.removeAllRanges();
-  selection?.addRange(range);
 }
 
 export function IssuedLinkPanel({ issued }: { issued: IssuedLink }) {

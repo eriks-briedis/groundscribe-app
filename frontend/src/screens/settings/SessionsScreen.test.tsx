@@ -9,12 +9,13 @@ import { noContent, refusal } from '@/test/backend';
 afterEach(() => vi.unstubAllGlobals());
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const EXPIRES = new Date(Date.now() + 14 * 24 * 60 * 60_000).toISOString();
 
 function sessions(): Session[] {
   return [
-    { id: 's-here', label: 'Chrome on macOS', created_at: ago(3), last_seen_at: ago(0), current: true },
-    { id: 's-other', label: 'Firefox on Linux', created_at: ago(60 * 24 * 7), last_seen_at: ago(60 * 24), current: false },
-    { id: 's-old', label: 'Safari on iOS', created_at: ago(60 * 24 * 30), last_seen_at: ago(60 * 24 * 30), current: false },
+    { id: 's-here', label: 'Chrome on macOS', created_at: ago(3), last_seen_at: ago(0), current: true, expires_at: EXPIRES },
+    { id: 's-other', label: 'Firefox on Linux', created_at: ago(60 * 24 * 7), last_seen_at: ago(60 * 24), current: false, expires_at: EXPIRES },
+    { id: 's-old', label: 'Safari on iOS', created_at: ago(60 * 24 * 30), last_seen_at: ago(60 * 24 * 30), current: false, expires_at: EXPIRES },
   ];
 }
 

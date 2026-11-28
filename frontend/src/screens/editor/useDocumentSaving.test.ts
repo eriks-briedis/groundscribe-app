@@ -109,6 +109,18 @@ describe('autosaving', () => {
     expect(result.current).toMatchObject({ status: 'saved', revision: 3 });
   });
 
+  it('has no saved text until the server accepts one, and then the text it accepted', async () => {
+    const { result, server } = setup();
+    expect(result.current.savedDocument).toBeNull();
+
+    act(() => result.current.change(text('a')));
+    await pass(AUTOSAVE_DELAY_MS);
+    expect(result.current.savedDocument).toBeNull();
+    await server.requests[0]?.answer(saved('etag-1', 4));
+
+    expect(result.current.savedDocument).toEqual(text('a'));
+  });
+
   it('keeps one request in flight and sends the newest text, only, when it finishes', async () => {
     const { result, server } = setup();
 

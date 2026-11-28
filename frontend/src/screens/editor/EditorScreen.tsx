@@ -1,10 +1,8 @@
 import { openDocument } from '@/api/projects';
-import { PageLayout } from '@/app/layouts';
 import { NotFoundScreen } from '@/app/NotFound';
 import { useResource } from '@/app/resource';
-import { Banner } from '@/ui/Banner';
-import { Button } from '@/ui/Button';
-import { Spinner } from '@/ui/Spinner';
+
+import { PendingPage } from '../shared/PendingPage';
 
 import { OpenedEditor } from './OpenedEditor';
 
@@ -17,19 +15,11 @@ export function EditorScreen({ projectId }: { projectId: string }) {
   if (opened.data !== null) return <OpenedEditor opened={opened.data} />;
 
   return (
-    <PageLayout>
-      {opened.error !== null ? (
-        <Banner tone="error" title="This article could not be opened.">
-          {opened.error}
-          <span className="banner-actions">
-            <Button variant="secondary" onClick={opened.reload}>
-              Try again
-            </Button>
-          </span>
-        </Banner>
-      ) : (
-        <Spinner label="Loading" showLabel />
-      )}
-    </PageLayout>
+    <PendingPage
+      opening="Opening the article"
+      failure="This article could not be opened."
+      error={opened.error}
+      onRetry={opened.reload}
+    />
   );
 }

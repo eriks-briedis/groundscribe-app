@@ -20,6 +20,7 @@ import {
   type AnchorHTMLAttributes,
   type MouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 
 export type RouteParams = Readonly<Record<string, string>>;
@@ -176,6 +177,8 @@ const RouteContext = createContext<CurrentRoute>({
 
 const PRODUCT = 'GroundScribe';
 
+const tabTitle = (title: string) => `${title} · ${PRODUCT}`;
+
 /**
  * Names the screen in the browser tab, its history and to a screen reader.
  *
@@ -185,9 +188,26 @@ const PRODUCT = 'GroundScribe';
  */
 export function PageTitle({ title }: { title: string | null }) {
   useEffect(() => {
-    if (title !== null) document.title = `${title} · ${PRODUCT}`;
+    if (title !== null) document.title = tabTitle(title);
   }, [title]);
   return null;
+}
+
+/**
+ * Names the screen after something only it knows, such as the article's title.
+ *
+ * Takes the place of the route's own title while it is mounted with one;
+ * with `null`, or once unmounted, the route's title is back.
+ */
+export function usePageTitle(title: string | null): void {
+  const { title: routeTitle } = useRoute();
+  useEffect(() => {
+    if (title === null) return undefined;
+    document.title = tabTitle(title);
+    return () => {
+      if (routeTitle !== null) document.title = tabTitle(routeTitle);
+    };
+  }, [title, routeTitle]);
 }
 
 /** The main region of the screen now shown. */
@@ -318,6 +338,7 @@ function isInternal(href: string): boolean {
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   to: string;
   replace?: boolean;
+  ref?: Ref<HTMLAnchorElement>;
 }
 
 /**
