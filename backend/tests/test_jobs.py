@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.orm import Session
 
+from account_helpers import add_user
 from groundscribe.jobs import schemas
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
@@ -21,6 +22,7 @@ def clock() -> Clock:
 
 @pytest.fixture
 def queue(db_session: Session, clock: Clock) -> JobQueue:
+    add_user(db_session, "writer")
     return make_queue(db_session, clock)
 
 

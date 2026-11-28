@@ -9,7 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from groundscribe.accounts.settings import SESSION_IDLE_DAYS_ENV
 from groundscribe.api import asgi
+from groundscribe.api.http import SECURE_COOKIES_ENV
 from groundscribe.app import bootstrap
 from groundscribe.db import Base
 from groundscribe.jobs.queue import JobQueue
@@ -135,3 +137,34 @@ def test_the_served_app_answers_health(installation: Path, monkeypatch: pytest.M
 
     assert TestClient(app).get("/health").json()["status"] == "ok"
     assert app.state.runtime_factory() is bootstrap.build_runtime()
+
+
+def test_the_served_app_is_closed_to_a_signed_out_client(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asgi, "load_env_file", lambda: {})
+    monkeypatch.setattr(asgi, "configure_logging", lambda: None)
+    monkeypatch.setenv(SECURE_COOKIES_ENV, "1")
+    Base.metadata.create_all(bootstrap.build_runtime().engine)
+
+    client = TestClient(asgi.served_app())
+
+    assert client.get("/auth/sessions").status_code == 401
+    assert client.get("/admin/users").status_code == 401
+    status = client.get("/auth/status")
+    assert status.json() == {"setup_required": True, "user": None}
+    assert "Secure" in status.headers["set-cookie"]
+
+
+def test_the_runtime_takes_its_account_lifetimes_from_the_environment(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(SESSION_IDLE_DAYS_ENV, "3")
+
+    runtime = bootstrap.build_runtime()
+
+    assert runtime.account_settings.session_idle.days == 3
+    assert runtime.clock().tzinfo is not None
+    assert runtime.passwords.verify(
+        runtime.passwords.hash("correct horse battery"), "correct horse battery"
+    )

@@ -31,7 +31,8 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,
-        changeOrigin: true,
+        // The Host header is kept so the API can check each request's origin.
+        changeOrigin: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },

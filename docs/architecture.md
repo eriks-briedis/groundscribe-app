@@ -23,6 +23,7 @@ All under `backend/src/groundscribe/`.
 | Package | Responsibility |
 |---|---|
 | `db` | Engine and session set-up, transaction helpers, column types |
+| `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `llm` | Model client protocol, clients per API dialect, structured generation |
@@ -39,6 +40,11 @@ All under `backend/src/groundscribe/`.
 SQLite by default, PostgreSQL through the `postgres` extra. The schema is
 managed by Alembic migrations in `backend/alembic/`; a test asserts that
 migrating an empty database yields exactly the mapped schema.
+
+SQLite changes a constraint by rebuilding the table, which it refuses to do
+while other rows reference it. Migrations therefore run on SQLite with
+foreign-key enforcement off, and the whole database is checked for dangling
+references before the migration commits.
 
 On SQLite the engine uses write-ahead logging and takes the write lock at the
 start of a writing transaction, so concurrent writers queue instead of failing
@@ -74,7 +80,7 @@ Slow work runs in the worker, not in a request.
   transaction, makes the model call with **no transaction open**, and writes
   the result in another. Editing therefore never waits on a model.
 - **Events.** Progress is appended to `job_events` and streamed to the browser
-  as server-sent events from `GET /jobs/{id}/events`.
+  as server-sent events from `GET /jobs/{id}/events`, to the job's owner only.
 
 ## Models
 
@@ -109,12 +115,64 @@ it, with the template id and version, the model, token usage, and snapshots of
 the exact request and response. Requests and responses pass through a redactor
 first, so keys and bearer tokens are never stored.
 
+## Accounts and access
+
+`accounts` holds four tables and the rules around them. Details for operators
+are in [accounts.md](accounts.md).
+
+| Table | Holds |
+|---|---|
+| `users` | Sign-in name (lowercased, unique), name, argon2id password hash, role, when disabled |
+| `sessions` | SHA-256 of the session token, when opened, last used, absolute end, when revoked |
+| `setup_tokens` | SHA-256 of a one-time link token, its purpose, expiry, when used |
+| `sign_in_attempts` | Name as typed, client address, outcome, time; what throttling counts |
+
+No table holds a password or a token, only hashes.
+
+**The access check.** Every request passes through one guard in `api.app`.
+Paths on a short public list (`/health`, `/auth/status`, `/auth/sign-in`,
+`/setup/admin`, `/setup/tokens/*`) go through; everything else, including paths
+that do not exist, needs a live session or gets 401. The check
+(`api.access.require_session`) looks the session up on every request, so a
+session that was revoked, has expired or belongs to a disabled account stops
+working at once. It leaves the identity on the request, and routes receive it
+through the `CurrentUser` and `AdminUser` dependencies.
+
+**Forgery protection.** The same guard refuses any request that is not a GET,
+HEAD or OPTIONS unless it repeats the `groundscribe_csrf` cookie in an
+`X-CSRF-Token` header and, when the browser sends `Origin`, that origin is the
+application's own host. This applies to public paths too.
+
+**Flows that hash a password own their transactions.** Hashing is slow on
+purpose, so sign-in, first-run setup, link redemption and password change read
+what they need, hash with no transaction open, and then write. Sign-in also has
+to record a failed attempt even though the request is refused, which a
+request-scoped transaction would roll back.
+
+**The ownership rule.** Every table that holds a user's material has a
+`user_id` foreign key to `users`. A request loads such a row only through
+`accounts.ownership.load_owned`, which raises `NotFound` both when the row does
+not exist and when it belongs to someone else. The API answers 404 in both
+cases, never 403, so an identifier cannot be probed. Jobs are the first table
+under the rule; later tables follow the same pattern. The administrator role is
+not an exception: no admin route returns anything but account records.
+
+Two tests keep this honest as routes are added. One walks every route and
+fails if a route with a path parameter is neither in the cross-user harness
+(`backend/tests/ownership_harness.py`) nor exempted there with a reason. The
+other calls every operation in the API contract without a session and expects
+401 from all but the public list.
+
 ## API
 
 `api.app.create_app` builds the application. Routes get a database session
 through `SessionDep`, which commits when the handler returns and rolls back if
-it raises. Every path except `/health` passes through one access check, so a
-route added later is protected by default.
+it raises. Every path outside the public list passes through the access check,
+so a route added later is protected by default.
+
+A refusal is `{"detail": "<message>"}` with the status the reason earns. A body
+that fails validation is 422 with a list of `{loc, msg, type}`; the offending
+input is never echoed, because the input to these routes includes passwords.
 
 The OpenAPI document is exported to `contracts/openapi.json` and kept under
 version control; the web app's types are generated from it.

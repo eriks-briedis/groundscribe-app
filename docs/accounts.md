@@ -1,0 +1,208 @@
+# Accounts, sessions and recovery
+
+GroundScribe is used by signing in. This page explains how accounts work, what
+an administrator can and cannot do, how to get back in when a password is lost,
+and what protects sign-in.
+
+## Roles
+
+There are two roles.
+
+- A **user** writes. Everything they create is theirs alone.
+- An **administrator** is a user who can also manage accounts: create them,
+  disable and enable them, and issue password-reset links.
+
+**An administrator cannot read other people's work.** The role grants account
+management and nothing else. There is no screen, route or export through which
+an administrator can open another user's projects, sources, drafts or model
+credentials. The account list shows a name, a sign-in name, a role, a status
+and a creation date, and that is all.
+
+## First run
+
+A new installation has no accounts and no default password. The first person to
+open it is asked to create the administrator: a name, a sign-in name and a
+password. They are signed in straight away.
+
+As soon as one account exists, first-run setup is closed for good. It does not
+reopen if that account is later disabled.
+
+Set the application up before you make it reachable by other people: until the
+administrator exists, anyone who can open the page can become it.
+
+## Sign-in names and passwords
+
+A **sign-in name** is 3 to 32 characters: letters, digits, dot, hyphen and
+underscore. Capital letters are accepted and ignored, so `Writer` and `writer`
+are the same name.
+
+A **password** must be at least 12 characters and at most 256, and must not be
+the same as the sign-in name. There are no other rules: no required digits or
+symbols. A long phrase is a good password.
+
+## Creating accounts
+
+There is no public registration, and the server sends no email.
+
+1. An administrator creates the account: a name, a sign-in name and a role.
+2. The application shows a **setup link** once. The administrator passes it to
+   the person by whatever means they trust.
+3. The person opens the link, chooses a password, and is signed in.
+
+Until the link is used the account is **pending**: it exists but nobody can
+sign in to it.
+
+A setup link works once and expires after 72 hours. If it is lost or expires,
+the administrator issues a new one with *Reset*; any earlier link for that
+account stops working at that moment.
+
+## Changing your password
+
+Signed in, you can change your password by giving the current one and a new
+one. Every other browser signed in to your account is signed out. The browser
+you made the change in stays signed in.
+
+## Sessions
+
+Signing in starts a session for that browser. You can see your sessions, each
+with the browser and system it was started from, end any one of them, or end
+all except the current one.
+
+A session ends when any of these happens:
+
+| What happens | Which sessions end |
+|---|---|
+| You sign out | That one, immediately |
+| You do not use it for 14 days | That one |
+| 90 days pass since you signed in | That one, however much it was used |
+| You change your password | All your others |
+| A reset link for your account is used | All of them |
+| An administrator issues a reset link for your account | All of them |
+| An administrator disables your account | All of them, immediately |
+
+A session that has ended is refused on its very next request. Nothing is cached.
+
+## Too many failed sign-ins
+
+After 5 failed attempts for one sign-in name within 15 minutes, sign-in for
+that name is paused for 15 minutes. It opens again by itself; nobody has to
+unlock it. Trying again during the pause does not make it longer.
+
+Failures are also counted per network address: 20 within 15 minutes pause all
+sign-in from that address for 15 minutes.
+
+Signing in successfully clears the count for your own name. It does not lift a
+pause on somebody else's.
+
+A failed sign-in always gets the same answer, whether the name does not exist,
+the password is wrong, the account is pending or the account is disabled. The
+one exception: a disabled account that gives its correct password is told that
+it is disabled.
+
+Because the pause is by name, someone who knows your sign-in name can keep it
+paused by guessing wrongly on purpose. This is the usual trade-off of a lockout
+and is the reason the pause is short.
+
+## Disabling and enabling
+
+Disabling an account signs it out everywhere at once and stops it signing in.
+**Nothing is deleted.** The person's projects, sources and drafts stay exactly
+as they were, and are theirs again when the account is enabled. Their password
+is unchanged.
+
+Two things cannot be done:
+
+- an administrator cannot disable their own account;
+- the last administrator who can sign in cannot be disabled.
+
+Both exist so that an installation always has someone who can manage it.
+
+## Resetting a password
+
+*Reset* gives the administrator a one-time link for the account, exactly like a
+setup link, and signs the account out everywhere. The old password keeps
+working until the link is used, so a reset issued by mistake locks nobody out.
+Using the link sets the new password and signs out any session started in the
+meantime.
+
+A disabled account has to be enabled before it can be reset.
+
+## Recovery when no administrator can sign in
+
+If the only administrator has lost their password, use the command line on the
+server. Shell access to the server is the proof of authority.
+
+```sh
+uv run groundscribe users list          # sign-in name, role and status of every account
+uv run groundscribe users reset admin   # prints /setup/<token>
+```
+
+`users reset` prints the path of a one-time link. Add it to the application's
+address (for example `https://write.example.com/setup/<token>`), open it, and
+choose a new password. The link works once, expires after 72 hours, and ends
+the account's existing sessions. The command runs against the same database the
+application uses, so run it with the same environment.
+
+## How sign-in is protected
+
+- **Passwords** are stored only as argon2id hashes, made with the
+  [argon2-cffi](https://argon2-cffi.readthedocs.io/) library's recommended
+  parameters. If those parameters are raised in a later release, a hash is
+  upgraded the next time its owner signs in.
+- **Session and link tokens** are 256 random bits from the operating system.
+  The database stores only their SHA-256 hashes, so a copy of the database
+  signs nobody in.
+- **The session cookie** (`groundscribe_session`) is `HttpOnly`, so scripts on
+  the page cannot read it, and `SameSite=Lax`. It is marked `Secure` whenever
+  the application is reached over HTTPS.
+- **Cross-site request forgery.** Every request that changes something must
+  repeat the value of a second cookie (`groundscribe_csrf`) in an
+  `X-CSRF-Token` header, which another site cannot do. When the browser states
+  the page a request came from (`Origin`), it must be the application's own
+  address. Both checks also apply to sign-in and first-run setup.
+- **Guessing** is slowed by the pauses described above. An unknown sign-in name
+  takes as long to refuse as a wrong password.
+- **Logs** record sign-ins, failures, pauses, ended sessions and account
+  changes, with the account they concern. They never contain a password, a
+  token or a hash, and a failed sign-in does not log the name that was typed.
+  The token in a setup link is removed from the server's request log.
+
+## Running behind a reverse proxy
+
+Serve GroundScribe over HTTPS for anything but local use. When a reverse proxy
+terminates HTTPS in front of it:
+
+- set `GROUNDSCRIBE_TRUST_PROXY=1`, and have the proxy set `X-Forwarded-Proto`,
+  `X-Forwarded-Host` and `X-Forwarded-For`. The application then knows the
+  request was HTTPS (and marks cookies `Secure`), which address the browser
+  used (for the `Origin` check), and which client is signing in (for the
+  per-address pause);
+- or have the proxy pass the browser's `Host` header through unchanged and set
+  `GROUNDSCRIBE_SECURE_COOKIES=1`.
+
+Do not set `GROUNDSCRIBE_TRUST_PROXY` when the application is reachable
+directly: those headers can be written by anyone, and are believed only because
+the proxy is known to overwrite them. With several proxies in a chain, the
+application believes the last one.
+
+If a proxy rewrites `Host` and the application is not told the original, every
+request that changes something is refused with "The request came from another
+origin".
+
+Proxy logs record request paths. Leave `/setup/` paths out of them if you can:
+a setup link's token is in its path.
+
+## Settings
+
+All optional.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GROUNDSCRIBE_SESSION_IDLE_DAYS` | `14` | A session unused for this many days ends. |
+| `GROUNDSCRIBE_SESSION_MAX_DAYS` | `90` | A session ends this many days after sign-in, used or not. |
+| `GROUNDSCRIBE_SETUP_TOKEN_HOURS` | `72` | How long a setup or reset link works. |
+| `GROUNDSCRIBE_TRUST_PROXY` | unset | Set to any value to believe `X-Forwarded-Proto`, `-Host` and `-For`. |
+| `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value to mark cookies `Secure` even when the request does not look like HTTPS. |
+
+The three lifetimes must be whole numbers of at least 1; the application
+refuses to start otherwise.

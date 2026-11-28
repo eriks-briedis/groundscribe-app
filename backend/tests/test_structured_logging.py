@@ -5,11 +5,10 @@ from __future__ import annotations
 import io
 import json
 import logging
-from collections.abc import Iterator
-from typing import Any
 
 import pytest
 
+from account_helpers import add_user
 from groundscribe.db import TransactionFactory
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
@@ -23,41 +22,9 @@ from groundscribe.observability.logging import (
     event_logger,
 )
 from groundscribe.provenance.redaction import Redactor
+from log_helpers import Captured
 
 SECRET = "sk-live-0123456789abcdefghij"
-
-
-class Captured(logging.Handler):
-    """Keeps the records exactly as a handler receives them, and their JSON form."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.records: list[logging.LogRecord] = []
-        self.setFormatter(JSONFormatter())
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.records.append(record)
-
-    def lines(self) -> list[dict[str, Any]]:
-        return [json.loads(self.format(record)) for record in self.records]
-
-    def received(self) -> str:
-        """Everything a third-party handler could read off the records."""
-        return " ".join(f"{record.getMessage()} {record.__dict__}" for record in self.records)
-
-
-@pytest.fixture
-def captured() -> Iterator[Captured]:
-    handler = Captured()
-    logger = logging.getLogger(LOGGER_ROOT)
-    previous = logger.level
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
-    try:
-        yield handler
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous)
 
 
 @pytest.fixture
@@ -208,6 +175,7 @@ async def test_the_worker_logs_a_job_with_the_ids_behind_it(
         raise RuntimeError(f"endpoint rejected {SECRET}")
 
     with transaction() as session:
+        add_user(session, "u1")
         job_id = JobQueue(session).enqueue(kind="explode", user_id="u1", project_id="p1").id
 
     await Worker(transaction=transaction, handlers={"explode": explode}).run_once()

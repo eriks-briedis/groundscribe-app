@@ -13,7 +13,9 @@ Source links and automated checks help you inspect a draft. They are not a
 guarantee that it is true.
 
 > **Status: under construction.** The foundations are in place (storage,
-> background jobs, model clients, the web app shell). The product features in
+> background jobs, model clients, the web app shell), and so are accounts:
+> first-run setup, sign-in, sessions, administrator-managed accounts and
+> per-user ownership. The remaining product features in
 > [`app-description.md`](app-description.md) are being built in order. This
 > file is updated as each one lands.
 
@@ -39,7 +41,8 @@ scripts/dev.sh
 
 This migrates the database, then starts the API, the background worker and the
 web app. Open <http://127.0.0.1:5173>. Data is kept in `var/` inside the
-checkout.
+checkout. There is no default account: the first visit asks you to create the
+administrator.
 
 Ports and bind address are set by environment variables:
 
@@ -53,6 +56,7 @@ Other settings are optional and described in [`.env.example`](.env.example).
 
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
+- [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
 - [Product description](app-description.md): what the application must do.
 - [Contributing](CONTRIBUTING.md).
 

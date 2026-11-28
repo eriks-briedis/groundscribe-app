@@ -46,9 +46,30 @@ Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):
   for code that must be seen by a second connection (jobs, the worker).
 - `blob_store`, `snapshot_store`: stores rooted in the test's temporary
   directory.
+- `runtime`, `app`: the application as it is served, on the test's database,
+  with a `clock` the test moves (`clock.advance(minutes=15)`).
+- `browser`, `admin`, `new_browser`: a signed-out browser, one signed in as the
+  first administrator, and a factory for more. A `Browser`
+  (`account_helpers.py`) keeps its own cookies and sends the CSRF header, and
+  `enrol(admin, browser)` creates an account and signs that browser in to it.
+- `captured`: every log record written during the test.
 
 Model calls are scripted with `FakeLLMClient` (`llm_helpers.py`): a test states
 what the model answers for a given call and asserts on what was sent.
+
+The suite runs on SQLite. Set `GROUNDSCRIBE_TEST_DATABASE_URL` to run the
+engine fixtures against another database instead, for example
+`postgresql+psycopg://groundscribe:change-me@localhost:5432/groundscribe_test`;
+use a database kept for tests, because its rows are deleted.
+
+### Routes that serve a user's data
+
+A new table that belongs to a user gets a `user_id` foreign key, and its routes
+load rows through `accounts.ownership.load_owned`. Add each route that takes an
+identifier to `OWNED_ROUTES` in `backend/tests/ownership_harness.py` and each
+listing route to `LISTING_ROUTES`, and give the harness a row of the new kind
+in `test_ownership.py`. A route with a path parameter that is in neither table
+fails the suite.
 
 ## Database changes
 

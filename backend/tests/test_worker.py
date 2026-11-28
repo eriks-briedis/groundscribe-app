@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 
+from account_helpers import add_user
 from groundscribe.db import TransactionFactory, create_engine, transactions
 from groundscribe.jobs import schemas
 from groundscribe.jobs.enums import JobStatus
@@ -56,6 +57,8 @@ async def _succeed(context: JobContext) -> JobOutcome:
 async def test_a_job_runs_through_the_handler_registered_for_its_kind(
     transaction: TransactionFactory,
 ) -> None:
+    with transaction() as session:
+        add_user(session, "writer")
     job_id = _enqueue(transaction, kind="echo", payload={"n": 1}, user_id="writer")
 
     done = await _worker(transaction, {"echo": _succeed}).run_once()

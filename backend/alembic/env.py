@@ -14,6 +14,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 # Importing the ORM modules registers their tables on ``Base.metadata``.
+import groundscribe.accounts.models
 import groundscribe.domain.models
 import groundscribe.jobs.models
 import groundscribe.provenance.models  # noqa: F401
@@ -60,13 +61,43 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _enforce_sqlite_foreign_keys(connection: Connection, *, enforced: bool) -> None:
+    """Switch SQLite's foreign-key enforcement, which only works outside a transaction.
+
+    Issued on the driver's connection directly: going through SQLAlchemy would
+    open a transaction first and SQLite would then ignore the statement.
+    """
+    switch = "ON" if enforced else "OFF"
+    connection.connection.driver_connection.execute(f"PRAGMA foreign_keys={switch}")
+
+
+def _refuse_dangling_references(connection: Connection) -> None:
+    """Fail the migration, before it commits, if any row points at nothing."""
+    dangling = connection.exec_driver_sql("PRAGMA foreign_key_check").all()
+    if dangling:
+        raise RuntimeError(f"migration left rows that reference missing rows: {dangling[:5]}")
+
+
 def run_migrations_online() -> None:
-    """Run migrations against a live connection from the shared engine factory."""
+    """Run migrations against a live connection from the shared engine factory.
+
+    SQLite changes a constraint by copying the table and dropping the original,
+    and with enforcement on it refuses to drop a table other rows point at. So
+    enforcement is off while the migrations run, and the whole database is
+    checked before the transaction commits instead.
+    """
     connectable = create_engine(_resolve_url())
     with connectable.connect() as connection:
+        is_sqlite = connection.dialect.name == "sqlite"
+        if is_sqlite:
+            _enforce_sqlite_foreign_keys(connection, enforced=False)
         _configure(connection=connection)
         with context.begin_transaction():
             context.run_migrations()
+            if is_sqlite:
+                _refuse_dangling_references(connection)
+        if is_sqlite:
+            _enforce_sqlite_foreign_keys(connection, enforced=True)
     connectable.dispose()
 
 

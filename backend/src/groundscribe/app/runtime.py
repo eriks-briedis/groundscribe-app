@@ -16,6 +16,9 @@ from dataclasses import dataclass
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from groundscribe.accounts.context import Clock
+from groundscribe.accounts.passwords import Passwords
+from groundscribe.accounts.settings import AccountSettings
 from groundscribe.db import read_only, session_factory, transaction
 from groundscribe.llm.generation import StructuredGenerator
 from groundscribe.privacy.encryption import SecretBox
@@ -33,6 +36,9 @@ class Runtime:
     blobs: BlobStorage
     prompts: PromptStore
     secrets: SecretBox
+    clock: Clock
+    passwords: Passwords
+    account_settings: AccountSettings
 
     def transaction(self) -> AbstractContextManager[Session]:
         """One short unit of work: commits on a clean exit, rolls back on an error."""

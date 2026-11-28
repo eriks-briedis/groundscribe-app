@@ -17,6 +17,8 @@ dependencies = [
     # Both model adapters import it at module scope, so it is a runtime
     # dependency rather than a test one.
     "httpx>=0.27.0",
+    # Password hashing (argon2id).
+    "argon2-cffi>=23.1.0",
 ]
 
 [project.optional-dependencies]
@@ -36,6 +38,8 @@ dev = [
     "types-pyyaml>=6.0.12.20260724",
     # What `uvicorn --reload` needs; only the development server uses it.
     "watchfiles>=0.21",
+    # For running the suite against PostgreSQL (GROUNDSCRIBE_TEST_DATABASE_URL).
+    "psycopg[binary]>=3.2",
 ]
 
 [project.scripts]
@@ -82,8 +86,8 @@ python_version = "3.12"
 strict = true
 mypy_path = "backend/src"
 files = ["backend/src", "backend/tests", "scripts"]
-# ``conftest`` is a few lines of re-exports over ``db_fixtures``, which *is*
-# checked, so excluding it costs no coverage.
+# ``conftest`` holds only fixtures; the helpers they are built from live in
+# modules that *are* checked.
 exclude = ["(^|/)conftest\\.py$"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true

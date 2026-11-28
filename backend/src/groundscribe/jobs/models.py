@@ -9,6 +9,7 @@ from sqlalchemy import JSON as JSONColumn
 from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
+from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.jobs.enums import JobStatus
 
@@ -26,8 +27,9 @@ class Job(Base):
     A nullable unique column rather than a partial unique index, because it is
     enforced identically on SQLite and PostgreSQL.
 
-    ``user_id`` and ``project_id`` are plain nullable strings until the tables
-    they will reference exist.
+    ``user_id`` is the owner, empty for work that belongs to the system rather
+    than to a person. ``project_id`` is a plain nullable string until the table
+    it will reference exists.
     """
 
     __tablename__ = "jobs"
@@ -40,7 +42,9 @@ class Job(Base):
     status: Mapped[JobStatus] = mapped_column(
         enum_column(JobStatus), default=JobStatus.PENDING, nullable=False, index=True
     )
-    user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey(User.id, name="fk_jobs_user_id_users"), nullable=True, index=True
+    )
     project_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     dedupe_key: Mapped[str] = mapped_column(String, nullable=False)
     active_key: Mapped[str | None] = mapped_column(String, nullable=True)

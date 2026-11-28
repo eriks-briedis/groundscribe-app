@@ -15,6 +15,9 @@ from pathlib import Path
 
 from sqlalchemy.engine import Engine
 
+from groundscribe.accounts.context import utc_now
+from groundscribe.accounts.passwords import Passwords
+from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
 from groundscribe.jobs.worker import JobHandler
@@ -99,6 +102,9 @@ def build_runtime() -> Runtime:
         blobs=blob_storage(blob_root, key_root),
         prompts=PromptStore(prompts_root()),
         secrets=SecretBox(KeyFileStore(key_root, name=SECRETS_KEY_NAME)),
+        clock=utc_now,
+        passwords=Passwords(),
+        account_settings=AccountSettings.from_env(),
     )
 
 

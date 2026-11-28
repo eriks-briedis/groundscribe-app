@@ -20,6 +20,7 @@ from datetime import datetime
 from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.provenance.enums import InvocationOutcome, OperationStatus, RetryType
 
@@ -30,15 +31,18 @@ class Operation(Base):
     ``kind`` is a plain string, the way a job's is: the set of operations grows
     with the product, and a closed column type would need a migration each time.
 
-    ``user_id`` and ``project_id`` are plain nullable strings until the tables
-    they will reference exist.
+    ``user_id`` is the owner, empty when the operation was not started for a
+    person. ``project_id`` is a plain nullable string until the table it will
+    reference exists.
     """
 
     __tablename__ = "operations"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     kind: Mapped[str] = mapped_column(String, nullable=False)
-    user_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey(User.id, name="fk_operations_user_id_users"), nullable=True, index=True
+    )
     project_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     status: Mapped[OperationStatus] = mapped_column(
         enum_column(OperationStatus), default=OperationStatus.RUNNING, nullable=False
