@@ -9,6 +9,8 @@ import { article, isSave, saveStatus, signedIn } from './helpers';
 
 const FIRST = 'This paragraph reached the server.';
 const SECOND = 'This paragraph was typed while saving failed.';
+const OTHER_PAGE = 'Typed in the other page.';
+const THIS_PAGE = 'Typed in this page.';
 const BROUGHT_BACK = 'Changes that had not been saved were brought back from this browser.';
 
 test('text typed while saving fails is brought back, saved, and kept after a reload', async ({ page }) => {
@@ -60,5 +62,56 @@ test('text typed while saving fails is brought back, saved, and kept after a rel
     await expect(article(page)).toContainText(SECOND);
     await expect(saveStatus(page)).toContainText('Saved, revision');
     await expect(page.getByText(BROUGHT_BACK)).toHaveCount(0);
+  });
+});
+
+test('two pages on one article keep a safety copy each, and neither replaces the other', async ({ context }) => {
+  const first = await context.newPage();
+  await signedIn(first);
+  await first.getByRole('button', { name: 'New project' }).first().click();
+  await expect(first).toHaveURL(/\/projects\/[^/]+\/editor$/);
+  const saved = first.waitForResponse(isSave);
+  await article(first).click();
+  await first.keyboard.type(FIRST);
+  expect((await saved).ok()).toBe(true);
+  await expect(saveStatus(first)).toContainText('Saved, revision');
+  const editorUrl = first.url();
+
+  const second = await context.newPage();
+  await second.goto(editorUrl);
+  await expect(article(second)).toContainText(FIRST);
+
+  await test.step('saving is blocked, and each page types something different', async () => {
+    await context.route('**/api/projects/*/document', (route) =>
+      route.request().method() === 'PUT' ? route.abort() : route.continue(),
+    );
+    await article(second).click();
+    await second.keyboard.press('Control+End');
+    await second.keyboard.press('Enter');
+    await second.keyboard.type(OTHER_PAGE);
+    await expect(saveStatus(second)).toHaveText('Not saved. Retrying…');
+
+    await article(first).click();
+    await first.keyboard.press('Control+End');
+    await first.keyboard.press('Enter');
+    await first.keyboard.type(THIS_PAGE);
+    await expect(saveStatus(first)).toHaveText('Not saved. Retrying…');
+  });
+
+  await test.step('after a reload the page has its own text back, and the other page\'s text is one click away', async () => {
+    // The browser asks before leaving a page with unsaved text.
+    first.once('dialog', (dialog) => void dialog.accept());
+    await context.unroute('**/api/projects/*/document');
+    await first.reload();
+
+    await expect(article(first)).toContainText(THIS_PAGE);
+    await expect(article(first)).not.toContainText(OTHER_PAGE);
+    await expect(first.getByText(BROUGHT_BACK)).toBeVisible();
+    await expect(first.getByText('There is 1 older unsaved version in this browser as well.')).toBeVisible();
+
+    await first.getByRole('button', { name: 'Show them' }).click();
+    const dialog = first.getByRole('dialog', { name: 'Unsaved versions in this browser' });
+    await expect(dialog.getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByRole('listitem')).toContainText(OTHER_PAGE);
   });
 });

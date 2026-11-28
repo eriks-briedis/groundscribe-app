@@ -74,6 +74,26 @@ describe('the projects screen', () => {
     );
   });
 
+  it('puts the number of sources first when there are any, and says "1 source" for one', async () => {
+    projectsBackend([{ ...NOTES, source_count: 5 }, { ...OVERLAP, source_count: 1 }]);
+    openApp('/projects');
+
+    expect(await row('Notes on a failed retrieval eval')).toHaveTextContent(
+      '5 sources · revision 18 · 1240 words · edited 3 minutes ago',
+    );
+    expect(await row('Chunk overlap, a first look')).toHaveTextContent(
+      '1 source · revision 2 · 1 word · edited last month',
+    );
+  });
+
+  it('leaves sources out of the line when there are none', async () => {
+    projectsBackend([NOTES]);
+    openApp('/projects');
+
+    const meta = (await row('Notes on a failed retrieval eval')).querySelector('.project-row__meta');
+    expect(meta).toHaveTextContent(/^revision 18 · 1240 words · edited 3 minutes ago$/);
+  });
+
   it('introduces itself and says a model is not needed to start', async () => {
     projectsBackend([NOTES]);
     openApp('/projects');
@@ -83,7 +103,7 @@ describe('the projects screen', () => {
     expect(screen.getByText(/Starting a project needs no model\./)).toBeInTheDocument();
   });
 
-  it('shows nothing about sources or findings, which do not exist yet', async () => {
+  it('shows nothing about findings, which do not exist yet, and no sources for a project without any', async () => {
     projectsBackend([NOTES]);
     openApp('/projects');
 

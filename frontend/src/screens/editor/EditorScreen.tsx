@@ -1,5 +1,6 @@
 import { NotFoundScreen } from '@/app/NotFound';
 import { useResource } from '@/app/resource';
+import { useSession } from '@/app/session';
 
 import { PendingPage } from '../shared/PendingPage';
 
@@ -8,11 +9,13 @@ import { openForEditing } from './openForEditing';
 
 import './editor-screen.css';
 
-export function EditorScreen({ projectId }: { projectId: string }) {
-  const opened = useResource(() => openForEditing(projectId), [projectId]);
+function OpenArticle({ userId, projectId }: { userId: string; projectId: string }) {
+  const opened = useResource(() => openForEditing(userId, projectId), [userId, projectId]);
 
   if (opened.errorStatus === 404) return <NotFoundScreen />;
-  if (opened.data !== null) return <OpenedEditor opened={opened.data.opened} recovery={opened.data.recovery} />;
+  if (opened.data !== null) {
+    return <OpenedEditor userId={userId} opened={opened.data.opened} recovery={opened.data.recovery} />;
+  }
 
   return (
     <PendingPage
@@ -22,4 +25,10 @@ export function EditorScreen({ projectId }: { projectId: string }) {
       onRetry={opened.reload}
     />
   );
+}
+
+export function EditorScreen({ projectId }: { projectId: string }) {
+  const { user } = useSession();
+  // The route admits only people who are signed in; the safety copies are theirs, so nothing opens without one.
+  return user === null ? null : <OpenArticle userId={user.id} projectId={projectId} />;
 }

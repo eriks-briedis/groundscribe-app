@@ -18,7 +18,7 @@ import {
   typeText,
   type Save,
 } from '@/test/editorScreen';
-import { article, revision } from '@/test/projects';
+import { REFUSED_LINK, article, revision } from '@/test/projects';
 
 import { AUTOSAVE_DELAY_MS } from './documentSaver';
 
@@ -139,7 +139,7 @@ describe('the save status in the header', () => {
   });
 
   it('says Not saved, with the server\'s reason and a reminder that the text is still there, when it refuses the document', async () => {
-    articleBackend(() => refusal(422, 'doc.content[2]: unknown node type.'));
+    articleBackend(() => refusal(422, REFUSED_LINK));
     await openEditor();
 
     typeText('Notes. ');
@@ -147,7 +147,7 @@ describe('the save status in the header', () => {
 
     expect(status()).toHaveTextContent(/^Not saved$/);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'doc.content[2]: unknown node type. Your text is still here. Copy it before reloading.',
+      `${REFUSED_LINK} Your text is still here. Copy it before reloading.`,
     );
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveTextContent('Notes. ');
   });
@@ -254,9 +254,9 @@ describe('renaming from the header', () => {
   });
 });
 
-describe('the title in the header after a save', () => {
-  it('follows the first heading of the saved text, in the header and in the tab', async () => {
-    articleBackend();
+describe('the title in the header', () => {
+  it('follows the title of the project in the answer to a save, in the header and in the tab', async () => {
+    articleBackend(() => savedAs('etag-1', 4, 'Notes on Chunk overlap'));
     await openEditor();
 
     typeText('Notes on ');
@@ -265,6 +265,17 @@ describe('the title in the header after a save', () => {
 
     expect(screen.getByRole('button', { name: 'Notes on Chunk overlap' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Notes on Chunk overlap · GroundScribe'));
+  });
+
+  it('is not worked out from the text: a heading typed is not the title until the server says so', async () => {
+    articleBackend(() => savedAs('etag-1', 4));
+    await openEditor();
+
+    typeText('Notes on ');
+    await pause();
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
+
+    expect(screen.getByRole('button', { name: 'Chunk overlap, a first look' })).toBeInTheDocument();
   });
 
   it('stays as it was before the first save', async () => {
@@ -276,14 +287,17 @@ describe('the title in the header after a save', () => {
     expect(screen.getByRole('button', { name: 'Chunk overlap, a first look' })).toBeInTheDocument();
   });
 
-  it('stays as the person named it once they rename the project', async () => {
-    articleBackend(undefined, { '/projects/p-1': () => ({ ...OPENED.project, title: 'Overlap, revisited' }) });
+  it('is the renamed title after a rename, and the one the server returns after the next save', async () => {
+    articleBackend(() => savedAs('etag-1', 4, 'Overlap, revisited'), {
+      '/projects/p-1': () => ({ ...OPENED.project, title: 'Overlap, revisited', title_is_custom: true }),
+    });
     await openEditor();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
     await user.clear(screen.getByRole('textbox', { name: 'Project title' }));
     await user.type(screen.getByRole('textbox', { name: 'Project title' }), 'Overlap, revisited{Enter}');
     await screen.findByRole('button', { name: 'Overlap, revisited' });
+    await waitFor(() => expect(document.title).toBe('Overlap, revisited · GroundScribe'));
 
     typeText('Notes on ');
     await pause();

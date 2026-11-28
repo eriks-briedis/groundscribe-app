@@ -1,9 +1,13 @@
 import { Mark, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
-/** Links may only lead to the web or to a mail client, and carry no whitespace or control characters. */
+const ALLOWED_SCHEME = /^(?:https?:\/\/|mailto:)/i;
+// The server refuses the same set: what `\s` matches, the C0 controls with DEL, and the C1 controls.
+const FORBIDDEN_CHARACTER = /[\s\u0000-\u001f\u007f-\u009f]/;
+
+/** The one rule for a link address, the server's too: http, https or mailto, and no whitespace or control characters. */
 export function isAllowedHref(href: unknown): boolean {
-  return typeof href === 'string' && /^(?:https?:\/\/|mailto:)/i.test(href) && !/[\s\u0000-\u001f\u007f]/.test(href);
+  return typeof href === 'string' && ALLOWED_SCHEME.test(href) && !FORBIDDEN_CHARACTER.test(href);
 }
 
 /** What the author meant by what they typed: a bare domain becomes an https link. */

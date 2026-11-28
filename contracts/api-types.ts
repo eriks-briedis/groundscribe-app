@@ -810,13 +810,29 @@ export interface components {
             login: string;
             role: components["schemas"]["Role"];
         };
-        /** DiffBlock */
+        /**
+         * DiffBlock
+         * @description One block of the comparison.
+         *
+         *     ``block_type``, ``block_id``, ``level`` and ``depth`` are those of the
+         *     ``against`` revision, or of ``revision`` for a removed block. ``level`` is
+         *     a heading's and otherwise null; ``depth`` counts the quotations, lists and
+         *     list items around the block.
+         */
         DiffBlock: {
             /** Block Id */
             block_id: string;
             /** Block Type */
             block_type: string;
             change: components["schemas"]["Change"];
+            /** Coarse */
+            coarse: boolean;
+            /** Depth */
+            depth: number;
+            /** Format Changed */
+            format_changed: boolean;
+            /** Level */
+            level: number | null;
             /** Segments */
             segments: components["schemas"]["DiffSegment"][];
         };
@@ -1007,17 +1023,14 @@ export interface components {
             created_at: string;
             /** Id */
             id: string;
-            /**
-             * Last Opened At
-             * Format: date-time
-             */
-            last_opened_at: string;
             /** Revision Ordinal */
             revision_ordinal: number;
             /** Source Count */
             source_count: number;
             /** Title */
             title: string;
+            /** Title Is Custom */
+            title_is_custom: boolean;
             /**
              * Updated At
              * Format: date-time
@@ -1059,6 +1072,7 @@ export interface components {
             };
             /** Etag */
             etag: string;
+            project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
         };
         /** RevisionDetail */
@@ -1101,6 +1115,10 @@ export interface components {
             /** Blocks */
             blocks: components["schemas"]["DiffBlock"][];
             granularity: components["schemas"]["Granularity"];
+            /** Identical */
+            identical: boolean;
+            /** Only Formatting */
+            only_formatting: boolean;
             revision: components["schemas"]["RevisionOut"];
             summary: components["schemas"]["DiffSummary"];
         };
@@ -1201,6 +1219,7 @@ export interface components {
         SavedDocument: {
             /** Etag */
             etag: string;
+            project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
             /**
              * Saved At

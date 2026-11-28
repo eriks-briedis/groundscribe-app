@@ -253,7 +253,7 @@ by a property test over generated documents.
 | `codeBlock` | fenced with backticks, the fence longer than any run of backticks inside; `language` as the info string | `~~~` fences; indented code; only the first word of the info string is kept |
 | `blockquote` | `> ` on every line | |
 | `bulletList` | `- item`; a list directly after another bullet list uses `*` (then `+`) so they stay two lists | `*`, `+` |
-| `orderedList` | `1. item`, numbered from `start`; a list directly after another uses `1)` | `1)` |
+| `orderedList` | `1. item`, numbered from `start`, except that a `start` below 1 is written as 1; a list directly after another uses `1)` | `1)` |
 | `listItem` | content indented by the width of the marker; lists whose items are single paragraphs (optionally with a nested list) are written without blank lines | tight and loose lists read the same |
 | `horizontalRule` | `---` (`___` directly after a list marker) | `***`, `___` |
 | `hardBreak` | backslash at the end of the line | two trailing spaces |
@@ -271,6 +271,13 @@ unless it is inside a word; `&` only when it would form a character
 reference). Whitespace the parser would trim, and a character next to an
 emphasis delimiter that would stop the delimiter from working, are written as
 numeric character references (`&#x20;`).
+
+A line break inside a heading is written as a space, since a Markdown heading
+is one line.
+
+A link address must start with http://, https:// or mailto: and have no spaces
+or control characters. This is the rule under *Links* above, which the server
+applies too; on import a link that breaks it stays as its source text.
 
 ### Export options
 

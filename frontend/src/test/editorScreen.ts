@@ -8,6 +8,7 @@ import { type } from '@/editor/testing';
 import { AUTOSAVE_DELAY_MS } from '@/screens/editor/documentSaver';
 
 import { WRITER, backendFor, openApp } from './app';
+import type { User } from '@/api/auth';
 import type { RecordedRequest } from './backend';
 import { article, project, revision } from './projects';
 
@@ -18,10 +19,12 @@ export const OPENED: OpenedDocument = {
   revision: revision(3),
 };
 
-export const savedAs = (etag: string, ordinal: number) => ({
+/** The server's answer to a save; the project in it carries the title the server now gives the article. */
+export const savedAs = (etag: string, ordinal: number, title = OPENED.project.title) => ({
   etag,
   revision: revision(ordinal),
   saved_at: '2026-03-01T10:05:00Z',
+  project: project({ id: 'p-1', title }),
 });
 
 export const conflictAnswer = () =>
@@ -38,8 +41,13 @@ type Routes = Parameters<typeof backendFor>[1];
 export type Save = (request: RecordedRequest) => unknown;
 
 /** The server for one article: it opens it as `served`, and answers each save as the test says. */
-export function articleBackend(save: Save = () => savedAs('etag-1', 4), extra: Routes = {}, served = OPENED) {
-  return backendFor(WRITER, {
+export function articleBackend(
+  save: Save = () => savedAs('etag-1', 4),
+  extra: Routes = {},
+  served = OPENED,
+  user: User = WRITER,
+) {
+  return backendFor(user, {
     '/projects/p-1/document': (request: RecordedRequest) => (request.method === 'GET' ? served : save(request)),
     ...extra,
   });

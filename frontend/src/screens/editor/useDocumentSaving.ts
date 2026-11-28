@@ -14,10 +14,14 @@ export interface DocumentSaving extends SavingView {
   adopt: DocumentSaver['adopt'];
   /** Before leaving for another screen: sends what is unsent, and waits a few seconds at most. */
   saveBeforeLeaving: DocumentSaver['saveBeforeLeaving'];
-  /** Text from an earlier visit was chosen over a newer article: it is saved on top, as a version of its own. */
+  /** Before the editor's text is replaced: what this tab kept is moved out of the way of what it writes next. */
+  setAside: DocumentSaver['setAside'];
+  /** Text from elsewhere was chosen over what the editor holds: it is saved on top, as a version of its own. */
   recover: DocumentSaver['recover'];
-  /** The safety copy was thrown away on purpose. */
-  discardBackup: DocumentSaver['discardBackup'];
+  /** The project was renamed. */
+  retitle: DocumentSaver['retitle'];
+  /** Text that was brought back was given up: the article goes back to the one that was opened. */
+  discardRecovered: DocumentSaver['discardRecovered'];
 }
 
 /**
@@ -27,14 +31,15 @@ export interface DocumentSaving extends SavingView {
  * requests are `saveDocument` and `openDocument` unless a test sends others.
  */
 export function useDocumentSaving(
+  userId: string,
   projectId: string,
   opened: SavedCopy,
   dependencies: SaverDependencies = {},
 ): DocumentSaving {
-  const [saver] = useState(() => new DocumentSaver(projectId, opened, dependencies));
+  const [saver] = useState(() => new DocumentSaver(userId, projectId, opened, dependencies));
   const view = useSyncExternalStore(saver.subscribe, saver.snapshot);
   useEffect(() => saver.attach(), [saver]);
 
-  const { change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, recover, discardBackup } = saver;
-  return { ...view, change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, recover, discardBackup };
+  const { change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered } = saver;
+  return { ...view, change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered };
 }

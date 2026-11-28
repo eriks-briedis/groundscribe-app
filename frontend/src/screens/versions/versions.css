@@ -196,7 +196,7 @@
   overflow-wrap: anywhere;
 }
 
-.revision-block__moved {
+.revision-block__label {
   margin-right: 8px;
   font-family: var(--font-ui);
   font-size: var(--text-xs);
@@ -204,6 +204,19 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+/* Blocks inside quotations and lists, indented by how deep they sit. */
+.revision-block--depth-1 {
+  margin-left: 24px;
+}
+
+.revision-block--depth-2 {
+  margin-left: 48px;
+}
+
+.revision-block--depth-3 {
+  margin-left: 72px;
 }
 
 /* The article as it is now: the editor's sheet, without its own scrolling canvas. */

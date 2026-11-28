@@ -11,6 +11,10 @@ function words(count: number): string {
   return count === 1 ? '1 word' : `${count} words`;
 }
 
+function sources(count: number): string {
+  return count === 1 ? '1 source' : `${count} sources`;
+}
+
 interface ProjectRowProps {
   project: Project;
   onRename: (project: Project, title: string) => Promise<void>;
@@ -46,7 +50,7 @@ export function ProjectRow({ project, onRename, onDelete }: ProjectRowProps) {
               {project.title}
             </Link>
             <span className="project-row__meta">
-              revision {project.revision_ordinal} · {words(project.word_count)} · edited{' '}
+              {project.source_count > 0 ? `${sources(project.source_count)} · ` : null}revision {project.revision_ordinal} · {words(project.word_count)} · edited{' '}
               <RelativeTime at={project.updated_at} />
             </span>
           </>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { diffRevision, type Revision, type StoredDocument } from '@/api/projects';
 import { useResource } from '@/app/resource';
@@ -7,7 +7,6 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
-import { headingLevels } from './headingLevels';
 import { NameRevision } from './NameRevision';
 import { RestoreRevision } from './RestoreRevision';
 import { RevisionDiffView } from './RevisionDiffView';
@@ -20,9 +19,8 @@ function words(count: number): string {
 }
 
 /** The comparison with the current version: what changed, in the article. */
-function ComparedBody({ projectId, revision, document }: { projectId: string; revision: Revision; document: StoredDocument }) {
+function ComparedBody({ projectId, revision }: { projectId: string; revision: Revision }) {
   const diff = useResource(() => diffRevision(projectId, revision.ordinal), [projectId, revision.ordinal]);
-  const levels = useMemo(() => headingLevels(document), [document]);
 
   if (diff.error !== null) {
     return (
@@ -46,7 +44,7 @@ function ComparedBody({ projectId, revision, document }: { projectId: string; re
       <p className="revision-pane__summary">
         +{words(added)}, −{words(removed)}
       </p>
-      <RevisionDiffView diff={diff.data} levels={levels} />
+      <RevisionDiffView diff={diff.data} />
     </>
   );
 }
@@ -104,7 +102,7 @@ export function RevisionPane({ projectId, revision, head, document, etag, onName
         </EditorErrorBoundary>
       ) : (
         <>
-          <ComparedBody projectId={projectId} revision={revision} document={document} />
+          <ComparedBody projectId={projectId} revision={revision} />
           <p className="revision-pane__note">
             Restoring creates revision {head.ordinal + 1} with this text and deletes nothing.
           </p>

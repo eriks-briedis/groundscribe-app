@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { OpenedDocument, Revision, RevisionDiff } from '@/api/projects';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
+import { plantBackup } from '@/test/backups';
 import { article, project, revision } from '@/test/projects';
 
 const TITLE = 'Notes on a failed retrieval eval';
@@ -32,7 +33,16 @@ const block = (change: Block['change'], block_type: string, block_id: string, ..
   change,
   block_type,
   block_id,
+  level: null,
+  depth: 0,
+  format_changed: false,
+  coarse: false,
   segments,
+});
+
+const heading = (level: number, change: Block['change'], block_id: string, ...segments: Block['segments']): Block => ({
+  ...block(change, 'heading', block_id, ...segments),
+  level,
 });
 
 function diffOf(ordinal: number, head: number, blocks: Block[], overrides: Partial<RevisionDiff> = {}): RevisionDiff {
@@ -40,6 +50,8 @@ function diffOf(ordinal: number, head: number, blocks: Block[], overrides: Parti
     revision: revision(ordinal, { is_head: false }),
     against: revision(head),
     granularity: 'word',
+    identical: false,
+    only_formatting: false,
     summary: { words_added: 12, words_removed: 3 },
     blocks,
     ...overrides,
@@ -48,7 +60,7 @@ function diffOf(ordinal: number, head: number, blocks: Block[], overrides: Parti
 
 const PLAIN_DIFF = (ordinal: number, head: number) =>
   diffOf(ordinal, head, [
-    block('unchanged', 'heading', 'h-1', { op: 'equal', text: TITLE }),
+    heading(1, 'unchanged', 'h-1', { op: 'equal', text: TITLE }),
     block(
       'changed',
       'paragraph',
@@ -333,32 +345,89 @@ describe('the comparison', () => {
     expect(screen.getByText('Left alone.').closest('p')).not.toHaveTextContent('Moved');
   });
 
-  it('draws headings as headings below the page\'s own, and code as code', async () => {
+  it('draws each heading at the level the block says, one below the page\'s own, and code as code', async () => {
     versionsBackend({
-      document: {
-        ...opened(3),
-        document: {
-          type: 'doc',
-          content: [
-            { type: 'heading', attrs: { id: 'h-1', level: 1 }, content: [{ type: 'text', text: 'Title' }] },
-            { type: 'heading', attrs: { id: 'h-2', level: 2 }, content: [{ type: 'text', text: 'Section' }] },
-          ],
-        },
-      },
       diff: () =>
         diffOf(2, 3, [
-          block('unchanged', 'heading', 'h-1', { op: 'equal', text: 'Title' }),
-          block('changed', 'heading', 'h-2', { op: 'delete', text: 'Old section' }, { op: 'insert', text: 'Section' }),
+          heading(1, 'unchanged', 'h-1', { op: 'equal', text: 'Title' }),
+          heading(2, 'changed', 'h-2', { op: 'delete', text: 'Old section ' }, { op: 'insert', text: 'Section' }),
+          heading(3, 'removed', 'h-3', { op: 'delete', text: 'Gone' }),
           block('changed', 'codeBlock', 'c-1', { op: 'equal', text: 'run(' }, { op: 'delete', text: 'a' }, { op: 'insert', text: 'b' }, { op: 'equal', text: ')' }),
         ]),
     });
     await openVersions();
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Title' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: /Section/ })).toHaveTextContent('Removed: Old sectionAdded: Section');
+    expect(screen.getByRole('heading', { level: 3, name: /Section/ })).toHaveTextContent('Removed: Old section Added: Section');
+    expect(screen.getByRole('heading', { level: 4, name: /Gone/ })).toBeInTheDocument();
     const code = screen.getByText(/run\(/).closest('pre');
     expect(code?.querySelector('del')).toHaveTextContent('a');
     expect(code?.querySelector('ins')).toHaveTextContent('b');
+  });
+
+  it.each([
+    [0, null],
+    [1, 'revision-block--depth-1'],
+    [3, 'revision-block--depth-3'],
+    [7, 'revision-block--depth-3'],
+  ])('indents a block at depth %s with %s', async (depth, indent) => {
+    versionsBackend({
+      diff: () =>
+        diffOf(2, 3, [{ ...block('changed', 'paragraph', 'p-1', { op: 'delete', text: 'Old.' }, { op: 'insert', text: 'New.' }), depth }]),
+    });
+    await openVersions();
+
+    const paragraph = (await screen.findByText(/Old\./)).closest('p');
+    if (indent === null) expect(paragraph).not.toHaveAttribute('class');
+    else expect(paragraph).toHaveClass(indent);
+  });
+
+  it('says only formatting differs, and marks each block whose formatting changed', async () => {
+    versionsBackend({
+      diff: () =>
+        diffOf(
+          2,
+          3,
+          [
+            { ...heading(2, 'changed', 'h-1', { op: 'equal', text: 'Same words' }), format_changed: true },
+            block('unchanged', 'paragraph', 'p-1', { op: 'equal', text: 'Left alone.' }),
+          ],
+          { only_formatting: true },
+        ),
+    });
+    await openVersions();
+
+    expect(
+      await screen.findByText(
+        'The words are the same. Only formatting or structure differs, for example a heading level, a link or a list.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Formatting changedSame words');
+    expect(screen.getAllByText('Formatting changed')).toHaveLength(1);
+  });
+
+  it('does not talk about formatting when the words differ', async () => {
+    versionsBackend();
+    await openVersions();
+
+    await screen.findByText(/The reranker was/);
+    expect(screen.queryByText(/Only formatting or structure differs/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Formatting changed')).not.toBeInTheDocument();
+  });
+
+  it('labels a block that was compared as a whole paragraph, and shows its old and new text', async () => {
+    versionsBackend({
+      diff: () =>
+        diffOf(2, 3, [
+          { ...block('changed', 'paragraph', 'p-1', { op: 'delete', text: 'The whole old text.' }, { op: 'insert', text: 'The whole new text.' }), coarse: true },
+          block('changed', 'paragraph', 'p-2', { op: 'delete', text: 'Old.' }, { op: 'insert', text: 'New.' }),
+        ]),
+    });
+    await openVersions();
+
+    const coarse = (await screen.findByText('Compared as a whole paragraph')).closest('p');
+    expect(coarse).toHaveTextContent('Compared as a whole paragraphRemoved: The whole old text.Added: The whole new text.');
+    expect(screen.getAllByText('Compared as a whole paragraph')).toHaveLength(1);
   });
 
   it('says so when the article is shown per paragraph because it is large', async () => {
@@ -380,7 +449,11 @@ describe('the comparison', () => {
 
   it('says there is no difference when nothing changed', async () => {
     versionsBackend({
-      diff: () => diffOf(2, 3, [block('unchanged', 'paragraph', 'p-1', { op: 'equal', text: 'Same.' })], { summary: { words_added: 0, words_removed: 0 } }),
+      diff: () =>
+        diffOf(2, 3, [block('unchanged', 'paragraph', 'p-1', { op: 'equal', text: 'Same.' })], {
+          identical: true,
+          summary: { words_added: 0, words_removed: 0 },
+        }),
     });
     await openVersions();
 
@@ -629,6 +702,16 @@ describe('the notice about unsaved text', () => {
   const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
 
   it('is shown at the top, with a way to the editor, when this browser holds text that is not saved', async () => {
+    plantBackup(WRITER.id, 'p-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
+    versionsBackend();
+    await openVersions();
+
+    const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
+    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(screen.getByRole('main')).getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it('is shown for a copy that an earlier version of the app kept', async () => {
     localStorage.setItem(
       'groundscribe:unsaved:p-1',
       JSON.stringify({ version: 1, baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' }),
@@ -636,9 +719,15 @@ describe('the notice about unsaved text', () => {
     versionsBackend();
     await openVersions();
 
-    const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
-    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
-    expect(within(screen.getByRole('main')).getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it('is not shown for text that somebody else kept in this browser', async () => {
+    plantBackup('u-writer2', 'p-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
+    versionsBackend();
+    await openVersions();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 
   it('is not shown when nothing is kept', async () => {

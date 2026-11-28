@@ -6,10 +6,20 @@
  * handed from each answer to the next request. React only reads the status.
  */
 import { ApiError } from '@/api/client';
-import { openDocument, saveDocument, type OpenedDocument, type SaveOutcome, type StoredDocument } from '@/api/projects';
+import {
+  openDocument,
+  restoreRevision,
+  saveDocument,
+  type OpenedDocument,
+  type Project,
+  type RestoreOutcome,
+  type SaveOutcome,
+  type StoredDocument,
+} from '@/api/projects';
 
-import { clearBackup, writeBackup } from './localBackup';
+import { clearBackup, clearBackupIfSaved, holdOwnBackup, writeBackup, type Backup } from './localBackup';
 import { sameDocument } from './sameDocument';
+import { watchTabId } from './tabId';
 
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'offline' | 'conflict' | 'invalid' | 'signed-out';
 
@@ -30,6 +40,13 @@ export interface SavedCopy {
   etag: string;
   /** The ordinal of the revision this copy is. */
   revision: number;
+  /** The project's title as the server gave it with this copy. */
+  title: string;
+}
+
+/** The article as the server holds it, from what opening it answered with. */
+export function savedCopyOf(opened: OpenedDocument): SavedCopy {
+  return { document: opened.document, etag: opened.etag, revision: opened.revision.ordinal, title: opened.project.title };
 }
 
 export interface SavingView {
@@ -39,8 +56,8 @@ export interface SavingView {
   problem: string | null;
   /** The ordinal of the revision saved elsewhere, while the status is `conflict`. */
   conflictRevision: number | null;
-  /** The text of the newest save the server accepted since the article was opened; `null` before the first. */
-  savedDocument: StoredDocument | null;
+  /** The project's title in the newest answer: the server decides it, from the first heading until somebody renames the project. */
+  title: string;
   /** The browser refused the safety copy of the text that has not been saved. */
   backupFailed: boolean;
 }
@@ -50,9 +67,12 @@ type SendDocument = (...args: Parameters<typeof saveDocument>) => Promise<SaveOu
 /** Asks the server for the article as it is now. */
 type FetchCurrent = (projectId: string) => Promise<OpenedDocument>;
 
+type RestoreOpened = (...args: Parameters<typeof restoreRevision>) => Promise<RestoreOutcome>;
+
 export interface SaverDependencies {
   send?: SendDocument;
   fetchCurrent?: FetchCurrent;
+  restore?: RestoreOpened;
   /** Text from an earlier visit that was never saved: it starts as unsaved, and the autosave sends it. */
   recovered?: StoredDocument;
 }
@@ -89,14 +109,17 @@ export class DocumentSaver {
 
   private readonly send: SendDocument;
   private readonly fetchCurrent: FetchCurrent;
+  private readonly restore: RestoreOpened;
 
   constructor(
+    private readonly userId: string,
     private readonly projectId: string,
     initial: SavedCopy,
-    { send = saveDocument, fetchCurrent = openDocument, recovered }: SaverDependencies = {},
+    { send = saveDocument, fetchCurrent = openDocument, restore = restoreRevision, recovered }: SaverDependencies = {},
   ) {
     this.send = send;
     this.fetchCurrent = fetchCurrent;
+    this.restore = restore;
     this.document = recovered ?? initial.document;
     this.etag = initial.etag;
     this.dirty = recovered !== undefined;
@@ -105,7 +128,7 @@ export class DocumentSaver {
       revision: initial.revision,
       problem: null,
       conflictRevision: null,
-      savedDocument: null,
+      title: initial.title,
       backupFailed: false,
     };
   }
@@ -120,6 +143,7 @@ export class DocumentSaver {
   /** Starts listening for the browser coming back online and for the tab being closed or hidden. */
   attach = (): (() => void) => {
     this.attached = true;
+    const stopWatchingTab = watchTabId();
     window.addEventListener('online', this.retryNow);
     window.addEventListener('beforeunload', this.confirmLeaving);
     window.addEventListener('pagehide', this.keepSafetyCopy);
@@ -134,7 +158,9 @@ export class DocumentSaver {
       this.writeBackupNow();
       this.flush();
       this.clearTimers();
+      // The last thing this saver does to storage; a request still in flight finishes without touching it.
       this.attached = false;
+      stopWatchingTab();
     };
   };
 
@@ -184,17 +210,29 @@ export class DocumentSaver {
     });
   };
 
-  /** The text was chosen over a newer article: it is saved on top of it, as a version of its own. */
-  recover = (document: StoredDocument): void => {
-    this.checkpoint = true;
-    this.change(document);
+  /**
+   * Before the editor's text is replaced by text from elsewhere: writes what
+   * it holds, and moves this tab's copy to a key of its own, so that typing
+   * cannot replace it. The copy as kept now, or `null` when there is none.
+   */
+  setAside = (): Backup | null => {
+    this.writeBackupNow();
+    return this.attached ? holdOwnBackup(this.userId, this.projectId) : null;
   };
 
-  /** The person threw the safety copy away; a copy of text that is unsaved now is kept all the same. */
-  discardBackup = (): void => {
-    clearBackup(this.projectId);
-    this.writeBackupNow();
+  /**
+   * Text from elsewhere was chosen over what the editor holds: it is saved on
+   * top, as a version of its own, and written to this tab's copy at once. False
+   * when the browser refused that copy.
+   */
+  recover = (document: StoredDocument): boolean => {
+    this.checkpoint = true;
+    this.change(document);
+    return this.writeBackupNow();
   };
+
+  /** The project was renamed: the title is the one the server gave back. */
+  retitle = (title: string): void => this.setView({ title });
 
   /** After a conflict: send this tab's text over what was saved elsewhere. */
   keepMine = (): void => {
@@ -219,15 +257,45 @@ export class DocumentSaver {
     this.failures = 0;
     this.unanswered = [];
     this.cancelBackup();
-    clearBackup(this.projectId);
+    if (this.attached) clearBackup(this.userId, this.projectId);
     this.setView({
       status: 'saved',
       revision: copy.revision,
       problem: null,
       conflictRevision: null,
-      savedDocument: null,
+      title: copy.title,
       backupFailed: false,
     });
+  };
+
+  /**
+   * The person gave up the text that was brought back from this browser. When
+   * none of it reached the server, the article as it was opened is what is
+   * there. When some did, that revision is restored over it, which keeps the
+   * saved text in the history. `null` when the article changed elsewhere, which
+   * stops saving until the person chooses; the editor stays as it is.
+   */
+  discardRecovered = async (opened: SavedCopy): Promise<SavedCopy | null> => {
+    if (this.etag === opened.etag) {
+      this.adopt(opened);
+      return opened;
+    }
+    const outcome = await this.restore(this.projectId, opened.revision, this.etag);
+    if (outcome.status === 'conflict') {
+      this.clearTimers();
+      this.stopped = true;
+      this.conflictEtag = outcome.currentEtag;
+      this.setView({ status: 'conflict', conflictRevision: outcome.currentRevision.ordinal });
+      return null;
+    }
+    const restored = {
+      document: outcome.document,
+      etag: outcome.etag,
+      revision: outcome.revision.ordinal,
+      title: outcome.project.title,
+    };
+    this.adopt(restored);
+    return restored;
   };
 
   private readonly confirmLeaving = (event: BeforeUnloadEvent): void => {
@@ -237,10 +305,10 @@ export class DocumentSaver {
     event.returnValue = '';
   };
 
-  private readonly keepSafetyCopy = (): void => this.writeBackupNow();
+  private readonly keepSafetyCopy = (): void => void this.writeBackupNow();
 
   private readonly keepSafetyCopyWhenHidden = (): void => {
-    if (document.visibilityState === 'hidden') this.writeBackupNow();
+    if (document.visibilityState === 'hidden') void this.writeBackupNow();
   };
 
   /** One last save for text that has not been sent, without waiting for it; nothing is sent when saving has stopped. */
@@ -258,7 +326,7 @@ export class DocumentSaver {
 
   private scheduleBackup(): void {
     this.cancelBackup();
-    this.backupTimer = setTimeout(() => this.writeBackupNow(), BACKUP_DELAY_MS);
+    this.backupTimer = setTimeout(() => void this.writeBackupNow(), BACKUP_DELAY_MS);
   }
 
   private cancelBackup(): void {
@@ -266,13 +334,16 @@ export class DocumentSaver {
     this.backupTimer = null;
   }
 
-  /** Puts the newest text that is not saved into this browser's storage, now. */
-  private writeBackupNow(): void {
+  /** Puts the newest text that is not saved into this browser's storage, now. False when the browser refused it. */
+  private writeBackupNow(): boolean {
     this.cancelBackup();
+    // A screen that is gone leaves storage to the one that replaced it.
+    if (!this.attached) return true;
     // A request in flight may still never arrive, so its text counts as unsaved.
-    if (!this.dirty && !this.inFlight) return;
-    const written = writeBackup(this.projectId, { baseEtag: this.etag, document: this.document });
+    if (!this.dirty && !this.inFlight) return true;
+    const written = writeBackup(this.userId, this.projectId, { baseEtag: this.etag, document: this.document });
     if (this.view.backupFailed === written) this.setView({ backupFailed: !written });
+    return written;
   }
 
   private async run(): Promise<void> {
@@ -315,12 +386,12 @@ export class DocumentSaver {
       this.checkpoint ||= checkpoint;
       // The text typed since, or the one that was sent now, may be newer than what the server holds.
       this.dirty ||= !sameDocument(stored.document, this.document);
-      this.accepted(stored.etag, stored.revision.ordinal, stored.document);
+      this.accepted(stored.etag, stored.revision.ordinal, stored.document, stored.project);
       return;
     }
 
     this.inFlight = false;
-    this.accepted(outcome.etag, outcome.revision.ordinal, document);
+    this.accepted(outcome.etag, outcome.revision.ordinal, document, outcome.project);
   }
 
   /**
@@ -341,19 +412,20 @@ export class DocumentSaver {
   }
 
   /** The server holds `saved` at this etag. */
-  private accepted(etag: string, revision: number, saved: StoredDocument): void {
+  private accepted(etag: string, revision: number, saved: StoredDocument, project: Project): void {
     this.etag = etag;
     this.failures = 0;
     this.unanswered = [];
     // Text typed meanwhile goes out next, so an older text is never sent after a newer one.
     if (this.dirty || this.checkpoint) {
-      this.setView({ revision, savedDocument: saved });
+      this.setView({ revision, title: project.title });
       void this.run();
       return;
     }
     this.cancelBackup();
-    clearBackup(this.projectId);
-    this.setView({ status: 'saved', revision, problem: null, savedDocument: saved, backupFailed: false });
+    // Only the text that was saved: a copy of anything else is text the server does not have.
+    if (this.attached) clearBackupIfSaved(this.userId, this.projectId, saved);
+    this.setView({ status: 'saved', revision, problem: null, title: project.title, backupFailed: false });
   }
 
   private refused(failure: unknown): void {

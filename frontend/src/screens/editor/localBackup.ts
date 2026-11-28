@@ -1,16 +1,22 @@
 /**
- * A copy of the text that has not reached the server, kept in this browser.
+ * Copies of the text that has not reached the server, kept in this browser.
  *
  * Saving can fail for reasons nobody controls (the network, the session, a
- * closed tab), and the writer's text must outlive all of them. Everything
- * here is best effort: storage can be full, switched off or damaged, and none
- * of that may ever throw into the editor.
+ * closed tab), and the writer's text must outlive all of them. Every tab keeps
+ * a copy of its own, per user and project, so that one tab never replaces
+ * what another typed and one user never sees another's text. Everything here
+ * is best effort: storage can be full, switched off or damaged, and none of
+ * that may ever throw into the editor.
  */
 import type { StoredDocument } from '@/api/projects';
 
-const VERSION = 1;
+import { heldKey, keyPrefix, legacyKey, ownKey, parseKey } from './backupKeys';
+import { sameDocument } from './sameDocument';
 
-const keyOf = (projectId: string) => `groundscribe:unsaved:${projectId}`;
+const VERSION = 2;
+
+/** Copies for other projects that have not been touched for this long are the first to go when storage is full. */
+const STALE_MS = 30 * 24 * 3600 * 1000;
 
 interface BackupSnapshot {
   /** The etag of the server's document that the text was edited from. */
@@ -18,7 +24,11 @@ interface BackupSnapshot {
   document: StoredDocument;
 }
 
-interface Backup extends BackupSnapshot {
+export interface Backup extends BackupSnapshot {
+  /** The storage key: what removes this copy. */
+  key: string;
+  /** Whether this tab writes it. */
+  own: boolean;
   /** When the copy was written, as an ISO time. */
   storedAt: string;
 }
@@ -35,15 +45,34 @@ function remove(key: string): void {
   }
 }
 
-/** The copy kept for the project, or `null` when there is none or it cannot be read. A damaged entry is removed. */
-export function readBackup(projectId: string): Backup | null {
-  const key = keyOf(projectId);
-  let stored: string | null;
+function load(key: string): string | null {
   try {
-    stored = localStorage.getItem(key);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
+}
+
+function store(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function keys(): string[] {
+  try {
+    return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).filter((key) => key !== null);
+  } catch {
+    return [];
+  }
+}
+
+/** What is stored at `key`, or `null` when there is nothing, or it was written by a version this one does not know. A damaged entry is removed. */
+function read(key: string): Backup | null {
+  const stored = load(key);
   if (stored === null) return null;
 
   let parsed: unknown;
@@ -52,30 +81,80 @@ export function readBackup(projectId: string): Backup | null {
   } catch {
     parsed = null;
   }
-  if (isObject(parsed) && parsed.version !== VERSION) return null;
+  // Version 1 differs only in where it is kept, so it reads the same.
+  if (isObject(parsed) && parsed.version !== VERSION && parsed.version !== 1) return null;
   if (!isObject(parsed) || typeof parsed.baseEtag !== 'string' || !isObject(parsed.document) || typeof parsed.storedAt !== 'string') {
     remove(key);
     return null;
   }
-  return { baseEtag: parsed.baseEtag, document: parsed.document, storedAt: parsed.storedAt };
+  return { key, own: false, baseEtag: parsed.baseEtag, document: parsed.document, storedAt: parsed.storedAt };
 }
 
-/** Whether a readable copy is kept for the project. */
-export function hasBackup(projectId: string): boolean {
-  return readBackup(projectId) !== null;
+/** Every copy of the user's for the project, from any tab, the newest first. */
+export function listBackups(userId: string, projectId: string): Backup[] {
+  const prefix = keyPrefix(userId, projectId);
+  const own = ownKey(userId, projectId);
+  const found = [...keys().filter((key) => key.startsWith(prefix)), legacyKey(projectId)]
+    .map((key) => read(key))
+    .filter((backup) => backup !== null)
+    .map((backup) => ({ ...backup, own: backup.key === own }));
+  return found.sort((a, b) => Date.parse(b.storedAt) - Date.parse(a.storedAt));
 }
 
-/** Replaces the copy. False when the browser refused it. */
-export function writeBackup(projectId: string, snapshot: BackupSnapshot): boolean {
-  try {
-    const entry = { version: VERSION, ...snapshot, storedAt: new Date().toISOString() };
-    localStorage.setItem(keyOf(projectId), JSON.stringify(entry));
-    return true;
-  } catch {
-    return false;
+/** Whether any tab kept a readable copy for the user and the project. */
+export function hasBackup(userId: string, projectId: string): boolean {
+  return listBackups(userId, projectId).length > 0;
+}
+
+/** Copies of this user's for other projects that nobody has touched for a month. */
+function removeStale(userId: string, keepProjectId: string): void {
+  const cutoff = Date.now() - STALE_MS;
+  for (const key of keys()) {
+    const owner = parseKey(key);
+    if (owner?.userId !== userId || owner.projectId === keepProjectId) continue;
+    const backup = read(key);
+    if (backup !== null && Date.parse(backup.storedAt) < cutoff) remove(key);
   }
 }
 
-export function clearBackup(projectId: string): void {
-  remove(keyOf(projectId));
+/** Replaces this tab's copy. When the browser refuses, old copies of other projects make room, once. False when it still refuses. */
+export function writeBackup(userId: string, projectId: string, snapshot: BackupSnapshot): boolean {
+  const key = ownKey(userId, projectId);
+  const entry = JSON.stringify({ version: VERSION, ...snapshot, storedAt: new Date().toISOString() });
+  if (store(key, entry)) return true;
+  removeStale(userId, projectId);
+  return store(key, entry);
+}
+
+/** Removes this tab's copy. */
+export function clearBackup(userId: string, projectId: string): void {
+  remove(ownKey(userId, projectId));
+}
+
+/** Removes one copy, whichever tab wrote it. */
+export function removeBackup(key: string): void {
+  remove(key);
+}
+
+/** Removes this tab's copy only when it is the document that was saved: text typed since is not. */
+export function clearBackupIfSaved(userId: string, projectId: string, saved: StoredDocument): void {
+  const key = ownKey(userId, projectId);
+  const backup = read(key);
+  if (backup !== null && sameDocument(backup.document, saved)) remove(key);
+}
+
+/**
+ * Moves this tab's copy to a key no tab writes, so that typing cannot replace
+ * it. The copy as it is kept now, or `null` when this tab has none; it stays
+ * where it was if the browser refuses the new key.
+ */
+export function holdOwnBackup(userId: string, projectId: string): Backup | null {
+  const key = ownKey(userId, projectId);
+  const backup = read(key);
+  const stored = load(key);
+  if (backup === null || stored === null) return null;
+  const held = heldKey(userId, projectId);
+  if (!store(held, stored)) return { ...backup, own: true };
+  remove(key);
+  return { ...backup, key: held };
 }

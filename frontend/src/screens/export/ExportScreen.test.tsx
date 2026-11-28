@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OpenedDocument, StoredDocument } from '@/api/projects';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal } from '@/test/backend';
+import { plantBackup } from '@/test/backups';
 import { article, project, revision } from '@/test/projects';
 
 const TITLE = 'Notes on a failed retrieval eval';
@@ -64,15 +65,19 @@ describe('the notice about unsaved text', () => {
   const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
 
   it('is shown above the export, with a way to the editor, when this browser holds text that is not saved', async () => {
-    localStorage.setItem(
-      'groundscribe:unsaved:p-1',
-      JSON.stringify({ version: 1, baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' }),
-    );
+    plantBackup(WRITER.id, 'p-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
     await openExport();
 
     const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
     expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
     expect(notice.compareDocumentPosition(screen.getByRole('heading', { name: 'Export' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is not shown for text that somebody else kept in this browser', async () => {
+    plantBackup('u-writer2', 'p-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
+    await openExport();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
   });
 
   it('is not shown when nothing is kept', async () => {

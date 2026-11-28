@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeBackend, noContent, refusal } from '@/test/backend';
-import { article, project, revision } from '@/test/projects';
+import { REFUSED_LINK, article, project, revision } from '@/test/projects';
 
 import {
   createProject,
@@ -102,7 +102,12 @@ describe('opening and saving a document', () => {
 
   it('saves an autosave by default and returns the new etag', async () => {
     const backend = fakeBackend({
-      '/projects/p-1/document': { etag: 'etag-2', revision: revision(3), saved_at: '2026-03-01T10:05:00Z' },
+      '/projects/p-1/document': {
+        etag: 'etag-2',
+        revision: revision(3),
+        saved_at: '2026-03-01T10:05:00Z',
+        project: project({ title: 'Chunk overlap' }),
+      },
     });
 
     const outcome = await saveDocument('p-1', { document: DOCUMENT, baseEtag: 'etag-1' });
@@ -112,6 +117,7 @@ describe('opening and saving a document', () => {
       etag: 'etag-2',
       revision: revision(3),
       savedAt: '2026-03-01T10:05:00Z',
+      project: project({ title: 'Chunk overlap' }),
     });
     expect(backend.commands[0]).toMatchObject({
       method: 'PUT',
@@ -121,7 +127,12 @@ describe('opening and saving a document', () => {
 
   it('asks for a checkpoint and for force when told to', async () => {
     const backend = fakeBackend({
-      '/projects/p-1/document': { etag: 'etag-2', revision: revision(4), saved_at: '2026-03-01T10:05:00Z' },
+      '/projects/p-1/document': {
+        etag: 'etag-2',
+        revision: revision(4),
+        saved_at: '2026-03-01T10:05:00Z',
+        project: project(),
+      },
     });
 
     await saveDocument('p-1', { document: DOCUMENT, baseEtag: 'etag-1', checkpoint: true, force: true });
@@ -141,11 +152,11 @@ describe('opening and saving a document', () => {
   });
 
   it('throws for a document the server will not accept', async () => {
-    fakeBackend({ '/projects/p-1/document': () => refusal(422, 'doc.content[2]: unknown node type.') });
+    fakeBackend({ '/projects/p-1/document': () => refusal(422, REFUSED_LINK) });
 
     await expect(saveDocument('p-1', { document: DOCUMENT, baseEtag: 'etag-1' })).rejects.toMatchObject({
       status: 422,
-      detail: 'doc.content[2]: unknown node type.',
+      detail: REFUSED_LINK,
     });
   });
 
@@ -194,6 +205,8 @@ describe('revisions', () => {
       revision: revision(2),
       against: revision(5),
       granularity: 'word',
+      identical: false,
+      only_formatting: false,
       summary: { words_added: 3, words_removed: 1 },
       blocks: [],
     };
@@ -211,6 +224,7 @@ describe('revisions', () => {
         document: DOCUMENT,
         etag: 'etag-9',
         revision: revision(6, { kind: 'restored' }),
+        project: project({ title: 'Restored title' }),
       },
     });
 
@@ -219,6 +233,7 @@ describe('revisions', () => {
       document: DOCUMENT,
       etag: 'etag-9',
       revision: revision(6, { kind: 'restored' }),
+      project: project({ title: 'Restored title' }),
     });
     expect(backend.commands[0]).toMatchObject({
       method: 'POST',

@@ -15,6 +15,8 @@ export const ADMIN: User = {
 
 export const WRITER: User = { id: 'u-writer', login: 'writer', display_name: 'Writer', role: 'user' };
 
+export const WRITER2: User = { id: 'u-writer2', login: 'writer2', display_name: 'Writer Two', role: 'user' };
+
 type Routes = Parameters<typeof fakeBackend>[0];
 
 /** A backend where `user` is signed in (`null`: nobody is), answering `routes` as well. Home lists no projects unless told otherwise. */

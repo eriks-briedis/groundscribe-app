@@ -5,7 +5,7 @@ import { WorkspaceLayout } from '@/app/layouts';
 import { usePageTitle } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
 
-import { titleFromDocument } from './documentTitle';
+import { savedCopyOf } from './documentSaver';
 import { EditorActions } from './EditorActions';
 import { rememberProject } from './lastProject';
 import type { Recovery } from './openForEditing';
@@ -37,50 +37,43 @@ function useSaveShortcut(saveNow: () => void) {
 }
 
 interface OpenedEditorProps {
+  /** Whose copies of unsaved text this editor keeps and may bring back. */
+  userId: string;
   opened: OpenedDocument;
   /** Text this browser kept from an earlier visit, which has been dealt with by the time the article is shown. */
   recovery: Recovery;
 }
 
 /** An article that has been opened: the page around the editor, and everything that keeps it saved. */
-export function OpenedEditor({ opened, recovery: found }: OpenedEditorProps) {
+export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorProps) {
   const { project } = opened;
   const editor = useRef<EditorHandle>(null);
-  const [title, setTitle] = useState(project.title);
-  const [renamedByHand, setRenamedByHand] = useState(false);
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false });
   // The text that was brought back is what the editor starts with; the server's copy stays the saved one.
-  const shown = found.kind === 'brought-back' ? found.document : opened.document;
-  const saving = useDocumentSaving(
-    project.id,
-    { document: opened.document, etag: opened.etag, revision: opened.revision.ordinal },
-    { recovered: found.kind === 'brought-back' ? found.document : undefined },
-  );
-  const { recovery, openMine, discard } = useRecoveredChanges(found, opened, editor, saving);
+  const brought = found.candidate.kind === 'brought-back' ? found.candidate.backup.document : undefined;
+  const shown = brought ?? opened.document;
+  const saving = useDocumentSaving(userId, project.id, savedCopyOf(opened), { recovered: brought });
+  const { recovery, openCopy, discard, deleteCopy, dismiss } = useRecoveredChanges(found, opened, editor, saving);
 
-  // The server takes an unnamed project's title from the first heading when it saves; this follows it without asking again.
-  const saved = saving.savedDocument;
-  const shownTitle = renamedByHand || saved === null ? title : titleFromDocument(saved, title);
-  usePageTitle(shownTitle);
+  // The server decides the title, and says it with every answer.
+  usePageTitle(saving.title);
 
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
 
-  const rename = async (next: string) => {
-    setTitle((await renameProject(project.id, next)).title);
-    setRenamedByHand(true);
-  };
+  const rename = async (next: string) => saving.retitle((await renameProject(project.id, next)).title);
 
   const loadNewer = async () => {
     const newer = await openDocument(project.id);
     editor.current?.setDocument(asDocument(newer.document));
-    saving.adopt({ document: newer.document, etag: newer.etag, revision: newer.revision.ordinal });
-    setTitle(newer.project.title);
+    saving.adopt(savedCopyOf(newer));
+    // The text that was brought back is gone from the editor, so there is nothing left to give up.
+    dismiss();
   };
 
   return (
     <WorkspaceLayout
-      project={{ id: project.id, title: <ProjectTitle title={shownTitle} onRename={rename} /> }}
+      project={{ id: project.id, title: <ProjectTitle title={saving.title} onRename={rename} /> }}
       actions={
         <EditorActions
           projectId={project.id}
@@ -93,9 +86,13 @@ export function OpenedEditor({ opened, recovery: found }: OpenedEditorProps) {
       }
       rail={<SourcesRail />}
     >
-      {recovery.kind === 'none' ? null : (
-        <RecoveredChanges recovery={recovery} onOpenMine={openMine} onDiscard={discard} />
-      )}
+      <RecoveredChanges
+        candidate={recovery.candidate}
+        older={recovery.older}
+        onOpen={openCopy}
+        onDiscard={discard}
+        onDeleteCopy={deleteCopy}
+      />
       <SaveProblems saving={saving} onLoadNewer={loadNewer} />
       <EditorErrorBoundary document={asDocument(shown)}>
         <Editor

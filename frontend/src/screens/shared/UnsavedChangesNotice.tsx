@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { buildPath } from '@/app/router';
+import { useSession } from '@/app/session';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 
@@ -8,11 +9,13 @@ import { hasBackup } from '../editor/localBackup';
 
 /**
  * For the screens that show the article as the server has it: this browser
- * holds text that is not there, and the editor is where it is dealt with.
+ * holds text of the signed-in person's that is not there, and the editor is
+ * where it is dealt with.
  */
 export function UnsavedChangesNotice({ projectId }: { projectId: string }) {
   // Looked at once, when the screen loads; the editor is the only place that changes it.
-  const [kept] = useState(() => hasBackup(projectId));
+  const { user } = useSession();
+  const [kept] = useState(() => user !== null && hasBackup(user.id, projectId));
   if (!kept) return null;
 
   return (

@@ -35,11 +35,11 @@ export interface Conflict {
 }
 
 export type SaveOutcome =
-  | { status: 'saved'; etag: string; revision: Revision; savedAt: string }
+  | { status: 'saved'; etag: string; revision: Revision; savedAt: string; project: Project }
   | Conflict;
 
 export type RestoreOutcome =
-  | { status: 'restored'; document: StoredDocument; etag: string; revision: Revision }
+  | { status: 'restored'; document: StoredDocument; etag: string; revision: Revision; project: Project }
   | Conflict;
 
 /** The server's refusal of a save or restore that was based on an out-of-date document. */
@@ -100,7 +100,7 @@ export async function saveDocument(projectId: string, save: DocumentSave): Promi
   const conflict = conflictFrom(result);
   if (conflict) return conflict;
   const saved = unwrap(result);
-  return { status: 'saved', etag: saved.etag, revision: saved.revision, savedAt: saved.saved_at };
+  return { status: 'saved', etag: saved.etag, revision: saved.revision, savedAt: saved.saved_at, project: saved.project };
 }
 
 /** Newest first, without documents. */
@@ -146,7 +146,13 @@ export async function restoreRevision(
   const conflict = conflictFrom(result);
   if (conflict) return conflict;
   const restored = unwrap(result);
-  return { status: 'restored', document: restored.document, etag: restored.etag, revision: restored.revision };
+  return {
+    status: 'restored',
+    document: restored.document,
+    etag: restored.etag,
+    revision: restored.revision,
+    project: restored.project,
+  };
 }
 
 /** What changed from the revision to `against`: another ordinal, or the current one. */
