@@ -29,13 +29,26 @@ npm --prefix frontend run dev
 | Types (backend) | `uv run mypy` |
 | Tests (backend), with the 90% coverage gate | `uv run pytest` |
 | No forbidden model access paths | `uv run python scripts/check_no_workarounds.py` |
-| API contract up to date | `uv run groundscribe contracts export && git diff --exit-code contracts/` |
+| API contract up to date | `uv run groundscribe contracts export && git diff --exit-code contracts/openapi.json` |
+| API types up to date | `npm --prefix frontend run contract && git diff --exit-code contracts/api-types.ts` |
 | Types (web) | `npm --prefix frontend run typecheck` |
 | Tests (web) | `npm --prefix frontend test` |
 | Build (web) | `npm --prefix frontend run build` |
+| End to end, in a browser | `npm --prefix e2e run test:e2e` |
+
+| Installed package migrates and serves | `scripts/check_installed_wheel.sh` |
+| Container builds and answers | `docker compose up -d --build`, then open <http://localhost:8000> |
 
 CI (`.github/workflows/ci.yml`) runs all of them on every push and pull
 request.
+
+To run the application the way an installation does, in one process and from
+the built web app, see [installation.md](installation.md):
+
+```sh
+npm --prefix frontend run build
+uv run groundscribe serve
+```
 
 ## Backend tests
 
@@ -80,15 +93,86 @@ fails the suite.
 
 ## Web app
 
-- Add a screen by registering a route in `frontend/src/app/routes.tsx`.
+- Add a screen under `frontend/src/screens/` and register it in
+  `frontend/src/app/routes.tsx`, wrapped in `guarded(...)` with who may open
+  it: `user`, `admin`, `guest`, `first-run` or `anyone`.
 - Use the primitives in `frontend/src/ui/`; do not introduce colour literals
   or direct `fetch` calls (guard tests fail on both).
 - `/_ui` (development only) shows every primitive and highlight style in one
   page.
 
+### Calling the API
+
+The web app's types are generated from the contract:
+
+```sh
+uv run groundscribe contracts export   # backend routes -> contracts/openapi.json
+npm --prefix frontend run contract     # openapi.json   -> contracts/api-types.ts
+```
+
+Both files are kept under version control; a test and CI fail when
+`api-types.ts` is not what the contract generates.
+
+Screens never build a request themselves. Each area has a small module of
+typed functions in `frontend/src/api/` (`auth.ts`, `admin.ts`, `jobs.ts`), all
+on the one client in `client.ts`. To call a new route, regenerate the types and
+add a function beside its neighbours:
+
+```ts
+export async function listSessions(): Promise<Session[]> {
+  return unwrap(await api.GET('/auth/sessions'));
+}
+```
+
+A failure is thrown as an `ApiError` with the HTTP `status`, the server's
+`detail` as a sentence, the `field` a validation error names, and `retryAfter`
+seconds when the server sent `Retry-After`. The client itself sends the CSRF
+header, reports a 401 to the session (which returns the person to sign-in),
+and repeats a GET once when the server answers 503.
+
+### Forms
+
+`screens/shared/useForm.ts` holds what every form here does: check on submit,
+show each problem beside its field, move focus to the first one, keep what was
+typed, and disable the button while sending. A server refusal goes beside the
+field it concerns (`place`) or, when it concerns none, above the button.
+
+### Web tests
+
+Screen tests render the whole application at an address against
+`fakeBackend` (`frontend/src/test/`), which replaces `fetch` only, so the real
+client, session and router run:
+
+```ts
+backendFor(WRITER, { '/auth/sessions': [/* ... */] });
+openApp('/settings/sessions');
+```
+
+## End-to-end tests
+
+`e2e/tests/` holds Playwright specs that drive the real application in
+headless Chromium.
+
+```sh
+npm --prefix e2e install
+npx --prefix e2e playwright install chromium
+npm --prefix e2e run test:e2e
+```
+
+The Playwright configuration starts everything itself through
+`e2e/start-stack.sh`: it migrates a new SQLite database in a temporary
+directory and runs the API on port 8041 and the web app on port 5185, so a run
+never touches your development data or servers. Both ports must be free.
+The temporary directory is removed when the run ends.
+
+After a failure, `npx --prefix e2e playwright show-report e2e/playwright-report`
+opens the report, with a trace of each failed test. `e2e/start-stack.sh` can
+also be run by hand to look at a fresh installation at
+<http://127.0.0.1:5185>.
+
 ## Seeing it in a browser from the command line
 
-`e2e/` holds Playwright with headless Chromium.
+`e2e/shot.mjs` takes a screenshot of any page with the same headless Chromium.
 
 ```sh
 npm --prefix e2e install

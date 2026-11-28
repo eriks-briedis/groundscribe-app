@@ -46,6 +46,25 @@ def test_a_link_token_in_a_requested_path_is_not_logged(access_logger: logging.L
         assert line.endswith("200")
 
 
+def test_the_token_in_the_page_a_link_opens_is_not_logged_either(
+    access_logger: logging.Logger,
+) -> None:
+    hide_setup_tokens()
+
+    for path in (f"/setup/{TOKEN}", f"/api/setup/tokens/{TOKEN}"):
+        assert TOKEN not in _logged(access_logger, "GET", path)
+    assert "/setup/[REDACTED]" in _logged(access_logger, "GET", f"/setup/{TOKEN}")
+
+
+@pytest.mark.parametrize("path", ["/setup", "/setup/admin", "/api/setup/admin", "/setup/tokens"])
+def test_setup_paths_that_carry_no_token_are_logged_whole(
+    access_logger: logging.Logger, path: str
+) -> None:
+    hide_setup_tokens()
+
+    assert f'"POST {path} HTTP/1.1"' in _logged(access_logger, "POST", path)
+
+
 def test_other_paths_are_logged_as_they_were_requested(access_logger: logging.Logger) -> None:
     hide_setup_tokens()
 

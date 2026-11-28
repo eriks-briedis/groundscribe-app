@@ -1,0 +1,26 @@
+# GroundScribe in one container: the API, the web app and the background
+# worker. Start it with `docker compose up -d` and open http://localhost:8000.
+# Nothing needs to be set; docs/installation.md lists what can be.
+services:
+  groundscribe:
+    build: .
+    image: groundscribe
+    restart: unless-stopped
+    ports:
+      # Reachable from this machine only. To expose it to other machines, drop
+      # the address ("8000:8000"), ideally behind a reverse proxy that adds
+      # HTTPS: see "Behind HTTPS" in docs/installation.md first.
+      # GROUNDSCRIBE_PORT picks another port on the host if 8000 is taken.
+      - "127.0.0.1:${GROUNDSCRIBE_PORT:-8000}:8000"
+    volumes:
+      # The database, stored content and encryption keys. Back up all of it.
+      - groundscribe-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  groundscribe-data:

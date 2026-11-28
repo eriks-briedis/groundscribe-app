@@ -13,9 +13,11 @@ Source links and automated checks help you inspect a draft. They are not a
 guarantee that it is true.
 
 > **Status: under construction.** The foundations are in place (storage,
-> background jobs, model clients, the web app shell), and so are accounts:
-> first-run setup, sign-in, sessions, administrator-managed accounts and
-> per-user ownership. The remaining product features in
+> background jobs, model clients, the web app shell), and accounts and sign-in
+> work in the web app: first-run setup, sign-in and sign-out, one-time setup and
+> reset links, changing a password, a person's own sessions, and
+> administrator-managed accounts, with per-user ownership enforced on the
+> server. The remaining product features in
 > [`app-description.md`](app-description.md) are being built in order. This
 > file is updated as each one lands.
 
@@ -30,30 +32,48 @@ guarantee that it is true.
 - **Honest about uncertainty.** A finding says "not supported by the supplied
   sources", never "false".
 
-## Run it for development
+## Quick start
 
-Requirements: [uv](https://docs.astral.sh/uv/), Python 3.12, Node 22.
+With Docker:
+
+```sh
+git clone <repository-url> groundscribe
+cd groundscribe
+docker compose up -d
+```
+
+Without Docker ([uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22):
+
+```sh
+uv sync
+npm --prefix frontend ci && npm --prefix frontend run build
+uv run groundscribe serve
+```
+
+Then open <http://localhost:8000> and create the administrator account. There
+is no default account or password.
+
+One process serves the web app, the API and the background jobs. Data is kept
+in one place: the `groundscribe-data` volume with Docker, `var/` in the
+checkout without. Nothing has to be configured; the
+[installation guide](docs/installation.md) covers backup, upgrades, HTTPS,
+PostgreSQL and every setting.
+
+## Development
 
 ```sh
 uv sync
 scripts/dev.sh
 ```
 
-This migrates the database, then starts the API, the background worker and the
-web app. Open <http://127.0.0.1:5173>. Data is kept in `var/` inside the
-checkout. There is no default account: the first visit asks you to create the
-administrator.
-
-Ports and bind address are set by environment variables:
-
-```sh
-API_PORT=8010 WEB_PORT=5183 scripts/dev.sh
-```
-
-Other settings are optional and described in [`.env.example`](.env.example).
+This migrates the database, then starts the API with reload, the background
+worker and the web app's development server. Open <http://127.0.0.1:5173>.
+`API_PORT`, `WEB_PORT` and `HOST` change where it listens. See
+[Development](docs/development.md).
 
 ## Documentation
 
+- [Installation](docs/installation.md): running it, backup, upgrades, HTTPS, PostgreSQL, settings.
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
@@ -65,6 +85,7 @@ Other settings are optional and described in [`.env.example`](.env.example).
 | Path | Contents |
 |---|---|
 | `backend/src/groundscribe/` | API, background worker, storage, model clients |
+| `Dockerfile`, `compose.yaml` | The container image and how to run it |
 | `backend/alembic/` | Database migrations |
 | `backend/tests/` | Backend tests |
 | `frontend/` | Web application (React, TypeScript) |
@@ -72,4 +93,4 @@ Other settings are optional and described in [`.env.example`](.env.example).
 | `contracts/` | The API contract generated from the backend |
 | `design/` | Screen mock-ups, light and dark |
 | `e2e/` | Headless-browser driver and end-to-end tests |
-| `scripts/` | Development and repository checks |
+| `scripts/` | Development script and repository checks |

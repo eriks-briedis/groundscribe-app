@@ -31,7 +31,7 @@ from sqlalchemy.exc import OperationalError
 
 from groundscribe.accounts import errors as account_errors
 from groundscribe.api.csrf import csrf_refusal, ensure_csrf_cookie
-from groundscribe.api.http import HttpSettings
+from groundscribe.api.http import HttpSettings, route_path
 from groundscribe.api.routes import admin, auth, jobs, setup
 from groundscribe.app.runtime import Runtime
 
@@ -151,7 +151,7 @@ async def _guard(request: Request, call_next: Callable[[Request], Awaitable[Resp
     whatever else is wrong with its request.
     """
     check: AccessCheck | None = request.app.state.access_check
-    if check is not None and not is_public(request.url.path):
+    if check is not None and not is_public(route_path(request)):
         refusal = await check(request)
         if refusal is not None:
             return refusal

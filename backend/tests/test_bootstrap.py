@@ -14,9 +14,11 @@ from groundscribe.api import asgi
 from groundscribe.api.http import SECURE_COOKIES_ENV
 from groundscribe.app import bootstrap
 from groundscribe.db import Base
+from groundscribe.jobs.enums import JobStatus
+from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.generation import StructuredGenerator
-from groundscribe.paths import PROMPTS_ROOT_ENV, prompts_root, repo_root
+from groundscribe.paths import DATA_DIR_ENV, WEB_ROOT_ENV, repo_root
 from groundscribe.provenance.recorder import ProvenanceRecorder
 from groundscribe.provenance.redaction import Redactor
 
@@ -39,11 +41,42 @@ def installation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
 
 
 def test_the_defaults_live_under_var_in_the_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(bootstrap.DATABASE_URL_ENV, raising=False)
+    for name in (
+        DATA_DIR_ENV,
+        bootstrap.DATABASE_URL_ENV,
+        bootstrap.BLOB_ROOT_ENV,
+        bootstrap.KEY_ROOT_ENV,
+    ):
+        monkeypatch.delenv(name, raising=False)
 
-    assert bootstrap.DEFAULT_DATABASE_URL == "sqlite+pysqlite:///var/groundscribe.db"
-    assert (bootstrap.DEFAULT_BLOB_ROOT, bootstrap.DEFAULT_KEY_ROOT) == ("var/blobs", "var/keys")
     assert bootstrap.database_url() == f"sqlite+pysqlite:///{repo_root() / 'var/groundscribe.db'}"
+    assert bootstrap.blob_root() == repo_root() / "var" / "blobs"
+    assert bootstrap.key_root() == repo_root() / "var" / "keys"
+
+
+def test_the_data_directory_holds_the_database_the_blobs_and_the_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (bootstrap.DATABASE_URL_ENV, bootstrap.BLOB_ROOT_ENV, bootstrap.KEY_ROOT_ENV):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path))
+
+    assert bootstrap.database_url() == f"sqlite+pysqlite:///{tmp_path / 'groundscribe.db'}"
+    assert bootstrap.blob_root() == tmp_path / "blobs"
+    assert bootstrap.key_root() == tmp_path / "keys"
+
+
+def test_each_location_can_still_be_set_on_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path / "data"))
+    monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, "postgresql+psycopg://app@db.example.com/app")
+    monkeypatch.setenv(bootstrap.BLOB_ROOT_ENV, str(tmp_path / "elsewhere"))
+    monkeypatch.setenv(bootstrap.KEY_ROOT_ENV, "var/other-keys")
+
+    assert bootstrap.database_url() == "postgresql+psycopg://app@db.example.com/app"
+    assert bootstrap.blob_root() == tmp_path / "elsewhere"
+    assert bootstrap.key_root() == repo_root() / "var" / "other-keys"
 
 
 @pytest.mark.parametrize(
@@ -62,7 +95,16 @@ def test_an_absolute_or_non_file_url_is_used_as_given(
     assert bootstrap.database_url() == url
 
 
+def test_a_relative_sqlite_file_is_anchored_to_the_checkout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, "sqlite+pysqlite:///var/other.db")
+
+    assert bootstrap.database_url() == f"sqlite+pysqlite:///{repo_root() / 'var/other.db'}"
+
+
 def test_a_blank_setting_is_treated_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(DATA_DIR_ENV, raising=False)
     monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, "   ")
     assert bootstrap.database_url().endswith("var/groundscribe.db")
 
@@ -123,12 +165,6 @@ def test_the_runtime_builds_a_recorder_and_a_generator(installation: Path) -> No
     assert isinstance(runtime.generator(), StructuredGenerator)
 
 
-def test_the_prompts_root_can_be_moved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert prompts_root() == repo_root() / "prompts"
-    monkeypatch.setenv(PROMPTS_ROOT_ENV, str(tmp_path))
-    assert prompts_root() == tmp_path
-
-
 def test_the_served_app_answers_health(installation: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(asgi, "load_env_file", lambda: {})
     monkeypatch.setattr(asgi, "configure_logging", lambda: None)
@@ -168,3 +204,45 @@ def test_the_runtime_takes_its_account_lifetimes_from_the_environment(
     assert runtime.passwords.verify(
         runtime.passwords.hash("correct horse battery"), "correct horse battery"
     )
+
+
+def test_the_served_site_puts_the_api_under_a_prefix_beside_the_web_app(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asgi, "load_env_file", lambda: {})
+    monkeypatch.setattr(asgi, "configure_logging", lambda: None)
+    (installation / "index.html").write_text("<!doctype html>the page", encoding="utf-8")
+    monkeypatch.setenv(WEB_ROOT_ENV, str(installation))
+    Base.metadata.create_all(bootstrap.build_runtime().engine)
+
+    client = TestClient(asgi.served_site())
+
+    assert client.get("/projects").text == "<!doctype html>the page"
+    assert client.get("/api/auth/status").json() == {"setup_required": True, "user": None}
+    assert client.get("/api/auth/sessions").status_code == 401
+
+
+def test_the_served_site_runs_a_worker_unless_told_not_to(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asgi, "load_env_file", lambda: {})
+    monkeypatch.setattr(asgi, "configure_logging", lambda: None)
+    Base.metadata.create_all(bootstrap.build_runtime().engine)
+    with bootstrap.build_runtime().transaction() as session:
+        job_id = JobQueue(session).enqueue(kind="unregistered").id
+
+    def status() -> JobStatus:
+        with bootstrap.build_runtime().read_transaction() as session:
+            return session.get_one(Job, job_id).status
+
+    with TestClient(asgi.served_site(with_worker=False)):
+        pass
+    assert status() is JobStatus.PENDING
+
+    with TestClient(asgi.served_site()) as client:
+        while status() is JobStatus.PENDING:
+            client.get("/health")
+    # Claimed by this process's worker, and failed for want of a handler.
+    assert status() is JobStatus.FAILED
+    with bootstrap.build_runtime().read_transaction() as session:
+        assert session.get_one(Job, job_id).claimed_by == asgi.SERVE_WORKER_ID

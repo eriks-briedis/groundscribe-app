@@ -52,6 +52,17 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["backend/src/groundscribe"]
 
+# The migrations and the prompt templates are edited in the checkout and read
+# at run time, so an installed package has to carry them. `groundscribe.paths`
+# looks for these directories first and falls back to the checkout's.
+[tool.hatch.build.targets.wheel.force-include]
+"backend/alembic" = "groundscribe/migrations"
+"prompts" = "groundscribe/prompt_templates"
+
+# Only what the wheel is built from; the default would ship the whole checkout.
+[tool.hatch.build.targets.sdist]
+include = ["/backend/src", "/backend/alembic", "/prompts", "/README.md"]
+
 # ---------------------------------------------------------------------------
 # Ruff — lint + format
 # ---------------------------------------------------------------------------

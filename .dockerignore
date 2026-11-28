@@ -1,0 +1,34 @@
+# Everything the image is not built from. The Dockerfile copies only
+# frontend/, contracts/, backend/src, backend/alembic, prompts/, pyproject.toml
+# and uv.lock.
+.git
+.github
+.venv
+**/node_modules
+**/__pycache__
+**/*.pyc
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Local data and settings
+var
+.env
+.env.*
+*.db
+*.db-*
+
+# Built or generated output
+dist
+frontend/dist
+e2e
+*.zip
+
+# Not needed to run
+design
+docs
+backend/tests
+scripts
+*.md

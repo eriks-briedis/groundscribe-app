@@ -1,12 +1,17 @@
-"""The ``groundscribe`` command: worker, contract export, migrations, account recovery."""
+"""The ``groundscribe`` command: serving, worker, contract export, migrations, account recovery."""
 
 from __future__ import annotations
 
 import json
+import os
+import socket
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
+import uvicorn
 from sqlalchemy import inspect
 from typer.testing import CliRunner
 
@@ -15,13 +20,16 @@ from groundscribe.accounts.enums import Role
 from groundscribe.accounts.models import User
 from groundscribe.accounts.sessions import SessionStore, authenticate
 from groundscribe.accounts.setup_links import redeem_link
+from groundscribe.api import asgi
 from groundscribe.app import bootstrap
+from groundscribe.app.migrate import migration_config
 from groundscribe.cli import app, main
 from groundscribe.db import Base
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
+from groundscribe.paths import DATA_DIR_ENV, WEB_ROOT_ENV, migrations_root
 
 runner = CliRunner()
 
@@ -34,8 +42,12 @@ def installation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pa
     monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, f"sqlite+pysqlite:///{tmp_path / 'app.db'}")
     monkeypatch.setenv(bootstrap.BLOB_ROOT_ENV, str(tmp_path / "blobs"))
     monkeypatch.setenv(bootstrap.KEY_ROOT_ENV, str(tmp_path / "keys"))
-    monkeypatch.setattr(main, "load_env_file", lambda: {})
-    monkeypatch.setattr(main, "configure_logging", lambda: None)
+    monkeypatch.setenv(DATA_DIR_ENV, str(tmp_path))
+    # An empty directory: no web app, whatever the developer's checkout has built.
+    monkeypatch.setenv(WEB_ROOT_ENV, str(tmp_path / "web"))
+    for module in (main, asgi):
+        monkeypatch.setattr(module, "load_env_file", lambda: {})
+        monkeypatch.setattr(module, "configure_logging", lambda: None)
     bootstrap.engine.cache_clear()
     bootstrap.build_runtime.cache_clear()
     try:
@@ -61,6 +73,25 @@ def test_db_upgrade_migrates_the_configured_database() -> None:
     assert result.exit_code == 0, result.output
     tables = set(inspect(bootstrap.engine()).get_table_names())
     assert tables == {*Base.metadata.tables, "alembic_version"}
+
+
+def test_db_upgrade_works_from_any_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    result = runner.invoke(app, ["db", "upgrade"])
+
+    assert result.exit_code == 0, result.output
+    assert "users" in inspect(bootstrap.engine()).get_table_names()
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_migrations_are_found_through_the_package_not_the_working_directory() -> None:
+    assert migration_config().get_main_option("script_location") == str(migrations_root())
+    assert migration_config().config_file_name is None
 
 
 def test_contracts_export_writes_the_contract(tmp_path: Path) -> None:
@@ -112,6 +143,149 @@ def test_the_console_script_entry_point_runs_the_app(monkeypatch: pytest.MonkeyP
         main.run()
 
     assert exit_info.value.code == 0
+
+
+# ---------------------------------------------------------------- serve
+
+
+@dataclass
+class Served:
+    """What ``serve`` handed the server, instead of a server running."""
+
+    configs: list[uvicorn.Config] = field(default_factory=list)
+    sockets: list[list[socket.socket] | None] = field(default_factory=list)
+    with_worker: list[bool] = field(default_factory=list)
+
+    @property
+    def config(self) -> uvicorn.Config:
+        (config,) = self.configs
+        return config
+
+
+@pytest.fixture
+def served(monkeypatch: pytest.MonkeyPatch) -> Iterator[Served]:
+    """Stand in for the server: bind nothing, serve nothing, record what was asked."""
+    seen = Served()
+    listening = socket.socket()
+    build_site = asgi.served_site
+
+    def run(self: uvicorn.Server, sockets: list[socket.socket] | None = None) -> None:
+        seen.configs.append(self.config)
+        seen.sockets.append(sockets)
+
+    def site(*, with_worker: bool = True) -> Any:
+        seen.with_worker.append(with_worker)
+        return build_site(with_worker=with_worker)
+
+    monkeypatch.setattr(uvicorn.Config, "bind_socket", lambda self: listening)
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    monkeypatch.setattr(main, "served_site", site)
+    try:
+        yield seen
+    finally:
+        listening.close()
+
+
+def test_serve_migrates_then_serves_and_says_where(served: Served) -> None:
+    result = runner.invoke(app, ["serve"])
+
+    assert result.exit_code == 0, result.output
+    assert "users" in inspect(bootstrap.engine()).get_table_names()
+    assert (served.config.host, served.config.port) == ("127.0.0.1", 8000)
+    assert served.sockets[0] is not None and len(served.sockets[0]) == 1
+    assert "GroundScribe is running at http://127.0.0.1:8000" in result.output.splitlines()
+    assert served.with_worker == [True]
+
+
+def test_serve_on_first_run_says_the_administrator_is_created_in_the_browser(
+    served: Served,
+) -> None:
+    first = runner.invoke(app, ["serve"])
+    _add_account("admin", role=Role.ADMINISTRATOR, password="admin correct horse")
+    later = runner.invoke(app, ["serve"])
+
+    assert main.FIRST_RUN in first.output.splitlines()
+    assert "administrator account" in main.FIRST_RUN
+    assert main.FIRST_RUN not in later.output
+
+
+def test_serve_says_how_to_build_the_web_app_when_there_is_none(
+    served: Served, tmp_path: Path
+) -> None:
+    without = runner.invoke(app, ["serve"])
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    with_build = runner.invoke(app, ["serve"])
+
+    assert main.BUILD_WEB_APP in without.output.splitlines()
+    assert "npm --prefix frontend ci && npm --prefix frontend run build" in main.BUILD_WEB_APP
+    assert main.BUILD_WEB_APP not in with_build.output
+
+
+def test_serve_listens_where_it_is_told(served: Served) -> None:
+    result = runner.invoke(app, ["serve", "--host", "0.0.0.0", "--port", "8123"])
+
+    assert (served.config.host, served.config.port) == ("0.0.0.0", 8123)
+    # Every interface is not an address a browser can open.
+    assert "GroundScribe is running at http://localhost:8123" in result.output
+
+
+def test_an_ipv6_address_is_bracketed() -> None:
+    assert main._address("::1", 8000) == "http://[::1]:8000"
+    assert main._address("::", 8000) == "http://localhost:8000"
+
+
+def test_serve_leaves_forwarded_headers_to_the_application(served: Served) -> None:
+    runner.invoke(app, ["serve"])
+
+    assert served.config.proxy_headers is False
+    assert served.config.timeout_graceful_shutdown == main.CONNECTION_GRACE_SECONDS
+
+
+def test_serve_without_a_worker_runs_none(served: Served) -> None:
+    result = runner.invoke(app, ["serve", "--no-worker"])
+
+    assert result.exit_code == 0, result.output
+    assert served.with_worker == [False]
+
+
+def test_serve_keeps_everything_under_the_data_directory_it_is_given(
+    served: Served, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (bootstrap.DATABASE_URL_ENV, bootstrap.BLOB_ROOT_ENV, bootstrap.KEY_ROOT_ENV):
+        monkeypatch.delenv(name)
+    bootstrap.engine.cache_clear()
+    bootstrap.build_runtime.cache_clear()
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(app, ["serve", "--data-dir", "chosen"])
+
+    assert result.exit_code == 0, result.output
+    chosen = tmp_path / "chosen"
+    assert os.environ[DATA_DIR_ENV] == str(chosen)
+    assert (chosen / "groundscribe.db").is_file()
+    runtime = bootstrap.build_runtime()
+    runtime.secrets.encrypt("sk-test")
+    runtime.blobs.put(b"bytes")
+    key = chosen / "keys" / "secrets.key"
+    assert key.stat().st_mode & 0o777 == 0o600
+    assert key.parent.stat().st_mode & 0o777 == 0o700
+    assert (chosen / "blobs").is_dir()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
+def test_serve_refuses_a_data_directory_it_cannot_write_to(served: Served, tmp_path: Path) -> None:
+    read_only = tmp_path / "read-only"
+    read_only.mkdir(mode=0o500)
+
+    result = runner.invoke(app, ["serve", "--data-dir", str(read_only)])
+
+    assert result.exit_code == 1
+    assert result.stderr.strip() == (
+        f"The data directory {read_only} is not writable by this user; "
+        f"fix its ownership or choose another with --data-dir or {DATA_DIR_ENV}."
+    )
+    assert served.configs == []
 
 
 # ---------------------------------------------------------------- accounts

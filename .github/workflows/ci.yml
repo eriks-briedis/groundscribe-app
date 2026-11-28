@@ -60,6 +60,52 @@ jobs:
       - name: Scan for forbidden markers
         run: python scripts/check_no_workarounds.py
 
+  package:
+    name: installed package · migrate · serve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      # Builds the wheel, installs it into a fresh environment and runs it from
+      # another directory, where nothing in the checkout can be found by accident.
+      - name: Wheel migrates and serves outside the checkout
+        run: scripts/check_installed_wheel.sh
+
+  container:
+    name: container · build · health
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start
+        run: docker compose up --detach --build
+
+      - name: Wait for health
+        run: |
+          for _ in $(seq 1 60); do
+            curl --silent --fail --output /dev/null http://127.0.0.1:8000/health && exit 0
+            sleep 1
+          done
+          exit 1
+
+      - name: The web app and the API answer
+        run: |
+          curl --silent --fail http://127.0.0.1:8000/ | grep --quiet '<div id="root">'
+          test "$(curl --silent --fail http://127.0.0.1:8000/api/auth/status)" \
+            = '{"setup_required":true,"user":null}'
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+
   frontend:
     name: frontend · types · tests · build
     runs-on: ubuntu-latest
@@ -78,6 +124,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: API types are up to date
+        run: |
+          npm run contract
+          git diff --exit-code ../contracts/api-types.ts
+
       - name: TypeScript (strict)
         run: npm run typecheck
 
@@ -86,3 +137,51 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  e2e:
+    name: end to end · accounts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Sync backend dependencies
+        run: uv sync --frozen
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: Install web app dependencies
+        run: npm --prefix frontend ci
+
+      - name: Install test dependencies
+        run: npm --prefix e2e ci
+
+      - name: Install Chromium
+        run: npx --prefix e2e playwright install --with-deps chromium
+
+      # The Playwright config starts the API and the web app on a fresh database.
+      - name: End-to-end tests
+        run: npm --prefix e2e run test:e2e
+
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

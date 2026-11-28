@@ -6,13 +6,24 @@ browser (React)  ──/api──▶  API (FastAPI)  ──▶  database + conte
       └────────────────────  worker  ──▶  the user's model endpoint
 ```
 
-Three processes share one database and one content store:
+The parts share one database and one content store:
 
 - the **API** serves the web app's requests,
 - the **worker** runs background jobs (anything slow, including every model
   call),
-- the **web app** is a static bundle; in development Vite serves it and
-  proxies `/api` to the API.
+- the **web app** is a static bundle.
+
+**One process by default.** `groundscribe serve` migrates the database and then
+runs all three in a single process: the API mounted under `/api`, the built web
+app everywhere else, and the worker as a task on the server's event loop. This
+is what the container runs.
+
+The parts can also run apart. `groundscribe serve --no-worker` with one or more
+`groundscribe worker run` processes moves the jobs out of the serving process.
+In development `scripts/dev.sh` runs the API with reload, a worker, and Vite,
+which serves the web app and proxies `/api` to the API with the prefix removed.
+The API's own routes therefore have no `/api` prefix in either arrangement, and
+one build of the web app works in both.
 
 This page describes what exists today. It grows as features are added.
 
@@ -32,13 +43,16 @@ All under `backend/src/groundscribe/`.
 | `privacy` | Encryption at rest for stored content and secrets |
 | `observability` | Structured, redacted logging |
 | `api` | HTTP application, dependencies, contract export |
-| `app` | Wiring: builds the runtime the API and worker share |
+| `app` | Wiring: builds the runtime the API and worker share; runs migrations |
+| `paths` | Where files are found: the data directory, and what ships with the code |
 | `cli` | The `groundscribe` command |
 
 ## Database
 
 SQLite by default, PostgreSQL through the `postgres` extra. The schema is
-managed by Alembic migrations in `backend/alembic/`; a test asserts that
+managed by Alembic migrations in `backend/alembic/`, applied by
+`groundscribe serve` on every start and by `groundscribe db upgrade`; a test
+asserts that
 migrating an empty database yields exactly the mapped schema.
 
 SQLite changes a constraint by rebuilding the table, which it refuses to do
@@ -177,17 +191,84 @@ input is never echoed, because the input to these routes includes passwords.
 The OpenAPI document is exported to `contracts/openapi.json` and kept under
 version control; the web app's types are generated from it.
 
+## Serving in one process
+
+`api.site.create_site` wraps the API application without changing it.
+
+- **`/api/...`** is the API application, mounted. Its guard compares paths with
+  the mount prefix removed (`api.http.route_path`), so the public list and the
+  access check behave as they do unmounted. Nothing under `/api` falls through
+  to the web app: an unknown path there is a JSON 401 or 404.
+- **`/health`** answers at the root as well as under `/api`, for healthchecks.
+- **`/assets/...`** are the build's content-hashed files, served with
+  `Cache-Control: immutable`. A missing one is 404.
+- **Any other GET** is a file of the build if one has that name, otherwise
+  `index.html`, so a client-side route survives a reload. The page is served to
+  anyone and is revalidated on each load; it carries a Content-Security-Policy
+  that allows only this origin, `X-Content-Type-Options: nosniff` and
+  `Referrer-Policy: same-origin`. A signed-out visitor gets the page, the page
+  asks the API who is signed in, and the web app sends them to sign-in.
+
+The worker starts with the server and stops with it. On shutdown the job in
+hand is given a few seconds to finish; one that needs longer is handed back to
+the queue and runs again on the next start.
+
+**Files that ship with the application.** The migrations (`backend/alembic`)
+and prompt templates (`prompts`) are edited in the checkout and copied into the
+package when it is built; in the image the web build is copied in beside them.
+`paths` looks inside the package first and falls back to the checkout, so the
+command works from any directory, installed or not.
+
+**The data directory.** The database, the blob root and the key root default to
+`groundscribe.db`, `blobs/` and `keys/` under one directory
+(`GROUNDSCRIBE_DATA_DIR`): `var/` in a checkout, `/data` in the container. Each
+can still be set on its own.
+
 ## Web app
 
 `frontend/src/`:
 
 | Folder | Contents |
 |---|---|
-| `api/` | The only place that talks to the network |
-| `app/` | Router, header, page layouts, theme |
+| `api/` | The only place that talks to the network: one client, and typed functions per area |
+| `app/` | Router, route table and guards, session, header, page layouts, theme |
+| `screens/` | One folder per area (`auth/`, `settings/`, `admin/`), one file per screen |
 | `ui/` | Form controls, dialog, banner, badges, tabs, table, icons |
 | `components/` | Larger shared pieces |
 | `styles/` | Design tokens (`tokens.css`), base styles, prose and highlight styles |
+
+**API client.** `contracts/api-types.ts` is generated from
+`contracts/openapi.json`, and `api/client.ts` builds one typed client on it.
+The client adds the CSRF header to every command, turns a refusal into an
+`ApiError` carrying the server's sentence, repeats a GET once when the server
+answers 503 (a busy database), and tells the session about any 401.
+
+**Session.** `app/session.tsx` asks `GET /auth/status` once, when the
+application starts; the answer says whether first-run setup is still needed
+and who is signed in, and it sets the CSRF cookie. After that the session
+changes in three ways only: a screen reports a sign-in, the header signs out,
+or the client reports a 401. A 401 from any request means the session ended on
+the server (expired, revoked, or the account was disabled), so the person is
+signed out in the browser too. The two exceptions are sign-in itself, where
+401 means a wrong name or password, and sign-out.
+
+**Guards.** Every route in `app/routes.tsx` is wrapped in a guard naming who
+may see it, and `app/guards.tsx` holds the whole decision as one function of
+the session and the address:
+
+| Situation | Result |
+|---|---|
+| No accounts yet | Every address leads to `/setup` |
+| Signed out, protected address | `/sign-in?next=<address>`; signing in returns there |
+| Signed out by choice | `/sign-in`, with no return address |
+| Signed in, at `/sign-in` or `/setup` | `/projects`, or the `next` address |
+| Signed in, not an administrator, at `/admin/*` | The not-found screen |
+| `/setup/<token>` | Open to anyone once an account exists |
+
+`next` is accepted only when it is a path inside the application. The guards
+are a convenience for the person, not the protection: the server checks every
+request, and an administrator-only screen asks for nothing until the guard has
+let it render.
 
 Colours, type and spacing are CSS custom properties taken from the mock-ups in
 `design/`, with a light and a dark set. Fonts are bundled, so the app makes no

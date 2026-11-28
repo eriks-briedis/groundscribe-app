@@ -13,7 +13,7 @@ import os
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from groundscribe.paths import repo_root
+from groundscribe.paths import checkout_root
 
 #: Where the file lives unless a caller says otherwise.
 ENV_FILE = ".env"
@@ -31,13 +31,15 @@ def load_env_file(
     given — a file that could silently replace real configuration would make
     "what is this process actually using?" unanswerable.
 
-    A missing file is not an error: most installations set real environment
-    variables and have no file at all. A malformed *line* is an error, because
-    the alternative is a setting that is quietly not applied.
+    Without ``path`` the file is the checkout's; an installed package has no
+    checkout and reads none. A missing file is not an error: most installations
+    set real environment variables and have no file at all. A malformed *line*
+    is an error, because the alternative is a setting that is quietly not
+    applied.
     """
     target = environ if environ is not None else os.environ
-    source = path if path is not None else repo_root() / ENV_FILE
-    if not source.exists():
+    source = path if path is not None else _default_file()
+    if source is None or not source.exists():
         return {}
 
     values: dict[str, str] = {}
@@ -54,6 +56,11 @@ def load_env_file(
     for key, value in values.items():
         target.setdefault(key, value)
     return values
+
+
+def _default_file() -> Path | None:
+    checkout = checkout_root()
+    return checkout / ENV_FILE if checkout is not None else None
 
 
 def _unquote(value: str) -> str:

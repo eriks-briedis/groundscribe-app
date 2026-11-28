@@ -43,6 +43,21 @@ def http_settings(request: Request) -> HttpSettings:
     return settings
 
 
+def route_path(request: Request) -> str:
+    """The request's path as the application's own routes see it.
+
+    Served under a prefix (``/api`` when one process also serves the web app),
+    the URL carries the prefix and the routes do not. Anything that compares a
+    path with a route must use this, or a public path stops being public the
+    moment the application is mounted.
+    """
+    path: str = request.scope["path"]
+    prefix: str = request.scope.get("root_path", "")
+    if prefix and path.startswith(f"{prefix}/"):
+        return path[len(prefix) :]
+    return path
+
+
 def _forwarded(request: Request, header: str) -> str | None:
     if not http_settings(request).trust_proxy:
         return None
@@ -80,5 +95,6 @@ __all__ = [
     "http_settings",
     "is_https",
     "request_host",
+    "route_path",
     "wants_secure_cookies",
 ]

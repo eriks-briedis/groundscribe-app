@@ -21,7 +21,7 @@ from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
 from groundscribe.jobs.worker import JobHandler
-from groundscribe.paths import repo_root
+from groundscribe.paths import BLOBS_DIRNAME, DATABASE_FILENAME, KEYS_DIRNAME, data_dir, local_path
 from groundscribe.privacy.encryption import (
     BLOBS_KEY_NAME,
     SECRETS_KEY_NAME,
@@ -32,17 +32,15 @@ from groundscribe.privacy.encryption import (
 from groundscribe.prompts import PromptStore, prompts_root
 from groundscribe.storage.blob_store import BlobStorage, BlobStore
 
-#: Where the database lives.
+#: Where the database lives, if not in the data directory.
 DATABASE_URL_ENV = "GROUNDSCRIBE_DATABASE_URL"
-DEFAULT_DATABASE_URL = "sqlite+pysqlite:///var/groundscribe.db"
 
-#: Where content-addressed artefact bytes are written.
+#: Where content-addressed artefact bytes are written, if not in the data directory.
 BLOB_ROOT_ENV = "GROUNDSCRIBE_BLOB_ROOT"
-DEFAULT_BLOB_ROOT = "var/blobs"
 
-#: Where encryption keys live: beside the data they protect, never inside it.
+#: Where encryption keys live, if not in the data directory: beside the data
+#: they protect, never inside it.
 KEY_ROOT_ENV = "GROUNDSCRIBE_KEY_ROOT"
-DEFAULT_KEY_ROOT = "var/keys"
 
 #: Set to turn on encryption at rest for stored artefact content.
 #:
@@ -53,29 +51,41 @@ ENCRYPT_BLOBS_ENV = "GROUNDSCRIBE_ENCRYPT_BLOBS"
 _SQLITE_FILE_PREFIX = "sqlite+pysqlite:///"
 
 
-def _setting(name: str, default: str) -> str:
+def _setting(name: str) -> str | None:
     """An environment setting, with whitespace treated as unset."""
-    return os.environ.get(name, "").strip() or default
+    return os.environ.get(name, "").strip() or None
 
 
-def _local_path(value: str) -> Path:
-    """A configured path; a relative one is relative to the checkout."""
-    path = Path(value)
-    return path if path.is_absolute() else repo_root() / path
+def _root(name: str, dirname: str) -> Path:
+    """A storage root: where its own setting says, else inside the data directory."""
+    configured = _setting(name)
+    return local_path(configured) if configured else data_dir() / dirname
 
 
 def database_url() -> str:
-    """The database this installation uses.
+    """The database this installation uses: a SQLite file in the data directory by default.
 
     A relative SQLite file is anchored to the checkout rather than to wherever
     the process was started, so the API, the worker and a migration all open the
     same file.
     """
-    url = _setting(DATABASE_URL_ENV, DEFAULT_DATABASE_URL)
+    url = _setting(DATABASE_URL_ENV)
+    if url is None:
+        return f"{_SQLITE_FILE_PREFIX}{data_dir() / DATABASE_FILENAME}"
     location = url.removeprefix(_SQLITE_FILE_PREFIX)
     if location == url or not location or location.startswith(("/", ":memory:")):
         return url
-    return f"{_SQLITE_FILE_PREFIX}{_local_path(location)}"
+    return f"{_SQLITE_FILE_PREFIX}{local_path(location)}"
+
+
+def blob_root() -> Path:
+    """Where stored content is written."""
+    return _root(BLOB_ROOT_ENV, BLOBS_DIRNAME)
+
+
+def key_root() -> Path:
+    """Where encryption keys are kept."""
+    return _root(KEY_ROOT_ENV, KEYS_DIRNAME)
 
 
 @lru_cache(maxsize=1)
@@ -95,13 +105,12 @@ def blob_storage(blob_root: Path, key_root: Path) -> BlobStorage:
 @lru_cache(maxsize=1)
 def build_runtime() -> Runtime:
     """The application's collaborators, against the local installation."""
-    key_root = _local_path(_setting(KEY_ROOT_ENV, DEFAULT_KEY_ROOT))
-    blob_root = _local_path(_setting(BLOB_ROOT_ENV, DEFAULT_BLOB_ROOT))
+    keys = key_root()
     return Runtime(
         engine=engine(),
-        blobs=blob_storage(blob_root, key_root),
+        blobs=blob_storage(blob_root(), keys),
         prompts=PromptStore(prompts_root()),
-        secrets=SecretBox(KeyFileStore(key_root, name=SECRETS_KEY_NAME)),
+        secrets=SecretBox(KeyFileStore(keys, name=SECRETS_KEY_NAME)),
         clock=utc_now,
         passwords=Passwords(),
         account_settings=AccountSettings.from_env(),
@@ -118,14 +127,13 @@ JOB_HANDLERS: dict[str, JobHandler] = {}
 __all__ = [
     "BLOB_ROOT_ENV",
     "DATABASE_URL_ENV",
-    "DEFAULT_BLOB_ROOT",
-    "DEFAULT_DATABASE_URL",
-    "DEFAULT_KEY_ROOT",
     "ENCRYPT_BLOBS_ENV",
     "JOB_HANDLERS",
     "KEY_ROOT_ENV",
+    "blob_root",
     "blob_storage",
     "build_runtime",
     "database_url",
     "engine",
+    "key_root",
 ]

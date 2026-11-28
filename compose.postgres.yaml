@@ -1,0 +1,32 @@
+# Optional: keep the database in PostgreSQL instead of a SQLite file.
+#
+#   docker compose -f compose.yaml -f compose.postgres.yaml up -d
+#
+# Set POSTGRES_PASSWORD in the environment or in a .env file beside this one
+# before the first start; `change-me` is a placeholder, not a password. Stored
+# content and encryption keys stay in the groundscribe-data volume.
+services:
+  groundscribe:
+    environment:
+      GROUNDSCRIBE_DATABASE_URL: "postgresql+psycopg://groundscribe:${POSTGRES_PASSWORD:-change-me}@postgres:5432/groundscribe"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: groundscribe
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change-me}"
+      POSTGRES_DB: groundscribe
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username groundscribe --dbname groundscribe"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:

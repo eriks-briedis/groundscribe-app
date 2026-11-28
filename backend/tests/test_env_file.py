@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from groundscribe.config import load_env_file
+from groundscribe import config
+from groundscribe.config import ENV_FILE, load_env_file
 
 
 def test_it_reads_the_pairs_a_person_would_write(tmp_path: Path) -> None:
@@ -65,3 +66,22 @@ def test_a_line_that_is_not_a_pair_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="line 1"):
         load_env_file(path, environ={})
+
+
+def test_without_a_path_the_checkouts_file_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ENV_FILE).write_text("FROM_THE_CHECKOUT=yes\n", encoding="utf-8")
+    monkeypatch.setattr(config, "checkout_root", lambda: tmp_path)
+
+    assert load_env_file(environ={}) == {"FROM_THE_CHECKOUT": "yes"}
+
+
+def test_an_installed_package_reads_no_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ENV_FILE).write_text("FROM_THE_WORKING_DIRECTORY=yes\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config, "checkout_root", lambda: None)
+
+    assert load_env_file(environ={}) == {}
