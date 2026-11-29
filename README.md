@@ -1,65 +1,67 @@
 # GroundScribe
 
-A writing editor for technical articles that keeps each factual claim next to
-the source passage it came from, and tells you when the material you supplied
-does not support it.
+GroundScribe is a self-hosted writing editor for people who write articles
+from source material: notes, reports, result files, an earlier draft. You load
+the documents into a project and either write, or tell a model what the
+article should say and get a first draft. You then change it yourself, or
+select a passage and leave a comment for the model to answer with a proposed
+edit. Factual sentences are
+linked to the passages of your sources that bear on them and checked against
+them, so you can see which statements your material does not support.
 
-You load the documents for an article, tell the model what you want drafted,
-and then iterate: edit the text yourself, or select a passage and leave a
-comment for the model to rewrite it. Throughout, claims stay linked to their
-sources so you can inspect the evidence.
+You bring your own model: any OpenAI-compatible endpoint, the Anthropic
+Messages API, or Ollama. Several people can share one installation, and each
+person's projects, sources and model key are private to their account.
 
-Source links and automated checks help you inspect a draft. They are not a
-guarantee that it is true.
+A link to a source and an automated check help you inspect a draft. They are
+not a guarantee that it is true.
 
-> **Status: under construction.** The paragraphs above describe where the
-> project is going, not what it does today. What exists now:
->
-> - **Accounts and sign-in**, in the web app: first-run setup, sign-in and
->   sign-out, one-time setup and reset links, changing a password, a person's
->   own sessions, and administrator-managed accounts, with per-user ownership
->   enforced on the server.
-> - **Projects**, in the web app: create, list, rename and delete.
-> - **The editor**, with autosave, version history (name, compare, restore)
->   and Markdown export.
-> - **Sources**, at the API level: upload, text extraction and search. Their
->   screen is being built.
-> - **Claim records and claim checking**, at the API level: marked sentences
->   become claims with linked evidence, states and a history, kept right as text
->   and sources change, and a background check finds factual assertions and
->   judges each against the sources with the writer's own model. Its editor
->   integration is being built.
-> - **Drafting from pointers**, at the API level: the writer's pointers, notes,
->   reader and voice, with their sources when there are any, become a first
->   draft in Markdown written by the writer's own model and streamed as it is
->   written. The server never changes the article: the web app inserts the
->   Markdown into the editor, and its screen is being built.
-> - **Comments and proposed edits**, at the API level: a comment on selected
->   text becomes an instruction the writer's model answers with an edit, checked
->   against the article and stored as a proposal the writer accepts or rejects.
->   The server never changes the article: the web app applies an accepted edit,
->   and its screen is being built.
-> - **Model clients and the connection test** exist in the code, but a model
->   cannot be configured from the application yet.
->
-> Planned, and not usable yet: configuring a model, claim checking in the
-> editor and comments for the model in the editor. This file is updated as each feature
-> lands.
+## What it does
 
-## Principles
+- **Accounts.** The first person to open it creates the administrator, who
+  adds the others with one-time setup links. No email is sent and there is no
+  default password. Administrators manage accounts, not content.
+- **Projects.** One article each, private to its owner, with autosave, named
+  versions, comparison and restore.
+- **Sources.** Markdown, text, CSV, PDF and Word files, or pasted text. The
+  original is kept unchanged, and each passage remembers its line, page, row
+  or paragraph. No model is involved in reading a source.
+- **Drafting.** A short brief (pointers, your own reactions, reader, length,
+  voice) and the sources you choose become a first draft, with or without
+  sources. Where the material is silent the draft says `[TODO: ...]` instead of
+  inventing a fact.
+- **Claim checking.** A model finds the factual sentences, and each is judged
+  against the passages of your sources. Every claim is one of six states, such
+  as evidence-linked, potentially unsupported or contradicted. You can attach
+  evidence yourself, recheck, or keep a sentence as written and say why.
+- **Comments and proposed edits.** Select text, say what should change, and the
+  model proposes a replacement shown inline. You accept, reject or retry each
+  one, or all at once, and can undo an accepted edit.
+- **Export.** Markdown, to download or copy, optionally with a footnote naming
+  the source of each evidence-linked claim.
+- **Your own infrastructure.** One process serves the web app, the API and the
+  background jobs. SQLite by default, PostgreSQL if you prefer. Docker Compose
+  is included.
 
-- **The editor is the product.** Writing, saving, version history and export
-  never need a model, a score or an approval.
-- **Bring your own model.** Each user configures their own endpoint and key.
-  There is no bundled provider and no fallback to another one.
-- **Private by default.** Each user's projects, sources and model credentials
-  are their own. Administrators manage accounts, not content.
-- **Honest about uncertainty.** A finding says "not supported by the supplied
-  sources", never "false".
+Writing, saving, versions and export never need a model. Drafting, requested
+edits and claim checking use the connection each user saves in Settings, and
+never any other.
+
+## Screenshots
+
+![The sources of a project, with the text of one open beside the list](docs/images/sources.png)
+
+![The draft brief: what to say, your own reactions, reader, length and voice, with the sources to draw on](docs/images/draft-brief.png)
+
+![Factual sentences marked by state in the article, with the supporting source passage quoted beside the selected one](docs/images/claims-evidence.png)
+
+![Three proposed edits shown inline in the article and in the Comments panel, ready to accept or reject](docs/images/review-edits.png)
 
 ## Quick start
 
-With Docker:
+### With Docker
+
+Requires Docker with the Compose plugin.
 
 ```sh
 git clone <repository-url> groundscribe
@@ -67,64 +69,114 @@ cd groundscribe
 docker compose up -d
 ```
 
-Without Docker ([uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22):
+The first start builds the image, which takes a few minutes. Open
+<http://localhost:8000>. If port 8000 is taken, start it with
+`GROUNDSCRIBE_PORT=8080 docker compose up -d` and open that port instead.
+
+### Without Docker
+
+Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22 or newer.
 
 ```sh
+git clone <repository-url> groundscribe
+cd groundscribe
 uv sync
-npm --prefix frontend ci && npm --prefix frontend run build
+npm --prefix frontend ci
+npm --prefix frontend run build
 uv run groundscribe serve
 ```
 
-Then open <http://localhost:8000> and create the administrator account. There
-is no default account or password.
+Open <http://127.0.0.1:8000>. `--port` and `--data-dir` change the port and
+where data is kept (`var/` in the checkout by default).
 
-One process serves the web app, the API and the background jobs. Data is kept
-in one place: the `groundscribe-data` volume with Docker, `var/` in the
-checkout without. Nothing has to be configured; the
-[installation guide](docs/installation.md) covers backup, upgrades, HTTPS,
-PostgreSQL and every setting.
+By default only the machine it runs on can reach it. To open it from other
+devices, see [From other devices](docs/installation.md#5-from-other-devices-local-network-and-tailscale).
+
+## First run
+
+1. **Create the administrator.** The first page asks for a name, a sign-in name
+   and a password of at least 12 characters. You are signed in at once.
+2. **Add a model connection.** Settings, Model connection: choose the API type,
+   enter the base URL, key and model name, press Test connection, then Save. You
+   can skip this to write, add sources and export first.
+3. **Create a project.** Projects, New project. You can also drop files on the
+   Projects page to start one with them.
+4. **Add sources.** Choose files, drop them, or paste text. Reading takes
+   seconds and you can start writing meanwhile.
+5. **Draft or write.** Press Draft in the editor, fill in the brief and Generate
+   draft. Or just write in the editor.
+6. **Check claims.** Press Check now in the left panel. Select a highlighted
+   sentence to see the evidence, attach a passage, or resolve it.
+7. **Comment and fix.** Select text, Comment on selection, say what should
+   change, then Fix this or Fix all pending. Accept or reject each proposal.
+8. **Export.** Export, then Download .md.
+
+[The user guide](docs/guide.md) covers each step, what is sent to the model at
+each one, and what is never sent. To add other people, an administrator uses
+Accounts and passes each person their setup link.
+
+## Configuration
+
+Nothing needs to be set to start. The usual settings, all optional:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `GROUNDSCRIBE_PORT` | `8000` | Docker Compose: the port published on the host. |
+| `GROUNDSCRIBE_BIND` | `127.0.0.1` | Docker Compose: the host address it is published on. `0.0.0.0` opens it to other devices. |
+| `GROUNDSCRIBE_DATA_DIR` | `var/` (checkout), `/data` (container) | Where the database, stored content and keys live. |
+| `GROUNDSCRIBE_DATABASE_URL` | SQLite file in the data directory | Use PostgreSQL instead. |
+| `GROUNDSCRIBE_ENCRYPT_BLOBS` | off | Encrypt stored content at rest. Turn it on before first use. |
+| `GROUNDSCRIBE_TRUST_PROXY` | off | Believe the `X-Forwarded-*` headers of a reverse proxy. |
+| `GROUNDSCRIBE_MODEL_ENDPOINTS` | `any` | `public` refuses model addresses on a private network. |
+| `GROUNDSCRIBE_WORKER_JOBS` | `4` | How many background jobs one worker runs at once. |
+
+In a checkout, settings can also go in a `.env` file (copy
+[`.env.example`](.env.example)). [Installation](docs/installation.md) lists
+every setting and covers backup, upgrades, HTTPS and PostgreSQL.
+
+## Documentation
+
+- [User guide](docs/guide.md): the tasks of a writer, from a first project to export, and what each sends to the model.
+- [Installation](docs/installation.md): running it, backup, upgrades, HTTPS, PostgreSQL, settings.
+- [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
+- [Sources](docs/sources.md): what can be added, how it is read, and the limits.
+- [Drafting](docs/drafting.md): what a first draft is made from, what is sent to the model, the limits.
+- [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
+- [Comments and proposed edits](docs/comments.md): what a comment covers, what the model is sent, what is verified, the decisions.
+- [Model connections](docs/models.md): the three API types and the connection test.
+- [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
+- [API](docs/api.md): a tour of the HTTP routes.
+- [Architecture](docs/architecture.md): how the parts fit together.
+- [Development](docs/development.md): checks, tests, conventions, the browser driver.
+- [Contributing](CONTRIBUTING.md).
 
 ## Development
 
 ```sh
 uv sync
-scripts/dev.sh
+scripts/dev.sh                          # API with reload, worker and web app, at http://127.0.0.1:5173
+uv run ruff check . && uv run mypy && uv run pytest
+npm --prefix frontend run typecheck && npm --prefix frontend test
 ```
 
-This migrates the database, then starts the API with reload, the background
-worker and the web app's development server. Open <http://127.0.0.1:5173>.
-`API_PORT`, `WEB_PORT` and `HOST` change where it listens. See
-[Development](docs/development.md).
-
-## Documentation
-
-- [Installation](docs/installation.md): running it, backup, upgrades, HTTPS, PostgreSQL, settings.
-- [Architecture](docs/architecture.md): how the parts fit together.
-- [API](docs/api.md): a tour of the HTTP routes.
-- [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
-- [Sources](docs/sources.md): what can be added, how it is read, and the limits.
-- [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
-- [Drafting](docs/drafting.md): what a first draft is made from, what is sent to the model, the limits.
-- [Comments and proposed edits](docs/comments.md): what a comment covers, what the model is sent, what is verified, the decisions.
-- [Model connections](docs/models.md): the model layer and the connection test.
-- [Development](docs/development.md): tests, checks, conventions, the browser driver.
-- [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
-- [Contributing](CONTRIBUTING.md).
+[Development](docs/development.md) lists every check CI runs and how to run
+it locally.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `backend/src/groundscribe/` | API, background worker, storage, model clients |
-| `Dockerfile`, `compose.yaml` | The container image and how to run it |
 | `backend/alembic/` | Database migrations |
 | `backend/tests/` | Backend tests |
 | `frontend/` | Web application (React, TypeScript) |
 | `prompts/` | Versioned prompt templates |
 | `contracts/` | The API contract generated from the backend |
+| `docs/` | Documentation |
 | `design/` | Screen mock-ups, light and dark: reference material, not runnable from a clone |
 | `e2e/` | Headless-browser driver and end-to-end tests |
 | `scripts/` | Development script and repository checks |
+| `Dockerfile`, `compose.yaml` | The container image and how to run it |
 
 ## Licence
 

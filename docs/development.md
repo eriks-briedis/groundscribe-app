@@ -26,28 +26,87 @@ npm --prefix frontend run dev
 
 ## Checks
 
-| Check | Command |
+CI (`.github/workflows/ci.yml`) runs seven jobs on every pull request and on
+every push to `main`. Each is listed below with the command that does the same
+locally, in the order of the workflow. All of them must pass before a change is
+merged.
+
+The backend commands run from the repository root after `uv sync`. The web app
+commands need `npm --prefix frontend ci` once.
+
+**1. `backend`: lint, types, tests**
+
+| Step | Command |
 |---|---|
-| Lint | `uv run ruff check .` |
-| Format | `uv run ruff format --check .` |
-| Types (backend) | `uv run mypy` |
-| Tests (backend), with the 90% coverage gate | `uv run pytest` |
-| No forbidden model access paths | `uv run python scripts/check_no_workarounds.py` |
-| API contract up to date | `uv run groundscribe contracts export && git diff --exit-code contracts/openapi.json` |
-| API types up to date | `npm --prefix frontend run contract && git diff --exit-code contracts/api-types.ts` |
-| Types (web) | `npm --prefix frontend run typecheck` |
-| Tests (web) | `npm --prefix frontend test` |
-| Build (web) | `npm --prefix frontend run build` |
-| End to end, in a browser | `npm --prefix e2e run test:e2e` |
-| Installed package migrates and serves | `scripts/check_installed_wheel.sh` |
-| Container builds and answers | `docker compose up -d --build`, then open <http://localhost:8000> |
-| Tests (backend) on PostgreSQL | `GROUNDSCRIBE_TEST_DATABASE_URL=... uv run pytest --no-cov` (see [Backend tests](#backend-tests)) |
+| Ruff lint | `uv run ruff check .` |
+| Ruff format | `uv run ruff format --check .` |
+| mypy (strict) | `uv run mypy` |
+| Tests, with the 90% coverage gate | `uv run pytest` |
+| API contract is up to date | `uv run groundscribe contracts export && git diff --exit-code contracts/openapi.json` |
 
-CI (`.github/workflows/ci.yml`) runs all of them on every pull request and on
-every push to `main`.
+**2. `postgres`: the same tests on PostgreSQL.** Needs a PostgreSQL database kept
+for tests, see [Backend tests](#backend-tests):
 
-`.pre-commit-config.yaml` pins the same ruff as `uv.lock`. When the lockfile's
-ruff changes, change the hook's `rev` with it.
+```sh
+GROUNDSCRIBE_TEST_DATABASE_URL='postgresql+psycopg://...' uv run pytest --no-cov
+```
+
+**3. `markers`: no forbidden model access paths.** Uses only the standard
+library:
+
+```sh
+python3 scripts/check_no_workarounds.py
+```
+
+**4. `package`: the installed wheel migrates and serves** from another
+directory. It builds the wheel, installs it into a new environment and runs it
+there. It serves on port 8099 (`PORT=8123` changes it):
+
+```sh
+scripts/check_installed_wheel.sh
+```
+
+**5. `container`: the image builds, answers and serves the web app.** Use a
+Compose project name of its own and a free port, so that it cannot touch the
+data volume of a container you run for real:
+
+```sh
+GROUNDSCRIBE_PORT=8199 docker compose -p groundscribe-check up --detach --build
+curl --fail http://127.0.0.1:8199/health
+curl --fail http://127.0.0.1:8199/ | grep '<div id="root">'
+curl --fail http://127.0.0.1:8199/api/auth/status      # {"setup_required":true,"user":null,...
+docker compose -p groundscribe-check down --volumes    # deletes only this project's volume
+```
+
+CI runs the same with the default port 8000.
+
+**6. `frontend`: types, tests, build**
+
+| Step | Command |
+|---|---|
+| API types are up to date | `npm --prefix frontend run contract && git diff --exit-code contracts/api-types.ts` |
+| TypeScript (strict) | `npm --prefix frontend run typecheck` |
+| Tests | `npm --prefix frontend test` |
+| Build | `npm --prefix frontend run build` |
+
+**7. `e2e`: end to end, in a browser.** Needs the backend environment and both
+sets of web dependencies, and ports 8041 and 5185 free:
+
+```sh
+npm --prefix frontend ci
+npm --prefix e2e ci
+npx --prefix e2e playwright install chromium
+npm --prefix e2e run test:e2e
+```
+
+See [End-to-end tests](#end-to-end-tests).
+
+`.pre-commit-config.yaml` runs most of the fast checks on each commit: ruff,
+ruff format, mypy, the forbidden-marker scan, file hygiene, and the
+conventional-commit check of the message. Install it with
+`uv run pre-commit install` and
+`uv run pre-commit install --hook-type commit-msg`. It pins the same ruff as
+`uv.lock`: when the lockfile's ruff changes, change the hook's `rev` with it.
 
 To run the application the way an installation does, in one process and from
 the built web app, see [installation.md](installation.md):

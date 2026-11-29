@@ -21,16 +21,25 @@ docker compose up -d
 Open <http://localhost:8000> and create the administrator account.
 
 No settings are needed. The first start builds the image, which takes a few
-minutes. Data is kept in the `groundscribe-data` volume.
+minutes. Data is kept in the `groundscribe-data` volume. To check that it is
+up, `docker compose ps` shows it as healthy, and
+`curl http://localhost:8000/health` answers `{"status":"ok",...}`.
 
 ```sh
 docker compose logs -f     # what it is doing
 docker compose stop        # stop it; the data stays
 docker compose up -d       # start it again
+docker compose down        # remove the container; the data stays
 ```
 
+`docker compose down --volumes` also deletes the data volume, and with it every
+account, project and key. Use it only to start again from nothing.
+
 By default the application is reachable from the same machine only. To use
-another port, set `GROUNDSCRIBE_PORT`:
+another port, set `GROUNDSCRIBE_PORT`, in the environment as below or in a
+`.env` file beside `compose.yaml` (Compose reads `GROUNDSCRIBE_PORT`,
+`GROUNDSCRIBE_BIND` and `POSTGRES_PASSWORD` from that file, and passes no other
+setting into the container):
 
 ```sh
 GROUNDSCRIBE_PORT=8080 docker compose up -d
@@ -40,9 +49,12 @@ To reach it from other devices, read [section 5](#5-from-other-devices-local-net
 
 ## 2. Without Docker
 
-Requirements: [uv](https://docs.astral.sh/uv/), Python 3.12, Node 22.
+Requirements: [uv](https://docs.astral.sh/uv/) (which fetches Python 3.12 if
+the machine has none) and Node 22 or newer.
 
 ```sh
+git clone <repository-url> groundscribe
+cd groundscribe
 uv sync
 npm --prefix frontend ci && npm --prefix frontend run build
 uv run groundscribe serve
@@ -61,6 +73,14 @@ Open <http://127.0.0.1:8000> and create the administrator account.
 
 If the web app has not been built, `serve` says so and serves the API only.
 
+**`--data-dir` belongs to `serve` alone.** Every other command (`users`,
+`db upgrade`, `worker run`, `storage prune`) finds the data directory through
+the `GROUNDSCRIBE_DATA_DIR` environment variable, or uses the default. If you
+start the server with `--data-dir`, give the same directory to those commands
+as `GROUNDSCRIBE_DATA_DIR=<directory> uv run groundscribe users list`. Without
+it they look in the default directory, find no accounts there and may create an
+empty database in it.
+
 ## 3. Where data lives, backup and restore
 
 Everything is under the data directory: `/data` in the container (the
@@ -71,11 +91,12 @@ example with `uv tool install` or `pip install`) and no directory is given.
 | Path | Contents |
 |---|---|
 | `groundscribe.db` (and `-wal`, `-shm` beside it) | The database: accounts, projects, version history, jobs. |
-| `blobs/` | Stored content: the text of every document version. Uploaded sources and records of model calls are planned and will be kept here too. |
+| `blobs/` | Stored content: the text of every version of every article, the original of every uploaded source, and the records of model calls (each request, with anything shaped like a credential removed, and its reply). |
 | `keys/` | Encryption keys, generated on the first start. |
 
-**Back up all three together.** The database refers to the blobs, and the keys
-decrypt what is in both.
+**Back up all three together, with the application stopped.** The database
+refers to the blobs, and the keys decrypt what is in both. Copying while it runs
+can capture a database and blobs that do not match.
 
 **Without the keys**, stored content is unreadable if
 `GROUNDSCRIBE_ENCRYPT_BLOBS` is on. The keys also protect the model API keys
@@ -103,26 +124,35 @@ application runs as (`chmod 600`). To rotate, put the new key on the first
 line and keep the old one below it: the first key encrypts, all of them
 decrypt.
 
-Stop the application before copying, so the database files are consistent.
-
 Container:
 
 ```sh
 # Back up to groundscribe-backup.tar.gz in the current directory
 docker compose stop
-docker compose run --rm --user root --entrypoint tar -v "$PWD:/backup" groundscribe \
-  czf /backup/groundscribe-backup.tar.gz -C /data .
+docker compose run --rm --user root --entrypoint sh -v "$PWD:/backup" groundscribe -c \
+  'umask 077 && tar czf /backup/groundscribe-backup.tar.gz -C /data . && chown "$0" /backup/groundscribe-backup.tar.gz' \
+  "$(id -u):$(id -g)"
 docker compose start
+```
 
-# Restore into an empty volume
-docker compose down
+The archive is yours and readable only by you. It contains the keys, so keep it
+as safe as the installation.
+
+To restore, bring the application down and start from an empty volume.
+**`--volumes` deletes the data that is there now**, so use it only when you mean
+to replace it:
+
+```sh
+docker compose down --volumes
 docker compose run --rm --user root --entrypoint tar -v "$PWD:/backup" groundscribe \
   xzf /backup/groundscribe-backup.tar.gz -C /data
 docker compose up -d
 ```
 
-Checkout: stop `serve`, then copy the `var/` directory; restore by putting it
-back.
+Checkout: stop `serve`, then copy the data directory (`var/` by default, or
+the one given to `--data-dir`). To restore, stop `serve`, delete the directory
+and put the copy back, so that no database file of the newer state is left
+beside it.
 
 With PostgreSQL the database is not in the data directory: back it up with
 `pg_dump` at the same time as `blobs/` and `keys/`.
@@ -146,7 +176,7 @@ hour are always kept. Back up first; a deleted file cannot be brought back.
 ## 4. Upgrading
 
 Back up first. Migrations run on every start, so an upgrade is: get the new
-version, start it.
+version, start it. Your data is kept.
 
 Container:
 
@@ -463,8 +493,8 @@ Read by the Compose files only:
 | `GROUNDSCRIBE_BIND` | `127.0.0.1` | The host address the port is published on. `0.0.0.0` opens it to other devices ([section 5](#5-from-other-devices-local-network-and-tailscale)). |
 | `POSTGRES_PASSWORD` | none; required | The database password, with `compose.postgres.yaml`. |
 
-No model is configured here, and none will be: model connections are planned
-as something each user adds for themselves in the application.
+No model is configured here. Each user adds their own connection in the
+application, under Settings, Model connection ([guide](guide.md#3-the-model-connection)).
 
 ## 10. Troubleshooting
 
@@ -495,6 +525,16 @@ prints a one-time link for setting a new password:
 uv run groundscribe users reset <sign-in name>                         # checkout
 docker compose exec groundscribe groundscribe users reset <sign-in name>   # container
 ```
+
+If you started the server with `--data-dir`, put
+`GROUNDSCRIBE_DATA_DIR=<that directory>` in front of the checkout command (see
+[section 2](#2-without-docker)).
+
+**The model is on the same computer, and the connection cannot reach it.** In
+Docker, `localhost` is the container itself. Enter the computer's address on
+your network instead, for example `http://192.168.1.20:11434`, and make sure the
+model server listens on that address and not only on `localhost`. Without Docker,
+`localhost` is right.
 
 **Something else.** `docker compose logs`, or the terminal `serve` runs in,
 shows what the application reported.

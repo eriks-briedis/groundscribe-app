@@ -166,11 +166,33 @@ uv run groundscribe users list          # sign-in name, role and status of every
 uv run groundscribe users reset admin   # prints /setup/<token>
 ```
 
+With Docker, run the same commands inside the container:
+
+```sh
+docker compose exec groundscribe groundscribe users list
+docker compose exec groundscribe groundscribe users reset admin
+```
+
 `users reset` prints the path of a one-time link. Add it to the application's
 address (for example `https://write.example.com/setup/<token>`), open it, and
 choose a new password. The link works once, expires after 72 hours, and ends
-the account's existing sessions. The command runs against the same database the
-application uses, so run it with the same environment.
+the account's existing sessions. The old password keeps working until the link
+is used.
+
+**Point the command at the same data.** The commands read the database the
+application uses, and find it through the `GROUNDSCRIBE_DATA_DIR` environment
+variable or, without one, the default directory (`var/` in a checkout). If you
+started the server with `--data-dir`, which sets the directory for `serve` only,
+give the command the same directory:
+
+```sh
+GROUNDSCRIBE_DATA_DIR=/path/to/data uv run groundscribe users reset admin
+```
+
+Without it the command looks in the wrong place, finds no accounts and may
+create an empty database there. Settings that the application gets from its
+environment, such as `GROUNDSCRIBE_SESSION_MAX_DAYS` or a database URL, must be
+the same too.
 
 ## How sign-in is protected
 
@@ -214,7 +236,7 @@ terminates HTTPS in front of it:
   `GROUNDSCRIBE_SECURE_COOKIES=1`, which says the site is reached over HTTPS
   only. Every client then shares the proxy's address for the per-address pause.
 
-[installation.md](installation.md#5-behind-https) has working Caddy and nginx
+[installation.md](installation.md#6-behind-https) has working Caddy and nginx
 configurations.
 
 Do not set `GROUNDSCRIBE_TRUST_PROXY` when the application is reachable

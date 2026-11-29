@@ -1,25 +1,43 @@
 # Contributing
 
+## Getting started
+
+```sh
+git clone <repository-url> groundscribe
+cd groundscribe
+uv sync
+npm --prefix frontend ci
+scripts/dev.sh
+```
+
+Open <http://127.0.0.1:5173>. [docs/development.md](docs/development.md)
+explains the layout of the code, the tests and the browser driver.
+
 ## Before you open a pull request
 
-Run the same checks CI runs. All of them must pass.
+Run the checks CI runs. All of them must pass.
 
 ```sh
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run pytest
-uv run python scripts/check_no_workarounds.py
+uv run groundscribe contracts export && git diff --exit-code contracts/openapi.json
+python3 scripts/check_no_workarounds.py
 
-cd frontend
-npm run typecheck
-npm test
-npm run build
+npm --prefix frontend run contract && git diff --exit-code contracts/api-types.ts
+npm --prefix frontend run typecheck
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
 
+CI also runs the tests on PostgreSQL, builds the wheel and the container, and
+runs the browser tests. [docs/development.md](docs/development.md#checks) lists
+every job, in the order of the workflow, with the command for each.
+
 `uv run pre-commit install` and
-`uv run pre-commit install --hook-type commit-msg` run most of these on each
-commit.
+`uv run pre-commit install --hook-type commit-msg` run most of the fast ones on
+each commit.
 
 ## Conventions
 
@@ -30,6 +48,9 @@ commit.
   `type(scope): summary`, then a short body saying what changed and why. One
   coherent change per commit.
 - **Comments say why**, not what. No commented-out code.
+- **Documentation comes with the change.** A change a user can see updates the
+  [user guide](docs/guide.md) and the page of the feature it touches. A setting
+  is added to [docs/installation.md](docs/installation.md) and `.env.example`.
 - **The API contract is generated.** After changing a route or schema, run
   `uv run groundscribe contracts export`; CI fails if `contracts/openapi.json`
   is out of date.
