@@ -8,7 +8,12 @@ that has passed it.
 
 from __future__ import annotations
 
-from groundscribe.document.annotations import Annotation, extract_annotations
+from groundscribe.document.annotations import (
+    Annotation,
+    Piece,
+    extract_annotations,
+    extract_pieces,
+)
 from groundscribe.document.canonical import Document, canonical_bytes, parse
 from groundscribe.document.errors import InvalidDocument
 from groundscribe.document.text import (
@@ -26,10 +31,12 @@ __all__ = [
     "Block",
     "Document",
     "InvalidDocument",
+    "Piece",
     "blocks",
     "canonical_bytes",
     "empty_document",
     "extract_annotations",
+    "extract_pieces",
     "parse",
     "plain_text",
     "title_of",

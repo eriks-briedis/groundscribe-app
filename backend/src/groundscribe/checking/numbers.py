@@ -40,4 +40,18 @@ def first_missing(claim: str, passage: str) -> str | None:
     return next((figure for figure in figures(claim) if value_of(figure) not in present), None)
 
 
-__all__ = ["figures", "first_missing", "value_of"]
+def missing_figures(text: str, *sources: str) -> list[str]:
+    """The figures of ``text``, as written, that none of ``sources`` states.
+
+    Each is listed once in the order it first appears, however often it is written.
+    """
+    present = {value_of(figure) for source in sources for figure in figures(source)}
+    missing: dict[str, str] = {}
+    for figure in figures(text):
+        value = value_of(figure)
+        if value not in present:
+            missing.setdefault(value, figure)
+    return list(missing.values())
+
+
+__all__ = ["figures", "first_missing", "missing_figures", "value_of"]

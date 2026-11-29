@@ -49,6 +49,7 @@ from groundscribe.api.routes import (
     admin,
     auth,
     claims,
+    comments,
     connections,
     documents,
     draft,
@@ -184,6 +185,7 @@ def create_app(
         revisions.router,
         sources.router,
         claims.router,
+        comments.router,
         draft.router,
         connections.router,
     ):

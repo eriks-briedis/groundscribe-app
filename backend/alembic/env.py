@@ -16,6 +16,7 @@ from sqlalchemy import Connection
 # Importing the ORM modules registers their tables on ``Base.metadata``.
 import groundscribe.accounts.models
 import groundscribe.claims.models
+import groundscribe.comments.models
 import groundscribe.connections.models
 import groundscribe.domain.models
 import groundscribe.jobs.models

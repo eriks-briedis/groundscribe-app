@@ -34,11 +34,16 @@ guarantee that it is true.
 >   draft in Markdown written by the writer's own model and streamed as it is
 >   written. The server never changes the article: the web app inserts the
 >   Markdown into the editor, and its screen is being built.
+> - **Comments and proposed edits**, at the API level: a comment on selected
+>   text becomes an instruction the writer's model answers with an edit, checked
+>   against the article and stored as a proposal the writer accepts or rejects.
+>   The server never changes the article: the web app applies an accepted edit,
+>   and its screen is being built.
 > - **Model clients and the connection test** exist in the code, but a model
 >   cannot be configured from the application yet.
 >
 > Planned, and not usable yet: configuring a model, claim checking in the
-> editor and comments for the model. This file is updated as each feature
+> editor and comments for the model in the editor. This file is updated as each feature
 > lands.
 
 ## Principles
@@ -100,6 +105,7 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 - [Sources](docs/sources.md): what can be added, how it is read, and the limits.
 - [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
 - [Drafting](docs/drafting.md): what a first draft is made from, what is sent to the model, the limits.
+- [Comments and proposed edits](docs/comments.md): what a comment covers, what the model is sent, what is verified, the decisions.
 - [Model connections](docs/models.md): the model layer and the connection test.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.

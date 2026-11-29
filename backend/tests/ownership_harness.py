@@ -22,11 +22,18 @@ from account_helpers import Browser
 #:
 #: In an order the owner can follow from top to bottom: a route that removes a
 #: row comes after every route that needs it, and the one that ends the
-#: session comes last.
+#: session comes last. The comment routes come before the save, which would take
+#: the comment's mark out of the article and so out of reach of a request for edits.
 OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/jobs/{job_id}"),
     ("GET", "/jobs/{job_id}/events"),
     ("GET", "/projects/{project_id}/document"),
+    ("GET", "/projects/{project_id}/comments"),
+    ("PUT", "/projects/{project_id}/comments/{comment_id}"),
+    ("POST", "/projects/{project_id}/comments/fix"),
+    ("DELETE", "/projects/{project_id}/comments/fix"),
+    ("POST", "/projects/{project_id}/proposals/decisions"),
+    ("DELETE", "/projects/{project_id}/comments/{comment_id}"),
     ("PUT", "/projects/{project_id}/document"),
     ("GET", "/projects/{project_id}/revisions"),
     ("GET", "/projects/{project_id}/revisions/{ordinal}"),
@@ -62,6 +69,10 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("DELETE", "/projects/{project_id}"),
     ("DELETE", "/auth/sessions/{session_id}"),
 )
+
+#: The words of the writer's comment in the walk, and the id of the edit suggested for it.
+COMMENT_BODY = "Shorten this."
+PROPOSAL = "proposal0001"
 
 #: What each route that takes a body is sent: a request its owner would have
 #: accepted. A body that failed validation would be refused before the route
@@ -100,6 +111,15 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"): {"reason": "source_wrong"},
     ("POST", "/projects/{project_id}/claims/check"): {"scope": "all"},
     ("POST", "/projects/{project_id}/draft"): {"pointers": "Drafted by whoever asked."},
+    # What the owner's comment already says, so the owner's request changes nothing.
+    ("PUT", "/projects/{project_id}/comments/{comment_id}"): {
+        "body": COMMENT_BODY,
+        "quote": "A sentence.",
+    },
+    ("POST", "/projects/{project_id}/comments/fix"): {"comment_ids": None},
+    ("POST", "/projects/{project_id}/proposals/decisions"): {
+        "decisions": [{"proposal_id": PROPOSAL, "decision": "accepted"}]
+    },
 }
 
 #: Fields of a body that name a row, and which identifier fills them in.
@@ -128,6 +148,7 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"): 409,
     ("POST", "/projects/{project_id}/claims/check"): 202,
     ("POST", "/projects/{project_id}/draft"): 202,
+    ("POST", "/projects/{project_id}/comments/fix"): 202,
     # Its claim is in the article, so it is not a proposal to discard: refused, but found.
     ("DELETE", "/projects/{project_id}/claims/{claim_id}"): 409,
 }
@@ -189,12 +210,14 @@ def _assert_silent(body: str, others: Mapping[str, str], route: str) -> None:
 __all__ = [
     "BODIES",
     "BODY_IDS",
+    "COMMENT_BODY",
     "EXEMPT_ROUTES",
     "FILES",
     "LISTING_ROUTES",
     "OWNED_ROUTES",
     "OWNER_STATUS",
     "POSITIONS",
+    "PROPOSAL",
     "QUERIES",
     "assert_cannot_reach",
     "send",

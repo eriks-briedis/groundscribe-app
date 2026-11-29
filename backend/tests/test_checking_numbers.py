@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from groundscribe.checking.numbers import figures, first_missing, value_of
+from groundscribe.checking.numbers import figures, first_missing, missing_figures, value_of
 
 
 @pytest.mark.parametrize(
@@ -75,3 +75,25 @@ def test_the_first_figure_of_the_claim_the_passage_lacks_is_named_as_written(
     claim: str, passage: str, missing: str | None
 ) -> None:
     assert first_missing(claim, passage) == missing
+
+
+@pytest.mark.parametrize(
+    ("text", "sources", "missing"),
+    [
+        ("6 of 10 passed", ["6 of 10 tests passed"], []),
+        ("9 of 10 passed", ["6 of 10 tests passed"], ["9"]),
+        ("9 of 10 passed, 9 again", ["6 of 10 tests passed"], ["9"]),
+        ("9 then 7 then 9.0", [], ["9", "7"]),
+        ("6 in 3 runs", ["6 of 10", "three runs: 3"], []),
+        ("1,200 and 1200.0", ["1200"], []),
+        ("3.5 s", ["3,5 s"], []),
+        ("95% of 7", ["95%"], ["7"]),
+        ("Q3 and H100", [], []),
+        ("no figures at all", ["6 of 10"], []),
+        ("", ["6"], []),
+    ],
+)
+def test_the_figures_no_source_states_are_listed_once_each_as_written(
+    text: str, sources: list[str], missing: list[str]
+) -> None:
+    assert missing_figures(text, *sources) == missing

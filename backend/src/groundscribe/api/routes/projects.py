@@ -10,8 +10,8 @@ from fastapi import APIRouter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from groundscribe.api.claim_access import claim_reconciler
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
+from groundscribe.api.document_reconciler import document_reconciler
 from groundscribe.api.project_access import (
     current_project_out,
     findings_out,
@@ -56,7 +56,7 @@ def create_project(
     """A new project, with ``document`` or an empty page as its first revision."""
     prepared = prepare(empty_document() if body.document is None else body.document)
     project = _library(session, runtime).create(user, title=body.title, prepared=prepared)
-    claim_reconciler(session)(project, prepared.document, 1, project.created_at)
+    document_reconciler(session)(project, prepared.document, 1, project.created_at)
     # Every claim of a new project is unchecked, so there is nothing to tally.
     return project_out(project, revision_log(session, runtime).head(project), 0, findings_out({}))
 

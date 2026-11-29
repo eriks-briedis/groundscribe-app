@@ -8,7 +8,7 @@ test (``frontend/src/editor/fixtures.test.ts``), which holds them to it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from groundscribe.document.canonical import Document
 from groundscribe.document.schema import ANNOTATION_ATTRIBUTE
@@ -31,6 +31,19 @@ class Annotation:
     start: int
     end: int
     text: str
+
+
+@dataclass(frozen=True)
+class Piece:
+    """One unbroken stretch of an annotation: a block and a range of its plain text.
+
+    Offsets are UTF-16 code units. Formatting does not break a piece; the end of
+    a block, or text without the annotation, does.
+    """
+
+    block_id: str
+    start: int
+    end: int
 
 
 @dataclass
@@ -81,4 +94,34 @@ def extract_annotations(document: Document) -> list[Annotation]:
     ]
 
 
-__all__ = ["Annotation", "extract_annotations"]
+def extract_pieces(document: Document, kind: str) -> dict[str, list[Piece]]:
+    """Every piece of every annotation of ``kind`` (``claim`` or ``comment``), by id.
+
+    Pieces are in document order. :func:`extract_annotations` places only the
+    first piece of an annotation; a caller that needs all of them, such as one
+    that edits a commented passage, reads them here.
+    """
+    attribute = ANNOTATION_ATTRIBUTE[kind]
+    found: dict[str, list[Piece]] = {}
+    for block, _depth in text_block_nodes(document):
+        block_id = block["attrs"]["id"]
+        offset = 0
+        for node in block.get("content", ()):
+            end = offset + utf16_length(inline_text(node))
+            for mark in node.get("marks", ()):
+                if mark["type"] == kind:
+                    _extend(found.setdefault(mark["attrs"][attribute], []), block_id, offset, end)
+            offset = end
+    return found
+
+
+def _extend(pieces: list[Piece], block_id: str, start: int, end: int) -> None:
+    """Add the stretch to ``pieces``, joined to the last piece when it continues it."""
+    last = pieces[-1] if pieces else None
+    if last is not None and last.block_id == block_id and last.end == start:
+        pieces[-1] = replace(last, end=end)
+    else:
+        pieces.append(Piece(block_id, start, end))
+
+
+__all__ = ["Annotation", "Piece", "extract_annotations", "extract_pieces"]

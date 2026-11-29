@@ -16,17 +16,21 @@ from connection_helpers import KEY, MODEL, Clients, connection, probed, run_test
 from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.app.runtime import Runtime
+from groundscribe.comments.enums import ProposalStatus
+from groundscribe.comments.models import EditProposal, EditProposalComment
 from groundscribe.connections.models import ConnectionTest, ModelConnection
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from ownership_harness import (
     BODIES,
     BODY_IDS,
+    COMMENT_BODY,
     EXEMPT_ROUTES,
     FILES,
     LISTING_ROUTES,
     OWNED_ROUTES,
     OWNER_STATUS,
+    PROPOSAL,
     QUERIES,
     assert_cannot_reach,
     send,
@@ -55,7 +59,15 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         json=passage(source(writer, project["id"], notes["id"]), 0),
     )
     assert linked.status_code == 201, linked.text
+    comment_id = "00000000-0000-4000-8000-000000000001"
+    made = writer.put(
+        f"/projects/{project['id']}/comments/{comment_id}",
+        json={"body": COMMENT_BODY, "quote": "A sentence."},
+    )
+    assert made.status_code == 201, made.text
+    _suggest(runtime, project["id"], comment_id)
     return {
+        "comment_id": comment_id,
         "job_id": job.id,
         "session_id": own_session["id"],
         "project_id": project["id"],
@@ -63,6 +75,36 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         "claim_id": CLAIM,
         "evidence_id": linked.json()["evidence"][0]["id"],
     }
+
+
+def _suggest(runtime: Runtime, project_id: str, comment_id: str) -> None:
+    """An edit suggested for the comment about text elsewhere, which leaves the comment alone."""
+    with runtime.transaction() as session:
+        session.add(
+            EditProposal(
+                id=PROPOSAL,
+                project_id=project_id,
+                job_id="job-1",
+                in_scope=False,
+                target={
+                    "kind": "range",
+                    "block_id": "b000000001",
+                    "start": 0,
+                    "end": 3,
+                    "quote": "abc",
+                },
+                original="abc",
+                replacement="abd",
+                unverified_figures=[],
+                revision_ordinal=1,
+                status=ProposalStatus.PENDING,
+                created_at=runtime.clock(),
+            )
+        )
+        session.flush()
+        session.add(
+            EditProposalComment(proposal_id=PROPOSAL, comment_id=comment_id, project_id=project_id)
+        )
 
 
 def test_a_second_user_cannot_reach_anything_of_the_first(
@@ -82,6 +124,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
     _assert_draft_untouched(writer, writers_rows["project_id"])
+    _assert_comments_untouched(writer, writers_rows)
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -94,6 +137,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
     _assert_draft_untouched(writer, writers_rows["project_id"])
+    _assert_comments_untouched(writer, writers_rows)
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -130,6 +174,16 @@ def _assert_draft_untouched(writer: Browser, project_id: str) -> None:
         "running_job_id": None,
         "last": None,
     }
+
+
+def _assert_comments_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither changed, removed, fixed, nor decided about by the walk."""
+    listed = writer.get(f"/projects/{rows['project_id']}/comments").json()
+    assert [(item["id"], item["body"], item["status"]) for item in listed["comments"]] == [
+        (rows["comment_id"], COMMENT_BODY, "pending")
+    ]
+    assert [(item["id"], item["status"]) for item in listed["proposals"]] == [(PROPOSAL, "pending")]
+    assert listed["run"] == {"running_job_id": None, "last": None}
 
 
 def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(

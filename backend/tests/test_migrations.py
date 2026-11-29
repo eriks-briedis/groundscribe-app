@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 import groundscribe.accounts.models
 import groundscribe.claims.models
+import groundscribe.comments.models
 import groundscribe.connections.models
 import groundscribe.db
 import groundscribe.domain.models
@@ -45,6 +46,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0008_comments",
         "0007_cited_quote",
         "0006_claims",
         "0005_model_connections",
@@ -133,6 +135,7 @@ def test_adding_accounts_keeps_existing_rows_and_clears_owners_that_named_nobody
 
 CONNECTION_TABLES = {"model_connections", "connection_tests"}
 CLAIM_TABLES = {"claims", "claim_evidence", "claim_events"}
+COMMENT_TABLES = {"comments", "edit_proposals", "edit_proposal_comments"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -386,7 +389,8 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
     assert _tables(engine) == {
         name
         for name in Base.metadata.tables
-        if not name.startswith("source") and name not in CONNECTION_TABLES | CLAIM_TABLES
+        if not name.startswith("source")
+        and name not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -514,7 +518,10 @@ def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Pat
 
     command.downgrade(cfg, "0004_sources")
 
-    assert _tables(engine) == set(Base.metadata.tables) - CONNECTION_TABLES - CLAIM_TABLES
+    assert (
+        _tables(engine)
+        == set(Base.metadata.tables) - CONNECTION_TABLES - CLAIM_TABLES - COMMENT_TABLES
+    )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
     engine.dispose()
@@ -623,7 +630,7 @@ def test_downgrading_removes_the_claims_and_keeps_the_sources(tmp_path: Path) ->
 
     command.downgrade(cfg, "0005_model_connections")
 
-    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
     engine.dispose()
@@ -736,4 +743,169 @@ def test_adding_the_writers_quote_keeps_the_evidence_of_a_database_in_use(tmp_pa
         assert connection.execute(text("SELECT id, quote FROM claim_evidence")).all() == [
             ("e1", "Six passed")
         ]
+    engine.dispose()
+
+
+def _insert_comment(connection: Connection, comment_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO comments (project_id, id, body, quote, status, created_at, updated_at) "
+            f"VALUES ('{project_id}', '{comment_id}', 'Shorten this.', 'A long sentence.', "
+            f"'pending', {_AT}, {_AT})"
+        )
+    )
+
+
+def _insert_proposal(connection: Connection, proposal_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO edit_proposals (id, project_id, job_id, in_scope, target, original, "
+            "replacement, unverified_figures, revision_ordinal, status, created_at) VALUES "
+            f"('{proposal_id}', '{project_id}', 'job-1', 1, '{{}}', 'A long sentence.', 'Short.', "
+            f"'[]', 1, 'pending', {_AT})"
+        )
+    )
+
+
+def _insert_answer(
+    connection: Connection, proposal_id: str, comment_id: str, project_id: str
+) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO edit_proposal_comments (proposal_id, comment_id, project_id) "
+            f"VALUES ('{proposal_id}', '{comment_id}', '{project_id}')"
+        )
+    )
+
+
+def _project_with_a_comment(connection: Connection, project_id: str) -> None:
+    _insert_project_with_a_revision(connection, project_id)
+    _insert_comment(connection, f"comment-{project_id}", project_id)
+    _insert_proposal(connection, f"proposal-{project_id}", project_id)
+    _insert_answer(connection, f"proposal-{project_id}", f"comment-{project_id}", project_id)
+
+
+def test_adding_comments_keeps_the_projects_of_a_database_in_use(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0007_cited_quote")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
+        for table in COMMENT_TABLES:
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_the_comments_and_keeps_the_claims(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_claim(connection, "p1")
+        _project_with_a_comment(connection, "p2")
+
+    command.downgrade(cfg, "0007_cited_quote")
+
+    assert _tables(engine) == set(Base.metadata.tables) - COMMENT_TABLES
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-p1"]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_its_comments_and_proposals(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project_id in ("doomed", "kept"):
+            _project_with_a_comment(connection, project_id)
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM comments")).scalars().all() == [
+            "comment-kept"
+        ]
+        assert connection.execute(text("SELECT id FROM edit_proposals")).scalars().all() == [
+            "proposal-kept"
+        ]
+        assert connection.execute(text("SELECT proposal_id FROM edit_proposal_comments")).all() == [
+            ("proposal-kept",)
+        ]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_comment_or_a_proposal_takes_what_links_them(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_comment(connection, "p1")
+        _insert_proposal(connection, "second", "p1")
+        _insert_answer(connection, "second", "comment-p1", "p1")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM edit_proposals WHERE id = 'second'"))
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT proposal_id FROM edit_proposal_comments")).all() == [
+            ("proposal-p1",)
+        ]
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM comments WHERE id = 'comment-p1'"))
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM edit_proposal_comments")).scalar() == 0
+        assert connection.execute(text("SELECT id FROM edit_proposals")).scalars().all() == [
+            "proposal-p1"
+        ]
+    engine.dispose()
+
+
+def test_a_migrated_database_keeps_comment_ids_apart_by_project(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_project_with_a_revision(connection, "p2")
+        _insert_comment(connection, "same", "p1")
+        _insert_comment(connection, "same", "p2")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_comment(connection, "same", "p1")
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_comments_and_proposals_that_belong_to_nothing(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_comment(connection, "p1")
+        _insert_project_with_a_revision(connection, "p2")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_comment(connection, "orphan", "no-such-project")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_proposal(connection, "orphan", "no-such-project")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_answer(connection, "no-such-proposal", "comment-p1", "p1")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        # The comment is p1's, and the proposal says it is p2's.
+        _insert_proposal(connection, "of-p2", "p2")
+        _insert_answer(connection, "of-p2", "comment-p1", "p2")
     engine.dispose()

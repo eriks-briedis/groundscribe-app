@@ -530,6 +530,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Comments
+         * @description The comments whose mark is in the current document, the edits proposed for them and the
+         *     state of the run.
+         *
+         *     A comment whose mark has left the document is not listed, and neither is an
+         *     edit for one. An edit the writer rejected is history and is not listed.
+         */
+        get: operations["list_comments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/comments/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fix Comments
+         * @description Ask the saved model for edits for the comments that are waiting, or for those named.
+         *
+         *     Answers 202 with the job to follow. Refused with 422 when a named comment
+         *     is not in the article or is not waiting for an edit (`comment_ids`), and when
+         *     there is none to fix; with 409 when there is no saved model connection and
+         *     when a run is already waiting or running; and with 429 after six requests in
+         *     a minute. Nothing is sent to the model until the job runs.
+         */
+        post: operations["fix_comments"];
+        /**
+         * Cancel Fixes
+         * @description Stop the run that is waiting or running. Edits it already stored stay.
+         *
+         *     Answers 204, also when there is none.
+         */
+        delete: operations["cancel_fixes"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Comment
+         * @description Make the comment, or change its words.
+         *
+         *     Answers 201 when it was made and 200 when it was there. A comment keeps the
+         *     `quote` it was made with. Changing the words of a comment rejects the edits
+         *     waiting for it and makes it wait again. Refused with 422 for an id that is
+         *     not a UUID or words that are empty or over 2,000 characters, and with 409
+         *     over 200 comments in the article and for new words on a comment whose edit was
+         *     accepted.
+         */
+        put: operations["put_comment"];
+        post?: never;
+        /**
+         * Delete Comment
+         * @description Remove the comment. The edits waiting for it alone are rejected; its mark stays in the
+         *     document until the editor removes it.
+         */
+        delete: operations["delete_comment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/document": {
         parameters: {
             query?: never;
@@ -590,6 +678,30 @@ export interface paths {
          * @description Stop the draft that is waiting or running. Answers 204 when there is none, too.
          */
         delete: operations["cancel_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/proposals/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Proposals
+         * @description Record what the writer decided about edits, in order, and answer as the comment list does.
+         *
+         *     All or nothing: a decision that is not allowed for the edit's status refuses
+         *     the request with 409, and an edit that is not the project's with 404, and
+         *     none of the decisions is kept.
+         */
+        post: operations["decide_proposals"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1316,6 +1428,48 @@ export interface components {
          */
         ClaimState: "unchecked" | "evidence_linked" | "needs_rechecking" | "unsupported" | "contradicted" | "resolved";
         /**
+         * CommentList
+         * @description The comments in the article, the edits proposed for them, and the state of the run.
+         */
+        CommentList: {
+            /** Comments */
+            comments: components["schemas"]["CommentOut"][];
+            /** Proposals */
+            proposals: components["schemas"]["EditProposalOut"][];
+            run: components["schemas"]["EditRun"];
+        };
+        /**
+         * CommentOut
+         * @description A comment: what the writer asked the model to do with a passage.
+         */
+        CommentOut: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: string;
+            /** Quote */
+            quote: string;
+            status: components["schemas"]["CommentStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * CommentStatus
+         * @description Where a comment's instruction stands.
+         * @enum {string}
+         */
+        CommentStatus: "pending" | "proposed" | "applied";
+        /**
          * ConnectionReportOut
          * @description What a connection test found. The model list is not part of it.
          */
@@ -1391,6 +1545,12 @@ export interface components {
         CurrentConnection: {
             connection: components["schemas"]["ModelConnectionOut"] | null;
         };
+        /**
+         * DecisionKind
+         * @description What the writer's app tells the server about a proposal.
+         * @enum {string}
+         */
+        DecisionKind: "accepted" | "rejected" | "undone" | "stale";
         /**
          * DiffBlock
          * @description One block of the comparison.
@@ -1471,6 +1631,83 @@ export interface components {
             running_job_id: string | null;
         };
         /**
+         * EditProposalOut
+         * @description An edit the model proposed. The article is changed only when the writer accepts it.
+         */
+        EditProposalOut: {
+            /** Comment Ids */
+            comment_ids: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Id */
+            id: string;
+            /** In Scope */
+            in_scope: boolean;
+            /** Job Id */
+            job_id: string;
+            /** Note */
+            note: string | null;
+            /** Original */
+            original: string;
+            /** Replacement */
+            replacement: string;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            status: components["schemas"]["ProposalStatus"];
+            /** Target */
+            target: components["schemas"]["EditTargetRange"] | components["schemas"]["EditTargetBlocks"];
+            /** Unverified Figures */
+            unverified_figures: string[];
+        };
+        /**
+         * EditRun
+         * @description Where writing edits stands.
+         */
+        EditRun: {
+            last: components["schemas"]["LastEditRun"] | null;
+            /** Running Job Id */
+            running_job_id: string | null;
+        };
+        /**
+         * EditTargetBlocks
+         * @description Whole blocks, consecutive in document order.
+         */
+        EditTargetBlocks: {
+            /** Block Ids */
+            block_ids: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "blocks";
+            /** Quote */
+            quote: string;
+        };
+        /**
+         * EditTargetRange
+         * @description Text inside one block, as the web app's anchor names it.
+         */
+        EditTargetRange: {
+            /** Block Id */
+            block_id: string;
+            /** End */
+            end: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "range";
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+        };
+        /**
          * EventActor
          * @description Who or what caused an event.
          * @enum {string}
@@ -1546,6 +1783,19 @@ export interface components {
             needs_rechecking: number;
             /** Unsupported */
             unsupported: number;
+        };
+        /** FixCommentsRequest */
+        FixCommentsRequest: {
+            /** Comment Ids */
+            comment_ids?: string[] | null;
+        };
+        /**
+         * FixStarted
+         * @description The job to follow, at ``GET /jobs/{job_id}/events``.
+         */
+        FixStarted: {
+            /** Job Id */
+            job_id: string;
         };
         /**
          * Granularity
@@ -1686,6 +1936,32 @@ export interface components {
             sources_used: number;
             /** Words */
             words: number;
+        };
+        /**
+         * LastEditRun
+         * @description The newest run of edits that has ended.
+         */
+        LastEditRun: {
+            /** Error */
+            error: string | null;
+            /** Failed */
+            failed: number;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Job Id */
+            job_id: string;
+            /** Proposed */
+            proposed: number;
+            /** Skipped */
+            skipped: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "cancelled";
         };
         /**
          * LineLocator
@@ -1829,6 +2105,30 @@ export interface components {
             updated_at: string;
             /** Word Count */
             word_count: number;
+        };
+        /** ProposalDecision */
+        ProposalDecision: {
+            decision: components["schemas"]["DecisionKind"];
+            /** Proposal Id */
+            proposal_id: string;
+        };
+        /** ProposalDecisions */
+        ProposalDecisions: {
+            /** Decisions */
+            decisions: components["schemas"]["ProposalDecision"][];
+        };
+        /**
+         * ProposalStatus
+         * @description What became of a proposed edit.
+         * @enum {string}
+         */
+        ProposalStatus: "pending" | "accepted" | "rejected" | "stale";
+        /** PutCommentRequest */
+        PutCommentRequest: {
+            /** Body */
+            body: string;
+            /** Quote */
+            quote: string;
         };
         /**
          * Refusal
@@ -3703,6 +4003,266 @@ export interface operations {
             };
         };
     };
+    list_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    fix_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixCommentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixStarted"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    cancel_fixes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    put_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The comment was already there. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    delete_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     open_document: {
         parameters: {
             query?: never;
@@ -3933,6 +4493,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    decide_proposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecisions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
+                };
             };
             /** @description The request is not valid. */
             422: {

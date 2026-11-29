@@ -12,8 +12,8 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from pydantic import Field
 
-from groundscribe.api.claim_access import claim_reconciler
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
+from groundscribe.api.document_reconciler import document_reconciler
 from groundscribe.api.project_access import (
     CONFLICT_RESPONSE,
     conflict_response,
@@ -102,7 +102,7 @@ def restore_revision(
     """
     project = owned_project(session, project_id, user)
     log = revision_log(session, runtime)
-    saver = DocumentSaver(session, log, clock=runtime.clock, reconcile=claim_reconciler(session))
+    saver = DocumentSaver(session, log, clock=runtime.clock, reconcile=document_reconciler(session))
     outcome = saver.restore(project, ordinal, base_etag=body.base_etag, force=body.force)
     if isinstance(outcome, Conflict):
         return conflict_response(outcome, project)

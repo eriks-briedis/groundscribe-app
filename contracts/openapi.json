@@ -798,6 +798,97 @@
         "title": "ClaimState",
         "type": "string"
       },
+      "CommentList": {
+        "description": "The comments in the article, the edits proposed for them, and the state of the run.",
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/CommentOut"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/EditProposalOut"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "run": {
+            "$ref": "#/components/schemas/EditRun"
+          }
+        },
+        "required": [
+          "comments",
+          "proposals",
+          "run"
+        ],
+        "title": "CommentList",
+        "type": "object"
+      },
+      "CommentOut": {
+        "description": "A comment: what the writer asked the model to do with a passage.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CommentStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "quote",
+          "status",
+          "error",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CommentOut",
+        "type": "object"
+      },
+      "CommentStatus": {
+        "description": "Where a comment's instruction stands.",
+        "enum": [
+          "pending",
+          "proposed",
+          "applied"
+        ],
+        "title": "CommentStatus",
+        "type": "string"
+      },
       "ConnectionReportOut": {
         "description": "What a connection test found. The model list is not part of it.",
         "properties": {
@@ -1023,6 +1114,17 @@
         "title": "CurrentConnection",
         "type": "object"
       },
+      "DecisionKind": {
+        "description": "What the writer's app tells the server about a proposal.",
+        "enum": [
+          "accepted",
+          "rejected",
+          "undone",
+          "stale"
+        ],
+        "title": "DecisionKind",
+        "type": "string"
+      },
       "DiffBlock": {
         "description": "One block of the comparison.\n\n``block_type``, ``block_id``, ``level`` and ``depth`` are those of the\n``against`` revision, or of ``revision`` for a removed block. ``level`` is\na heading's and otherwise null; ``depth`` counts the quotations, lists and\nlist items around the block.",
         "properties": {
@@ -1246,6 +1348,210 @@
         "title": "DraftState",
         "type": "object"
       },
+      "EditProposalOut": {
+        "description": "An edit the model proposed. The article is changed only when the writer accepts it.",
+        "properties": {
+          "comment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Comment Ids",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "in_scope": {
+            "title": "In Scope",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "original": {
+            "title": "Original",
+            "type": "string"
+          },
+          "replacement": {
+            "title": "Replacement",
+            "type": "string"
+          },
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus"
+          },
+          "target": {
+            "discriminator": {
+              "mapping": {
+                "blocks": "#/components/schemas/EditTargetBlocks",
+                "range": "#/components/schemas/EditTargetRange"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditTargetRange"
+              },
+              {
+                "$ref": "#/components/schemas/EditTargetBlocks"
+              }
+            ],
+            "title": "Target"
+          },
+          "unverified_figures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unverified Figures",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "comment_ids",
+          "in_scope",
+          "target",
+          "original",
+          "replacement",
+          "note",
+          "unverified_figures",
+          "revision_ordinal",
+          "status",
+          "created_at",
+          "decided_at"
+        ],
+        "title": "EditProposalOut",
+        "type": "object"
+      },
+      "EditRun": {
+        "description": "Where writing edits stands.",
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastEditRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Job Id"
+          }
+        },
+        "required": [
+          "running_job_id",
+          "last"
+        ],
+        "title": "EditRun",
+        "type": "object"
+      },
+      "EditTargetBlocks": {
+        "description": "Whole blocks, consecutive in document order.",
+        "properties": {
+          "block_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Block Ids",
+            "type": "array"
+          },
+          "kind": {
+            "const": "blocks",
+            "title": "Kind",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "block_ids",
+          "quote"
+        ],
+        "title": "EditTargetBlocks",
+        "type": "object"
+      },
+      "EditTargetRange": {
+        "description": "Text inside one block, as the web app's anchor names it.",
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "range",
+            "title": "Kind",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "block_id",
+          "start",
+          "end",
+          "quote"
+        ],
+        "title": "EditTargetRange",
+        "type": "object"
+      },
       "EventActor": {
         "description": "Who or what caused an event.",
         "enum": [
@@ -1454,6 +1760,42 @@
           "needs_rechecking"
         ],
         "title": "Findings",
+        "type": "object"
+      },
+      "FixCommentsRequest": {
+        "properties": {
+          "comment_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Ids"
+          }
+        },
+        "title": "FixCommentsRequest",
+        "type": "object"
+      },
+      "FixStarted": {
+        "description": "The job to follow, at ``GET /jobs/{job_id}/events``.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "FixStarted",
         "type": "object"
       },
       "Granularity": {
@@ -1794,6 +2136,63 @@
         "title": "LastDraft",
         "type": "object"
       },
+      "LastEditRun": {
+        "description": "The newest run of edits that has ended.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "finished_at",
+          "proposed",
+          "failed",
+          "skipped",
+          "error"
+        ],
+        "title": "LastEditRun",
+        "type": "object"
+      },
       "LineLocator": {
         "additionalProperties": false,
         "description": "A passage of a text file: its first and last line, counted from 1.",
@@ -2127,6 +2526,73 @@
           "findings"
         ],
         "title": "ProjectOut",
+        "type": "object"
+      },
+      "ProposalDecision": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/DecisionKind"
+          },
+          "proposal_id": {
+            "maxLength": 1024,
+            "title": "Proposal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "decision"
+        ],
+        "title": "ProposalDecision",
+        "type": "object"
+      },
+      "ProposalDecisions": {
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalDecision"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "ProposalDecisions",
+        "type": "object"
+      },
+      "ProposalStatus": {
+        "description": "What became of a proposed edit.",
+        "enum": [
+          "pending",
+          "accepted",
+          "rejected",
+          "stale"
+        ],
+        "title": "ProposalStatus",
+        "type": "string"
+      },
+      "PutCommentRequest": {
+        "properties": {
+          "body": {
+            "maxLength": 100000,
+            "title": "Body",
+            "type": "string"
+          },
+          "quote": {
+            "maxLength": 100000,
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "quote"
+        ],
+        "title": "PutCommentRequest",
         "type": "object"
       },
       "Refusal": {
@@ -5093,6 +5559,351 @@
         ]
       }
     },
+    "/projects/{project_id}/comments": {
+      "get": {
+        "description": "The comments whose mark is in the current document, the edits proposed for them and the\nstate of the run.\n\nA comment whose mark has left the document is not listed, and neither is an\nedit for one. An edit the writer rejected is history and is not listed.",
+        "operationId": "list_comments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Comments",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/projects/{project_id}/comments/fix": {
+      "delete": {
+        "description": "Stop the run that is waiting or running. Edits it already stored stay.\n\nAnswers 204, also when there is none.",
+        "operationId": "cancel_fixes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Cancel Fixes",
+        "tags": [
+          "comments"
+        ]
+      },
+      "post": {
+        "description": "Ask the saved model for edits for the comments that are waiting, or for those named.\n\nAnswers 202 with the job to follow. Refused with 422 when a named comment\nis not in the article or is not waiting for an edit (`comment_ids`), and when\nthere is none to fix; with 409 when there is no saved model connection and\nwhen a run is already waiting or running; and with 429 after six requests in\na minute. Nothing is sent to the model until the job runs.",
+        "operationId": "fix_comments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixCommentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Fix Comments",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/projects/{project_id}/comments/{comment_id}": {
+      "delete": {
+        "description": "Remove the comment. The edits waiting for it alone are rejected; its mark stays in the\ndocument until the editor removes it.",
+        "operationId": "delete_comment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete Comment",
+        "tags": [
+          "comments"
+        ]
+      },
+      "put": {
+        "description": "Make the comment, or change its words.\n\nAnswers 201 when it was made and 200 when it was there. A comment keeps the\n`quote` it was made with. Changing the words of a comment rejects the edits\nwaiting for it and makes it wait again. Refused with 422 for an id that is\nnot a UUID or words that are empty or over 2,000 characters, and with 409\nover 200 comments in the article and for new words on a comment whose edit was\naccepted.",
+        "operationId": "put_comment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            },
+            "description": "The comment was already there."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Put Comment",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
     "/projects/{project_id}/document": {
       "get": {
         "description": "The project's current document, and the etag the next save must name.",
@@ -5422,6 +6233,79 @@
         "summary": "Start Draft",
         "tags": [
           "draft"
+        ]
+      }
+    },
+    "/projects/{project_id}/proposals/decisions": {
+      "post": {
+        "description": "Record what the writer decided about edits, in order, and answer as the comment list does.\n\nAll or nothing: a decision that is not allowed for the edit's status refuses\nthe request with 409, and an edit that is not the project's with 404, and\nnone of the decisions is kept.",
+        "operationId": "decide_proposals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalDecisions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Decide Proposals",
+        "tags": [
+          "comments"
         ]
       }
     },

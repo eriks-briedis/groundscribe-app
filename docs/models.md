@@ -1,9 +1,9 @@
 # Model connections
 
 > **Status.** Each user saves, tests and removes their own connection under
-> Settings, Model connection. Claim checking (see [claims.md](claims.md)) and
-> drafting (see [drafting.md](drafting.md)) use the saved connection; requested
-> edits will. This page also describes the model layer: the clients, the
+> Settings, Model connection. Claim checking (see [claims.md](claims.md)),
+> drafting (see [drafting.md](drafting.md)) and requested edits (see
+> [comments.md](comments.md)) use the saved connection. This page also describes the model layer: the clients, the
 > connection test and the rules they follow.
 
 GroundScribe has no model of its own. Drafting, requested edits and claim

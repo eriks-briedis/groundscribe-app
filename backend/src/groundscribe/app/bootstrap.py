@@ -25,6 +25,8 @@ from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.db import create_engine
 from groundscribe.drafting.brief import DRAFT_ARTICLE
 from groundscribe.drafting.job import draft_article
+from groundscribe.editing.job import propose_edits
+from groundscribe.editing.request import PROPOSE_EDITS
 from groundscribe.jobs.worker import FailureHook, JobContext, JobHandler, JobOutcome
 from groundscribe.paths import BLOBS_DIRNAME, DATABASE_FILENAME, KEYS_DIRNAME, data_dir, local_path
 from groundscribe.privacy.encryption import (
@@ -159,6 +161,11 @@ async def _draft_article(context: JobContext) -> JobOutcome:
     return await draft_article(context, runtime=build_runtime())
 
 
+async def _propose_edits(context: JobContext) -> JobOutcome:
+    """Proposing edits, against this process's storage and the owner's saved connection."""
+    return await propose_edits(context, runtime=build_runtime())
+
+
 #: Every kind of job this application can run, by name.
 #:
 #: The one place a handler is registered: a kind that is enqueued but missing
@@ -167,6 +174,7 @@ JOB_HANDLERS: dict[str, JobHandler] = {
     EXTRACT_SOURCE: _extract_source,
     CHECK_CLAIMS: _check_claims,
     DRAFT_ARTICLE: _draft_article,
+    PROPOSE_EDITS: _propose_edits,
 }
 
 #: What to do when a job of a kind has failed for good, by name.

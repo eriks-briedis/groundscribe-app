@@ -3,7 +3,10 @@
 An article is stored as one JSON document: the editor's ProseMirror tree,
 unchanged. This page describes that JSON so it can be read without the editor,
 in any language. The schema lives in `frontend/src/editor/schema/`; the
-Markdown conversion in `frontend/src/editor/markdown/`.
+Markdown conversion in `frontend/src/editor/markdown/`. The server writes the
+Markdown of a single text block, or of part of one, for what it sends a model
+and stores as a proposed edit (`groundscribe.document.markdown`, see
+[comments.md](comments.md)); it does not export a whole document.
 
 ## Shape
 

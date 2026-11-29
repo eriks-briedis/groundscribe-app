@@ -28,11 +28,13 @@ one build of the web app works in both.
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
 documents, version history, sources, claim records and model connections
-exist in the API, and their screens are being built; the job queue runs three
-kinds of job: reading a source's text, checking an article's claims and
-drafting an article; the model clients and the provenance record exist
-and are tested, and claim checking and drafting are the features that call a
-model. Drafting works at the API level; the web app inserts what it returns.
+exist in the API, and their screens are being built; the job queue runs four
+kinds of job: reading a source's text, checking an article's claims, drafting an
+article and proposing edits for the writer's comments; the model clients and the
+provenance record exist and are tested, and claim checking, drafting and
+proposing edits are the features that call a model. Drafting and editing work at
+the API level; the web app inserts what drafting returns and applies an edit the
+writer accepts.
 Export is planned. The page grows as features are added.
 
 ## Backend packages
@@ -46,12 +48,14 @@ All under `backend/src/groundscribe/`.
 | `domain` | The table every stored piece of content has a row in (`ArtifactSnapshot`) and its types |
 | `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
-| `document` | Reading the article document: validation, plain text, annotations, diff |
+| `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for a block or part of one |
 | `projects` | Projects, their revisions, saving and restoring |
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
+| `comments` | The writer's comments on selected text and the edits proposed for them: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
+| `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates |
@@ -136,6 +140,8 @@ and no clock:
 | `validate` | The document, or `InvalidDocument` naming the place and the rule |
 | `blocks` | The text blocks in order: id, type, plain text, nesting depth |
 | `extract_annotations` | Claims and comments, as the editor's `extractAnnotations` lists them |
+| `extract_pieces` | Every unbroken stretch of each claim or comment, in order, where `extract_annotations` places only the first |
+| `markdown.block_markdown`, `range_markdown`, `marked_markdown` | The Markdown of a text block, of part of one, or of one with a passage marked in its place; ported from the web app's Markdown writer, for text blocks alone |
 | `title_of`, `word_count`, `plain_text` | What a list of projects shows |
 | `canonical_bytes`, `parse` | The one byte form a document is stored and hashed in |
 | `diff.diff` | What changed between two documents, by block and by word |
@@ -399,7 +405,8 @@ connections matter here.
 - **Saving.** `DocumentSaver` is given a `reconcile` callable and calls it with
   the new head document in the same transaction, under the project lock the
   save already holds. The routes that save, restore and create a project pass
-  `claims.sync.reconcile`; `projects.saving` knows nothing else about claims.
+  `api.document_reconciler.document_reconciler`, which tells `claims.sync` and
+  `comments.sync` in turn; `projects.saving` knows nothing about either.
   It runs only when a document was stored, so a save refused for a conflict
   reconciles nothing. It reads the project's claims once and takes a bounded
   number of queries however many there are.
@@ -465,6 +472,60 @@ payload: nothing is written to the article, a revision or a claim, because
 turning Markdown into the editor's content is done by the web app. The last
 draft for the web app is read from the project's `draft_article` jobs, so no
 table was added. A cancelled job stops reading the stream at its next piece.
+
+## Comments and edits
+
+A comment is a `comment` mark in the document that carries only an id, and a row
+in `comments` keyed by the project and that id. The web app makes both. The
+words, the status and the error live in the row; the document never holds a
+status. [comments.md](comments.md) describes them for writers and contributors.
+Three connections matter here.
+
+- **Saving.** `comments.sync.reconcile` runs where claims are reconciled, in the
+  same transaction under the same lock: a comment whose mark is gone gets
+  `detached_at`, and one whose mark is back has it cleared. It reads the
+  project's comments once and creates nothing.
+- **The routes** (`api.routes.comments`) take the project's row lock before they
+  change a comment, so a change cannot interleave with a save. Changing a
+  comment's words, removing one, and every decision about a proposal go through
+  `comments.ledger` and `comments.proposals`, which keep one rule: a comment's
+  status follows its in-scope proposals only. `comments.decisions` is the table
+  of allowed decisions, applied in order in the request's transaction, so one that
+  is refused rolls back those before it.
+- **Proposals** are rows (`edit_proposals`, linked to comments through
+  `edit_proposal_comments`) holding Markdown and a target. Nothing here, and
+  nothing in the job, changes the article, a revision or a claim.
+
+### Editing
+
+`POST .../comments/fix` takes the project's row lock, chooses the comments
+(`editing.request.choose_comments`), refuses without a saved connection, and
+enqueues a `propose_edits` job with the key `edits:<project_id>`; a run waiting
+or running is refused rather than replaced, and at most six requests a minute
+are taken. The handler (`editing.job`) only orchestrates. In one read
+transaction it reads what a check reads (`editing.snapshot` calls
+`checking.snapshot.take_snapshot`: the head revision's document, the claims with
+their linked passages, the sources' passages and the saved connection) and the
+comments that are still waiting. The client is built after that transaction has
+ended (`SavedConnection.prepare`), as a check does.
+
+Everything up to the model call is a pure function. `scopes` finds each comment's
+scope with `document.extract_pieces` and groups the comments whose scopes
+intersect. `material` renders the passage, the article around it and the source
+passages within the budgets. Each group is one call through
+`StructuredGenerator` under one provenance operation (`proposer`), with a schema
+that holds the replacement of a passage inside one block to inline Markdown, so
+that an answer that is not goes up the repair ladder. `verify` then decides what
+is kept. An answer the model cannot be held to (not JSON, not the schema, cut
+off, declined) fails its group alone; any other `GenerationFailed` is the
+endpoint's and stops the run. `apply` stores each group in its own transaction
+under the project's lock, and only if the comments are as they were read and the
+text is still at its place; otherwise the proposal is stored out of date, or the
+group is skipped. The provenance operation is closed in a `finally`, cancellation
+included, as a check's is. No transaction is held across a model call.
+
+The last run for the web app is read from the project's `propose_edits` jobs,
+so the run needed no table of its own.
 
 ## Jobs
 
@@ -561,7 +622,7 @@ a generator whose recorder redacts the key, in two steps: `read_connection` read
 builds the client, which can resolve a host name and so belongs after the
 transaction has closed. `prepare_model` does both for a caller that does not mind.
 It is the entry point every feature that calls a model uses: claim checking and
-drafting do, and edits will. Saving never contacts the endpoint.
+drafting and proposing edits do. Saving never contacts the endpoint.
 
 ## Provenance
 

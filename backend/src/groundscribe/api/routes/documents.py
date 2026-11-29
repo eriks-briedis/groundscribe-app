@@ -9,8 +9,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from groundscribe.api.claim_access import claim_reconciler
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
+from groundscribe.api.document_reconciler import document_reconciler
 from groundscribe.api.project_access import (
     CONFLICT_RESPONSE,
     conflict_response,
@@ -63,7 +63,7 @@ def save_document(
         session,
         revision_log(session, runtime),
         clock=runtime.clock,
-        reconcile=claim_reconciler(session),
+        reconcile=document_reconciler(session),
     )
     outcome = saver.save(
         project, prepared, base_etag=body.base_etag, checkpoint=body.checkpoint, force=body.force

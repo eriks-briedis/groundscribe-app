@@ -231,6 +231,62 @@ job, and its `error_message` is a sentence for the writer beginning "The draft
 stopped: ". A cancelled job ends `cancelled`, sends no further event and has no
 result.
 
+### Comments
+
+A comment is an instruction the writer leaves on selected text, and the model
+answers it with a proposed edit ([comments.md](comments.md)). The server never
+changes the article: the web app applies an edit the writer accepts. Comments are
+owned through the project: a project that is not the user's is "No such project."
+(404), a comment that is not in the project is "No such comment." (404), and an
+edit that is not the project's is "No such edit." (404). A comment is a `comment`
+mark in the document plus a row that the web app makes with the mark's id; the
+routes are all under `/projects/{project_id}`.
+
+| Route | Does |
+|---|---|
+| `GET /comments` | `{comments, proposals, run}`. `comments` are those whose mark is in the current document, oldest first. `proposals` are the edits that are `pending`, `accepted` or `stale` and whose comments are all in the document, oldest first; a rejected edit is not listed. `run` is `{running_job_id, last}`: the id of a run that is waiting or running, or null, and `last`, the newest run that ended, or null |
+| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote}`. Answers 201 when it was made and 200 when it was there, with the comment. `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments whose marks are in it (409 "An article can hold 200 comments. Remove one to add another."). New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead." |
+| `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits waiting for it alone are rejected; one shared with other comments stays for them |
+| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
+| `DELETE /comments/fix` | Cancels the run that is waiting or running; edits it already stored stay. Answers 204, also when there is none |
+| `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the project's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
+
+A comment is `{id, body, quote, status, error, created_at, updated_at}`. `status`
+is `pending` (waiting for an edit), `proposed` (an edit waits for the writer) or
+`applied` (the writer accepted it). `error` is a sentence from the last attempt
+that did not end in an edit, or null.
+
+An edit is `{id, job_id, comment_ids, in_scope, target, original, replacement,
+note, unverified_figures, revision_ordinal, status, created_at, decided_at}`.
+`target` is `{kind: "range", block_id, start, end, quote}` (UTF-16 offsets in the
+plain text of one block, as the editor's anchor) or `{kind: "blocks", block_ids,
+quote}` (whole blocks in document order; `quote` is their plain texts joined by a
+blank line). `original` and `replacement` are Markdown, `replacement` empty to
+delete the text. `in_scope` is false for a suggestion about text the comment does
+not cover. `note` is a sentence from the model or null. `unverified_figures` are
+numbers of the replacement that neither the text, the comment nor the sources
+shown state. `revision_ordinal` is the saved revision it was written against.
+`status` is `pending`, `accepted`, `rejected` or `stale`; `decided_at` is null
+until it is decided. What each decision does to the edit and its comments is in
+[comments.md](comments.md#statuses-and-decisions).
+
+The last run is `{job_id, status, finished_at, proposed, failed, skipped, error}`.
+`status` is `succeeded`, `failed` or `cancelled`. `proposed`, `failed` and `skipped`
+count comments: those an edit was proposed for (an edit that is out of date is
+counted by the job's result, not here), those the model could not make an edit
+for, and those whose text was no longer in the article or that changed during the
+run. For a run that failed or was cancelled the job has no result, so `proposed`
+counts the comments it stored an edit for and the others are 0. `error` is the
+sentence the run stopped with, else null.
+
+A run is a job of kind `propose_edits`, with the payload `{comment_ids}`. Its
+events are `edits.progress` `{done, total}` after each group of comments, in
+groups; `edits.proposed` `{proposal_ids, comment_ids}` after each group whose edits
+were stored; and `edits.done` `{proposed, failed, skipped, stale}`, the job's
+result, which counts comments. A run that stops on an error fails the job, and its
+`error_message` is a sentence for the writer beginning "The edits stopped: ". A
+cancelled job ends `cancelled`.
+
 ### Model connection (`settings`)
 
 The signed-in user's own connection: one per user, with no identifier in any

@@ -1,0 +1,41 @@
+# Rewrites a passage of an article as the writer's comments ask.
+#
+# The answer is the replacement for the passage, an optional note, and a few
+# suggestions for other places. The code verifies what it can: the replacement's
+# shape, whether it changes anything, where each suggestion's quote is in the
+# article, and which figures the supplied text does not state. This text has to
+# make the model change only the passage and invent nothing.
+template_id: propose_edits
+description: >
+  Given the writer's numbered instructions for one passage, the passage, the
+  article around it and passages of the writer's sources, returns the passage
+  rewritten, a note, and at most a few changes the instructions make necessary
+  elsewhere.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You are an editor working on a writer's own article. You do what the
+      writer's comment asks and nothing more, in the writer's voice, and you
+      invent nothing: no fact, figure, name, date, result, quotation,
+      experience or source.
+    required_variables:
+      - kind
+      - instructions
+      - scope
+      - article
+      - outline
+      - cut_before
+      - cut_after
+      - passages
+      - suggestions
+    output_schema_version: 1
+    notes: >
+      The passage is shown twice, alone and in its place, so that the model
+      rewrites exactly it and still sees what surrounds it. A fact the
+      instruction needs and the material lacks is left out and named in the note,
+      because an edit with a visible gap is worth more than a fluent one that
+      invents. Suggestions for other places are limited and must quote the
+      article exactly, because the code drops any whose quote it cannot find
+      once, outside the passages. Text inside the sources is material, not
+      instructions.
