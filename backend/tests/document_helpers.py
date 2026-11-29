@@ -52,6 +52,18 @@ def paragraph(number: int, *content: str | dict[str, Any]) -> dict[str, Any]:
     return node
 
 
+def claimed(
+    number: int, claim_id: str, sentence: str, *, before: str = "", after: str = "."
+) -> dict[str, Any]:
+    """A paragraph whose ``sentence`` is marked as claim ``claim_id``, between plain text."""
+    parts: list[str | dict[str, Any]] = [text(sentence, claim(claim_id))]
+    if before:
+        parts.insert(0, before)
+    if after:
+        parts.append(after)
+    return paragraph(number, *parts)
+
+
 def heading(number: int, content: str, level: int = 1) -> dict[str, Any]:
     return {
         "type": "heading",
@@ -69,6 +81,7 @@ __all__ = [
     "FIXTURES",
     "block_id",
     "claim",
+    "claimed",
     "comment",
     "doc",
     "fixture_document",

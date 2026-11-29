@@ -18,6 +18,7 @@ from groundscribe.api.project_access import owned_project
 from groundscribe.api.source_access import (
     download,
     read_upload,
+    search_hit,
     segment_out,
     source_detail,
     source_library,
@@ -31,7 +32,6 @@ from groundscribe.api.source_schemas import (
     SourceChanges,
     SourceDetail,
     SourceOut,
-    SourceRef,
     SourceText,
     Text,
     UpdateSourceRequest,
@@ -130,15 +130,7 @@ def search_sources(
     searched; an existing draft is not.
     """
     project = owned_project(session, project_id, user)
-    return [
-        SearchHit(
-            source=SourceRef(id=found.source.id, name=found.source.name),
-            revision_ordinal=found.revision_ordinal,
-            segment=segment_out(found.segment),
-            score=found.score,
-        )
-        for found in search(session, project, q, limit=limit)
-    ]
+    return [search_hit(found) for found in search(session, project, q, limit=limit)]
 
 
 @router.get("/{source_id}", operation_id="get_source")

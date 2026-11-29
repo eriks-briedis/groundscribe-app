@@ -15,9 +15,11 @@ from pypdf import PdfReader, PdfWriter
 
 from account_helpers import Browser
 from groundscribe.app.runtime import Runtime
+from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
 from groundscribe.sources.extract.result import Extraction
 from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source, fail_extraction
+from groundscribe.sources.watching import SourceWatcher
 
 # ---------------------------------------------------------------- what an extractor owes
 
@@ -162,11 +164,22 @@ def segments(
 # ---------------------------------------------------------------- the worker
 
 
-def extraction_worker(runtime: Runtime, **options: Any) -> Worker:
-    """A worker that reads sources against ``runtime``'s database and storage."""
+def extraction_worker(
+    runtime: Runtime, *, watcher: SourceWatcher | None = None, **options: Any
+) -> Worker:
+    """A worker that reads sources against ``runtime``'s database and storage.
+
+    As the served application's does, it tells the claims that rest on a source
+    when a new revision of it has been read, unless the test brings a watcher.
+    """
 
     async def handle(context: JobContext) -> JobOutcome:
-        return await extract_source(context, blobs=runtime.blobs, clock=runtime.clock)
+        return await extract_source(
+            context,
+            blobs=runtime.blobs,
+            clock=runtime.clock,
+            watcher=watcher or EvidenceWatcher(runtime.clock),
+        )
 
     return Worker(
         transaction=runtime.transaction,
@@ -176,9 +189,9 @@ def extraction_worker(runtime: Runtime, **options: Any) -> Worker:
     )
 
 
-def read_sources(runtime: Runtime) -> None:
+def read_sources(runtime: Runtime, *, watcher: SourceWatcher | None = None) -> None:
     """Run every queued reading to its end, from a test that is not async."""
-    asyncio.run(extraction_worker(runtime).run_until_idle())
+    asyncio.run(extraction_worker(runtime, watcher=watcher).run_until_idle())
 
 
 __all__ = [

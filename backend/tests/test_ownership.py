@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from account_helpers import WRITER_PASSWORD, WRITER_TWO_PASSWORD, Browser, add_user, enrol
+from claim_helpers import CLAIM, article, passage
 from connection_helpers import KEY, MODEL, Clients, connection, probed, run_test, save, saved
 from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.ownership import load_owned
@@ -20,6 +21,7 @@ from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from ownership_harness import (
     BODIES,
+    BODY_IDS,
     EXEMPT_ROUTES,
     FILES,
     LISTING_ROUTES,
@@ -44,14 +46,21 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         queue.claim(worker_id="w1")
         queue.complete(job.id, worker_id="w1", result={"checked": 2})
     (own_session,) = writer.get("/auth/sessions").json()
-    project = create_project(writer, title="The writer's article")
+    project = create_project(writer, title="The writer's article", document=article())
     notes = uploaded(writer, project["id"], "eval-run-notes.md", b"6 of 10 tests passed.")
     read_sources(runtime)
+    linked = writer.post(
+        f"/projects/{project['id']}/claims/{CLAIM}/evidence",
+        json=passage(source(writer, project["id"], notes["id"]), 0),
+    )
+    assert linked.status_code == 201, linked.text
     return {
         "job_id": job.id,
         "session_id": own_session["id"],
         "project_id": project["id"],
         "source_id": notes["id"],
+        "claim_id": CLAIM,
+        "evidence_id": linked.json()["evidence"][0]["id"],
     }
 
 
@@ -70,6 +79,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     assert writer.user() is not None
     _assert_project_untouched(writer, writers_rows["project_id"])
     _assert_source_untouched(writer, writers_rows)
+    _assert_claim_untouched(writer, writers_rows)
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -80,6 +90,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     assert writer.user() is not None
     _assert_project_untouched(writer, writers_rows["project_id"])
     _assert_source_untouched(writer, writers_rows)
+    _assert_claim_untouched(writer, writers_rows)
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -98,6 +109,30 @@ def _assert_source_untouched(writer: Browser, rows: dict[str, str]) -> None:
         "source",
         1,
     )
+
+
+def _assert_claim_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither resolved, reopened, linked to, nor unlinked by the walk."""
+    found = writer.get(f"/projects/{rows['project_id']}/claims/{rows['claim_id']}").json()
+    assert (found["state"], [link["id"] for link in found["evidence"]]) == (
+        "needs_rechecking",
+        [rows["evidence_id"]],
+    )
+    assert [event["kind"] for event in found["events"]] == ["created", "evidence_attached"]
+
+
+def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    elsewhere = {**writers_rows, "project_id": create_project(writer)["id"]}
+
+    for method, template in OWNED_ROUTES:
+        if "{claim_id}" in template:
+            response = send(writer, method, template, elsewhere)
+            assert (response.status_code, response.json()) == (404, {"detail": "No such claim."}), (
+                f"{method} {template}"
+            )
+    _assert_claim_untouched(writer, writers_rows)
 
 
 def test_the_owner_reaches_every_row_the_harness_denies_to_others(
@@ -124,6 +159,7 @@ def test_every_route_with_a_path_parameter_is_covered_or_exempt_with_a_reason(
 
     assert set(OWNED_ROUTES).isdisjoint(EXEMPT_ROUTES)
     assert set(BODIES) | set(QUERIES) | set(FILES) | set(OWNER_STATUS) <= set(OWNED_ROUTES)
+    assert set(BODY_IDS) <= set(BODIES)
     assert parametrised == set(OWNED_ROUTES) | set(EXEMPT_ROUTES)
     assert all(reason.strip() for reason in EXEMPT_ROUTES.values())
 

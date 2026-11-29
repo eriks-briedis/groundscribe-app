@@ -53,6 +53,20 @@ def test_a_signed_out_client_gets_401_from_every_route_but_the_public_ones(
     assert all(answers[operation].json() == {"detail": UNAUTHENTICATED} for operation in refused)
 
 
+def test_every_claim_route_is_behind_the_access_check(app: FastAPI, browser: Browser) -> None:
+    claim_operations = {operation for operation in _operations(app) if "/claims" in operation[1]}
+
+    answers = [
+        browser.request(method, _concrete(path), json={})
+        for method, path in sorted(claim_operations)
+    ]
+
+    assert len(claim_operations) == 7
+    assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (401, {"detail": UNAUTHENTICATED})
+    ] * 7
+
+
 def test_the_public_operations_are_exactly_the_allow_list(app: FastAPI) -> None:
     assert {
         operation for operation in _operations(app) if is_public(_concrete(operation[1]))

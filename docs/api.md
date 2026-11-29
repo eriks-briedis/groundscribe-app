@@ -131,6 +131,66 @@ char_end}`.
 A file over 25 MB is refused with 413 `{"detail": "Files up to 25 MB can be
 added."}`, and nothing is stored. A project holds at most 200 sources (409).
 
+### Claims
+
+A claim is a factual sentence marked in the article, with a state, linked
+source passages and a history ([claims.md](claims.md)). Claims are owned
+through the project: a project that is not the user's is "No such project."
+(404), a claim that is not in the project is "No such claim." (404), and a
+link that is not the claim's is "No such evidence." (404). They are created by
+saving a document that marks a sentence; there is no route to create one.
+
+| Route | Does |
+|---|---|
+| `GET /projects/{project_id}/claims` | `{counts, claims}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted |
+| `GET /projects/{project_id}/claims/{claim_id}` | The claim with `events`, oldest first |
+| `POST /projects/{project_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
+| `DELETE /projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}` | Removes a link; answers the claim |
+| `POST /projects/{project_id}/claims/{claim_id}/resolve` | Keeps the sentence as written: `{reason, note?}`; answers the claim |
+| `POST /projects/{project_id}/claims/{claim_id}/reopen` | Opens a resolved claim again; answers the claim |
+| `GET /projects/{project_id}/claims/{claim_id}/candidates?q=&limit=` | Where evidence may be: `{hits, unreadable}` |
+
+A claim is `{id, text, state, kind, origin, reason, attached, pending_anchor,
+checked_at, checked_revision_ordinal, checked_by, resolution, evidence,
+updated_at}`. `state` is one of the six above; `kind` is `factual`, `opinion`,
+`interpretation`, `quotation`, `figurative` or `unknown`; `origin` is `author`,
+`model_draft` or `model_check`; `reason` is a sentence for the writer or null.
+`pending_anchor` is `{block_id, start, end, quote}` (UTF-16 offsets) for a claim
+not marked in the document yet, else null. `resolution` is `{reason, note,
+resolved_at}` while the claim is resolved, else null, and its `reason` is
+`source_wrong`, `evidence_elsewhere`, `interpretation` or `other`.
+
+A link is `{id, source: {id, name}, source_revision_ordinal, segment_ordinal,
+locator, locator_kind, segment_text, quote, note, stance, attached_by, stale,
+created_at}`. `segment_ordinal`, `locator` and `segment_text` are null for a
+link to a whole file; `locator` is that of a source segment
+([Sources](#sources)). `stance` is `supports`, `contradicts` or `cited` (linked
+by the writer, not assessed); `attached_by` is `author` or `model`; `stale` says
+the passage is no longer in the source's current revision as it was. An event is
+`{sequence, kind, revision_ordinal, actor, summary, created_at}`, with `kind`
+one of `created`, `edited`, `checked`, `evidence_attached`, `evidence_removed`,
+`source_changed`, `resolved`, `reopened`, `detached`, `reattached` and `actor`
+one of `author`, `model`, `system`.
+
+Linking a passage: the source must be in the project and not a draft, and the
+revision must be the source's current one (409 if it was replaced, 404 if it
+does not exist). With a `segment_ordinal` the revision must have been read (409)
+and the passage must exist (404); a `quote`, if given, must occur in it with
+whitespace compared loosely (422, `field: "quote"`). With `segment_ordinal:
+null` the whole file is linked, for one that cannot be read as text, and `note`
+(1 to 500 characters) is required (422, `field: "note"`). A claim holds at most
+10 links (409). Resolving needs a `note` of up to 1000 characters when the
+reason is `other` (422, `field: "note"`), and is refused with 409 unless the
+claim is unchecked, potentially unsupported, contradicted or needs rechecking.
+Reopening is refused with 409 unless it is resolved.
+
+`candidates` ranks the passages of the project's sources for `q` (1 to 200
+characters), or for the claim's own words when there is none; `limit` is 8 by
+default, at most 20. `hits` has the shape of the results of
+[`GET .../sources/search`](#sources). `unreadable` is `[{source: {id, name},
+revision_ordinal}]`: current revisions of sources that are evidence and have no
+text to read, which can be linked whole by hand.
+
 ### Model connection (`settings`)
 
 The signed-in user's own connection: one per user, with no identifier in any
@@ -185,7 +245,13 @@ in place; with `checkpoint` or `force`, the save always leaves a revision of its
 own. The rules are in [architecture.md](architecture.md#projects-and-revisions).
 
 A project is `{id, title, title_is_custom, created_at, updated_at,
-revision_ordinal, word_count, source_count}`.
+revision_ordinal, word_count, source_count, findings}`. `findings` is
+`{contradicted, unsupported, needs_rechecking}`: how many of the claims marked
+in the current document are in each of those states.
+
+A save or restore also reconciles the project's claims with the new document,
+in the same transaction ([claims.md](claims.md)). It never fails because of
+them and is never refused for what they say.
 
 ### Revisions
 

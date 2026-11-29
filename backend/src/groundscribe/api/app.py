@@ -48,6 +48,7 @@ from groundscribe.api.http import HttpSettings, route_path
 from groundscribe.api.routes import (
     admin,
     auth,
+    claims,
     connections,
     documents,
     jobs,
@@ -181,6 +182,7 @@ def create_app(
         documents.router,
         revisions.router,
         sources.router,
+        claims.router,
         connections.router,
     ):
         app.include_router(routes, responses=REFUSALS)

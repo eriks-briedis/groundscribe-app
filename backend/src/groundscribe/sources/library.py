@@ -30,6 +30,7 @@ from groundscribe.sources.extraction_job import EXTRACT_SOURCE
 from groundscribe.sources.formats import kind_of
 from groundscribe.sources.limits import MAX_PASTED_CHARS, MAX_SOURCES_PER_PROJECT
 from groundscribe.sources.models import Source, SourceRevision
+from groundscribe.sources.watching import SourceWatcher
 from groundscribe.storage.blob_store import BlobStorage, content_hash
 from groundscribe.storage.snapshot_store import SnapshotStore
 
@@ -45,7 +46,15 @@ _log = event_logger(__name__)
 class SourceLibrary:
     """Sources as the owner of their project sees them."""
 
-    def __init__(self, session: Session, blobs: BlobStorage, *, clock: Clock) -> None:
+    def __init__(
+        self,
+        session: Session,
+        blobs: BlobStorage,
+        *,
+        clock: Clock,
+        watcher: SourceWatcher | None = None,
+    ) -> None:
+        self._watcher = watcher
         self._session = session
         self._snapshots = SnapshotStore(session, blobs)
         self._queue = JobQueue(session, clock=clock)
@@ -140,7 +149,10 @@ class SourceLibrary:
         if name is not None:
             source.name = naming.title(name)
         if role is not None:
+            demoted = source.role is SourceRole.SOURCE and role is SourceRole.DRAFT
             source.role = role
+            if demoted and self._watcher is not None:
+                self._watcher.became_draft(self._session, source)
         source.updated_at = self._clock()
 
     def replace(
@@ -190,9 +202,11 @@ class SourceLibrary:
         """Remove the source with its revisions and segments.
 
         The database removes the revisions with the source, and the segments
-        with them. The snapshot rows go too; the bytes are content-addressed,
-        may be shared, and stay.
+        with them; the watcher, if any, is told first. The snapshot rows go
+        too; the bytes are content-addressed, may be shared, and stay.
         """
+        if self._watcher is not None:
+            self._watcher.removed(self._session, source)
         snapshots = snapshot_ids(self._session, Source.id == source.id)
         source_id = source.id
         self._session.delete(source)

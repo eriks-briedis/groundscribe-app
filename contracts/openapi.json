@@ -83,6 +83,65 @@
         "title": "ApiTypeOut",
         "type": "object"
       },
+      "AttachEvidenceRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "maxLength": 10000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "revision_ordinal": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "segment_ordinal": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Ordinal"
+          },
+          "source_id": {
+            "maxLength": 1024,
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "revision_ordinal",
+          "segment_ordinal"
+        ],
+        "title": "AttachEvidenceRequest",
+        "type": "object"
+      },
       "AuthStatus": {
         "description": "What the web app needs to decide which screen to show first.",
         "properties": {
@@ -254,6 +313,394 @@
           "inconclusive"
         ],
         "title": "CheckStatus",
+        "type": "string"
+      },
+      "ClaimCounts": {
+        "description": "How many attached claims are in each state.",
+        "properties": {
+          "contradicted": {
+            "title": "Contradicted",
+            "type": "integer"
+          },
+          "evidence_linked": {
+            "title": "Evidence Linked",
+            "type": "integer"
+          },
+          "needs_rechecking": {
+            "title": "Needs Rechecking",
+            "type": "integer"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
+          },
+          "unchecked": {
+            "title": "Unchecked",
+            "type": "integer"
+          },
+          "unsupported": {
+            "title": "Unsupported",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unchecked",
+          "evidence_linked",
+          "needs_rechecking",
+          "unsupported",
+          "contradicted",
+          "resolved"
+        ],
+        "title": "ClaimCounts",
+        "type": "object"
+      },
+      "ClaimDetail": {
+        "properties": {
+          "attached": {
+            "title": "Attached",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "checked_revision_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Revision Ordinal"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClaimKind"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ClaimOrigin"
+          },
+          "pending_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ClaimState"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state",
+          "kind",
+          "origin",
+          "reason",
+          "attached",
+          "pending_anchor",
+          "checked_at",
+          "checked_revision_ordinal",
+          "checked_by",
+          "resolution",
+          "evidence",
+          "updated_at",
+          "events"
+        ],
+        "title": "ClaimDetail",
+        "type": "object"
+      },
+      "ClaimEventOut": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/EventActor"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "revision_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Ordinal"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sequence",
+          "kind",
+          "revision_ordinal",
+          "actor",
+          "summary",
+          "created_at"
+        ],
+        "title": "ClaimEventOut",
+        "type": "object"
+      },
+      "ClaimKind": {
+        "description": "What sort of sentence it is; only factual claims are checked.",
+        "enum": [
+          "factual",
+          "opinion",
+          "interpretation",
+          "quotation",
+          "figurative",
+          "unknown"
+        ],
+        "title": "ClaimKind",
+        "type": "string"
+      },
+      "ClaimList": {
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ClaimCounts"
+          }
+        },
+        "required": [
+          "counts",
+          "claims"
+        ],
+        "title": "ClaimList",
+        "type": "object"
+      },
+      "ClaimOrigin": {
+        "description": "Who made the claim.",
+        "enum": [
+          "author",
+          "model_draft",
+          "model_check"
+        ],
+        "title": "ClaimOrigin",
+        "type": "string"
+      },
+      "ClaimOut": {
+        "description": "A claim: what is known about one marked sentence.",
+        "properties": {
+          "attached": {
+            "title": "Attached",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "checked_revision_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Revision Ordinal"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceOut"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClaimKind"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ClaimOrigin"
+          },
+          "pending_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resolution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ClaimState"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "state",
+          "kind",
+          "origin",
+          "reason",
+          "attached",
+          "pending_anchor",
+          "checked_at",
+          "checked_revision_ordinal",
+          "checked_by",
+          "resolution",
+          "evidence",
+          "updated_at"
+        ],
+        "title": "ClaimOut",
+        "type": "object"
+      },
+      "ClaimState": {
+        "description": "What the writer is told about a claim.",
+        "enum": [
+          "unchecked",
+          "evidence_linked",
+          "needs_rechecking",
+          "unsupported",
+          "contradicted",
+          "resolved"
+        ],
+        "title": "ClaimState",
         "type": "string"
       },
       "ConnectionReportOut": {
@@ -572,6 +1019,216 @@
           "words_removed"
         ],
         "title": "DiffSummary",
+        "type": "object"
+      },
+      "EventActor": {
+        "description": "Who or what caused an event.",
+        "enum": [
+          "author",
+          "model",
+          "system"
+        ],
+        "title": "EventActor",
+        "type": "string"
+      },
+      "EventKind": {
+        "description": "What happened to a claim, for its history.",
+        "enum": [
+          "created",
+          "edited",
+          "checked",
+          "evidence_attached",
+          "evidence_removed",
+          "source_changed",
+          "resolved",
+          "reopened",
+          "detached",
+          "reattached"
+        ],
+        "title": "EventKind",
+        "type": "string"
+      },
+      "EvidenceAttacher": {
+        "description": "Who linked the passage.",
+        "enum": [
+          "author",
+          "model"
+        ],
+        "title": "EvidenceAttacher",
+        "type": "string"
+      },
+      "EvidenceCandidates": {
+        "description": "Where evidence for a claim may be found.",
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "title": "Hits",
+            "type": "array"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadableSource"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hits",
+          "unreadable"
+        ],
+        "title": "EvidenceCandidates",
+        "type": "object"
+      },
+      "EvidenceOut": {
+        "description": "A passage of a source linked to a claim.",
+        "properties": {
+          "attached_by": {
+            "$ref": "#/components/schemas/EvidenceAttacher"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineLocator"
+              },
+              {
+                "$ref": "#/components/schemas/PageLocator"
+              },
+              {
+                "$ref": "#/components/schemas/ParagraphLocator"
+              },
+              {
+                "$ref": "#/components/schemas/RowLocator"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locator"
+          },
+          "locator_kind": {
+            "$ref": "#/components/schemas/LocatorKind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "segment_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Ordinal"
+          },
+          "segment_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Text"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          },
+          "source_revision_ordinal": {
+            "title": "Source Revision Ordinal",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stance": {
+            "$ref": "#/components/schemas/EvidenceStance"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_revision_ordinal",
+          "segment_ordinal",
+          "locator",
+          "locator_kind",
+          "segment_text",
+          "quote",
+          "note",
+          "stance",
+          "attached_by",
+          "stale",
+          "created_at"
+        ],
+        "title": "EvidenceOut",
+        "type": "object"
+      },
+      "EvidenceStance": {
+        "description": "How a linked passage relates to the claim.",
+        "enum": [
+          "supports",
+          "contradicts",
+          "cited"
+        ],
+        "title": "EvidenceStance",
+        "type": "string"
+      },
+      "Findings": {
+        "description": "The attached claims of a project that want the writer's attention, by state.",
+        "properties": {
+          "contradicted": {
+            "title": "Contradicted",
+            "type": "integer"
+          },
+          "needs_rechecking": {
+            "title": "Needs Rechecking",
+            "type": "integer"
+          },
+          "unsupported": {
+            "title": "Unsupported",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contradicted",
+          "unsupported",
+          "needs_rechecking"
+        ],
+        "title": "Findings",
         "type": "object"
       },
       "Granularity": {
@@ -1046,6 +1703,35 @@
         "title": "PasteSourceRequest",
         "type": "object"
       },
+      "PendingAnchor": {
+        "description": "Where a claim not yet marked in the article should be marked.",
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block_id",
+          "start",
+          "end",
+          "quote"
+        ],
+        "title": "PendingAnchor",
+        "type": "object"
+      },
       "ProjectOut": {
         "description": "A project in its owner's list.",
         "properties": {
@@ -1053,6 +1739,9 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/Findings"
           },
           "id": {
             "title": "Id",
@@ -1092,7 +1781,8 @@
           "updated_at",
           "revision_ordinal",
           "word_count",
-          "source_count"
+          "source_count",
+          "findings"
         ],
         "title": "ProjectOut",
         "type": "object"
@@ -1134,6 +1824,72 @@
           "title"
         ],
         "title": "RenameProjectRequest",
+        "type": "object"
+      },
+      "Resolution": {
+        "description": "The writer's decision to keep the sentence as written.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ResolutionReason"
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "title": "Resolved At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "note",
+          "resolved_at"
+        ],
+        "title": "Resolution",
+        "type": "object"
+      },
+      "ResolutionReason": {
+        "description": "Why the writer kept the sentence as written.",
+        "enum": [
+          "source_wrong",
+          "evidence_elsewhere",
+          "interpretation",
+          "other"
+        ],
+        "title": "ResolutionReason",
+        "type": "string"
+      },
+      "ResolveClaimRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ResolutionReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ResolveClaimRequest",
         "type": "object"
       },
       "RestoreRevisionRequest": {
@@ -2110,6 +2866,24 @@
         ],
         "title": "TokenPurpose",
         "type": "string"
+      },
+      "UnreadableSource": {
+        "description": "A current revision that has no text, which can still be linked by hand.",
+        "properties": {
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceRef"
+          }
+        },
+        "required": [
+          "source",
+          "revision_ordinal"
+        ],
+        "title": "UnreadableSource",
+        "type": "object"
       },
       "UpdateSourceRequest": {
         "properties": {
@@ -3257,6 +4031,587 @@
         "summary": "Rename Project",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims": {
+      "get": {
+        "description": "The claims marked in the current document, oldest first.\n\n``counts`` tallies those claims by state. With ``include=detached`` the\nclaims whose mark has left the document are listed too, flagged by\n``attached``; they are not counted.",
+        "operationId": "list_claims",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "detached",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Claims",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}": {
+      "get": {
+        "description": "The claim with its history, oldest event first.",
+        "operationId": "get_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Claim",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/candidates": {
+      "get": {
+        "description": "Passages of the project's sources that may bear on the claim.\n\nRanked for ``q``, or for the claim's own words when there is none. Files\nthat cannot be read as text are listed apart: they can be linked by hand.",
+        "operationId": "suggest_evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 8,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceCandidates"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Suggest Evidence",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/evidence": {
+      "post": {
+        "description": "Link a passage of a source to the claim, as the writer's own citation.\n\nA link says where to look; it does not say the passage supports the\nsentence. With a segment the claim waits for a check; a whole file, for\nsources that cannot be read, needs a ``note`` and counts as linked.",
+        "operationId": "attach_evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "The passage was already linked."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Attach Evidence",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}": {
+      "delete": {
+        "description": "Take a link off the claim.",
+        "operationId": "remove_evidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "evidence_id",
+            "required": true,
+            "schema": {
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Remove Evidence",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/reopen": {
+      "post": {
+        "description": "Open a resolved claim again. Refused with 409 unless it is resolved.",
+        "operationId": "reopen_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Reopen Claim",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/resolve": {
+      "post": {
+        "description": "Keep the sentence as written. The finding stays in the history.\n\nRefused with 409 for a claim that is linked or already resolved.",
+        "operationId": "resolve_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveClaimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Resolve Claim",
+        "tags": [
+          "claims"
         ]
       }
     },

@@ -17,13 +17,14 @@ Neither needs a model, a score or an approval.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
-from groundscribe.document import parse
+from groundscribe.document import Document, parse
 from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.projects.content import Prepared, measured
 from groundscribe.projects.enums import RevisionKind
@@ -33,6 +34,11 @@ from groundscribe.projects.revisions import RevisionLog
 #: How long an autosave revision keeps absorbing the autosaves that follow it,
 #: counted from when it was created.
 AUTOSAVE_WINDOW = timedelta(minutes=10)
+
+#: Told of every new head document, in the transaction that stored it: the
+#: project, the document, the head revision's ordinal and the time. What a save
+#: owes the rest of the application, without this module knowing what that is.
+Reconcile = Callable[[Project, Document, int, datetime], None]
 
 _log = event_logger(__name__)
 
@@ -56,10 +62,18 @@ class Conflict:
 class DocumentSaver:
     """Writes to a project's document. Bound to a session; never commits."""
 
-    def __init__(self, session: Session, log: RevisionLog, *, clock: Clock) -> None:
+    def __init__(
+        self,
+        session: Session,
+        log: RevisionLog,
+        *,
+        clock: Clock,
+        reconcile: Reconcile | None = None,
+    ) -> None:
         self._session = session
         self._log = log
         self._clock = clock
+        self._reconcile = reconcile
 
     def save(
         self,
@@ -90,9 +104,10 @@ class DocumentSaver:
         # etag, as "keep mine" does after a 409, the head may be another tab's.
         if not checkpoint and not force and continues_head and _absorbs(head, now):
             self._log.replace_head_document(project, prepared, now=now)
-            return Saved(prepared.etag, head)
+            return self._reconciled(project, prepared, head, now)
         kind = RevisionKind.SAVED if checkpoint else RevisionKind.AUTOSAVE
-        return Saved(prepared.etag, self._log.append(project, prepared, kind=kind, now=now))
+        revision = self._log.append(project, prepared, kind=kind, now=now)
+        return self._reconciled(project, prepared, revision, now)
 
     def restore(
         self, project: Project, ordinal: int, *, base_etag: str, force: bool = False
@@ -107,11 +122,13 @@ class DocumentSaver:
         if base_etag != project.document_etag and not force:
             return Conflict(project.document_etag, head)
         content = self._log.content(source)
+        prepared = measured(parse(content), content)
+        now = self._clock()
         restored = self._log.append(
             project,
-            measured(parse(content), content),
+            prepared,
             kind=RevisionKind.RESTORED,
-            now=self._clock(),
+            now=now,
             summary=f"Restored revision {ordinal}",
             restored_from_ordinal=ordinal,
         )
@@ -121,7 +138,14 @@ class DocumentSaver:
             ordinal=restored.ordinal,
             restored_from=ordinal,
         )
-        return Saved(project.document_etag, restored)
+        return self._reconciled(project, prepared, restored, now)
+
+    def _reconciled(
+        self, project: Project, prepared: Prepared, revision: Revision, now: datetime
+    ) -> Saved:
+        if self._reconcile is not None:
+            self._reconcile(project, prepared.document, revision.ordinal, now)
+        return Saved(prepared.etag, revision)
 
     def _locked_head(self, project: Project) -> Revision:
         """The head revision, read after taking the project's row lock."""

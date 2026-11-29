@@ -13,6 +13,7 @@ export function project(overrides: Partial<Project> = {}): Project {
     revision_ordinal: 18,
     word_count: 1240,
     source_count: 0,
+    findings: { contradicted: 0, unsupported: 0, needs_rechecking: 0 },
     ...overrides,
   };
 }

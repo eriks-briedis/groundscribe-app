@@ -15,17 +15,21 @@ from fastapi import Response
 from sqlalchemy.orm import Session
 
 from groundscribe.api.source_schemas import (
+    SearchHit,
     SegmentOut,
     SourceDetail,
     SourceOut,
+    SourceRef,
     SourceRevisionOut,
 )
 from groundscribe.app.runtime import Runtime
+from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.sources.errors import TooLarge
 from groundscribe.sources.library import SourceLibrary
 from groundscribe.sources.limits import MAX_UPLOAD_BYTES
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
 from groundscribe.sources.reading import SourceReader
+from groundscribe.sources.search import Found
 
 _CHUNK = 1024 * 1024
 
@@ -33,7 +37,10 @@ _UNSAFE_IN_FALLBACK = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def source_library(session: Session, runtime: Runtime) -> SourceLibrary:
-    return SourceLibrary(session, runtime.blobs, clock=runtime.clock)
+    """The sources, with the claims that rest on them told when one changes."""
+    return SourceLibrary(
+        session, runtime.blobs, clock=runtime.clock, watcher=EvidenceWatcher(runtime.clock)
+    )
 
 
 def source_reader(session: Session, runtime: Runtime) -> SourceReader:
@@ -81,6 +88,15 @@ def segment_out(segment: SourceSegment) -> SegmentOut:
     return SegmentOut.model_validate(segment)
 
 
+def search_hit(found: Found) -> SearchHit:
+    return SearchHit(
+        source=SourceRef(id=found.source.id, name=found.source.name),
+        revision_ordinal=found.revision_ordinal,
+        segment=segment_out(found.segment),
+        score=found.score,
+    )
+
+
 def download(data: bytes, file_name: str) -> Response:
     """The bytes as an attachment, never as something the browser may show.
 
@@ -102,6 +118,7 @@ __all__ = [
     "download",
     "read_upload",
     "revision_out",
+    "search_hit",
     "segment_out",
     "source_detail",
     "source_library",

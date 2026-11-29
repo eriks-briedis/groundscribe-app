@@ -2,7 +2,7 @@
 
 > **Status.** Connections are stored per user and can be saved, tested and
 > removed through the API. The Settings screen that uses those routes is being
-> built, so there is no form for them in the application yet. No feature calls
+> built, so they are entered under Settings, Model connection. No feature calls
 > a model yet: drafting, edits and claim checking will use the saved
 > connection. This page also describes the model layer: the clients, the
 > connection test and the rules they follow.

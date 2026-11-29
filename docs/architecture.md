@@ -27,11 +27,11 @@ one build of the web app works in both.
 
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
-documents, version history, sources and model connections exist in the API,
-and their screens are being built; the job queue runs one kind of job, reading
-a source's text; the model clients and the provenance record exist and are
-tested, but no feature calls a model yet. Drafting, claim checking and export
-are planned. The page grows as features are added.
+documents, version history, sources, claim records and model connections
+exist in the API, and their screens are being built; the job queue runs one
+kind of job, reading a source's text; the model clients and the provenance
+record exist and are tested, but no feature calls a model yet. Drafting, claim
+checking and export are planned. The page grows as features are added.
 
 ## Backend packages
 
@@ -368,6 +368,34 @@ alike. It reads the current revision, once read, of each source whose role is
 `source`: a draft, a revision still being read and an unreadable one are not
 searched.
 
+## Claims
+
+A claim is a mark in the document that carries only an id; its state, linked
+passages and history are rows in `claims`, `claim_evidence` and `claim_events`.
+[claims.md](claims.md) describes them for writers and contributors. Three
+connections matter here.
+
+- **Saving.** `DocumentSaver` is given a `reconcile` callable and calls it with
+  the new head document in the same transaction, under the project lock the
+  save already holds. The routes that save, restore and create a project pass
+  `claims.sync.reconcile`; `projects.saving` knows nothing else about claims.
+  It runs only when a document was stored, so a save refused for a conflict
+  reconciles nothing. It reads the project's claims once and takes a bounded
+  number of queries however many there are.
+- **Sources.** `sources` defines a `SourceWatcher` and does not import
+  `claims`. The extraction job and `SourceLibrary` are given a watcher, which
+  is told when a revision's text was read or found to be missing, before a
+  source is deleted, and when its role becomes `draft`.
+  `claims.staleness.EvidenceWatcher` is the one implementation. The served
+  application passes it in `app.bootstrap` and `api.source_access`.
+- **Changes by the writer** (linking, unlinking, resolving, reopening) take the
+  project's row lock before they read the claim, so they cannot interleave
+  with a save.
+
+Nothing in the package calls a model or enqueues a job. A later checking step
+records its results through `ClaimLedger.record_check`, which is guarded by the
+hash of the words that were checked.
+
 ## Jobs
 
 Slow work runs in the worker, not in a request.
@@ -502,7 +530,7 @@ under the limit, and so the count survives the refusal.
 `accounts.ownership.load_owned`, which raises `NotFound` both when the row does
 not exist and when it belongs to someone else. The API answers 404 in both
 cases, never 403, so an identifier cannot be probed. Jobs and projects are
-under the rule, and a project's revisions and sources are reached only through
+under the rule, and a project's revisions, sources and claims are reached only through
 their project. A model connection is addressed by no identifier at all: its
 routes read and write the signed-in user's own row, so there is nothing to
 change. Later tables follow the same pattern. The administrator role is

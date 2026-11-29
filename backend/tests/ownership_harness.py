@@ -38,6 +38,13 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/projects/{project_id}/sources/text"),
     ("GET", "/projects/{project_id}/sources/search"),
     ("GET", "/projects/{project_id}/sources/{source_id}"),
+    ("GET", "/projects/{project_id}/claims"),
+    ("GET", "/projects/{project_id}/claims/{claim_id}"),
+    ("GET", "/projects/{project_id}/claims/{claim_id}/candidates"),
+    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"),
+    ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"),
+    ("POST", "/projects/{project_id}/claims/{claim_id}/reopen"),
+    ("DELETE", "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}"),
     ("PATCH", "/projects/{project_id}/sources/{source_id}"),
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
@@ -80,6 +87,17 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "text": "Added by whoever asked.",
     },
     ("PATCH", "/projects/{project_id}/sources/{source_id}"): {"name": "Renamed by whoever asked"},
+    # The passage the owner already linked, in the source named by BODY_IDS.
+    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"): {
+        "revision_ordinal": 1,
+        "segment_ordinal": 0,
+    },
+    ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"): {"reason": "source_wrong"},
+}
+
+#: Fields of a body that name a row, and which identifier fills them in.
+BODY_IDS: dict[tuple[str, str], dict[str, str]] = {
+    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"): {"source_id": "source_id"},
 }
 
 #: What each route that takes a query string is sent.
@@ -124,10 +142,13 @@ def send(browser: Browser, method: str, template: str, ids: Mapping[str, str]) -
     """The request the harness makes to one route, with ``ids`` in its path."""
     route = (method, template)
     file = FILES.get(route)
+    body = BODIES.get(route)
+    if body is not None:
+        body = {**body, **{field: ids[name] for field, name in BODY_IDS.get(route, {}).items()}}
     return browser.request(
         method,
         template.format(**POSITIONS, **ids),
-        json=BODIES.get(route),
+        json=body,
         params=QUERIES.get(route),
         files={"file": file} if file else None,
     )
@@ -156,6 +177,7 @@ def _assert_silent(body: str, others: Mapping[str, str], route: str) -> None:
 
 __all__ = [
     "BODIES",
+    "BODY_IDS",
     "EXEMPT_ROUTES",
     "FILES",
     "LISTING_ROUTES",

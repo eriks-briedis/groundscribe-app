@@ -20,6 +20,7 @@ class Prepared:
     the same etag, whatever order its JSON keys arrived in.
     """
 
+    document: Document
     content: bytes
     etag: str
     title: str
@@ -38,6 +39,7 @@ def prepare(document: object) -> Prepared:
 def measured(document: Document, content: bytes) -> Prepared:
     """The same for a document already stored as ``content``."""
     return Prepared(
+        document=document,
         content=content,
         etag=content_hash(content),
         title=title_of(document),

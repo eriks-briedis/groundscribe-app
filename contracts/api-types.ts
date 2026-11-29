@@ -343,6 +343,159 @@ export interface paths {
         patch: operations["rename_project"];
         trace?: never;
     };
+    "/projects/{project_id}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Claims
+         * @description The claims marked in the current document, oldest first.
+         *
+         *     ``counts`` tallies those claims by state. With ``include=detached`` the
+         *     claims whose mark has left the document are listed too, flagged by
+         *     ``attached``; they are not counted.
+         */
+        get: operations["list_claims"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Claim
+         * @description The claim with its history, oldest event first.
+         */
+        get: operations["get_claim"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Evidence
+         * @description Passages of the project's sources that may bear on the claim.
+         *
+         *     Ranked for ``q``, or for the claim's own words when there is none. Files
+         *     that cannot be read as text are listed apart: they can be linked by hand.
+         */
+        get: operations["suggest_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Evidence
+         * @description Link a passage of a source to the claim, as the writer's own citation.
+         *
+         *     A link says where to look; it does not say the passage supports the
+         *     sentence. With a segment the claim waits for a check; a whole file, for
+         *     sources that cannot be read, needs a ``note`` and counts as linked.
+         */
+        post: operations["attach_evidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Evidence
+         * @description Take a link off the claim.
+         */
+        delete: operations["remove_evidence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Claim
+         * @description Open a resolved claim again. Refused with 409 unless it is resolved.
+         */
+        post: operations["reopen_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/{claim_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Claim
+         * @description Keep the sentence as written. The finding stays in the history.
+         *
+         *     Refused with 409 for a claim that is linked or already resolved.
+         */
+        post: operations["resolve_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/document": {
         parameters: {
             query?: never;
@@ -849,6 +1002,19 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** AttachEvidenceRequest */
+        AttachEvidenceRequest: {
+            /** Note */
+            note?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Segment Ordinal */
+            segment_ordinal: number | null;
+            /** Source Id */
+            source_id: string;
+        };
         /**
          * AuthStatus
          * @description What the web app needs to decide which screen to show first.
@@ -920,6 +1086,127 @@ export interface components {
          * @enum {string}
          */
         CheckStatus: "works" | "not_available" | "failed" | "skipped" | "inconclusive";
+        /**
+         * ClaimCounts
+         * @description How many attached claims are in each state.
+         */
+        ClaimCounts: {
+            /** Contradicted */
+            contradicted: number;
+            /** Evidence Linked */
+            evidence_linked: number;
+            /** Needs Rechecking */
+            needs_rechecking: number;
+            /** Resolved */
+            resolved: number;
+            /** Unchecked */
+            unchecked: number;
+            /** Unsupported */
+            unsupported: number;
+        };
+        /** ClaimDetail */
+        ClaimDetail: {
+            /** Attached */
+            attached: boolean;
+            /** Checked At */
+            checked_at: string | null;
+            /** Checked By */
+            checked_by: string | null;
+            /** Checked Revision Ordinal */
+            checked_revision_ordinal: number | null;
+            /** Events */
+            events: components["schemas"]["ClaimEventOut"][];
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
+            /** Id */
+            id: string;
+            kind: components["schemas"]["ClaimKind"];
+            origin: components["schemas"]["ClaimOrigin"];
+            pending_anchor: components["schemas"]["PendingAnchor"] | null;
+            /** Reason */
+            reason: string | null;
+            resolution: components["schemas"]["Resolution"] | null;
+            state: components["schemas"]["ClaimState"];
+            /** Text */
+            text: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ClaimEventOut */
+        ClaimEventOut: {
+            actor: components["schemas"]["EventActor"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            kind: components["schemas"]["EventKind"];
+            /** Revision Ordinal */
+            revision_ordinal: number | null;
+            /** Sequence */
+            sequence: number;
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * ClaimKind
+         * @description What sort of sentence it is; only factual claims are checked.
+         * @enum {string}
+         */
+        ClaimKind: "factual" | "opinion" | "interpretation" | "quotation" | "figurative" | "unknown";
+        /** ClaimList */
+        ClaimList: {
+            /** Claims */
+            claims: components["schemas"]["ClaimOut"][];
+            counts: components["schemas"]["ClaimCounts"];
+        };
+        /**
+         * ClaimOrigin
+         * @description Who made the claim.
+         * @enum {string}
+         */
+        ClaimOrigin: "author" | "model_draft" | "model_check";
+        /**
+         * ClaimOut
+         * @description A claim: what is known about one marked sentence.
+         */
+        ClaimOut: {
+            /** Attached */
+            attached: boolean;
+            /** Checked At */
+            checked_at: string | null;
+            /** Checked By */
+            checked_by: string | null;
+            /** Checked Revision Ordinal */
+            checked_revision_ordinal: number | null;
+            /** Evidence */
+            evidence: components["schemas"]["EvidenceOut"][];
+            /** Id */
+            id: string;
+            kind: components["schemas"]["ClaimKind"];
+            origin: components["schemas"]["ClaimOrigin"];
+            pending_anchor: components["schemas"]["PendingAnchor"] | null;
+            /** Reason */
+            reason: string | null;
+            resolution: components["schemas"]["Resolution"] | null;
+            state: components["schemas"]["ClaimState"];
+            /** Text */
+            text: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ClaimState
+         * @description What the writer is told about a claim.
+         * @enum {string}
+         */
+        ClaimState: "unchecked" | "evidence_linked" | "needs_rechecking" | "unsupported" | "contradicted" | "resolved";
         /**
          * ConnectionReportOut
          * @description What a connection test found. The model list is not part of it.
@@ -1034,6 +1321,83 @@ export interface components {
             words_added: number;
             /** Words Removed */
             words_removed: number;
+        };
+        /**
+         * EventActor
+         * @description Who or what caused an event.
+         * @enum {string}
+         */
+        EventActor: "author" | "model" | "system";
+        /**
+         * EventKind
+         * @description What happened to a claim, for its history.
+         * @enum {string}
+         */
+        EventKind: "created" | "edited" | "checked" | "evidence_attached" | "evidence_removed" | "source_changed" | "resolved" | "reopened" | "detached" | "reattached";
+        /**
+         * EvidenceAttacher
+         * @description Who linked the passage.
+         * @enum {string}
+         */
+        EvidenceAttacher: "author" | "model";
+        /**
+         * EvidenceCandidates
+         * @description Where evidence for a claim may be found.
+         */
+        EvidenceCandidates: {
+            /** Hits */
+            hits: components["schemas"]["SearchHit"][];
+            /** Unreadable */
+            unreadable: components["schemas"]["UnreadableSource"][];
+        };
+        /**
+         * EvidenceOut
+         * @description A passage of a source linked to a claim.
+         */
+        EvidenceOut: {
+            attached_by: components["schemas"]["EvidenceAttacher"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Locator */
+            locator: components["schemas"]["LineLocator"] | components["schemas"]["PageLocator"] | components["schemas"]["ParagraphLocator"] | components["schemas"]["RowLocator"] | null;
+            locator_kind: components["schemas"]["LocatorKind"];
+            /** Note */
+            note: string | null;
+            /** Quote */
+            quote: string | null;
+            /** Segment Ordinal */
+            segment_ordinal: number | null;
+            /** Segment Text */
+            segment_text: string | null;
+            source: components["schemas"]["SourceRef"];
+            /** Source Revision Ordinal */
+            source_revision_ordinal: number;
+            /** Stale */
+            stale: boolean;
+            stance: components["schemas"]["EvidenceStance"];
+        };
+        /**
+         * EvidenceStance
+         * @description How a linked passage relates to the claim.
+         * @enum {string}
+         */
+        EvidenceStance: "supports" | "contradicts" | "cited";
+        /**
+         * Findings
+         * @description The attached claims of a project that want the writer's attention, by state.
+         */
+        Findings: {
+            /** Contradicted */
+            contradicted: number;
+            /** Needs Rechecking */
+            needs_rechecking: number;
+            /** Unsupported */
+            unsupported: number;
         };
         /**
          * Granularity
@@ -1231,6 +1595,20 @@ export interface components {
             text: string;
         };
         /**
+         * PendingAnchor
+         * @description Where a claim not yet marked in the article should be marked.
+         */
+        PendingAnchor: {
+            /** Block Id */
+            block_id: string;
+            /** End */
+            end: number;
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+        };
+        /**
          * ProjectOut
          * @description A project in its owner's list.
          */
@@ -1240,6 +1618,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            findings: components["schemas"]["Findings"];
             /** Id */
             id: string;
             /** Revision Ordinal */
@@ -1272,6 +1651,32 @@ export interface components {
         RenameProjectRequest: {
             /** Title */
             title: string;
+        };
+        /**
+         * Resolution
+         * @description The writer's decision to keep the sentence as written.
+         */
+        Resolution: {
+            /** Note */
+            note: string | null;
+            reason: components["schemas"]["ResolutionReason"];
+            /**
+             * Resolved At
+             * Format: date-time
+             */
+            resolved_at: string;
+        };
+        /**
+         * ResolutionReason
+         * @description Why the writer kept the sentence as written.
+         * @enum {string}
+         */
+        ResolutionReason: "source_wrong" | "evidence_elsewhere" | "interpretation" | "other";
+        /** ResolveClaimRequest */
+        ResolveClaimRequest: {
+            /** Note */
+            note?: string | null;
+            reason: components["schemas"]["ResolutionReason"];
         };
         /** RestoreRevisionRequest */
         RestoreRevisionRequest: {
@@ -1699,6 +2104,15 @@ export interface components {
          * @enum {string}
          */
         TokenPurpose: "setup" | "reset";
+        /**
+         * UnreadableSource
+         * @description A current revision that has no text, which can still be linked by hand.
+         */
+        UnreadableSource: {
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            source: components["schemas"]["SourceRef"];
+        };
         /** UpdateSourceRequest */
         UpdateSourceRequest: {
             /** Name */
@@ -2592,6 +3006,378 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_claims: {
+        parameters: {
+            query?: {
+                include?: "detached" | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    suggest_evidence: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceCandidates"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    attach_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description The passage was already linked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    remove_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+                evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    reopen_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    resolve_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
                 };
             };
             /** @description The request is not valid. */

@@ -24,6 +24,9 @@ guarantee that it is true.
 >   and Markdown export.
 > - **Sources**, at the API level: upload, text extraction and search. Their
 >   screen is being built.
+> - **Claim records**, at the API level: marked sentences become claims with
+>   linked evidence, states and a history, kept right as text and sources
+>   change; checking them with a model is not built yet.
 > - **Model clients and the connection test** exist in the code, but a model
 >   cannot be configured from the application yet.
 >
@@ -91,6 +94,7 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 - [API](docs/api.md): a tour of the HTTP routes.
 - [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
 - [Sources](docs/sources.md): what can be added, how it is read, and the limits.
+- [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
 - [Model connections](docs/models.md): the model layer and the connection test.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.

@@ -27,6 +27,7 @@ from groundscribe.sources.errors import Unreadable
 from groundscribe.sources.extract.result import Extraction
 from groundscribe.sources.formats import extract
 from groundscribe.sources.models import SourceRevision, SourceSegment
+from groundscribe.sources.watching import SourceWatcher
 from groundscribe.storage.blob_store import BlobStorage, content_hash
 from groundscribe.storage.snapshot_store import SnapshotStore
 
@@ -50,11 +51,19 @@ class _Reading:
     extraction: Extraction | None = None
 
 
-async def extract_source(context: JobContext, *, blobs: BlobStorage, clock: Clock) -> JobOutcome:
+async def extract_source(
+    context: JobContext,
+    *,
+    blobs: BlobStorage,
+    clock: Clock,
+    watcher: SourceWatcher | None = None,
+) -> JobOutcome:
     """Read the revision the job's payload names, and record what came of it.
 
     A revision that is gone by the time its text is ready (its source was
-    deleted) is dropped without a word.
+    deleted) is dropped without a word. The ``watcher``, if any, is told of a
+    revision whose text was read or found to be missing, in the transaction that
+    records it.
     """
     revision_id: str = context.job.payload["source_revision_id"]
     with context.transaction() as session:
@@ -73,6 +82,8 @@ async def extract_source(context: JobContext, *, blobs: BlobStorage, clock: Cloc
         if revision is None:
             return JobOutcome(result={"discarded": True})
         _record(session, SnapshotStore(session, blobs), revision, reading, clock)
+        if watcher is not None and reading.status is not RevisionStatus.FAILED:
+            watcher.revision_read(session, revision)
     context.emit("source.extracted", {"status": reading.status.value})
     return JobOutcome(result={"status": reading.status.value})
 

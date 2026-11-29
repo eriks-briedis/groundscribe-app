@@ -22,6 +22,14 @@ Text = Annotated[str, Field(max_length=1024)]
 Etag = Annotated[str, StringConstraints(max_length=128)]
 
 
+class Findings(BaseModel):
+    """The attached claims of a project that want the writer's attention, by state."""
+
+    contradicted: int
+    unsupported: int
+    needs_rechecking: int
+
+
 class ProjectOut(BaseModel):
     """A project in its owner's list."""
 
@@ -37,6 +45,9 @@ class ProjectOut(BaseModel):
     word_count: int
     #: Sources added to the project, whatever their role or state.
     source_count: int
+    #: Claims in the current document that are contradicted, not supported or
+    #: due for a recheck.
+    findings: Findings
 
 
 class RevisionOut(BaseModel):
@@ -173,6 +184,7 @@ __all__ = [
     "DiffBlock",
     "DiffSegment",
     "DiffSummary",
+    "Findings",
     "NameRevisionRequest",
     "OpenedDocument",
     "ProjectOut",

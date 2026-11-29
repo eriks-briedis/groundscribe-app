@@ -14,6 +14,7 @@ from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 import groundscribe.accounts.models
+import groundscribe.claims.models
 import groundscribe.connections.models
 import groundscribe.db
 import groundscribe.domain.models
@@ -44,6 +45,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0006_claims",
         "0005_model_connections",
         "0004_sources",
         "0003_projects",
@@ -129,6 +131,7 @@ def test_adding_accounts_keeps_existing_rows_and_clears_owners_that_named_nobody
 
 
 CONNECTION_TABLES = {"model_connections", "connection_tests"}
+CLAIM_TABLES = {"claims", "claim_evidence", "claim_events"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -382,7 +385,7 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
     assert _tables(engine) == {
         name
         for name in Base.metadata.tables
-        if not name.startswith("source") and name not in CONNECTION_TABLES
+        if not name.startswith("source") and name not in CONNECTION_TABLES | CLAIM_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -510,7 +513,7 @@ def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Pat
 
     command.downgrade(cfg, "0004_sources")
 
-    assert _tables(engine) == set(Base.metadata.tables) - CONNECTION_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - CONNECTION_TABLES - CLAIM_TABLES
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
     engine.dispose()
@@ -545,4 +548,154 @@ def test_a_migrated_database_refuses_connections_and_tests_that_belong_to_nobody
                 f"VALUES ('t1', 'nobody', 'f', '{{}}', {_AT})"
             )
         )
+    engine.dispose()
+
+
+def _insert_claim(connection: Connection, claim_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO claims (id, project_id, text, text_hash, state, kind, origin, attached, "
+            f"created_at, updated_at) VALUES ('{claim_id}', '{project_id}', "
+            f"'6 of 10 tests passed', 'h', 'unchecked', 'unknown', 'author', 1, {_AT}, {_AT})"
+        )
+    )
+
+
+def _insert_evidence(connection: Connection, claim_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO claim_evidence (id, claim_id, source_id, source_revision_ordinal, "
+            "segment_ordinal, stance, attached_by, stale, created_at) "
+            f"VALUES ('ev-{claim_id}', '{claim_id}', 'src-{project_id}', 1, 0, 'cited', "
+            f"'author', 0, {_AT})"
+        )
+    )
+
+
+def _insert_event(connection: Connection, claim_id: str, sequence: int) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO claim_events (id, claim_id, sequence, kind, actor, summary, created_at) "
+            f"VALUES ('evt-{claim_id}-{sequence}', '{claim_id}', {sequence}, 'created', "
+            f"'author', 'Marked as a claim.', {_AT})"
+        )
+    )
+
+
+def _project_with_a_claim(connection: Connection, project_id: str) -> None:
+    _insert_project_with_a_revision(connection, project_id)
+    _insert_source_with_a_segment(connection, project_id)
+    claim_id = f"claim-{project_id}"
+    _insert_claim(connection, claim_id, project_id)
+    _insert_evidence(connection, claim_id, project_id)
+    _insert_event(connection, claim_id, 1)
+
+
+def test_adding_claims_keeps_the_projects_and_sources_of_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0005_model_connections")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
+        for table in CLAIM_TABLES:
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_the_claims_and_keeps_the_sources(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_claim(connection, "p1")
+
+    command.downgrade(cfg, "0005_model_connections")
+
+    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_its_claims_evidence_and_events(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project_id in ("doomed", "kept"):
+            _project_with_a_claim(connection, project_id)
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-kept"]
+        assert connection.execute(text("SELECT id FROM claim_evidence")).scalars().all() == [
+            "ev-claim-kept"
+        ]
+        assert connection.execute(text("SELECT id FROM claim_events")).scalars().all() == [
+            "evt-claim-kept-1"
+        ]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_source_takes_the_evidence_linked_to_it(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_claim(connection, "p1")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM sources WHERE id = 'src-p1'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM claim_evidence")).scalar() == 0
+        assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-p1"]
+    engine.dispose()
+
+
+def test_a_migrated_database_numbers_the_events_of_a_claim_once_each(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_claim(connection, "p1")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_event(connection, "claim-p1", 1)
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_claims_evidence_and_events_that_belong_to_nothing(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_claim(connection, "orphan", "no-such-project")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_evidence(connection, "no-such-claim", "p1")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_event(connection, "no-such-claim", 1)
     engine.dispose()

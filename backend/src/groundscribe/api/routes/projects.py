@@ -7,20 +7,26 @@ with an empty page.
 from __future__ import annotations
 
 from fastapi import APIRouter
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from groundscribe.api.claim_access import claim_reconciler
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
 from groundscribe.api.project_access import (
     current_project_out,
+    findings_out,
     owned_project,
     project_out,
     revision_log,
 )
 from groundscribe.api.project_schemas import CreateProjectRequest, ProjectOut, RenameProjectRequest
 from groundscribe.app.runtime import Runtime
+from groundscribe.claims.ledger import ClaimLedger
+from groundscribe.claims.models import Claim
 from groundscribe.document import empty_document
 from groundscribe.projects.content import prepare
 from groundscribe.projects.library import ProjectLibrary
+from groundscribe.projects.models import Project
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -34,8 +40,11 @@ def list_projects(
     user: CurrentUser, session: ReadSessionDep, runtime: RuntimeDep
 ) -> list[ProjectOut]:
     """The signed-in user's projects, most recently edited first."""
+    findings = ClaimLedger(session).findings(
+        Claim.project_id.in_(select(Project.id).where(Project.user_id == user.id))
+    )
     return [
-        project_out(project, head, count)
+        project_out(project, head, count, findings_out(findings.get(project.id)))
         for project, head, count in _library(session, runtime).owned_by(user)
     ]
 
@@ -47,7 +56,9 @@ def create_project(
     """A new project, with ``document`` or an empty page as its first revision."""
     prepared = prepare(empty_document() if body.document is None else body.document)
     project = _library(session, runtime).create(user, title=body.title, prepared=prepared)
-    return project_out(project, revision_log(session, runtime).head(project), 0)
+    claim_reconciler(session)(project, prepared.document, 1, project.created_at)
+    # Every claim of a new project is unchecked, so there is nothing to tally.
+    return project_out(project, revision_log(session, runtime).head(project), 0, findings_out({}))
 
 
 @router.patch("/{project_id}", operation_id="rename_project")

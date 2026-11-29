@@ -19,6 +19,7 @@ from groundscribe.accounts.context import utc_now
 from groundscribe.accounts.passwords import Passwords
 from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
+from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.db import create_engine
 from groundscribe.jobs.worker import FailureHook, JobContext, JobHandler, JobOutcome
 from groundscribe.paths import BLOBS_DIRNAME, DATABASE_FILENAME, KEYS_DIRNAME, data_dir, local_path
@@ -137,9 +138,11 @@ def build_runtime() -> Runtime:
 
 
 async def _extract_source(context: JobContext) -> JobOutcome:
-    """Reading a source, against this process's storage."""
+    """Reading a source, against this process's storage, with its claims told of the result."""
     runtime = build_runtime()
-    return await extract_source(context, blobs=runtime.blobs, clock=runtime.clock)
+    return await extract_source(
+        context, blobs=runtime.blobs, clock=runtime.clock, watcher=EvidenceWatcher(runtime.clock)
+    )
 
 
 #: Every kind of job this application can run, by name.
