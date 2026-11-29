@@ -66,14 +66,16 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
   const waiting = page.getByRole('tab', { name: /^Comments/ });
   let projectId: string | null = null;
 
-  /** Selects the words, writes the instruction in the composer and adds the comment. */
+  /** Selects the words, writes the instruction in the box at the selection and adds the comment. */
   async function comment(on: string, instruction: string) {
+    const box = page.getByRole('form', { name: 'New comment' });
     await select(page, on);
-    await page.getByRole('button', { name: 'Comment on selection' }).click();
-    await expect(panel.getByRole('textbox', { name: 'New comment on the selection' })).toBeFocused();
-    await expect(panel.locator('blockquote')).toHaveText(on);
+    // The toolbar's button: a second one floats beside the selection while the article has the focus.
+    await page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Comment on selection' }).click();
+    await expect(box.getByRole('textbox', { name: 'New comment on the selection' })).toBeFocused();
+    await expect(box.locator('blockquote')).toHaveText(on);
     await page.keyboard.type(instruction);
-    await panel.getByRole('button', { name: 'Add comment' }).click();
+    await box.getByRole('button', { name: 'Add comment' }).click();
     await expect(card(instruction)).toBeVisible();
   }
 
@@ -102,6 +104,8 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
 
       await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
       await expect(waiting).toHaveText('Comments · 0');
+      // The comments are listed in the panel too, which is where the cards are looked for below.
+      await waiting.click();
     });
 
     await test.step('a comment on a sentence is added from the selection', async () => {

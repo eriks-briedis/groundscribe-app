@@ -59,10 +59,12 @@ export interface DialogProps {
   children: ReactNode;
   /** The action row, right-aligned: usually Cancel and one primary button. */
   footer?: ReactNode;
-  /** Maximum width in CSS pixels. */
-  width?: number;
+  /** Maximum width in CSS pixels, or `full` to fill the window, as a phone's screen is filled. */
+  width?: number | 'full';
   /** A Close button beside the title, for a dialog that has no button of its own to end it: a phone has no Escape key. */
   closeButton?: boolean;
+  /** For a dialog that is laid out differently from the rest, such as one that fills a phone's screen. */
+  className?: string;
 }
 
 export function Dialog({
@@ -74,6 +76,7 @@ export function Dialog({
   footer,
   width = 660,
   closeButton = false,
+  className,
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -131,13 +134,13 @@ export function Dialog({
     <div className="dialog-backdrop" data-testid="dialog-backdrop" onMouseDown={handleBackdrop}>
       <div
         ref={panel}
-        className="dialog"
+        className={['dialog', width === 'full' ? 'dialog--full' : '', className ?? ''].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        style={{ maxWidth: width }}
+        style={width === 'full' ? undefined : { maxWidth: width }}
         onKeyDown={handleKeyDown}
       >
         <div className="dialog__head">

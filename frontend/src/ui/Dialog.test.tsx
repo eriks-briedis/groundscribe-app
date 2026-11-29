@@ -36,6 +36,18 @@ function Harness({ onClose = () => undefined }: { onClose?: () => void }) {
 }
 
 describe('Dialog', () => {
+  it('fills the window when it is asked to, and takes another class for its own layout', () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Review" width="full" className="dialog--review">
+        Body
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Review' });
+    expect(dialog).toHaveClass('dialog', 'dialog--full', 'dialog--review');
+    expect(dialog.style.maxWidth).toBe('');
+  });
+
   it('renders nothing while closed', () => {
     render(<Harness />);
 

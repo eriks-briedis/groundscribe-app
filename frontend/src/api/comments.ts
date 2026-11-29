@@ -40,18 +40,21 @@ export async function listComments(projectId: string): Promise<CommentList> {
 
 export type CommentScope = CommentOut['scope'];
 
+/** What the writer says about a passage of the article (with the text it was said about), or about the whole of it. */
+export type NewComment = { body: string; scope: 'selection'; quote: string } | { body: string; scope: 'article' };
+
 /**
- * Makes the comment (the id is the writer's browser's own) or changes what it
- * says; `quote` is kept from the first time. A comment is on a selection unless
- * it says it is a note on the whole article.
+ * Makes the comment (the id is the writer's browser's own) or changes what it says. The scope is always
+ * named: a comment on a passage keeps the `quote` it was made with, a note on the whole article has none (the contract wants the field, and an empty one is how a note has no quote),
+ * and the server refuses a change of scope.
  */
-export async function saveComment(
-  projectId: string,
-  commentId: string,
-  comment: { body: string; quote: string; scope?: CommentScope },
-): Promise<CommentOut> {
-  const body = { ...comment, scope: comment.scope ?? 'selection' };
-  return unwrap(await api.PUT('/projects/{project_id}/comments/{comment_id}', { ...atComment(projectId, commentId), body }));
+export async function saveComment(projectId: string, commentId: string, comment: NewComment): Promise<CommentOut> {
+  return unwrap(await api.PUT('/projects/{project_id}/comments/{comment_id}', { ...atComment(projectId, commentId), body: { quote: '', ...comment } }));
+}
+
+/** The same comment with other words, in the scope it was made in. */
+export function reworded(comment: CommentOut, body: string): NewComment {
+  return comment.scope === 'article' ? { body, scope: 'article' } : { body, quote: comment.quote, scope: 'selection' };
 }
 
 export async function deleteComment(projectId: string, commentId: string): Promise<void> {

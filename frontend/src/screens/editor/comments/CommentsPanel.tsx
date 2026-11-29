@@ -1,6 +1,7 @@
 import type { EditProposalOut } from '@/api/comments';
 import { Button } from '@/ui/Button';
 
+import { WholeArticle } from '../revision/WholeArticle';
 import { CommentCardView } from './CommentCardView';
 import { CommentComposer } from './CommentComposer';
 import { CommentsFooter } from './CommentsFooter';
@@ -36,31 +37,38 @@ export function CommentsPanel({ comments, returnsToArticle = false }: CommentsPa
       onKeyDown={returnsToArticle ? (event) => event.key === 'Escape' && !event.defaultPrevented && comments.returnToArticle() : undefined}
     >
       <div className="comments-panel__body">
-        {composer.text !== null ? <CommentComposer composer={composer} /> : null}
-        <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} />
-        {comments.toReview.length > 0 ? <ReviewNote proposals={comments.toReview} /> : null}
         {comments.problem !== null ? (
           <p className="failure comments-panel__problem" role="alert">
             {comments.problem}
           </p>
         ) : null}
-        {loadFailed ? (
-          <div className="comments-panel__problem">
-            <p className="failure">The comments could not be read.</p>
-            <Button size="sm" variant="secondary" onClick={comments.reload}>
-              Try again
-            </Button>
-          </div>
-        ) : null}
-        {empty ? <p className="muted comments-panel__empty">{HOW_TO_COMMENT}</p> : null}
-        {cards.length > 0 ? (
-          <ul className="comment-list">
-            {cards.map((card) => (
-              <CommentCardView key={card.comment.id} card={card} comments={comments} />
-            ))}
-          </ul>
-        ) : null}
-        <OutsideSuggestions comments={comments} />
+        {/* What is being written comes first, as it did, so that it is where the keyboard is when the panel opens. */}
+        {composer.text !== null && !comments.anchoredComposer ? <CommentComposer composer={composer} /> : null}
+        <WholeArticle comments={comments} />
+        <div className="comments-panel__passages">
+          <h2 className="comments-panel__heading">
+            Comments on the text
+          </h2>
+          <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} />
+          {comments.toReview.length > 0 ? <ReviewNote proposals={comments.toReview} /> : null}
+          {loadFailed ? (
+            <div className="comments-panel__problem">
+              <p className="failure">The comments could not be read.</p>
+              <Button size="sm" variant="secondary" onClick={comments.reload}>
+                Try again
+              </Button>
+            </div>
+          ) : null}
+          {empty ? <p className="muted comments-panel__empty">{HOW_TO_COMMENT}</p> : null}
+          {cards.length > 0 ? (
+            <ul className="comment-list">
+              {cards.map((card) => (
+                <CommentCardView key={card.comment.id} card={card} comments={comments} />
+              ))}
+            </ul>
+          ) : null}
+          <OutsideSuggestions comments={comments} />
+        </div>
       </div>
       <CommentsFooter comments={comments} />
     </section>

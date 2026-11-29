@@ -71,7 +71,8 @@ async function bodyOf(sent: Request | null, init?: RequestInit): Promise<unknown
 type Route = unknown | ((request: RecordedRequest) => unknown);
 
 /**
- * Answer `routes` (keyed by path, without the `/api` prefix) and record the rest.
+ * Answer `routes` (keyed by path, without the `/api` prefix) and record the rest. A key that ends in `/*` answers
+ * every path that begins with what comes before the star, when no route names the path itself.
  * An unrouted path answers 404 naming the URL, so a missing stub fails loudly.
  */
 export function fakeBackend(routes: Record<string, Route>): FakeBackend {
@@ -95,7 +96,7 @@ export function fakeBackend(routes: Record<string, Route>): FakeBackend {
       backend.requests.push(request);
       if (method !== 'GET') backend.commands.push(request);
 
-      const route = routes[path];
+      const route = routes[path] ?? routes[Object.keys(routes).find((key) => key.endsWith('/*') && path.startsWith(key.slice(0, -1))) ?? ''];
       if (route === undefined) {
         return new Response(JSON.stringify({ detail: `no route for ${path}` }), {
           status: 404,

@@ -40,8 +40,12 @@ not a guarantee that it is true.
   as evidence-linked, potentially unsupported or contradicted. You can attach
   evidence yourself, recheck, or keep a sentence as written and say why.
 - **Comments and proposed edits.** Select text, say what should change, and the
-  model proposes a replacement shown inline. You accept, reject or retry each
-  one, or all at once, and can undo an accepted edit.
+  model proposes a replacement shown inline. The comment stands beside the text,
+  as in a word processor. You accept, reject or retry each one, or all at once,
+  and can undo an accepted edit.
+- **Notes on the whole article.** Leave a note on structure, voice or style and
+  the model rewrites the whole article. You see which paragraphs change and use
+  the revision entirely or not at all; the earlier text stays in Versions.
 - **Export.** Markdown, to download or copy, optionally with a footnote naming
   the source of each evidence-linked claim.
 - **Your own infrastructure.** One process serves the web app, the API and the
@@ -49,7 +53,7 @@ not a guarantee that it is true.
   is included.
 
 Writing, saving, versions and export never need a model. Drafting, requested
-edits and claim checking use the connection each user saves in Settings, and
+edits, revisions and claim checking use the connection each user saves in Settings, and
 never any other.
 
 ## Screenshots
@@ -113,7 +117,9 @@ devices, see [From other devices](docs/installation.md#5-from-other-devices-loca
 6. **Check claims.** Press Check now in the left panel. Select a highlighted
    sentence to see the evidence, attach a passage, or resolve it.
 7. **Comment and fix.** Select text, Comment on selection, say what should
-   change, then Fix this or Fix all pending. Accept or reject each proposal.
+   change, then Fix this or Fix all pending. Accept or reject each proposal. For
+   a note on the whole article, use Add a note in the Comments tab, then Revise
+   the article.
 8. **Export.** Export, then Download .md.
 
 [The user guide](docs/guide.md) covers each step, what is sent to the model at

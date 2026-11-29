@@ -1,6 +1,8 @@
 /** Comments, proposed edits and the list the backend answers with, as the tests share them. */
 import type { CommentList, CommentOut, EditTarget, LastEditRun, EditProposalOut } from '@/api/comments';
 
+import type { FakeRevisionServer } from './revision';
+
 const MOMENT = '2026-03-01T10:00:00Z';
 
 export function comment(overrides: Partial<CommentOut> = {}): CommentOut {
@@ -16,6 +18,10 @@ export function comment(overrides: Partial<CommentOut> = {}): CommentOut {
     ...overrides,
   };
 }
+
+/** A note on the whole article: a comment with no quote and no place in the text. */
+export const note = (overrides: Partial<CommentOut> = {}): CommentOut =>
+  comment({ id: 'n-1', body: 'Lead with the failure, not the setup.', quote: '', scope: 'article', ...overrides });
 
 export const rangeTarget = (overrides: Partial<Extract<EditTarget, { kind: 'range' }>> = {}): EditTarget => ({
   kind: 'range',
@@ -90,7 +96,31 @@ export const STALE_SENTENCE = 'The text changed while this edit was being writte
  * so a test can press Accept and see the list change the way the real one does.
  */
 export class FakeCommentServer {
+  /** The revision that answers the notes, which a changed or removed note sends back to pending. */
+  revision: FakeRevisionServer | null = null;
+
   constructor(public list: CommentList) {}
+
+  /** What the server does with `PUT /comments/{id}`: makes the comment or rewords it. Answers the status and the comment. */
+  save(id: string, request: { body: string; quote?: string; scope?: CommentOut['scope'] }): { status: 200 | 201; comment: CommentOut } {
+    const scope = request.scope ?? 'selection';
+    const existing = this.list.comments.find((each) => each.id === id);
+    if (existing) {
+      if (existing.body !== request.body) {
+        Object.assign(existing, { body: request.body, status: 'pending', error: null, updated_at: new Date().toISOString() });
+        this.revision?.noteChanged(id);
+      }
+      return { status: 200, comment: structuredClone(existing) };
+    }
+    const made = comment({ id, body: request.body, quote: request.quote ?? '', scope, created_at: new Date(Date.now() + this.list.comments.length * 1000).toISOString() });
+    this.list.comments.push(made);
+    return { status: 201, comment: structuredClone(made) };
+  }
+
+  remove(id: string): void {
+    this.list.comments = this.list.comments.filter((each) => each.id !== id);
+    this.revision?.noteChanged(id);
+  }
 
   /** What the server answers a batch of decisions with; it refuses nothing. */
   decide(decisions: { proposal_id: string; decision: string }[]): CommentList {

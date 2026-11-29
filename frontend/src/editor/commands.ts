@@ -31,6 +31,7 @@ import { markdownToDocument, splitEdgeSpaces } from './markdown';
 import { currentPresentation, presentAnnotations } from './plugins/annotationView';
 import { currentProposals, presentProposals, PROPOSAL_DOM_ATTRIBUTE } from './plugins/proposalView';
 import { ANNOTATION_DOM_ATTRIBUTE, ANNOTATION_ID_ATTRIBUTE } from './schema/annotations';
+import { alignBlocks, mergeRevision, type AlignmentCounts } from './revisionDiff';
 import { documentFromJSON } from './schema/schema';
 import type { AnnotationKind, DocumentJSON, EditorEdit } from './types';
 
@@ -115,6 +116,27 @@ export function appendDocument(editor: Editor, json: DocumentJSON): void {
   const { state, view } = editor;
   const appended = loadDocument(editor, json);
   view.dispatch(state.tr.insert(state.doc.content.size, appended.content).scrollIntoView());
+}
+
+export interface ApplyRevisionResult extends AlignmentCounts {
+  /** Blocks of the article that are still its own: unchanged, or moved, with their ids, claims and comments. */
+  kept: number;
+}
+
+/**
+ * Replaces the article by a revised one, as one undo step. The blocks the comparison calls the same, in place or
+ * moved, stay the article's own nodes and keep their ids, claims and comments; every other block is the revision's.
+ * Comments and claims whose text was rewritten go with it.
+ */
+export function applyRevision(editor: Editor, revised: DocumentJSON): ApplyRevisionResult {
+  const { state, view } = editor;
+  const next = loadDocument(editor, revised);
+  const alignment = alignBlocks(state.doc, next);
+  const merged = ensureBlockIds(mergeRevision(next, alignment));
+  const transaction = state.tr.replaceWith(0, state.doc.content.size, merged.content);
+  dispatchAsStep(view, transaction.setSelection(Selection.atStart(transaction.doc)).scrollIntoView());
+  const { counts } = alignment;
+  return { ...counts, kept: counts.unchanged + counts.moved };
 }
 
 export function addComment(editor: Editor, commentId: string): boolean {

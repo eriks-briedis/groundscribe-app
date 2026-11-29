@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type RefObject } from 'react';
+import { useCallback, useMemo, type RefObject } from 'react';
 
 import { decide, type CommentList, type ProposalDecision, type EditProposalOut } from '@/api/comments';
 import type { EditorHandle, ProposalChoice } from '@/editor';
@@ -6,6 +6,7 @@ import type { EditorHandle, ProposalChoice } from '@/editor';
 import { failureSentence, Refusal, type Actions } from '../claims/useAction';
 
 import { appliedText, commentNumbers, editorEdit, scopeOf } from './proposalTargets';
+import { useHeldDecisions, type Held as HeldFor } from './useHeld';
 
 interface Inputs {
   projectId: string;
@@ -40,11 +41,7 @@ export interface ProposalDecisions {
 
 type Kind = ProposalDecision['decision'];
 
-/** A decision about text the article has already changed. `problem` is why it could not be sent, or `null` while it is on its way. */
-interface Held {
-  decision: Kind;
-  problem: string | null;
-}
+type Held = HeldFor<Kind>;
 
 const decision = (proposal: EditProposalOut, kind: Kind): ProposalDecision => ({ proposal_id: proposal.id, decision: kind });
 
@@ -68,14 +65,7 @@ function settled({ decision: kind }: Held, proposal: EditProposalOut | undefined
  * try. Text silently turned back, or typing undone with it, would be worse.
  */
 export function useProposalDecisions({ projectId, editor, list, order, numbers, adopt, refresh, action, afterPlacing }: Inputs): ProposalDecisions {
-  const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
-
-  const hold = useCallback((changes: ReadonlyMap<string, Held>) => {
-    setHeld((current) => new Map([...current, ...changes]));
-  }, []);
-  const release = useCallback((ids: readonly string[]) => {
-    setHeld((current) => new Map([...current].filter(([id]) => !ids.includes(id))));
-  }, []);
+  const { held, hold, release } = useHeldDecisions<Kind>();
 
   /** Tells the server of decisions about text that has changed. Whether it was told. */
   const send = useCallback(

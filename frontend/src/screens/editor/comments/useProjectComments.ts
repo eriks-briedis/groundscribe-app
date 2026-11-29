@@ -12,10 +12,11 @@ import type { DocumentJSON, EditorComment, EditorHandle, EditorProposal } from '
 
 import { useAction } from '../claims/useAction';
 import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import { useArticleRevision, type ArticleRevision } from '../revision/useArticleRevision';
 import { useCheckpoint } from '../useCheckpoint';
 import type { DocumentSaving } from '../useDocumentSaving';
 
-import { appliedInLastRun, buildCards, numberComments, outsideSuggestions, proposalsToReview, type CommentCard, type ProposalView } from './cards';
+import { appliedInLastRun, buildCards, numberComments, outsideSuggestions, proposalsToReview, selectionComments, type CommentCard, type ProposalView } from './cards';
 import { commentsInDocumentOrder } from './commentOrder';
 import { editorProposal } from './proposalTargets';
 import { useCheckAfterReview } from './useCheckAfterReview';
@@ -23,6 +24,7 @@ import { useCommentActions, type CommentActions } from './useCommentActions';
 import { useCommentList } from './useCommentList';
 import { useComposer, type Composer } from './useComposer';
 import { useFixing, type Fixing } from './useFixing';
+import { useNotes, type Notes } from './useNotes';
 import { useProposalDecisions, type ProposalDecisions } from './useProposalDecisions';
 
 export interface ProjectComments {
@@ -35,6 +37,16 @@ export interface ProjectComments {
   connection: ProjectClaimsState['connection'];
   composer: Composer;
   cards: readonly CommentCard[];
+  /** The notes on the whole article. */
+  notes: Notes;
+  /** The comments and the notes together. */
+  total: number;
+  /** Notes on the whole article are answered by one revision, which is run, reviewed and used from here. */
+  revision: ArticleRevision;
+  /** Comments on passages are shown in a column beside the article, level with their text. */
+  inMargin: boolean;
+  /** A comment is written in a box at the selection, not in the panel. */
+  anchoredComposer: boolean;
   /** The edits waiting for a decision, within the writer's selections. */
   toReview: readonly EditProposalOut[];
   /** The model's suggestions outside every selection. */
@@ -94,6 +106,12 @@ interface Inputs {
   claims: ProjectClaimsState;
   /** Brings the comments panel into view. */
   showPanel: () => void;
+  /** Where the comments are shown: in a margin beside the article, and in a box at the selection. */
+  placement: { margin: boolean; anchoredComposer: boolean };
+  /** A draft is being written. */
+  drafting: boolean;
+  /** The editor's undo depth, which tells the writer whether a revision they used is still the last thing done. */
+  undoDepth: number;
 }
 
 const NO_COMMENTS: readonly CommentOut[] = [];
@@ -104,7 +122,7 @@ function orderAfter(held: readonly string[], document: DocumentJSON): readonly s
   return read.length === held.length && read.every((id, index) => id === held[index]) ? held : read;
 }
 
-export function useProjectComments(projectId: string, { editor, saving, claims, showPanel }: Inputs): ProjectComments {
+export function useProjectComments(projectId: string, { editor, saving, claims, showPanel, placement, drafting, undoDepth }: Inputs): ProjectComments {
   const { list, failed, refresh, refreshSoon, adopt } = useCommentList(projectId);
   const [order, setOrder] = useState<readonly string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -134,12 +152,13 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   const toReview = useMemo(() => (list ? proposalsToReview(list) : []), [list]);
   const outside = useMemo(() => (list ? outsideSuggestions(list) : []), [list]);
   const undoable = useMemo(() => (list ? appliedInLastRun(list, order) : []), [list, order]);
-  const pendingIds = useMemo(() => comments.filter(({ status }) => status === 'pending').map(({ id }) => id), [comments]);
+  // Notes on the whole article are answered by a revision, never by edits.
+  const pendingIds = useMemo(() => selectionComments(comments).filter(({ status }) => status === 'pending').map(({ id }) => id), [comments]);
 
   const composer = useComposer(projectId, editor, refresh);
   const requestComment = () => {
     composer.open();
-    showPanel();
+    if (!placement.anchoredComposer) showPanel();
   };
 
   const fixing = useFixing({
@@ -163,6 +182,20 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   const view = useMemo<ProposalView>(() => ({ unplaced: new Set(unplaced.filter((id) => !held.has(id))), unsent }), [unplaced, held, unsent]);
   const cards = useMemo(() => (list ? buildCards(list, order, view) : []), [list, order, view]);
   const { edit, remove } = useCommentActions({ projectId, editor, refresh, action });
+  const notes = useNotes({ projectId, list, refresh, action });
+  const revision = useArticleRevision({
+    projectId,
+    editor,
+    saving,
+    claims,
+    pending: notes.pending,
+    fixing: fixing.running,
+    drafting,
+    adopt,
+    refreshComments: refresh,
+    afterUse: afterPlacing,
+    undoDepth,
+  });
 
   const retry = async (card: CommentCard) => {
     if (card.proposal && !(await decisions.reject([card.proposal]))) return;
@@ -216,6 +249,11 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     connection: claims.connection,
     composer,
     cards,
+    notes,
+    total: cards.length + notes.notes.length,
+    revision,
+    inMargin: placement.margin,
+    anchoredComposer: placement.anchoredComposer,
     toReview,
     outside,
     undoable,
@@ -244,7 +282,8 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     unplacedChanged: setUnplaced,
     commentClicked: (commentId) => {
       setSelectedId(commentId);
-      showPanel();
+      // With the cards beside the text, the card is where the text is; otherwise the panel is brought up.
+      if (!placement.margin) showPanel();
     },
     commentOpened: setFocusCardId,
     focusCardId,

@@ -6,10 +6,25 @@
  * It is a floor and not the whole of the work: axe cannot tell that a focus
  * order is sensible or a name is a good one. The unit tests hold those.
  */
+import type { Server } from 'node:http';
+
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+import { startFakeModelEndpoint } from './fakeModelEndpoint';
 import { article, saveStatus, signedIn } from './helpers';
+
+const PORT = 8075;
+
+let endpoint: Server;
+
+test.beforeAll(async () => {
+  endpoint = await startFakeModelEndpoint(PORT, { scripted: true });
+});
+
+test.afterAll(async () => {
+  await new Promise((resolve) => endpoint.close(resolve));
+});
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
@@ -27,13 +42,33 @@ async function expectAccessible(page: Page) {
   expect(await seriousFindings(page)).toEqual([]);
 }
 
-/** The specs after this one expect no project, so the one this made is removed again. */
+/** The specs after this one expect no project and no model connection, so what this one made is removed again. */
 async function cleanUp(page: Page, projectId: string | null) {
-  if (!projectId) return;
   await page.evaluate(async (project) => {
     const token = document.cookie.split('; ').find((cookie) => cookie.startsWith('groundscribe_csrf='))?.split('=')[1] ?? '';
-    await fetch(`/api/projects/${project}`, { method: 'DELETE', headers: { 'X-CSRF-Token': decodeURIComponent(token) } });
+    const headers = { 'X-CSRF-Token': decodeURIComponent(token) };
+    if (project) await fetch(`/api/projects/${project}`, { method: 'DELETE', headers });
+    await fetch('/api/settings/model-connection', { method: 'DELETE', headers });
   }, projectId);
+}
+
+/** Selects `wanted` the way a mouse drag would leave it, inside the focused article. */
+async function select(page: Page, wanted: string) {
+  await article(page).focus();
+  await article(page).evaluate((root, words) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent?.indexOf(words) ?? -1;
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + words.length);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      return;
+    }
+    throw new Error(`"${words}" is not in the article`);
+  }, wanted);
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -41,6 +76,8 @@ for (const scheme of ['light', 'dark'] as const) {
     test.use({ colorScheme: scheme });
 
     test('the first screen, and every screen of a signed-in writer, have no serious findings', async ({ page }) => {
+      // A model connection to test, and a revision to wait for, besides the many screens.
+      test.setTimeout(180_000);
       let projectId: string | null = null;
 
       try {
@@ -85,6 +122,59 @@ for (const scheme of ['light', 'dark'] as const) {
           await page.getByRole('tab', { name: /^Comments/ }).click();
           await expect(page.getByRole('region', { name: 'Comments' })).toBeVisible();
           await expectAccessible(page);
+        });
+
+        await test.step('the editor on a wide window, with comments beside the text, the box to write one in, and a note on the whole article', async () => {
+          await page.goto('/settings/model');
+          await page.getByLabel('Base URL').fill(`http://127.0.0.1:${PORT}/v1`);
+          await page.getByLabel(/^API key/).fill('sk-test-1234');
+          await page.getByLabel('Model identifier').fill('example-model');
+          await page.getByRole('button', { name: 'Test connection' }).click();
+          await expect(page.getByText('This connection works.')).toBeVisible({ timeout: 60_000 });
+          await page.getByRole('button', { name: 'Save', exact: true }).click();
+          await expect(page.getByText('Saved.')).toBeVisible();
+
+          await page.setViewportSize({ width: 1680, height: 1000 });
+          await page.goto(`/projects/${projectId}/editor`);
+          const margin = page.getByRole('region', { name: 'Comments beside the text' });
+          await expect(margin).toBeVisible();
+
+          await select(page, 'Overlap helps multi-hop questions.');
+          await expect(margin.getByRole('button', { name: 'Comment on selection' })).toBeVisible();
+          await expectAccessible(page);
+          await margin.getByRole('button', { name: 'Comment on selection' }).click();
+          await expect(margin.getByRole('form', { name: 'New comment' })).toBeVisible();
+          await page.keyboard.type('Say which questions.');
+          await expectAccessible(page);
+          await page.keyboard.press('Control+Enter');
+          await expect(margin.getByRole('listitem').filter({ hasText: 'Say which questions.' })).toBeVisible();
+          await margin.getByRole('button', { name: /Say which questions/ }).click();
+          await expectAccessible(page);
+
+          await page.getByRole('tab', { name: /^Comments/ }).click();
+          const whole = page.getByRole('region', { name: 'Whole article' });
+          await whole.getByRole('button', { name: 'Add a note on the whole article' }).click();
+          await page.keyboard.type('Make it shorter.');
+          await expectAccessible(page);
+          await page.keyboard.press('Control+Enter');
+          await expect(whole.getByRole('button', { name: 'Revise the article (1 note)' })).toBeEnabled();
+          await expectAccessible(page);
+        });
+
+        await test.step('the revision while it is written, as a banner over the article, and the review of it', async () => {
+          const whole = page.getByRole('region', { name: 'Whole article' });
+          await whole.getByRole('button', { name: 'Revise the article (1 note)' }).click();
+          await expect(whole.getByText('Revising the article…')).toBeVisible();
+          await expectAccessible(page);
+
+          await expect(page.getByText('A revision of the article is ready.', { exact: true })).toBeVisible({ timeout: 60_000 });
+          await expectAccessible(page);
+          await page.getByRole('button', { name: 'Review the revision' }).first().click();
+          await expect(page.getByRole('dialog', { name: 'Review the revision' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+          await page.setViewportSize({ width: 1280, height: 720 });
         });
 
         for (const [name, path, heading] of [

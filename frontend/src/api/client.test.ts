@@ -372,6 +372,17 @@ describe('subscribeToJob', () => {
     expect(events).toEqual(['edits.progress', 'edits.proposed', 'edits.done']);
   });
 
+  it('hears the frames a revision of the whole article reports, which the backend names itself', () => {
+    const stream = fakeEventSource();
+    const events: string[] = [];
+    subscribeToJob('job-1', (event) => events.push(event.event));
+
+    stream.emit({ event: 'revision.delta', data: { payload: { text: 'Lead with the failure.' } } });
+    stream.emit({ event: 'revision.done', data: { payload: { words: 4, sources_used: 1, sources_cut: false } } });
+
+    expect(events).toEqual(['revision.delta', 'revision.done']);
+  });
+
   it('gives the address of an API path for what the browser itself fetches', () => {
     expect(apiUrl('/projects/p-1/sources')).toMatch(/\/api\/projects\/p-1\/sources$/);
   });

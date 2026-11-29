@@ -31,7 +31,7 @@ export default function EditorPlayground() {
   const [doc, setDoc] = useState<DocumentJSON>(SAMPLE_DOCUMENT);
   const [comments, setComments] = useState<EditorComment[]>(SAMPLE_COMMENTS);
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>('claim-passed');
-  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false });
+  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false, undoDepth: 0 });
   const [selection, setSelection] = useState('');
   const [outcome, setOutcome] = useState('Nothing run yet.');
 

@@ -412,13 +412,14 @@ removed.
 
 The revision that waits is in `GET /projects/{project_id}/revision` as `waiting`,
 with its Markdown, its note, its unverified figures, the notes it answers and the
-saved revision it was written from. The web app shows it beside the article with
-the blocks that changed marked.
+saved revision it was written from. The web app shows it in a review: the whole
+article as it would read, with the blocks that changed marked and those that
+only moved labelled.
 
 The writer takes it **entirely or not at all**. To use it the web app names the
 saved text ("Before revision"), replaces the article in one undoable step, keeping
-the blocks whose text is the same with their ids, claim marks and comment marks,
-and tells the server `accepted` with
+the blocks whose text is the same, also where they have moved, with their ids,
+claim marks and comment marks, and tells the server `accepted` with
 `POST /projects/{project_id}/revision/decision`; one claim check of scope `all`
 follows. To refuse it, the web app tells the server `discarded`.
 

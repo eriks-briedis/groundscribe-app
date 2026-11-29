@@ -293,3 +293,47 @@
   margin: 0;
   font-size: var(--text-sm);
 }
+
+/* Beside the article ------------------------------------------------------- */
+
+.comment-margin {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cards are placed by the column, level with their text. */
+.comment-card--margin {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 8px 10px;
+  gap: 8px;
+  cursor: default;
+  transition: top 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-card--margin {
+    transition: none;
+  }
+}
+
+/* A card that is not selected is two lines and its state; selecting it opens the rest. */
+.comment-card--collapsed .comment-card__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.comment-card--margin .comment-card__top {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comment-card--margin .comment-card__head {
+  width: 100%;
+}

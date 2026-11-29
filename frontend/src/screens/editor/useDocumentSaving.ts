@@ -18,6 +18,8 @@ export interface DocumentSaving extends SavingView {
   setAside: DocumentSaver['setAside'];
   /** Text from elsewhere was chosen over what the editor holds: it is saved on top, as a version of its own. */
   recover: DocumentSaver['recover'];
+  /** Where saving stands this moment: for code that waited for a save and must not read the render it began in. */
+  now: DocumentSaver['snapshot'];
   /** The project was renamed. */
   retitle: DocumentSaver['retitle'];
   /** Text that was brought back was given up: the article goes back to the one that was opened. */
@@ -40,6 +42,6 @@ export function useDocumentSaving(
   const view = useSyncExternalStore(saver.subscribe, saver.snapshot);
   useEffect(() => saver.attach(), [saver]);
 
-  const { change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered } = saver;
-  return { ...view, change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered };
+  const { change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered, snapshot: now } = saver;
+  return { ...view, change, saveNow, retryNow, keepMine, adopt, saveBeforeLeaving, setAside, recover, retitle, discardRecovered, now };
 }

@@ -12,7 +12,7 @@ import { delta, done, draftState, ended } from '@/test/draft';
 import { OPENED, articleBackend, openEditor, saves, typeText } from '@/test/editorScreen';
 import { source } from '@/test/sources';
 
-import { PREVIEW_REFRESH_MS } from './useDraftStream';
+import { PREVIEW_REFRESH_MS } from '../useStreamedText';
 
 const RUNNING = draftState({ running_job_id: 'job-1' });
 const EMPTY_PAGE: OpenedDocument = { ...OPENED, document: { type: 'doc', content: [{ type: 'paragraph', attrs: { id: 'p-1' } }] } };

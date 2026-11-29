@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+import { nameRevision } from '@/api/projects';
+
 import type { ProjectClaimsState } from './claims/useProjectClaims';
 import type { DocumentSaving } from './useDocumentSaving';
 
 interface Checkpoint {
   /** Sends the text as it is now and leaves a kept version, waiting for the server for a few seconds at most. */
   checkpoint: () => Promise<void>;
+  /**
+   * Sends the text as it is now and gives the version it leaves a name, so that it can be found in Versions.
+   * False, with nothing named, when the text could not be saved.
+   */
+  nameSaved: (projectId: string, name: string) => Promise<boolean>;
   /** With sources and a model connection, every claim is looked at again: the text they are about has changed. */
   checkClaims: () => Promise<void>;
 }
@@ -23,10 +30,22 @@ export function useCheckpoint(saving: DocumentSaving, claims: ProjectClaimsState
     await current.saveBeforeLeaving();
   }, []);
 
+  const nameSaved = useCallback(
+    async (projectId: string, name: string) => {
+      await checkpoint();
+      // Not the render this began in: the save that was waited for has come in since.
+      const { status, revision } = latest.current.saving.now();
+      if (status !== 'saved') return false;
+      await nameRevision(projectId, revision, name);
+      return true;
+    },
+    [checkpoint],
+  );
+
   const checkClaims = useCallback(async () => {
     const { claims: current } = latest.current;
     if (current.canCheck) await current.checkNow();
   }, []);
 
-  return { checkpoint, checkClaims };
+  return { checkpoint, nameSaved, checkClaims };
 }

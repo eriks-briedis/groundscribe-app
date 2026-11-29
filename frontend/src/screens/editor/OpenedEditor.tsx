@@ -14,8 +14,13 @@ import { EvidenceDialog } from './claims/EvidenceDialog';
 import { EvidencePanel } from './claims/EvidencePanel';
 import { RecheckBar } from './claims/RecheckBar';
 import { useProjectClaims } from './claims/useProjectClaims';
+import { CommentComposer } from './comments/CommentComposer';
+import { CommentMargin } from './comments/CommentMargin';
 import { CommentsPanel } from './comments/CommentsPanel';
+import { useMarginRoom } from './comments/useMarginRoom';
 import { useProjectComments } from './comments/useProjectComments';
+import { RevisionBanner } from './revision/RevisionBanner';
+import { RevisionReview } from './revision/RevisionReview';
 import { savedCopyOf } from './documentSaver';
 import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
@@ -38,6 +43,7 @@ import { useRecoveredChanges } from './useRecoveredChanges';
 import { useSidePanel } from './useSidePanel';
 
 import './claims/claims.css';
+import './revision/revision.css';
 import './comments/comments.css';
 import './editor-screen.css';
 
@@ -74,7 +80,7 @@ interface OpenedEditorProps {
 export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorProps) {
   const { project } = opened;
   const editor = useRef<EditorHandle>(null);
-  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false });
+  const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false, undoDepth: 0 });
   // The text that was brought back is what the editor starts with; the server's copy stays the saved one.
   const brought = found.candidate.kind === 'brought-back' ? found.candidate.backup.document : undefined;
   const shown = brought ?? opened.document;
@@ -98,8 +104,20 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     claims.select(null);
     showComments();
   };
-  const comments = useProjectComments(project.id, { editor, saving, claims, showPanel });
-  const phoneMenu = usePhoneMenu({ commentCount: comments.cards.length, showComments: showPanel, selectedClaimId: claims.selectedId });
+  // The comments stand beside the article where the work area has room for them, and are written at the selection on any wide window.
+  const frame = useRef<HTMLDivElement>(null);
+  const room = useMarginRoom(frame);
+  const margin = wide && room;
+  const comments = useProjectComments(project.id, {
+    editor,
+    saving,
+    claims,
+    showPanel,
+    placement: { margin, anchoredComposer: wide },
+    drafting: draft.running,
+    undoDepth: history.undoDepth,
+  });
+  const phoneMenu = usePhoneMenu({ commentCount: comments.total, showComments: showPanel, selectedClaimId: claims.selectedId });
   const [evidenceTakesFocus, setEvidenceTakesFocus] = useState(false);
   const stopTakingFocus = useCallback(() => setEvidenceTakesFocus(false), []);
   // Closing the panel from the keyboard must not strand the focus on something that is gone: it goes back to the claim.
@@ -142,6 +160,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               onUndo={() => editor.current?.undo()}
               onRedo={() => editor.current?.redo()}
               unapplied={comments.toReview.length}
+              revising={comments.revision.run.running}
             />
           ) : undefined
         }
@@ -149,7 +168,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           <EditorCompactActions
             saving={saving}
             unapplied={comments.toReview.length}
-            comments={width === 'narrow' ? { count: comments.cards.length, onOpen: showPanel } : undefined}
+            comments={width === 'narrow' ? { count: comments.total, onOpen: showPanel } : undefined}
           />
         }
         menuItems={width === 'phone' ? phoneMenu.items : undefined}
@@ -161,7 +180,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             <SidePanel
               tab={panel.tab}
               onTab={panel.setTab}
-              commentCount={comments.cards.length}
+              commentCount={comments.total}
               evidence={
                 selected ? (
                   <EvidencePanel
@@ -192,7 +211,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
         <DraftBanner draft={draft} projectId={project.id} />
-        <ArticleFrame projectId={project.id} saving={saving} empty={article.empty}>
+        <RevisionBanner revision={comments.revision} />
+        <ArticleFrame ref={frame} projectId={project.id} saving={saving} empty={article.empty}>
           <EditorErrorBoundary document={asDocument(shown)}>
             <Editor
               ref={editor}
@@ -213,6 +233,9 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               onCommentClick={comments.commentClicked}
               onAnnotationOpen={openedByKeyboard}
               onRequestComment={comments.requestComment}
+              floatingComment={width === 'phone' ? 'edge' : 'above'}
+              composer={wide && comments.composer.text !== null ? <CommentComposer composer={comments.composer} /> : undefined}
+              margin={margin ? (positions) => <CommentMargin comments={comments} positions={positions} /> : undefined}
               proposals={comments.forEditor.proposals}
               onProposalChoice={(proposalId, choice) => void comments.decisions.choose(proposalId, choice)}
               onProposalsUnplaced={comments.unplacedChanged}
@@ -228,6 +251,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             <CommentsPanel comments={comments} />
           </Dialog>
         ) : null}
+        {comments.revision.decisions.reviewing && comments.revision.ready ? <RevisionReview waiting={comments.revision.ready} comments={comments} editor={editor} /> : null}
         {width === 'phone' ? <PhoneSheets menu={phoneMenu} projectId={project.id} claims={claims} sources={sources} /> : null}
       </WorkspaceLayout>
     </SourceDropZone>

@@ -39,10 +39,18 @@ export interface ProposalView {
 
 export const NOTHING_SPECIAL: ProposalView = { unplaced: new Set(), unsent: new Map() };
 
-/** The number of each comment: those marked in the article in reading order, then any whose mark is not there. */
+/** The comments on passages of the article, which are the ones with a mark in it. */
+export const selectionComments = (comments: readonly CommentOut[]): CommentOut[] => comments.filter(({ scope }) => scope === 'selection');
+
+/** The notes on the whole article, which have no place in its text, oldest first. */
+export const notesOf = (comments: readonly CommentOut[]): CommentOut[] =>
+  comments.filter(({ scope }) => scope === 'article').sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+/** The number of each comment on a passage: those marked in the article in reading order, then any whose mark is not there. */
 export function numberComments(comments: readonly CommentOut[], order: readonly string[]): Map<string, number> {
-  const listed = new Set(comments.map((comment) => comment.id));
-  const ids = [...order.filter((id) => listed.has(id)), ...comments.map(({ id }) => id).filter((id) => !order.includes(id))];
+  const passages = selectionComments(comments);
+  const listed = new Set(passages.map((comment) => comment.id));
+  const ids = [...order.filter((id) => listed.has(id)), ...passages.map(({ id }) => id).filter((id) => !order.includes(id))];
   return new Map(ids.map((id, index) => [id, index + 1]));
 }
 
@@ -64,7 +72,7 @@ function kindOf(comment: CommentOut, proposals: readonly EditProposalOut[], view
 /** The cards in reading order. */
 export function buildCards(list: CommentList, order: readonly string[], view: ProposalView = NOTHING_SPECIAL): CommentCard[] {
   const numbers = numberComments(list.comments, order);
-  return list.comments
+  return selectionComments(list.comments)
     .map((comment) => ({ comment, number: numbers.get(comment.id) ?? 0, marked: order.includes(comment.id), ...kindOf(comment, list.proposals, view) }))
     .sort((a, b) => a.number - b.number);
 }

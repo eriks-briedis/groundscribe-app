@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 
 import type { EditProposalOut } from '@/api/comments';
 import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { Icon } from '@/ui/Icon';
-import { TextArea } from '@/ui/TextArea';
 
 import type { CardKind, CommentCard } from './cards';
-import { COMMENT_LIMIT } from './CommentComposer';
+import { CommentEditForm } from './CommentEditForm';
 import { excerpt } from './excerpt';
 import type { ProjectComments } from './useProjectComments';
 
@@ -31,6 +30,12 @@ interface CardProps {
   comments: ProjectComments;
 }
 
+/**
+ * Where the card is shown. In the panel it is a full card. Beside the article it is compact: the card that is not
+ * selected is two lines and its state, and the one that is selected has everything the panel's card has.
+ */
+export type CardVariant = 'panel' | 'margin';
+
 function figuresSentence(figures: readonly string[]): string {
   return `Contains figures that are not in your sources or the original text: ${figures.join(', ')}.`;
 }
@@ -47,45 +52,6 @@ function Review({ proposal, answers }: { proposal: EditProposalOut; answers: rea
       ) : null}
       {answers.length > 1 ? <p className="muted comment-card__line">{`One edit answers comments ${answers.join(' and ')} together.`}</p> : null}
     </>
-  );
-}
-
-function EditForm({ card, comments, onDone }: CardProps & { onDone: () => void }) {
-  const [body, setBody] = useState(card.comment.body);
-  const unchanged = body.trim() === card.comment.body || body.trim() === '';
-  const save = async () => {
-    if (await comments.edit(card.comment, body)) onDone();
-  };
-  return (
-    <form
-      className="comment-card__edit"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!unchanged) void save();
-      }}
-    >
-      <TextArea
-        label={`Edit comment ${card.number}`}
-        value={body}
-        maxLength={COMMENT_LIMIT}
-        autoFocus
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            onDone();
-          }
-        }}
-      />
-      <div className="comment-card__actions">
-        <Button type="submit" variant="primary" size="sm" disabled={unchanged}>
-          Save
-        </Button>
-        <Button variant="quiet" size="sm" onClick={onDone}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -114,7 +80,8 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   const waiting = comments.busy !== null;
   // Another run cannot start while one is going, and nothing is sent without a connection.
   // A run that this very button started must not take the focus away from it.
-  const fixWaiting = waiting || fixing.running;
+  // Edits are not written while the whole article is being revised either: both read the saved article.
+  const fixWaiting = waiting || fixing.running || comments.revision.run.running;
   const noConnection = comments.connection === 'none';
 
   if (kind === 'proposed' && proposal) {
@@ -180,33 +147,47 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   );
 }
 
+interface CommentCardViewProps extends CardProps {
+  variant?: CardVariant;
+  /** Where the card stands, for a column that places its cards itself. */
+  style?: CSSProperties;
+  ref?: Ref<HTMLLIElement>;
+}
+
 /** One comment: what it asks, where it is, and what stands to be done with it. */
-export function CommentCardView({ card, comments }: CardProps) {
+export function CommentCardView({ card, comments, variant = 'panel', style, ref }: CommentCardViewProps) {
   const { comment, number, kind, proposal, problem } = card;
   const [editing, setEditing] = useState(false);
   const selected = comments.selectedId === comment.id;
+  const compact = variant === 'margin';
+  const expanded = !compact || selected;
   const element = useRef<HTMLLIElement>(null);
   const head = useRef<HTMLButtonElement>(null);
   const { focusCardId, cardFocused } = comments;
   const status = STATUS[kind];
   const selectable = kind === 'pending' || kind === 'failed';
   const answers = proposal ? comments.cards.filter(({ comment: other }) => proposal.comment_ids.includes(other.id)).map((other) => other.number) : [];
+  // Where the writer's keyboard goes when a comment is opened from the article: the card they can see.
+  const takesFocus = compact === comments.inMargin;
 
   // A comment chosen in the article is brought into view here.
   useEffect(() => {
-    if (selected) element.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [selected]);
+    if (selected && !compact) element.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected, compact]);
 
   // A comment opened from the keyboard in the article is where the keyboard goes next.
   useEffect(() => {
-    if (focusCardId !== comment.id) return;
+    if (focusCardId !== comment.id || !takesFocus) return;
     head.current?.focus();
     cardFocused();
-  }, [focusCardId, comment.id, cardFocused]);
+  }, [focusCardId, comment.id, cardFocused, takesFocus]);
 
+  const classes = ['comment-card', `comment-card--${kind}`, selected ? 'comment-card--selected' : '', compact ? 'comment-card--margin' : '', expanded ? '' : 'comment-card--collapsed']
+    .filter(Boolean)
+    .join(' ');
   return (
-    <li ref={element} className={`comment-card comment-card--${kind}${selected ? ' comment-card--selected' : ''}`}>
-      {selectable ? (
+    <li ref={compact ? ref : element} className={classes} style={style} aria-current={selected || undefined}>
+      {selectable && !compact ? (
         <Checkbox
           className="comment-card__select"
           label={<span className="visually-hidden">{`Select comment ${number}`}</span>}
@@ -224,23 +205,27 @@ export function CommentCardView({ card, comments }: CardProps) {
             {status.word}
           </Badge>
         </div>
-        <p className="muted comment-card__line">{`On: ${excerpt(comment.quote)}`}</p>
-        {kind === 'failed' ? <p className="failure comment-card__line">{comment.error}</p> : null}
-        {kind === 'proposed' && proposal ? <Review proposal={proposal} answers={answers} /> : null}
-        {kind === 'stale' ? <p className="comment-card__line">{STALE_SENTENCE}</p> : null}
-        {kind === 'unplaced' ? <p className="comment-card__line">{UNPLACED_SENTENCE}</p> : null}
-        {kind === 'unsent' ? (
-          <p className="failure comment-card__line" role="alert">
-            {`${UNSENT_SENTENCE} ${problem ?? ''}`.trim()}
-          </p>
+        {expanded ? (
+          <>
+            {compact ? null : <p className="muted comment-card__line">{`On: ${excerpt(comment.quote)}`}</p>}
+            {kind === 'failed' ? <p className="failure comment-card__line">{comment.error}</p> : null}
+            {kind === 'proposed' && proposal ? <Review proposal={proposal} answers={answers} /> : null}
+            {kind === 'stale' ? <p className="comment-card__line">{STALE_SENTENCE}</p> : null}
+            {kind === 'unplaced' ? <p className="comment-card__line">{UNPLACED_SENTENCE}</p> : null}
+            {kind === 'unsent' ? (
+              <p className="failure comment-card__line" role="alert">
+                {`${UNSENT_SENTENCE} ${problem ?? ''}`.trim()}
+              </p>
+            ) : null}
+            {editing ? (
+              <CommentEditForm comment={comment} label={`Edit comment ${number}`} edit={comments.edit} onDone={() => setEditing(false)} />
+            ) : (
+              <div className="comment-card__actions">
+                <Actions card={card} comments={comments} onEdit={() => setEditing(true)} />
+              </div>
+            )}
+          </>
         ) : null}
-        {editing ? (
-          <EditForm card={card} comments={comments} onDone={() => setEditing(false)} />
-        ) : (
-          <div className="comment-card__actions">
-            <Actions card={card} comments={comments} onEdit={() => setEditing(true)} />
-          </div>
-        )}
       </div>
     </li>
   );

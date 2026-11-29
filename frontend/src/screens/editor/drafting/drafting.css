@@ -37,7 +37,7 @@
   color: var(--text-muted);
 }
 
-.draft-writing__text {
+.stream-preview {
   max-height: 240px;
   margin: 8px 0 0;
   padding: 10px 12px;

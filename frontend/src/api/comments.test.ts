@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { comment, commentList, proposal } from '@/test/comments';
 import { fakeBackend, noConnection, noContent, refusal } from '@/test/backend';
 
-import { decide, deleteComment, fixComments, listComments, saveComment, stopFixing } from './comments';
+import { decide, deleteComment, fixComments, listComments, reworded, saveComment, stopFixing } from './comments';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,14 +24,14 @@ describe('saving a comment', () => {
     const saved = comment({ id: 'a1b2' });
     const backend = fakeBackend({ [`${BASE}/a1b2`]: () => new Response(JSON.stringify(saved), { status: 201 }) });
 
-    await expect(saveComment('p-1', 'a1b2', { body: 'Cut it.', quote: 'Some text' })).resolves.toEqual(saved);
-    expect(backend.commands[0]).toMatchObject({ method: 'PUT', path: `${BASE}/a1b2`, body: { body: 'Cut it.', quote: 'Some text' } });
+    await expect(saveComment('p-1', 'a1b2', { body: 'Cut it.', quote: 'Some text', scope: 'selection' })).resolves.toEqual(saved);
+    expect(backend.commands[0]).toMatchObject({ method: 'PUT', path: `${BASE}/a1b2`, body: { body: 'Cut it.', quote: 'Some text', scope: 'selection' } });
   });
 
   it('carries the sentence of a refusal', async () => {
     fakeBackend({ [`${BASE}/a1b2`]: () => refusal(409, 'A project can have 200 comments.') });
 
-    await expect(saveComment('p-1', 'a1b2', { body: 'Cut it.', quote: 'x' })).rejects.toMatchObject({
+    await expect(saveComment('p-1', 'a1b2', { body: 'Cut it.', quote: 'x', scope: 'selection' })).rejects.toMatchObject({
       status: 409,
       detail: 'A project can have 200 comments.',
     });
@@ -141,5 +141,22 @@ describe('deciding on proposals', () => {
       status: 409,
       detail: 'That edit was already decided.',
     });
+  });
+});
+
+describe('rewording a comment', () => {
+  it('keeps a comment on a passage on its passage', () => {
+    expect(reworded(comment({ quote: 'Some text' }), 'Cut it.')).toEqual({ body: 'Cut it.', quote: 'Some text', scope: 'selection' });
+  });
+
+  it('keeps a note on the whole article a note, which the server would refuse to change', () => {
+    expect(reworded(comment({ scope: 'article', quote: '' }), 'Lead with the failure.')).toEqual({ body: 'Lead with the failure.', scope: 'article' });
+  });
+
+  it('sends a note with no quote and with the scope named', async () => {
+    const backend = fakeBackend({ [`${BASE}/n-1`]: () => new Response(JSON.stringify(comment({ id: 'n-1', scope: 'article', quote: '' })), { status: 201 }) });
+
+    await saveComment('p-1', 'n-1', { body: 'Lead with the failure.', scope: 'article' });
+    expect(backend.commands[0]?.body).toEqual({ body: 'Lead with the failure.', quote: '', scope: 'article' });
   });
 });

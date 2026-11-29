@@ -15,18 +15,26 @@ interface EditorActionsProps {
   onRedo: () => void;
   /** Edits the model proposed that are waiting for a decision. */
   unapplied: number;
+  /** The whole article is being revised, so a draft would be written against text that is about to change. */
+  revising: boolean;
 }
 
 /** The right-hand side of the wide header: where saving stands, undo and redo, and the ways on. */
-export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied }: EditorActionsProps) {
+export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied, revising }: EditorActionsProps) {
   return (
     <>
       <SaveStatus saving={saving} unapplied={unapplied} />
       <IconButton icon="undo" label="Undo" disabled={!canUndo} onClick={onUndo} />
       <IconButton icon="redo" label="Redo" disabled={!canRedo} onClick={onRedo} />
-      <LeavingLink to={buildPath('/projects/:projectId/draft', { projectId })} variant="secondary" saving={saving}>
-        Draft
-      </LeavingLink>
+      {revising ? (
+        <Button variant="secondary" disabled title="The article is being revised. A draft can be written when that is over.">
+          Draft
+        </Button>
+      ) : (
+        <LeavingLink to={buildPath('/projects/:projectId/draft', { projectId })} variant="secondary" saving={saving}>
+          Draft
+        </LeavingLink>
+      )}
       <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
         Versions
       </LeavingLink>

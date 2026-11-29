@@ -11,8 +11,8 @@ the page that has the detail.
 
 ## What is sent to the model
 
-A model is called in four situations: testing the connection, drafting,
-checking claims and fixing comments. You press a button for each, except that
+A model is called in five situations: testing the connection, drafting,
+checking claims, fixing comments and revising the whole article. You press a button for each, except that
 the claim check can also run by itself after a pause ([section 6](#6-claims)). Everything
 goes to the endpoint of **your** connection and to no other. Nothing is sent
 while you type, save or export.
@@ -24,6 +24,7 @@ while you type, save or export.
 | Draft | The brief you typed; the text of the sources you ticked (all of it up to 60,000 characters, else the passages that match your brief best); optionally the start of your own earlier drafts, up to 6,000 characters, as a sample of your voice | The article as it is now, your other projects, other people's work |
 | Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other projects |
 | Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other projects, other people's work |
+| Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other projects, other people's work |
 
 What is sent goes to whoever runs the endpoint. If it is a hosted service, that
 service sees it. A model on your own machine or network keeps it there.
@@ -46,6 +47,24 @@ and **Editor**. The editor's own bar has **Draft**, **Versions** and
 **Export**. **Settings** (model connection, password, sessions) is at the top
 right, and administrators also see **Accounts**. The theme switch beside it
 offers Auto, Light and Dark.
+
+**The left panel.** In the editor the panel on the left lists your claims by
+state, your sources and where checking stands. The button at its top, **Collapse
+claims and sources**, folds it into a thin strip that gives the article the
+room; the same button opens it again. The strip still shows how many claims are
+contradicted, potentially unsupported or waiting for a check, so a problem is
+not hidden by folding the panel away. The browser remembers your choice, for all
+projects.
+
+**On a phone.** The header is one row with a **More** menu that leads to the same
+places, with the page you are on marked. The editor's menu also has **Add
+sources**, **Paste text**, **Comments** and **Claims and sources**: the last two
+open as sheets over the article, because there is no room for the panels beside
+it. The formatting bar scrolls sideways, its buttons are the size of a
+fingertip, and the page itself never scrolls sideways. Comments and notes work
+in the Comments sheet, and the review of a revision fills the screen. On a
+window between a phone and a desktop the left panel stays, and the comments and
+the evidence open in a dialog.
 
 ## 1. Projects
 
@@ -279,6 +298,16 @@ model call, which may cost money on a paid endpoint.
 
 A check never blocks typing, saving or export.
 
+**The recheck bar.** When claims are waiting for a check, a bar floats over the
+bottom of the article and says why: that some claims have not been checked yet,
+that the article changed since the last check, or that claims need rechecking.
+**Check now** on it does what the button in the left panel does, and **Dismiss**
+hides it until the claims waiting change. While a check runs the bar says
+*Checking...* and how far it is, and when the check ends it says how it went (for
+example *Checked. 1 contradicted, 2 linked.*) for a few seconds. Without a model
+connection it says so, with a link to Settings. The bar never takes the keyboard
+focus away from the article.
+
 **The states.** Each claim is in one of six, with a sentence saying why:
 
 | State | What it means | What it asks of you |
@@ -340,20 +369,44 @@ other projects and other users' work are never sent.
 ## 7. Comments and proposed edits
 
 A comment is an instruction for the model about a piece of text: "make this
-shorter", "say what the figure is for".
+shorter", "say what the figure is for". A **note on the whole article** is the
+same kind of instruction about the article as a whole: its structure, its voice,
+its style. Comments are answered by proposed edits to the passage; notes are
+answered by one revision of the whole article.
 
-**Adding a comment.** Select text in the article and press **Comment on
-selection** (Ctrl+Alt+M, Cmd+Alt+M on a Mac). Write what should change, up to
-2,000 characters, and press **Add comment** (Ctrl+Enter also does). The text is
-marked and the comment appears in the **Comments** tab, numbered, as *Pending*.
-An article holds up to 200 comments. You can edit or delete a comment that is
-still pending.
+**Adding a comment.** Select text in the article. On a window wide enough for the
+panel beside the article, a small comment button comes up beside the selection;
+on a narrower window it is just above the selection, and on a phone at the right
+edge of the page on the line the selection starts. Press it, or press **Comment
+on selection** in the formatting bar (Ctrl+Alt+M, Cmd+Alt+M on a Mac). A box opens
+where the button was, with the text area ready. Write what should change, up to
+2,000 characters, and press **Add comment** (Ctrl+Enter also does). **Cancel** or
+Escape gives it up and puts the cursor and the selection back in the article. The
+selected text stays highlighted while you write. On a narrow window or a phone the
+box is the top of the **Comments** sheet instead. The text is marked and the
+comment is numbered and *Pending*. An article holds up to 200 comments. You can
+edit or delete a comment that is still pending.
+
+**Comments beside the text.** Where the work area is wide enough for the sheet
+and a 280 pixel column (about 1,000 pixels of work area, which is a window of about 1,600
+pixels with the left panel open, or 1,400 with it folded), each comment stands in
+a column to the right of the article, level with the start of its text, in the
+order of the article, never on top of another. A card that is not selected shows
+two lines of the instruction and its state. Select a card, or click the marked
+text in the article, and the card opens with everything the panel's card has (the
+model's note, **Accept**, **Reject**, **Fix this**, **Edit**, **Delete**) and its
+text is outlined in the article; the other cards move round it. **Alt+Enter** on
+marked text selects its card and moves the keyboard to it. The **Comments** tab
+lists the same comments and stays in step with the column: selecting in one
+selects in the other. On a narrower window there is no column, and a click on
+marked text opens the panel or the sheet as it always did.
 
 **Fixing them.** Each pending comment has **Fix this**. Tick comments and press
 **Fix selected**, or press **Fix all pending**, for up to 50 in one run. What
 you typed is saved first, and you can keep editing while the model works. **Stop**
 cancels the run; edits already written stay. One run at a time is allowed for an
-article.
+article. Notes on the whole article are never part of this: they are revised, not
+fixed.
 
 Comments on overlapping text are answered together, with one edit for the
 combined passage. Comments that do not overlap are answered separately.
@@ -368,8 +421,8 @@ rewritten in one go: the comment says so, and you comment on a shorter piece.
 **Reading a proposal.** Nothing in the article changes yet. Each proposal is
 drawn in place: the text it would replace is struck through and the replacement
 is shown after it, with **Accept** and **Reject** beside it. The comment's card
-in the panel shows the model's note, a *Proposed* label, and the same buttons
-with **Retry**. Selecting a card shows its place in the article.
+in the panel or the column shows the model's note, a *Proposed* label, and the
+same buttons with **Retry**. Selecting a card shows its place in the article.
 
 The model is told to rewrite only the passage, keep facts and figures, and add
 no fact, example, quotation or source that is not in the passage, the article,
@@ -412,7 +465,60 @@ change, or the commented text is no longer in the saved article, and offers
 **Try again**. If the endpoint fails, the run stops with "The edits stopped:" and
 the reason.
 
-Details: [comments.md](comments.md).
+### Notes on the whole article
+
+Open the **Comments** tab (or the Comments sheet on a phone). Its first section,
+**Whole article**, holds the notes. Press **Add a note on the whole article**,
+write what should change, for example "Lead with the failure, not the setup. Cut
+the second section in half.", and press **Add note** (Ctrl+Enter also does). A
+note has no place in the text, so it is not numbered and nothing marks it in the
+article; each note shows its state, *Pending*, *Revision ready* or *Applied*, and
+can be edited or deleted. The tab's count is the comments and the notes together.
+
+**Revising.** **Revise the article (2 notes)** answers every pending note in one
+revision. What you typed is saved first. The model is sent your notes, the article
+as last saved and your sources (see the table at the top), and writes the whole
+article again. While it works the section shows *Revising the article...*, about
+how many words have arrived, the text itself if you open it, and **Stop**. You can
+keep writing, and the page can be reloaded: the run is picked up again. Nothing in
+the article changes. While a revision, a draft or a run of edits is being written
+**Fix this**, **Fix selected**, **Fix all pending** and **Draft** wait, and **Revise
+the article** waits while edits or a draft are being written.
+
+If the revision fails, the section says why and offers **Try again**; the notes
+stay pending. A revision that changes nothing is not offered: the model's note is
+shown instead. An article over 40,000 characters is not revised in one go.
+
+**Reviewing.** When the revision is ready, a banner over the article says so and
+the section offers **Review the revision**. The review is a dialog, or the whole
+screen on a phone. It shows the notes the revision answers, the model's own note
+on what it did or could not do, how many paragraphs change (for example *2
+paragraphs rewritten, 1 added, 3 moved, 4 unchanged*), and the article as it
+would read: struck text for what goes, marked text for what comes in, *Moved* on a
+paragraph that only changed place, and long stretches of unchanged paragraphs
+folded away with a way to open them. It warns when the revision contains figures
+that are in neither your article, your notes nor your sources, when not all of
+your source text fitted, when you have changed the article since the revision was
+written, and how many of your comments are on paragraphs that it rewrites and so
+will be removed. **Close** keeps the revision waiting.
+
+**Using it.** The revision is used entirely or not at all. **Use the revision**
+saves your article, keeps the text it replaces as the version **Before revision**
+in Versions, and replaces the article in one step. Paragraphs that read exactly
+the same, in place or moved, stay your own: their claim links and comments stay
+with them. Everything else is the revision's. The notes become *Applied*; **Done**
+removes one. A banner says *The article was revised* and has **Undo**, which takes
+the whole revision back in one step. It is there until you type something else or
+reload the page; after that the earlier text is in the version **Before
+revision**. The claims are then checked again. If the server cannot be told that
+you used the revision, the article keeps the new text, the banner says *Not saved*
+and **Try again** sends it again.
+
+**Discarding.** **Discard** drops the revision. The notes go back to *Pending*.
+Changing or deleting a note that a waiting revision answers discards it too, since
+it answers words that no longer stand.
+
+Details: [comments.md](comments.md#notes-on-the-whole-article).
 
 ## 8. Export
 

@@ -5,8 +5,9 @@
  * every change through `onChange`, and is driven from outside through its
  * ref (`EditorHandle`). Nothing here reaches the network.
  */
+import { undoDepth } from '@tiptap/pm/history';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { ensureBlockIds } from './blockIds';
 import { documentFromJSON, documentToJSON } from './schema/schema';
@@ -16,6 +17,7 @@ import {
   addComment,
   appendDocument,
   applyClaims,
+  applyRevision,
   focusAfterSelection,
   focusAnnotation,
   getSelection,
@@ -27,6 +29,7 @@ import {
   scrollToProposal,
   setDocument,
   type ApplyClaimsResult,
+  type ApplyRevisionResult,
   type ClaimPlacement,
   type CommentScope,
   type EditorSelection,
@@ -37,7 +40,9 @@ import {
 import { editorExtensions } from './extensions';
 import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
 import { presentProposals } from './plugins/proposalView';
+import { SelectionComment, type CommentPlacement } from './SelectionComment';
 import { EditorToolbar } from './toolbar/EditorToolbar';
+import { useCommentPositions, type CommentPositions } from './useCommentPositions';
 import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorEdit, EditorProposal, ProposalChoice } from './types';
 
 import './editor.css';
@@ -45,6 +50,8 @@ import './editor.css';
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /** How many steps can be undone. A page that offers to undo one change knows by it whether something was done since. */
+  undoDepth: number;
 }
 
 export interface EditorHandle {
@@ -55,10 +62,14 @@ export interface EditorHandle {
   focus(): void;
   /** Puts the caret after the selected text and focuses the editor. */
   focusAfterSelection(): void;
+  /** How many steps can be undone now. */
+  undoDepth(): number;
   getDocument(): DocumentJSON;
   setDocument(doc: DocumentJSON, options?: SetDocumentOptions): void;
   /** Adds the document's blocks after the last one, as one undoable step. */
   appendDocument(doc: DocumentJSON): void;
+  /** Replaces the article by a revised one as one undoable step; blocks that read the same stay the article's own. */
+  applyRevision(revised: DocumentJSON): ApplyRevisionResult;
   getSelection(): EditorSelection;
   /** Marks the current selection as the text of a comment. False when nothing is selected. */
   addComment(commentId: string): boolean;
@@ -106,6 +117,19 @@ export interface EditorProps {
    * Without it the editor offers neither; whether it is given is read once, when the editor is created.
    */
   onRequestComment?: () => void;
+  /**
+   * A small button comes up beside selected text, to ask for a comment on it; this is where it floats when there is no
+   * margin to put it in. Needs `onRequestComment`. Without it there is no such button.
+   */
+  floatingComment?: Exclude<CommentPlacement, 'beside'>;
+  /** The box a comment is written in, shown at the selection while there is one. */
+  composer?: ReactNode;
+  /**
+   * A column beside the sheet, for what is level with the text it is about. It is given where each comment's
+   * text starts, as an offset from the column's own top. Without it there is no column, and the comment button
+   * floats above the selection instead of beside the sheet.
+   */
+  margin?: (positions: CommentPositions) => ReactNode;
   /** Undo and redo lead the toolbar, for a page whose header has no room for them. */
   withHistory?: boolean;
   readOnly?: boolean;
@@ -148,6 +172,9 @@ export function Editor(props: EditorProps) {
     proposals = NO_PROPOSALS,
     readOnly = false,
     withHistory = false,
+    floatingComment,
+    composer,
+    margin,
     ariaLabel,
   } = props;
   const latest = useLatest(props);
@@ -155,7 +182,8 @@ export function Editor(props: EditorProps) {
   const [linkOpen, setLinkOpen] = useState(false);
   // Validated and given block ids once; an invalid document throws rather than load in part.
   const [content] = useState(() => (initialDocument ? documentToJSON(ensureBlockIds(documentFromJSON(initialDocument))) : undefined));
-  const history = useRef<HistoryState>({ canUndo: false, canRedo: false });
+  const page = useRef<HTMLDivElement>(null);
+  const history = useRef<HistoryState>({ canUndo: false, canRedo: false, undoDepth: 0 });
 
   const presentation = useMemo<AnnotationPresentation>(
     () => ({ claimStates, selectedClaimId, selectedCommentId, comments }),
@@ -180,8 +208,8 @@ export function Editor(props: EditorProps) {
     onUpdate: ({ editor: updated }) => latest.current.onChange?.(updated.getJSON() as DocumentJSON),
     onTransaction: ({ editor: current, transaction }) => {
       if (transaction.docChanged || transaction.selectionSet) latest.current.onSelectionChange?.(getSelection(current));
-      const next = { canUndo: current.can().undo(), canRedo: current.can().redo() };
-      if (next.canUndo === history.current.canUndo && next.canRedo === history.current.canRedo) return;
+      const next = { canUndo: current.can().undo(), canRedo: current.can().redo(), undoDepth: undoDepth(current.state) };
+      if (next.canUndo === history.current.canUndo && next.canRedo === history.current.canRedo && next.undoDepth === history.current.undoDepth) return;
       history.current = next;
       latest.current.onHistoryChange?.(next);
     },
@@ -199,6 +227,8 @@ export function Editor(props: EditorProps) {
     editor.view.dispatch(presentProposals(editor.state.tr, proposals));
   }, [editor, proposals]);
 
+  const positions = useCommentPositions(editor, page, margin !== undefined);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -208,9 +238,11 @@ export function Editor(props: EditorProps) {
       canRedo: () => editor.can().redo(),
       focus: () => editor.commands.focus(),
       focusAfterSelection: () => focusAfterSelection(editor),
+      undoDepth: () => undoDepth(editor.state),
       getDocument: () => editor.getJSON() as DocumentJSON,
       setDocument: (doc, options) => setDocument(editor, doc, options),
       appendDocument: (doc) => appendDocument(editor, doc),
+      applyRevision: (revised) => applyRevision(editor, revised),
       getSelection: () => getSelection(editor),
       addComment: (commentId) => addComment(editor, commentId),
       removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
@@ -237,9 +269,19 @@ export function Editor(props: EditorProps) {
         />
       )}
       <div className="editor__canvas">
-        <article className="prose-sheet editor__sheet">
-          <EditorContent editor={editor} />
-        </article>
+        <div ref={page} className="editor__page">
+          <article className="prose-sheet editor__sheet">
+            <EditorContent editor={editor} />
+          </article>
+          {margin ? (
+            <section className="editor__margin" aria-label="Comments beside the text">
+              {margin(positions)}
+              <SelectionComment editor={editor} placement="beside" onRequest={floatingComment && commentable ? () => latest.current.onRequestComment?.() : undefined} composer={composer} />
+            </section>
+          ) : (
+            <SelectionComment editor={editor} placement={floatingComment ?? 'above'} onRequest={floatingComment && commentable ? () => latest.current.onRequestComment?.() : undefined} composer={composer} />
+          )}
+        </div>
       </div>
     </div>
   );

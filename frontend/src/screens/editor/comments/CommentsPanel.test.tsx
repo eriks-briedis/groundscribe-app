@@ -7,6 +7,7 @@ import { noConnection, refusal, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, editProgress, editsDone, editsProposed, lastRun, proposal } from '@/test/comments';
 import { commentedArticle, openWithComments } from '@/test/commentsScreen';
 import { liveEditor, saves } from '@/test/editorScreen';
+import { stubWindowWidth } from '@/test/windowWidth';
 import { REFRESH_DELAY_MS } from '../useRefreshedList';
 
 beforeEach(() => {
@@ -22,11 +23,13 @@ afterEach(() => {
 });
 
 const panel = () => within(screen.getByRole('region', { name: 'Comments' }));
+const form = () => within(screen.getByRole('form', { name: 'New comment' }));
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 async function openComposer(needle = 'old index') {
   act(() => select(liveEditor(), needle));
-  await userEvent.click(screen.getByRole('button', { name: 'Comment on selection' }));
+  // The toolbar's button: beside the selection there is a second one while the article has the focus.
+  await userEvent.click(within(screen.getByRole('toolbar', { name: 'Formatting' })).getByRole('button', { name: 'Comment on selection' }));
   return screen.findByRole('textbox', { name: 'New comment on the selection' });
 }
 
@@ -46,20 +49,27 @@ describe('the tabs', () => {
   });
 });
 
-describe('writing a comment on the selection', () => {
+/** Where a comment is written: in a box at the selection on a wide window, and in the Comments sheet on a narrower one. */
+describe.each([
+  ['in a box at the selection', 1440],
+  ['in the Comments sheet', 1100],
+])('writing a comment on the selection, %s', (_place, width) => {
   beforeEach(() => {
+    stubWindowWidth(width);
     const real = globalThis.crypto;
     vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => real.getRandomValues(array), randomUUID: () => '00000000-0000-4000-8000-000000000001' });
   });
 
-  it('opens the Comments tab with the selected text and a text area to write in', async () => {
+  it('opens a text area to write in, with the selected text and a text area to write in', async () => {
     await openWithComments({ article: commentedArticle({}) });
 
     const field = await openComposer();
 
-    expect(screen.getByRole('tab', { name: /^Comments/, selected: true })).toBeInTheDocument();
-    expect(panel().getByText('old index')).toBeInTheDocument();
-    expect(field).toHaveFocus();
+    if (width < 1280) expect(screen.getByRole('dialog', { name: 'Comments' })).toBeInTheDocument();
+    else expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(form().getByText('old index')).toBeInTheDocument();
+    // A sheet takes the focus to its own first control when it opens, as it always has.
+    if (width >= 1280) expect(field).toHaveFocus();
     expect(field).toHaveAttribute('placeholder', 'What should change here?');
   });
 
@@ -70,7 +80,7 @@ describe('writing a comment on the selection', () => {
     });
     await userEvent.type(await openComposer(), 'Use the failed example instead.');
 
-    await userEvent.click(panel().getByRole('button', { name: 'Add comment' }));
+    await userEvent.click(form().getByRole('button', { name: 'Add comment' }));
 
     await waitFor(() => expect(backend.commands.find((command) => command.method === 'PUT' && command.path.includes('/comments/'))).toBeDefined());
     expect(backend.commands.find((command) => command.path.includes('/comments/0000'))?.body).toEqual({
@@ -97,7 +107,7 @@ describe('writing a comment on the selection', () => {
     await openWithComments({ article: commentedArticle({}) });
     await openComposer();
 
-    expect(panel().getByRole('button', { name: 'Add comment' })).toBeDisabled();
+    expect(form().getByRole('button', { name: 'Add comment' })).toBeDisabled();
   });
 
   it('takes the mark out again and says why when the comment could not be saved', async () => {
@@ -107,9 +117,9 @@ describe('writing a comment on the selection', () => {
     });
     await userEvent.type(await openComposer(), 'Shorter.');
 
-    await userEvent.click(panel().getByRole('button', { name: 'Add comment' }));
+    await userEvent.click(form().getByRole('button', { name: 'Add comment' }));
 
-    expect(await panel().findByText('A project can have 200 comments.')).toBeInTheDocument();
+    expect(await form().findByText('A project can have 200 comments.')).toBeInTheDocument();
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
     expect(screen.getByRole('textbox', { name: 'New comment on the selection' })).toHaveValue('Shorter.');
   });
@@ -119,9 +129,9 @@ describe('writing a comment on the selection', () => {
     await userEvent.type(await openComposer(), 'Shorter.');
     act(() => select(liveEditor(), 'The old'));
 
-    await userEvent.click(panel().getByRole('button', { name: 'Add comment' }));
+    await userEvent.click(form().getByRole('button', { name: 'Add comment' }));
 
-    expect(await panel().findByText('The selection changed. Select the text again and press Comment on selection.')).toBeInTheDocument();
+    expect(await form().findByText('The selection changed. Select the text again and press Comment on selection.')).toBeInTheDocument();
     expect(backend.commands.filter((command) => command.method === 'PUT' && command.path.includes('/comments/'))).toHaveLength(0);
   });
 
@@ -129,7 +139,7 @@ describe('writing a comment on the selection', () => {
     await openWithComments({ article: commentedArticle({}) });
     await openComposer();
 
-    await userEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(form().getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('textbox', { name: 'New comment on the selection' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveFocus();
 

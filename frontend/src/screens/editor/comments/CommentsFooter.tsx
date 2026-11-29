@@ -42,7 +42,8 @@ function Fix({ comments }: { comments: ProjectComments }) {
   const selected = pendingIds.filter((id) => checked.has(id)).length;
   const noConnection = connection === 'none';
   // Waiting rather than disabled once a run has started, so the button that started it keeps the focus.
-  const waiting = fixing.running || undefined;
+  // Nor are edits written while the whole article is being revised: both read the saved article.
+  const waiting = fixing.running || comments.revision.run.running || undefined;
   return (
     <div className="comments-footer__group">
       <div className="comments-footer__buttons">

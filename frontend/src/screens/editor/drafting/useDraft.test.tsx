@@ -10,7 +10,7 @@ import { DRAFT_MARKDOWN, NO_DRAFT, delta, done, draftState, ended, failedDraft, 
 
 import { handledDraft, rememberHandledDraft } from './handledDraft';
 import { OFFER_WINDOW_MS, useDraft } from './useDraft';
-import { PREVIEW_REFRESH_MS } from './useDraftStream';
+import { PREVIEW_REFRESH_MS } from '../useStreamedText';
 
 const NOW = new Date('2026-03-01T12:00:00Z');
 const RECENTLY = '2026-03-01T11:00:00Z';

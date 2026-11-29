@@ -4,10 +4,12 @@ export type { EditorHandle, EditorProps, HistoryState } from './Editor';
 export { EditorErrorBoundary } from './EditorErrorBoundary';
 export type { EditorErrorBoundaryProps } from './EditorErrorBoundary';
 export { EditorToolbar } from './toolbar/EditorToolbar';
+export type { CommentPositions } from './useCommentPositions';
 export type { EditorToolbarProps } from './toolbar/EditorToolbar';
 
 export type {
   ApplyClaimsResult,
+  ApplyRevisionResult,
   ClaimPlacement,
   CommentScope,
   EditorSelection,
@@ -21,6 +23,11 @@ export type { Anchor, AnchorResolution, ExtractedAnnotation, StaleReason } from 
 
 export { countTodoMarkers, documentToMarkdown, markdownInlineText, markdownTextBlocks, markdownToDocument } from './markdown';
 export type { MarkdownExportOptions } from './markdown';
+
+export { compareDocuments } from './revisionDiff';
+export type { AlignmentCounts, BlockAlignment, BlockUnit, DiffRow } from './revisionDiff';
+export { diffWords } from './wordDiff';
+export type { WordSegment } from './wordDiff';
 
 export { documentFromJSON, documentToJSON } from './schema/schema';
 

@@ -99,6 +99,7 @@ export function fakeSaving(overrides: Partial<DocumentSaving> = {}): DocumentSav
     recover: vi.fn(),
     retitle: vi.fn(),
     discardRecovered: vi.fn(),
+    now: vi.fn(() => ({ status: 'saved' as const, revision: 3, problem: null, conflictRevision: null, title: 'Chunk overlap, a first look', backupFailed: false })),
     ...overrides,
   };
 }

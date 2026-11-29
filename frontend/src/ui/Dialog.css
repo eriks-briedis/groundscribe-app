@@ -98,3 +98,15 @@
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
 }
+
+/* The whole window: no margin round it, no rounded corners. After the phone rules, which would give it a sheet's height. */
+.dialog-backdrop:has(.dialog--full) {
+  padding: 0;
+}
+
+.dialog.dialog--full {
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}

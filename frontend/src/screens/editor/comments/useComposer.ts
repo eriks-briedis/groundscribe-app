@@ -59,7 +59,7 @@ export function useComposer(projectId: string, editor: RefObject<EditorHandle | 
     setBusy(true);
     setError(null);
     try {
-      await saveComment(projectId, id, { body: body.trim(), quote: firstCharacters(text) });
+      await saveComment(projectId, id, { body: body.trim(), quote: firstCharacters(text), scope: 'selection' });
     } catch (failure) {
       handle.removeAnnotation('comment', id);
       setError(failure instanceof ApiError ? failure.detail : 'The comment could not be saved. Try again.');

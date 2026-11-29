@@ -2,12 +2,14 @@ import { buildPath } from '@/app/router';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 
+import { sourcesCutSentence } from '../sourcesCut';
+
 import { DraftWriting } from './DraftWriting';
 import type { DraftNotice, ProjectDraft } from './useDraft';
 
 import './drafting.css';
 
-const CUT_WARNING = 'Not all source text fitted, so the draft may miss parts of your sources.';
+const CUT_WARNING = sourcesCutSentence('draft');
 
 const PLACED: Record<'empty' | 'replaced' | 'added', string> = {
   empty: 'Undo brings back the empty page.',

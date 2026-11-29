@@ -7,7 +7,9 @@
  * finds "6 of 10 tests passed" in the article's blocks, and judges a claim
  * that says 6 of 10 as supported and one that says 9 of 10 as contradicted.
  * It writes a draft too: a short article, in several pieces when streamed,
- * and answers a comment's instruction with a rewritten passage.
+ * answers a comment's instruction with a rewritten passage, and answers notes
+ * on the whole article with the article again, one paragraph at a time, the
+ * last paragraph shortened, then a line `===NOTE===` and a sentence.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
@@ -43,7 +45,15 @@ const DRAFT_PIECES = [
   'Every multi-hop question failed.\n\n',
   '[TODO: add the number of multi-hop questions]\n',
 ];
-const DRAFT = DRAFT_PIECES.join('');
+
+/** The line that ends the revised article and starts the model's note on it. */
+const NOTE_MARKER = '===NOTE===';
+
+/** The model's note after a revision. It writes a marker in code, as models do. */
+export const REVISION_NOTE = 'Shortened the last paragraph as asked and left the rest as it was. Where a number is missing I would write `[TODO: the number]`.';
+
+/** The words of the last paragraph that a scripted revision keeps. */
+const REVISED_WORDS = 6;
 const PIECE_PAUSE_MS = 700;
 
 /** What the scripted editor writes for the instruction "Lead with what went wrong." */
@@ -86,11 +96,14 @@ function sendJson(response: ServerResponse, body: unknown): void {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function streamText(response: ServerResponse, model: string, text: string): Promise<void> {
+/** What a scripted model answers: all at once, or in the pieces it is streamed in. */
+type Answer = string | readonly string[];
+
+async function streamText(response: ServerResponse, model: string, answer: Answer): Promise<void> {
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   const chunk = (delta: object, finish: string | null) =>
     `data: ${JSON.stringify({ id: 'chatcmpl-1', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-  const pieces = text === DRAFT ? DRAFT_PIECES : [text];
+  const pieces = typeof answer === 'string' ? [answer] : answer;
   for (const [index, piece] of pieces.entries()) {
     if (index > 0) await pause(PIECE_PAUSE_MS);
     response.write(chunk(index === 0 ? { role: 'assistant', content: piece } : { content: piece }, null));
@@ -136,10 +149,20 @@ function proposedEdit(prompt: string): string {
   return JSON.stringify({ replacement, note: 'Rewrote the passage as asked.', elsewhere: [] });
 }
 
-/** What a scripted model answers, or `null` for a call that is neither a check, a draft nor an edit. */
-function scriptedAnswer(body: ChatRequest): string | null {
+/** The article of the prompt again, a paragraph at a time, with the last one shortened, and the model's note after it. */
+function revisedArticle(prompt: string): readonly string[] {
+  const paragraphs = (/<article>\n([\s\S]*?)\n<\/article>/.exec(prompt)?.[1] ?? '').split(/\n\n+/).filter(Boolean);
+  const last = paragraphs.pop() ?? '';
+  const words = last.split(/\s+/);
+  const shortened = words.length > REVISED_WORDS ? `${words.slice(0, REVISED_WORDS).join(' ').replace(/[.,;]$/, '')}.` : `${last} Nothing else changed.`;
+  return [...paragraphs.map((paragraph) => `${paragraph}\n\n`), `${shortened}\n`, `\n${NOTE_MARKER}\n${REVISION_NOTE}`];
+}
+
+/** What a scripted model answers, or `null` for a call that is neither a check, a draft, an edit nor a revision. */
+function scriptedAnswer(body: ChatRequest): Answer | null {
   const prompt = promptOf(body);
-  if (prompt.includes('Write the first draft of a technical article')) return DRAFT;
+  if (prompt.includes('Write the first draft of a technical article')) return DRAFT_PIECES;
+  if (prompt.includes('Revise the whole article so that it answers')) return revisedArticle(prompt);
   if (prompt.includes('Rewrite the marked passage')) return proposedEdit(prompt);
   const properties = body.response_format?.json_schema?.schema?.properties ?? {};
   if (properties.verdicts?.type === 'array' || prompt.includes('Choose one verdict')) return judgedClaims(prompt);
@@ -151,11 +174,12 @@ async function chatCompletion(request: IncomingMessage, response: ServerResponse
   const body = JSON.parse(await readBody(request)) as ChatRequest;
   const model = body.model ?? MODEL_IDS[0] ?? '';
   const schema = body.response_format?.json_schema?.schema;
-  const text = (scripted ? scriptedAnswer(body) : null) ?? (schema ? answerToSchema(schema) : 'A short reply.');
+  const answer = (scripted ? scriptedAnswer(body) : null) ?? (schema ? answerToSchema(schema) : 'A short reply.');
   if (body.stream) {
-    await streamText(response, model, text);
+    await streamText(response, model, answer);
     return;
   }
+  const text = typeof answer === 'string' ? answer : answer.join('');
   sendJson(response, {
     id: 'chatcmpl-1',
     object: 'chat.completion',

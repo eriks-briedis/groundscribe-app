@@ -134,9 +134,9 @@ describe('<Editor>', () => {
     const { live, handle } = renderEditor({ onHistoryChange });
     expect(handle().canUndo()).toBe(false);
     act(() => type(live, 'x'));
-    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: true, canRedo: false });
+    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: true, canRedo: false, undoDepth: 1 });
     act(() => handle().undo());
-    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: false, canRedo: true });
+    expect(onHistoryChange).toHaveBeenLastCalledWith({ canUndo: false, canRedo: true, undoDepth: 0 });
     expect(handle().canRedo()).toBe(true);
     act(() => handle().redo());
     expect(live.state.doc.textContent.startsWith('x')).toBe(true);
@@ -525,5 +525,128 @@ describe('proposed edits in the editor', () => {
     });
     expect(live.state.doc.child(1).textContent).toBe('We moved. Fine.');
     expect(handle().scrollToProposal('x-9')).toBe(false);
+  });
+});
+
+describe('the button that comes up beside selected text', () => {
+  const floating = () => screen.queryByRole('button', { name: 'Comment on selection', description: '' }) ?? null;
+  /** What a person does: the article has the focus, and text is selected in it. */
+  const selectWithFocus = (live: TiptapEditor, needle: string) => {
+    (live.view.dom as HTMLElement).focus();
+    select(live, needle);
+  };
+  const beside = () => document.querySelector<HTMLElement>('.selection-comment__button');
+
+  it('is not there unless the editor was asked for one', () => {
+    const { live } = renderEditor({ onRequestComment: vi.fn() });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+
+    expect(beside()).toBeNull();
+    expect(floating()).not.toBeNull();
+  });
+
+  it('comes up with a selection that holds text while the article has the focus, and goes when the selection does', () => {
+    const { live } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'above' });
+    expect(beside()).toBeNull();
+
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+    expect(beside()).not.toBeNull();
+    expect(beside()).toHaveAccessibleName('Comment on selection');
+
+    act(() => placeCaret(live, 3));
+    expect(beside()).toBeNull();
+  });
+
+  it('does not come up for a selection of nothing but space', () => {
+    const { live } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'above', initialDocument: doc(paragraph('a', text('One.  '), text('Two.'))) });
+    act(() => {
+      (live.view.dom as HTMLElement).focus();
+      const { from } = rangeOf(live, 'One.');
+      live.commands.setTextSelection({ from: from + 4, to: from + 6 });
+    });
+
+    expect(beside()).toBeNull();
+  });
+
+  it('is gone once the focus is somewhere else, and stays while the button itself has it', () => {
+    const { live } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'above' });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+    const button = beside() as HTMLElement;
+
+    act(() => button.focus());
+    expect(beside()).not.toBeNull();
+
+    act(() => {
+      button.blur();
+      (live.view.dom as HTMLElement).blur();
+    });
+    expect(beside()).toBeNull();
+  });
+
+  it('asks for a comment when it is pressed, without taking the focus or the selection away from the article', () => {
+    const onRequestComment = vi.fn();
+    const { live } = renderEditor({ onRequestComment, floatingComment: 'above' });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+    const { from, to } = live.state.selection;
+
+    const press = fireEvent.mouseDown(beside() as HTMLElement);
+    fireEvent.click(beside() as HTMLElement);
+
+    // A press whose default is prevented does not move the focus.
+    expect(press).toBe(false);
+    expect(onRequestComment).toHaveBeenCalledTimes(1);
+    expect(live.state.selection.from).toBe(from);
+    expect(live.state.selection.to).toBe(to);
+  });
+
+  it('is replaced by the box a comment is written in while there is one, which stays where the selection was', () => {
+    const { live, rerender } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'above' });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+
+    rerender(<Editor ariaLabel="Article" initialDocument={article()} onRequestComment={vi.fn()} floatingComment="above" composer={<form aria-label="New comment" />} />);
+
+    expect(beside()).toBeNull();
+    expect(screen.getByRole('form', { name: 'New comment' }).closest('.selection-comment__box')).not.toBeNull();
+    act(() => placeCaret(live, 3));
+    expect(screen.getByRole('form', { name: 'New comment' })).toBeInTheDocument();
+  });
+
+  it('is in the margin, beside the sheet, when there is one, and the column is a labelled region that is given where the comments start', () => {
+    const margin = vi.fn(() => <p>Cards</p>);
+    const { live } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'above', margin });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+
+    const column = screen.getByRole('region', { name: 'Comments beside the text' });
+    expect(within(column).getByText('Cards')).toBeInTheDocument();
+    expect(beside()?.closest('.selection-comment')).toHaveClass('selection-comment--beside');
+    expect(column).toContainElement(beside());
+    expect(margin).toHaveBeenCalledWith(expect.any(Map));
+  });
+
+  it('is at the edge of the sheet for a phone', () => {
+    const { live } = renderEditor({ onRequestComment: vi.fn(), floatingComment: 'edge' });
+    act(() => {
+      selectWithFocus(live, 'old index');
+    });
+
+    expect(beside()?.closest('.selection-comment')).toHaveClass('selection-comment--edge');
+  });
+
+  it('is not offered in an editor that is only read', () => {
+    renderEditor({ readOnly: true, floatingComment: 'above' });
+
+    expect(beside()).toBeNull();
   });
 });

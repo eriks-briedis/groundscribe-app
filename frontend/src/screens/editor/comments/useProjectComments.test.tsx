@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const document1 = () => doc(paragraph('b1', text('One', commentMark('m-2')), text(' two '), text('three', commentMark('m-1'))));
 
-function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second.' })], [proposal()])) {
+function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second.' })], [proposal()]), placement = { margin: false, anchoredComposer: false }) {
   fakeEventSource();
   fakeBackend({ '/projects/p-1/comments': () => list });
   const handle = {
@@ -26,7 +26,7 @@ function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second
   const showPanel = vi.fn();
   const claims = claimsState();
   const editor = { current: handle as unknown as EditorHandle };
-  const hook = renderHook(() => useProjectComments('p-1', { editor, saving: fakeSaving(), claims, showPanel }));
+  const hook = renderHook(() => useProjectComments('p-1', { editor, saving: fakeSaving(), claims, showPanel, placement, drafting: false, undoDepth: 0 }));
   return { ...hook, handle, showPanel, claims };
 }
 

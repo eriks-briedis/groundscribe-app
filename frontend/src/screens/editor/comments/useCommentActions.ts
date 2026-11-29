@@ -1,6 +1,6 @@
 import { type RefObject } from 'react';
 
-import { deleteComment, saveComment, type CommentOut } from '@/api/comments';
+import { deleteComment, reworded, saveComment, type CommentOut } from '@/api/comments';
 import type { EditorHandle } from '@/editor';
 
 import type { Actions } from '../claims/useAction';
@@ -23,7 +23,7 @@ export interface CommentActions {
 export function useCommentActions({ projectId, editor, refresh, action }: Inputs): CommentActions {
   const edit = (comment: CommentOut, body: string) =>
     action.run('edit', async () => {
-      await saveComment(projectId, comment.id, { body: body.trim(), quote: comment.quote });
+      await saveComment(projectId, comment.id, reworded(comment, body.trim()));
       await refresh();
     });
 

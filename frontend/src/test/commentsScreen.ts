@@ -10,7 +10,9 @@ import { claimList } from './claims';
 import { FakeCommentServer, commentList } from './comments';
 import { connection } from './connections';
 import { fakeEventSource, noContent, type FakeStream, type RecordedRequest } from './backend';
-import { OPENED, articleBackend, openEditor } from './editorScreen';
+import { FakeRevisionServer, revisionState } from './revision';
+import type { RevisionState } from '@/api/revision';
+import { OPENED, articleBackend, openEditor, type Save } from './editorScreen';
 import { source } from './sources';
 
 const INTRO = 'We moved the suite. 6 of 10 tests passed. A decent first result.';
@@ -27,36 +29,69 @@ export function commentedArticle(marked: { first?: boolean; second?: boolean } =
 
 export interface CommentsScreen {
   server: FakeCommentServer;
+  /** The server's side of revising the whole article. */
+  revisions: FakeRevisionServer;
   stream: FakeStream;
   backend: ReturnType<typeof articleBackend>;
 }
 
 interface Setup {
   article?: OpenedDocument;
+  /** The server's answer to a save of the article; the default saves it as the next revision. */
+  save?: Save;
   list?: CommentList;
   /** Answers to a start of writing edits; the default starts job `job-edit-1`. */
   fix?: (request: RecordedRequest) => unknown;
+  /** Where revising the whole article stands when the page opens. */
+  revision?: Partial<RevisionState>;
+  /** Answers to a start of a revision; the default starts job `job-rev-1`. */
+  revise?: (request: RecordedRequest) => unknown;
   connected?: boolean;
   extra?: Parameters<typeof articleBackend>[1];
 }
 
 export const STARTED = () => new Response(JSON.stringify({ job_id: 'job-edit-1' }), { status: 202 });
+export const REVISION_STARTED = () => new Response(JSON.stringify({ job_id: 'job-rev-1' }), { status: 202 });
 
 /** Opens the editor of an article whose comments the test's server holds. */
 export async function openWithComments({
   article = commentedArticle(),
+  save,
   list = commentList(),
   fix = STARTED,
+  revision = {},
+  revise = REVISION_STARTED,
   connected = true,
   extra = {},
 }: Setup = {}): Promise<CommentsScreen> {
   const server = new FakeCommentServer(structuredClone(list));
+  const revisions = new FakeRevisionServer(server, revisionState(revision));
   const stream = fakeEventSource();
   const backend = articleBackend(
-    undefined,
+    save,
     {
       '/projects/p-1/comments': () => structuredClone(server.list),
       '/projects/p-1/comments/fix': (request: RecordedRequest) => (request.method === 'POST' ? fix(request) : noContent()),
+      '/projects/p-1/comments/*': (request: RecordedRequest) => {
+        const id = request.path.split('/').pop() ?? '';
+        if (request.method === 'DELETE') {
+          server.remove(id);
+          return noContent();
+        }
+        const { status, comment: saved } = server.save(id, request.body as Parameters<typeof server.save>[1]);
+        return new Response(JSON.stringify(saved), { status });
+      },
+      '/projects/p-1/revision': (request: RecordedRequest) => {
+        if (request.method === 'POST') return revise(request);
+        if (request.method === 'DELETE') return noContent();
+        return structuredClone(revisions.state);
+      },
+      '/projects/p-1/revision/decision': (request: RecordedRequest) => {
+        const { job_id: jobId, decision } = request.body as { job_id: string; decision: 'accepted' | 'discarded' };
+        const answer = revisions.decide(jobId, decision);
+        if (answer.status !== 200) return new Response(JSON.stringify({ detail: (answer as { detail: string }).detail }), { status: answer.status });
+        return (answer as { list: unknown }).list;
+      },
       '/projects/p-1/proposals/decisions': (request: RecordedRequest) =>
         server.decide((request.body as { decisions: { proposal_id: string; decision: string }[] }).decisions),
       '/projects/p-1/claims': claimList([]),
@@ -68,7 +103,7 @@ export async function openWithComments({
     article,
   );
   await openEditor();
-  return { server, stream, backend };
+  return { server, revisions, stream, backend };
 }
 
 export const commentsTab = () => screen.findByRole('tab', { name: /^Comments/ });
