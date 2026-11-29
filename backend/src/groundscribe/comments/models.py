@@ -9,7 +9,7 @@ from sqlalchemy import JSON as JSONColumn
 from sqlalchemy import Boolean, ForeignKey, ForeignKeyConstraint, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from groundscribe.comments.enums import CommentStatus, ProposalStatus
+from groundscribe.comments.enums import CommentScope, CommentStatus, ProposalStatus
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.projects.models import Project
 
@@ -49,12 +49,15 @@ Target = RangeTarget | BlocksTarget
 
 
 class Comment(Base):
-    """What the writer asked the model to do with a selected passage.
+    """What the writer asked the model to do with a selected passage, or with the whole article.
 
     ``id`` is the ``commentId`` of the mark in the document, made by the web app,
     and is unique within the project. ``quote`` is the passage as selected, for
     showing the comment when its mark is far away. ``detached_at`` is set while
     a save of the document no longer holds the mark.
+
+    A comment whose ``scope`` is ``article`` is a note on the whole article: it has no
+    mark and no quote, so nothing in the document can detach it.
     """
 
     __tablename__ = "comments"
@@ -66,6 +69,14 @@ class Comment(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     quote: Mapped[str] = mapped_column(Text, nullable=False)
+    #: What it is about. A row written before there were notes on the whole article reads as a
+    #: comment on a passage, which is what every one of them is.
+    scope: Mapped[CommentScope] = mapped_column(
+        enum_column(CommentScope),
+        nullable=False,
+        default=CommentScope.SELECTION,
+        server_default=CommentScope.SELECTION.value,
+    )
     status: Mapped[CommentStatus] = mapped_column(enum_column(CommentStatus), nullable=False)
     #: A sentence from the last attempt that did not end in a proposal.
     error: Mapped[str | None] = mapped_column(String, nullable=True)

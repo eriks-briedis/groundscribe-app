@@ -57,6 +57,10 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/projects/{project_id}/draft"),
     ("GET", "/projects/{project_id}/draft"),
     ("DELETE", "/projects/{project_id}/draft"),
+    ("POST", "/projects/{project_id}/revision"),
+    ("GET", "/projects/{project_id}/revision"),
+    ("DELETE", "/projects/{project_id}/revision"),
+    ("POST", "/projects/{project_id}/revision/decision"),
     ("PATCH", "/projects/{project_id}/sources/{source_id}"),
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
@@ -117,6 +121,11 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "quote": "A sentence.",
     },
     ("POST", "/projects/{project_id}/comments/fix"): {"comment_ids": None},
+    ("POST", "/projects/{project_id}/revision"): {"comment_ids": None},
+    ("POST", "/projects/{project_id}/revision/decision"): {
+        "job_id": "no-such-job",
+        "decision": "accepted",
+    },
     ("POST", "/projects/{project_id}/proposals/decisions"): {
         "decisions": [{"proposal_id": PROPOSAL, "decision": "accepted"}]
     },
@@ -149,6 +158,9 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/projects/{project_id}/claims/check"): 202,
     ("POST", "/projects/{project_id}/draft"): 202,
     ("POST", "/projects/{project_id}/comments/fix"): 202,
+    # The owner's article has no note on the whole of it, and no revision waits: refused, but found.
+    ("POST", "/projects/{project_id}/revision"): 422,
+    ("POST", "/projects/{project_id}/revision/decision"): 409,
     # Its claim is in the article, so it is not a proposal to discard: refused, but found.
     ("DELETE", "/projects/{project_id}/claims/{claim_id}"): 409,
 }

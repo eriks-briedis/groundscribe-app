@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.targets import SavedConnection, read_connection
 from groundscribe.drafting.brief import Brief
-from groundscribe.drafting.sources import Passage, ready_passages
 from groundscribe.projects.models import Project
 from groundscribe.sources.enums import SourceRole
+from groundscribe.sources.passages import Passage, ready_passages
 
 
 @dataclass(frozen=True)

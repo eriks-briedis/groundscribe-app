@@ -20,10 +20,10 @@ from groundscribe.drafting.limits import (
     OUTPUT_TOKENS_BY_LENGTH,
     WORDS_BY_LENGTH,
 )
-from groundscribe.drafting.sources import any_unknown, has_source_text
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
+from groundscribe.sources.passages import any_unknown, has_source_text
 
 DRAFT_ARTICLE = "draft_article"
 

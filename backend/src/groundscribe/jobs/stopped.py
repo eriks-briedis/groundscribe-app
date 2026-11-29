@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import ClassVar, Self
 
+#: What a provenance operation says when the writer stopped the job it was made for.
+CANCELLED = "Cancelled by the writer."
+
 
 class JobStopped(Exception):
     """The job could not go on; the message is the sentence the writer is shown."""
@@ -32,4 +35,4 @@ class JobStopped(Exception):
         return f"The {cls.subject} stopped because of an unexpected error. Try again."
 
 
-__all__ = ["JobStopped"]
+__all__ = ["CANCELLED", "JobStopped"]

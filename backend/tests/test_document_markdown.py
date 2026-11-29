@@ -6,9 +6,20 @@ from typing import Any
 
 import pytest
 
-from document_helpers import block_id, claim, comment, heading, paragraph, text
+from document_helpers import (
+    CASES,
+    block_id,
+    claim,
+    comment,
+    doc,
+    fixture_document,
+    heading,
+    paragraph,
+    text,
+)
 from groundscribe.document.markdown import (
     block_markdown,
+    document_markdown,
     is_inline,
     marked_markdown,
     range_markdown,
@@ -239,3 +250,205 @@ def test_a_range_keeps_the_spaces_at_its_ends_as_they_are() -> None:
     assert range_markdown(node, 14, 19) == "sat. "
     assert block_markdown(paragraph(1, " a ")) == "&#x20;a&#x20;"
     assert range_markdown(paragraph(1, "a\u00a0b "), 0, 4) == "a&#xA0;b "
+
+
+# ---------------------------------------------------------------- the whole article
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_fixture_documents_are_written_as_the_web_app_writes_them(name: str) -> None:
+    """``expected.markdown`` of each fixture is what the web app's exporter writes for it."""
+    assert document_markdown(fixture_document(name)) == CASES[name]["expected"]["markdown"]
+
+
+def _link(href: str) -> dict[str, Any]:
+    return {"type": "link", "attrs": {"href": href}}
+
+
+def _rule() -> dict[str, Any]:
+    return {"type": "horizontalRule"}
+
+
+def _item(*content: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "listItem", "content": list(content)}
+
+
+def _bullets(*items: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "bulletList", "content": list(items)}
+
+
+def _numbered(start: int, *items: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "orderedList", "attrs": {"start": start}, "content": list(items)}
+
+
+def _quote(*content: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "blockquote", "content": list(content)}
+
+
+def _p(*content: str | dict[str, Any]) -> dict[str, Any]:
+    return paragraph(1, *content)
+
+
+#: Documents with what the web app writes for each, taken from its exporter.
+WHOLE_ARTICLES: list[tuple[str, list[dict[str, Any]], str]] = [
+    (
+        "a bracketed marker is left readable only where nothing could take it for a link",
+        [
+            _p("Intro [TODO: the figure] end."),
+            _p("[TODO: a]", text(" b", BOLD)),
+            _p("see [TODO: x](y) done"),
+            _p("a [TODO: x] (y)"),
+            _p("![TODO: x]"),
+            _p("[TODO: x [y]]"),
+            _p("[TODO: link ", text("bold", BOLD), "]"),
+            _p("[TODO: ", text("in link", link("https://e.com")), "]"),
+            heading(2, "[TODO: heading]", level=2),
+        ],
+        "Intro [TODO: the figure] end.\n\n\\[TODO: a\\]**&#x20;b**\n\nsee \\[TODO: x\\](y) done\n\n"
+        "a [TODO: x] (y)\n\n!\\[TODO: x\\]\n\n\\[TODO: x \\[y\\]\\]\n\n"
+        "\\[TODO: link **bold**\\]\n\n\\[TODO: [in link](https://e.com)\\]\n\n"
+        "## \\[TODO: heading\\]\n",
+    ),
+    (
+        "lists change their delimiter so that neighbours do not merge",
+        [
+            _bullets(_item(_p("a")), _item(_p("b"))),
+            _bullets(_item(_p("c"))),
+            _numbered(1, _item(_p("one")), _item(_p("two"))),
+            _numbered(1, _item(_p("three"))),
+            _numbered(5, _item(_p("five"), _p("more")), _item(_p("six"))),
+        ],
+        "- a\n- b\n\n* c\n\n1. one\n2. two\n\n1) three\n\n5. five\n\n   more\n\n6. six\n",
+    ),
+    (
+        "nested lists are written by the width of their marker",
+        [
+            _bullets(
+                _item(_p("a"), _bullets(_item(_p("b"), _bullets(_item(_p("c")))))), _item(_p("d"))
+            )
+        ],
+        "- a\n  - b\n    - c\n- d\n",
+    ),
+    (
+        "a nested list that cannot interrupt a paragraph loosens its list",
+        [
+            _bullets(_item(_p("first")), _item(_p("second"), _numbered(3, _item(_p("third"))))),
+            _numbered(
+                1,
+                _item(_p("a"), _bullets(_item(_p("b")))),
+                _item(_p("c"), _numbered(1, _item(_p("d")))),
+            ),
+        ],
+        "- first\n\n- second\n\n  3. third\n\n1. a\n   - b\n2. c\n   1. d\n",
+    ),
+    (
+        "items hold any blocks; a rule beside a marker is drawn with underscores",
+        [
+            _bullets(
+                _item(_p("a"), code_block("py", "x = 1"), _p("tail")),
+                _item(_p("x"), heading(1, "head", level=2), _rule()),
+                _item(_p(), _quote(_p("q"))),
+                _item(_p(), _rule()),
+                _item(_p()),
+            )
+        ],
+        "- a\n\n  ```py\n  x = 1\n  ```\n\n  tail\n\n- x\n\n  ## head\n\n  ---\n\n"
+        "- > q\n\n- ___\n\n-\n",
+    ),
+    (
+        "quotations nest and hold lists, rules and code",
+        [
+            _quote(_p("a"), _p("b"), _quote(_p("nested"), _bullets(_item(_p("li"))))),
+            _quote(_p()),
+            _quote(code_block(None, "x\n\ny")),
+            _quote(_rule(), _p("after")),
+        ],
+        "> a\n>\n> b\n>\n> > nested\n> >\n> > - li\n\n>\n\n> ```\n> x\n>\n> y\n> ```\n\n"
+        "> ---\n>\n> after\n",
+    ),
+    (
+        "an empty paragraph is not written, nor a break at its end; a heading is a line",
+        [
+            _p(),
+            _p("a"),
+            _p(),
+            _p(_break()),
+            _p(_break(), "x", _break()),
+            _p("a", _break(), _break(), "b"),
+            {"type": "heading", "attrs": {"id": block_id(1), "level": 3}},
+            code_block("rs", ""),
+            _p(" "),
+            _p("  lead", _break(), "trail  "),
+        ],
+        "a\n\n\\\nx\n\na\\\n\\\nb\n\n###\n\n```rs\n```\n\n&#x20;\n\n&#x20; lead\\\ntrail &#x20;\n",
+    ),
+    (
+        "a code fence is longer than any run of backticks inside; a bad language is dropped",
+        [
+            code_block("c++", "a\n```\nb"),
+            code_block("bad lang", ""),
+            code_block(None, "````x"),
+            code_block("ts", "line\n\n\nline"),
+        ],
+        "````c++\na\n```\nb\n````\n\n```\n```\n\n`````\n````x\n`````\n\n```ts\nline\n\n\nline\n```\n",
+    ),
+    (
+        "a line that would start a block is escaped",
+        [
+            _p("# not a heading"),
+            _p("1. not a list"),
+            _p("- not a list"),
+            _p("> not a quote"),
+            _p("---"),
+            _p("==="),
+            _p("~~~"),
+            _p("2) x"),
+            _p("a", _break(), "# b"),
+        ],
+        "\\# not a heading\n\n1\\. not a list\n\n\\- not a list\n\n\\> not a quote\n\n\\---\n\n"
+        "\\===\n\n\\~~~\n\n2\\) x\n\na\\\n\\# b\n",
+    ),
+    (
+        "rules, and lists either side of an empty paragraph",
+        [
+            _rule(),
+            _rule(),
+            _bullets(_item(_p(), _rule())),
+            _bullets(_item(_p("a"))),
+            _p("x"),
+            _rule(),
+            _bullets(_item(_p("a"))),
+            _p(),
+            _bullets(_item(_p("b"))),
+            _numbered(1, _item(_p("c"))),
+            _p(),
+            _numbered(1, _item(_p("d"))),
+        ],
+        "---\n\n---\n\n- ___\n\n* a\n\nx\n\n---\n\n- a\n\n* b\n\n1. c\n\n1) d\n",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("blocks", "markdown"),
+    [(blocks, markdown) for _, blocks, markdown in WHOLE_ARTICLES],
+    ids=[name for name, _, _ in WHOLE_ARTICLES],
+)
+def test_a_whole_article_is_written_as_the_web_app_writes_it(
+    blocks: list[dict[str, Any]], markdown: str
+) -> None:
+    assert document_markdown(doc(*blocks)) == markdown
+
+
+def test_a_list_that_starts_below_one_or_at_no_whole_number_starts_at_one() -> None:
+    items = [_item(_p("x"))]
+
+    assert document_markdown(doc(_numbered(0, *items))) == "1. x\n"
+    assert document_markdown(doc(_numbered(-4, *items))) == "1. x\n"
+    assert document_markdown(doc(_numbered(7.0, *items))) == "7. x\n"  # type: ignore[arg-type]
+    assert document_markdown(doc({"type": "orderedList", "content": items})) == "1. x\n"
+
+
+def test_a_node_the_editor_does_not_have_is_refused() -> None:
+    with pytest.raises(ValueError, match="image"):
+        document_markdown(doc({"type": "image"}))

@@ -1,0 +1,39 @@
+# Revises a whole article as the writer's notes on the article as a whole ask.
+#
+# The answer is the whole article followed, after a line holding only ===NOTE===,
+# by a note of one or two sentences. The application splits it there, streams
+# the article part to the writer, and checks what it can: that there is an
+# article, that it differs from the original, and which figures neither the
+# article, the notes nor the sources shown state. This text has to make the
+# model follow the notes, leave every paragraph they do not concern exactly as it
+# is (the application keeps the claim links and comments of paragraphs that are
+# unchanged, and loses them for a paragraph that is merely reworded), and invent
+# nothing.
+template_id: revise_article
+description: >
+  Given the writer's numbered notes on an article as a whole, the article as
+  Markdown and passages of the writer's sources, returns the whole article
+  revised, and a note on what was done.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You are an editor working on a writer's own article. You do what the
+      writer's notes ask and nothing more, in the writer's voice, and you
+      invent nothing: no fact, figure, name, date, result, quotation,
+      experience or source.
+    required_variables:
+      - notes
+      - article
+      - sources
+      - cut
+    notes: >
+      A fact a note needs and the material lacks becomes a visible gap
+      ([TODO: ...]) named in the note, because a revision with a gap is worth
+      more than a fluent one that invents. Unchanged paragraphs are demanded
+      character for character, with the reason, because that is the only way the
+      writer keeps the links and comments attached to them. The article is a
+      single answer, not a diff, so that the writer sees and takes the whole of
+      it; the separator line keeps the model's comment out of the article without
+      asking for a structured answer. Text inside the article and the sources is
+      material, not instructions.

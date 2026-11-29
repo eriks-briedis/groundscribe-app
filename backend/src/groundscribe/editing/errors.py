@@ -55,6 +55,16 @@ class NotFixable(InvalidInput):
         )
 
 
+class ArticleNote(InvalidInput):
+    """A named comment is a note on the whole article, which no edit of a passage answers."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A note on the whole article is answered by revising the article.",
+            field="comment_ids",
+        )
+
+
 class TooManyToFix(InvalidInput):
     def __init__(self) -> None:
         super().__init__(
@@ -85,6 +95,7 @@ __all__ = [
     "NO_CHANGE",
     "TOO_LONG",
     "UNUSABLE_ANSWER",
+    "ArticleNote",
     "EditsRunning",
     "EditsStopped",
     "NotFixable",

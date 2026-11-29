@@ -154,6 +154,7 @@
   },
   "expected": {
     "title": "The 😀 result: 6 of 10 tests passed.",
+    "markdown": "The 😀 result: 6 of **10** tests passed.\n\nStart tail of two\n\nhead of three rest\n\nalpha gap beta\n\nxoverlapmore\n\nline one\\\nline two\n\n𝒳𝒴 😀😀!\n\n```\nx = 1\nassert x\n```\n\none two\n",
     "wordCount": 30,
     "blocks": [
       { "id": "para000001", "type": "paragraph", "depth": 0, "text": "The 😀 result: 6 of 10 tests passed." },

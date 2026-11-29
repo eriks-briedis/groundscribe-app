@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 from groundscribe.api.source_schemas import Text
-from groundscribe.comments.enums import CommentStatus, DecisionKind, ProposalStatus
+from groundscribe.comments.enums import CommentScope, CommentStatus, DecisionKind, ProposalStatus
 from groundscribe.comments.limits import MAX_DECISIONS
 
 #: A bound on what the writer enters, far above any valid value; the rules are in the comments
@@ -17,13 +17,16 @@ Entered = Annotated[str, Field(max_length=100_000)]
 
 
 class CommentOut(BaseModel):
-    """A comment: what the writer asked the model to do with a passage."""
+    """A comment: what the writer asked the model to do with a passage, or a note on the whole
+    article."""
 
-    #: The ``commentId`` of its mark in the document.
+    #: The ``commentId`` of its mark in the document; for a note on the whole article, the id
+    #: the web app made for it, which no mark carries.
     id: str
     body: str
-    #: The passage as it was when the comment was made.
+    #: The passage as it was when the comment was made; empty for a note on the whole article.
     quote: str
+    scope: CommentScope
     status: CommentStatus
     #: Why the last attempt to answer it did not end in an edit; ``null`` if there was none.
     error: str | None
@@ -131,10 +134,14 @@ class CommentList(BaseModel):
 
 
 class PutCommentRequest(BaseModel):
-    #: What the model should do with the passage; 1 to 2,000 characters once trimmed.
+    #: What the model should do with the passage, or with the article; 1 to 2,000 characters
+    #: once trimmed.
     body: Entered
-    #: The passage as selected. Kept only when the comment is made.
-    quote: Entered
+    #: The passage as selected. Kept only when the comment is made. Empty or left out for a note
+    #: on the whole article.
+    quote: Entered = ""
+    #: What the comment is about. It cannot be changed once the comment is made.
+    scope: CommentScope = CommentScope.SELECTION
 
 
 class FixCommentsRequest(BaseModel):

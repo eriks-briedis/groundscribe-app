@@ -8,12 +8,22 @@ from enum import StrEnum
 class CommentStatus(StrEnum):
     """Where a comment's instruction stands."""
 
-    #: Waiting for an edit to be proposed.
+    #: Waiting for an edit, or for a revision of the article, to be proposed.
     PENDING = "pending"
-    #: An edit was proposed and is waiting for the writer.
+    #: An edit, or a revision of the article, was proposed and is waiting for the writer.
     PROPOSED = "proposed"
-    #: The writer accepted the edit.
+    #: The writer accepted the edit, or the revision.
     APPLIED = "applied"
+
+
+class CommentScope(StrEnum):
+    """What a comment is about."""
+
+    #: A passage of the article: the comment has a mark in the document.
+    SELECTION = "selection"
+    #: The article as a whole: a note with no mark and no passage, answered by revising the
+    #: whole article.
+    ARTICLE = "article"
 
 
 class ProposalStatus(StrEnum):
@@ -37,4 +47,4 @@ class DecisionKind(StrEnum):
     STALE = "stale"
 
 
-__all__ = ["CommentStatus", "DecisionKind", "ProposalStatus"]
+__all__ = ["CommentScope", "CommentStatus", "DecisionKind", "ProposalStatus"]

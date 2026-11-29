@@ -121,6 +121,7 @@
   },
   "expected": {
     "title": "Notes on a failed retrieval eval",
+    "markdown": "# Notes on a failed retrieval eval\n\nWe moved the **suite** to the _new_ index, see [the docs](https://example.com/docs) and `run()`\\\n6 of 10 tests passed.\n\n## What went wrong\n\n> A pass rate treats every question as equal.\n\n- First\n\n- Second\n\n  3. Nested third\n\n---\n\n```python\ndef f():\n    return 1\n```\n\n### Coda\n\n```\n```\n",
     "wordCount": 44,
     "blocks": [
       { "id": "head000001", "type": "heading", "depth": 0, "text": "Notes on a failed retrieval eval" },

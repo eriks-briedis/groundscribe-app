@@ -53,6 +53,11 @@ from groundscribe.llm.endpoint import MAX_ERROR_DETAIL, REDACTED_KEY
 from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.llm.generation import StructuredGenerator
 from hostile_endpoints import FAILURES
+from revision_helpers import article_with_notes, revise
+from revision_helpers import decide as decide_revision
+from revision_helpers import say as say_revision
+from revision_helpers import state as revision_state
+from revision_helpers import stop as stop_revision
 from secret_scan import (
     ENDPOINT_PASSWORD,
     ENDPOINT_USER,
@@ -258,7 +263,7 @@ async def test_a_streamed_draft_leaves_no_secret(
 async def test_a_draft_cancelled_while_it_streams_leaves_no_secret(
     scene: Scene, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("groundscribe.drafting.pacing.CANCEL_CHECK_SECONDS", 0)
+    monkeypatch.setattr("groundscribe.jobs.pacing.CANCEL_CHECK_SECONDS", 0)
     saved(scene.writer, api_key=MODEL_KEY)
     project = new_project(scene.writer)
 
@@ -273,6 +278,68 @@ async def test_a_draft_cancelled_while_it_streams_leaves_no_secret(
     say(client, ARTICLE * 3, size=30)
 
     job = await draft(check_runtime, scene.writer, project, pointers="Why")
+
+    assert job.status is JobStatus.CANCELLED
+    _watched(scene.writer, job.id)
+    assert_nothing_leaked(scene.evidence)
+
+
+# ---------------------------------------------------------------- revising the whole article
+
+
+@pytest.mark.parametrize("behaviour", FAILURES)
+async def test_a_revision_against_a_failing_endpoint_leaves_no_secret(
+    scene: Scene, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch, behaviour: str
+) -> None:
+    run = await article_with_notes(scene.writer, check_runtime)
+    saved(scene.writer, api_key=MODEL_KEY)
+    endpoint = _served_by(monkeypatch, FAILURES[behaviour])
+
+    job = await revise(check_runtime, run)
+
+    assert job.status is JobStatus.FAILED
+    assert (job.error_message or "").startswith("The revision stopped: ")
+    _told_briefly_and_without_the_key(behaviour, job)
+    _was_sent_the_key(endpoint)
+    _watched(scene.writer, job.id)
+    assert revision_state(run)["last"]["error"] == job.error_message
+    assert_nothing_leaked(scene.evidence)
+
+
+async def test_a_streamed_revision_leaves_no_secret(
+    scene: Scene, check_runtime: Runtime, drafter: StreamingClient
+) -> None:
+    run = await article_with_notes(scene.writer, check_runtime)
+    saved(scene.writer, api_key=MODEL_KEY)
+    say_revision(drafter, size=30)
+
+    job = await revise(check_runtime, run)
+
+    assert job.status is JobStatus.SUCCEEDED
+    _watched(scene.writer, job.id)
+    revision_state(run)
+    decide_revision(run, job.id, "accepted")
+    assert_nothing_leaked(scene.evidence)
+
+
+async def test_a_revision_cancelled_while_it_streams_leaves_no_secret(
+    scene: Scene, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("groundscribe.jobs.pacing.CANCEL_CHECK_SECONDS", 0)
+    run = await article_with_notes(scene.writer, check_runtime)
+    saved(scene.writer, api_key=MODEL_KEY)
+
+    def the_writer_stops_it(piece: int) -> None:
+        if piece == 4:
+            assert stop_revision(run).status_code == 204
+
+    client = StreamingClient(after_piece=the_writer_stops_it)
+    monkeypatch.setattr(
+        "groundscribe.connections.targets.build_client", lambda api_type, **settings: client
+    )
+    say_revision(client, size=30)
+
+    job = await revise(check_runtime, run)
 
     assert job.status is JobStatus.CANCELLED
     _watched(scene.writer, job.id)

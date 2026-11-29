@@ -1,12 +1,14 @@
 """A user's saved connection, ready to call.
 
-Claim checking, drafting and requested edits call this, and it is the one
-place that turns the stored connection into a model target.
+Claim checking, drafting, requested edits and revising the article call this,
+and it is the one place that turns the stored connection into a model target.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -16,6 +18,7 @@ from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.generation import StructuredGenerator
 from groundscribe.llm.target import ModelTarget
+from groundscribe.provenance.models import Operation
 from groundscribe.provenance.redaction import Redactor
 
 
@@ -25,6 +28,33 @@ class PreparedModel:
 
     target: ModelTarget
     generator: StructuredGenerator
+
+    async def stream_text(
+        self,
+        operation: Operation,
+        *,
+        template_id: str,
+        variables: dict[str, Any],
+        max_output_tokens: int,
+        on_text: Callable[[str], None],
+        cancelled: Callable[[], bool],
+    ) -> str:
+        """The text the model writes for a prompt, passed to ``on_text`` as it arrives.
+
+        The output budget is ``max_output_tokens``, whatever the connection's own: what a
+        job writes is long, and its length is the job's to bound. Raises
+        :class:`~groundscribe.llm.generation.GenerationFailed`, and
+        :class:`~groundscribe.llm.generation.GenerationCancelled` when ``cancelled`` says so.
+        """
+        result = await self.generator.generate_text(
+            operation,
+            replace(self.target, max_output_tokens=max_output_tokens),
+            template_id=template_id,
+            variables=variables,
+            on_text=on_text,
+            cancelled=cancelled,
+        )
+        return result.text
 
 
 @dataclass(frozen=True)

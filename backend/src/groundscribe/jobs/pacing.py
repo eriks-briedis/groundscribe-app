@@ -1,7 +1,8 @@
 """How often a stream's text is passed on and the job is asked whether it was cancelled.
 
 A model writes a token at a time, and each event and each question about the
-job is a database transaction. Neither is worth one per token.
+job is a database transaction. Neither is worth one per token. Every job that
+streams a model's answer to the writer (a draft, a revision) paces it here.
 """
 
 from __future__ import annotations
@@ -9,7 +10,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from time import monotonic
 
-from groundscribe.drafting.limits import CANCEL_CHECK_SECONDS, DELTA_CHARS, DELTA_SECONDS
+#: A stream is shown to the writer in pieces of at least this many characters,
+#: or whatever has arrived after this many seconds, never one piece per token.
+DELTA_CHARS = 200
+DELTA_SECONDS = 0.4
+
+#: How often a stream asks whether the job was cancelled.
+CANCEL_CHECK_SECONDS = 0.5
 
 
 class Deltas:

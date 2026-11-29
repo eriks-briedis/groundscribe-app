@@ -6,7 +6,8 @@ in the document is *detached*, and one whose mark is back is attached again,
 exactly as claims are (:mod:`groundscribe.claims.sync`). It creates no comment (a
 mark nobody wrote a row for is ignored), deletes none and never calls a model.
 A detached comment keeps its text and its proposals, so undoing the removal
-brings it back as it was.
+brings it back as it was. A note on the whole article has no mark to lose, so it
+is never touched here.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from groundscribe.comments.enums import CommentScope
 from groundscribe.comments.models import Comment
 from groundscribe.document import Document, extract_pieces
 from groundscribe.projects.models import Project
@@ -30,7 +32,10 @@ def reconcile(
     is part of what a save tells every reconciler and is not needed here.
     """
     marked = extract_pieces(document, "comment").keys()
-    for comment in session.scalars(select(Comment).where(Comment.project_id == project.id)):
+    on_passages = select(Comment).where(
+        Comment.project_id == project.id, Comment.scope == CommentScope.SELECTION
+    )
+    for comment in session.scalars(on_passages):
         is_marked = comment.id in marked
         if is_marked and comment.detached_at is not None:
             comment.detached_at = None

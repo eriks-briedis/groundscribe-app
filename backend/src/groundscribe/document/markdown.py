@@ -1,10 +1,12 @@
-"""Markdown for the text of an article: a whole block, or a range inside one.
+"""Markdown for an article: the whole of it, one text block, or a range inside one.
 
 A port of the web app's Markdown writer (``frontend/src/editor/markdown/``) for
-what a model is shown and what an edit is stored as: one text block (a
-paragraph, a heading or a code block), or part of the text of one. Annotation
-marks and block ids are never written, and a block's place in a list or a
-quotation is not: each text block stands alone.
+what a model is shown and what an edit is stored as. :func:`document_markdown`
+writes the whole article, lists and quotations included, exactly as the web app
+exports it without footnotes or comments. The other functions write one text
+block (a paragraph, a heading or a code block), or part of the text of one, and a
+block's place in a list or a quotation is not written: each text block stands
+alone. Annotation marks and block ids are never written.
 
 The text is cut into pieces (characters, emphasis delimiters, code spans, line
 breaks), then two passes make the result read back as the same text. Emphasis
@@ -24,6 +26,7 @@ from enum import Enum, auto
 from itertools import pairwise
 from typing import Any
 
+from groundscribe.document.canonical import Document
 from groundscribe.document.text import block_text, inline_text
 from groundscribe.document.utf16 import utf16_length, utf16_slice
 
@@ -98,6 +101,18 @@ class _Class(Enum):
 def block_markdown(node: dict[str, Any]) -> str:
     """The Markdown of one text block: a paragraph, a ``#`` heading or a fenced code block."""
     return _block(node, {}, {})
+
+
+def document_markdown(document: Document) -> str:
+    """The whole article as Markdown, as the web app's export writes it.
+
+    An empty paragraph is not written, except as the only content of a list item or a
+    quotation; a hard break that ends a paragraph is not written; a heading is one line;
+    an ordered list that starts below 1 starts at 1. The text ends with one line break,
+    and an article with nothing to write is the empty string.
+    """
+    lines = _child_lines(document, None, compact=False)
+    return "\n".join(lines) + "\n" if lines else ""
 
 
 def range_markdown(node: dict[str, Any], start: int, end: int) -> str:
@@ -482,16 +497,60 @@ def _block_marker_index(line: list[_Piece]) -> int | None:
     return len(numbered.group(1)) if numbered else None
 
 
+_TODO_OPENING = "[TODO:"
+
+
+def _plain_at(line: list[_Piece], index: int) -> str | None:
+    """The character at ``index`` of the line when it is written as itself, else ``None``."""
+    piece = line[index] if 0 <= index < len(line) else None
+    return piece.char if isinstance(piece, _Char) and not piece.entity else None
+
+
+def _bare_marker_brackets(line: list[_Piece]) -> set[int]:
+    """The indices of the two brackets of each ``[TODO: …]`` that can be written as they are.
+
+    A draft writes one where a fact is missing. A pair of brackets is plain text unless a
+    link or reference follows it, so it is left readable when nothing in or around it could
+    be taken for one: no other bracket inside, no ``(``, ``[`` or ``:`` after it, no ``!``
+    before it, no formatting inside it, and not inside the text of a link.
+    """
+    bare: set[int] = set()
+    in_link = False
+    for index, piece in enumerate(line):
+        if isinstance(piece, _Raw):
+            in_link = piece.text == "[" or (in_link and not piece.text.startswith("]("))
+        if in_link or _plain_at(line, index) != "[":
+            continue
+        opening = [_plain_at(line, at) for at in range(index, index + len(_TODO_OPENING))]
+        if opening != list(_TODO_OPENING) or _plain_at(line, index - 1) == "!":
+            continue
+        end = index + len(_TODO_OPENING)
+        while (found := _plain_at(line, end)) is not None and found not in "[]":
+            end += 1
+        if _plain_at(line, end) != "]":
+            continue
+        after = line[end + 1] if end + 1 < len(line) else None
+        if after is not None and (
+            not isinstance(after, _Char) or _plain_at(line, end + 1) in tuple("([:")
+        ):
+            continue
+        bare.update((index, end))
+    return bare
+
+
 def _reference(character: str) -> str:
     return f"&#x{ord(character):X};"
 
 
 def _render_line(line: list[_Piece], heading: bool) -> str:
     marker = None if heading else _block_marker_index(line)
-    return "".join(_render(line, index, marker, heading) for index in range(len(line)))
+    bare = set() if heading else _bare_marker_brackets(line)
+    return "".join(_render(line, index, marker, heading, bare) for index in range(len(line)))
 
 
-def _render(line: list[_Piece], index: int, marker: int | None, heading: bool) -> str:
+def _render(
+    line: list[_Piece], index: int, marker: int | None, heading: bool, bare: set[int]
+) -> str:
     piece = line[index]
     if isinstance(piece, _Raw):
         return piece.text
@@ -500,7 +559,7 @@ def _render(line: list[_Piece], index: int, marker: int | None, heading: bool) -
     assert isinstance(piece, _Char)
     if piece.entity:
         return _reference(piece.char)
-    escaped = _must_escape(line, index, marker, heading)
+    escaped = index not in bare and _must_escape(line, index, marker, heading)
     return f"\\{piece.char}" if escaped else piece.char
 
 
@@ -547,8 +606,124 @@ def _fenced(node: dict[str, Any], text: str) -> str:
     return "\n".join([fence + info, *([text] if text else []), fence])
 
 
+# ---------------------------------------------------------------- the whole article
+
+_BULLETS = ("-", "*", "+")
+_NUMBER_DELIMITERS = (".", ")")
+_MAX_LIST_NUMBER = 999_999_999
+_LISTS = frozenset({"bulletList", "orderedList"})
+
+
+def _child_lines(parent: dict[str, Any], marker: str | None, *, compact: bool) -> list[str]:
+    """The lines of the blocks inside ``parent``, separated by blank lines unless ``compact``.
+
+    ``marker`` is the delimiter of the list item the first block sits beside, if it does.
+    """
+    written: list[list[str]] = []
+    previous_list: str | None = None
+    for child in parent.get("content", ()):
+        beside = None if written else marker
+        if child["type"] in _LISTS:
+            lines, previous_list = _list_lines(child, beside, previous_list)
+            written.append(lines)
+            continue
+        lines = _block_lines(child, beside)
+        if lines:
+            written.append(lines)
+            previous_list = None
+    return [
+        line
+        for number, lines in enumerate(written)
+        for line in (lines if number == 0 or compact else ["", *lines])
+    ]
+
+
+def _block_lines(node: dict[str, Any], beside: str | None) -> list[str]:
+    """The lines of one block that is not a list; none when Markdown has nothing to write."""
+    match node["type"]:
+        case "paragraph" | "heading" | "codeBlock":
+            written = _block(node, {}, {})
+            return written.split("\n") if written else []
+        case "horizontalRule":
+            # Beside a list marker ``---`` would read as a rule replacing the item (``- ---``).
+            return ["___" if beside else "---"]
+        case "blockquote":
+            content = _child_lines(node, None, compact=False)
+            return _prefixed(content, "> ", "> ") if content else [">"]
+    raise ValueError(f"No Markdown form for node type {node['type']!r}")
+
+
+def _list_lines(
+    node: dict[str, Any], beside: str | None, previous: str | None
+) -> tuple[list[str], str]:
+    """The lines of a list, and the delimiter it was written with."""
+    ordered = node["type"] == "orderedList"
+    candidates = _NUMBER_DELIMITERS if ordered else _BULLETS
+    # A repeated delimiter would merge two lists into one, or, beside a marker, draw a rule.
+    delimiter = next(each for each in candidates if each not in (previous, beside))
+    items = node["content"]
+    compact = all(_is_compact_item(item) for item in items)
+    first = _first_number(node)
+    written: list[list[str]] = []
+    for number, item in enumerate(items):
+        marker = (
+            f"{min(first + number, _MAX_LIST_NUMBER)}{delimiter} " if ordered else f"{delimiter} "
+        )
+        content = _child_lines(item, delimiter, compact=compact)
+        written.append(
+            _prefixed(content, marker, " " * len(marker)) if content else [marker.rstrip()]
+        )
+    lines = [
+        line
+        for number, item_lines in enumerate(written)
+        for line in (item_lines if number == 0 or compact else ["", *item_lines])
+    ]
+    return lines, delimiter
+
+
+def _first_number(node: dict[str, Any]) -> int:
+    """Markdown numbers a list from a whole number of at least 1; any other start becomes 1."""
+    start = (node.get("attrs") or {}).get("start")
+    if isinstance(start, float) and start.is_integer():
+        start = int(start)
+    return start if isinstance(start, int) and not isinstance(start, bool) and start >= 1 else 1
+
+
+def _is_compact_item(item: dict[str, Any]) -> bool:
+    """An item that can be written without blank lines: a paragraph, optionally with a nested
+    list under it that can interrupt it."""
+    content = item["content"]
+    if len(content) > 2:
+        return False
+    if len(content) == 1:
+        return True
+    paragraph, nested = content
+    return (
+        bool(paragraph.get("content"))
+        and nested["type"] in _LISTS
+        and _can_follow_paragraph_directly(nested)
+    )
+
+
+def _can_follow_paragraph_directly(node: dict[str, Any]) -> bool:
+    """A nested list written right under its item's paragraph must be able to interrupt it."""
+    first_paragraph = node["content"][0]["content"][0]
+    starts_at_one = node["type"] == "bulletList" or _first_number(node) == 1
+    return starts_at_one and bool(first_paragraph.get("content"))
+
+
+def _prefixed(lines: list[str], first: str, rest: str) -> list[str]:
+    return [
+        (first if number == 0 else rest).rstrip()
+        if not line
+        else (first if number == 0 else rest) + line
+        for number, line in enumerate(lines)
+    ]
+
+
 __all__ = [
     "block_markdown",
+    "document_markdown",
     "is_inline",
     "marked_markdown",
     "range_markdown",

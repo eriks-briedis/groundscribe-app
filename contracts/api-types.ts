@@ -539,8 +539,8 @@ export interface paths {
         };
         /**
          * List Comments
-         * @description The comments whose mark is in the current document, the edits proposed for them and the
-         *     state of the run.
+         * @description The comments whose mark is in the current document and the notes on the whole article,
+         *     the edits proposed for them and the state of the run.
          *
          *     A comment whose mark has left the document is not listed, and neither is an
          *     edit for one. An edit the writer rejected is history and is not listed.
@@ -567,7 +567,9 @@ export interface paths {
          * Fix Comments
          * @description Ask the saved model for edits for the comments that are waiting, or for those named.
          *
-         *     Answers 202 with the job to follow. Refused with 422 when a named comment
+         *     Answers 202 with the job to follow. A note on the whole article is never taken: without
+         *     `comment_ids` it is left out, and named it is refused (`comment_ids`), because the
+         *     revision of the article answers it. Refused with 422 when a named comment
          *     is not in the article or is not waiting for an edit (`comment_ids`), and when
          *     there is none to fix; with 409 when there is no saved model connection (`field: connection`) and
          *     when a run is already waiting or running; and with 429 after six requests in
@@ -600,17 +602,21 @@ export interface paths {
          *
          *     Answers 201 when it was made and 200 when it was there. A comment keeps the
          *     `quote` it was made with. Changing the words of a comment rejects the edits
-         *     waiting for it and makes it wait again. Refused with 422 for an id that is
-         *     not a UUID or words that are empty or over 2,000 characters, and with 409
-         *     over 200 comments in the article and for new words on a comment whose edit was
-         *     accepted.
+         *     waiting for it and makes it wait again. A comment whose `scope` is `article` is a
+         *     note on the whole article: it has no quote, and changing its words discards the
+         *     revision of the article that was waiting to answer it. Refused with 422 for an id
+         *     that is not a UUID, words that are empty or over 2,000 characters, and a quote on a
+         *     note on the whole article (`quote`), and with 409 over 200 comments in the article,
+         *     for new words on a comment whose edit or revision was accepted, and for a `scope`
+         *     other than the comment was made with.
          */
         put: operations["put_comment"];
         post?: never;
         /**
          * Delete Comment
          * @description Remove the comment, and the edits that answered only it, whatever became of them. Its mark
-         *     stays in the document until the editor removes it.
+         *     stays in the document until the editor removes it. A revision of the article that was
+         *     waiting to answer a note on the whole article is discarded with it.
          */
         delete: operations["delete_comment"];
         options?: never;
@@ -701,6 +707,69 @@ export interface paths {
          *     none of the decisions is kept.
          */
         post: operations["decide_proposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Revision
+         * @description The revision that is waiting or running, the one that is finished and not decided, and
+         *     how the last one that ended went.
+         */
+        get: operations["get_article_revision"];
+        put?: never;
+        /**
+         * Start Revision
+         * @description Ask the saved model to revise the whole article to answer the notes on it.
+         *
+         *     Answers 202 with the job to follow. Without `comment_ids` the revision answers every
+         *     note on the whole article that is waiting; named ones must be such notes
+         *     (422, `comment_ids`). Refused with 422 when there is no such note and when the article
+         *     has no text, with 409 when there is no saved model connection (`field: connection`)
+         *     and when a revision, a draft or a run of edits is waiting or running, and with 429
+         *     after five requests in a minute. A finished revision that is still waiting for the
+         *     writer is discarded first, its notes waiting again. Nothing is sent to the model until
+         *     the job runs.
+         */
+        post: operations["start_article_revision"];
+        /**
+         * Cancel Revision
+         * @description Stop the revision that is waiting or running; nothing is kept of it. Answers 204 when
+         *     there is none, too. A finished revision that waits for the writer is not touched.
+         */
+        delete: operations["cancel_article_revision"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/revision/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Revision
+         * @description Record that the writer used the revision (`accepted`) or did not (`discarded`), and
+         *     answer as the comment list does.
+         *
+         *     The notes it answers become `applied` or wait again. Refused with 409 when `job_id` is not
+         *     the revision that is waiting. The article itself is changed by the web app, not here.
+         */
+        post: operations["decide_article_revision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1188,6 +1257,62 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * ArticleRevisionDecisionRequest
+         * @description What the writer decided about the revision that was waiting.
+         */
+        ArticleRevisionDecisionRequest: {
+            decision: components["schemas"]["RevisionDecision"];
+            /** Job Id */
+            job_id: string;
+        };
+        /**
+         * ArticleRevisionOut
+         * @description A revision of the whole article that the writer has not decided on.
+         */
+        ArticleRevisionOut: {
+            /** Comment Ids */
+            comment_ids: string[];
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Job Id */
+            job_id: string;
+            /** Markdown */
+            markdown: string;
+            /** Note */
+            note: string | null;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Sources Cut */
+            sources_cut: boolean;
+            /** Sources Used */
+            sources_used: number;
+            /** Unverified Figures */
+            unverified_figures: string[];
+            /** Words */
+            words: number;
+        };
+        /**
+         * ArticleRevisionStarted
+         * @description The job to follow, at ``GET /jobs/{job_id}/events``.
+         */
+        ArticleRevisionStarted: {
+            /** Job Id */
+            job_id: string;
+        };
+        /**
+         * ArticleRevisionState
+         * @description Where revising the article stands.
+         */
+        ArticleRevisionState: {
+            last: components["schemas"]["LastRevisionRun"] | null;
+            /** Running Job Id */
+            running_job_id: string | null;
+            waiting: components["schemas"]["ArticleRevisionOut"] | null;
+        };
         /** AttachEvidenceRequest */
         AttachEvidenceRequest: {
             /** Note */
@@ -1440,7 +1565,8 @@ export interface components {
         };
         /**
          * CommentOut
-         * @description A comment: what the writer asked the model to do with a passage.
+         * @description A comment: what the writer asked the model to do with a passage, or a note on the whole
+         *     article.
          */
         CommentOut: {
             /** Body */
@@ -1456,6 +1582,7 @@ export interface components {
             id: string;
             /** Quote */
             quote: string;
+            scope: components["schemas"]["CommentScope"];
             status: components["schemas"]["CommentStatus"];
             /**
              * Updated At
@@ -1463,6 +1590,12 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * CommentScope
+         * @description What a comment is about.
+         * @enum {string}
+         */
+        CommentScope: "selection" | "article";
         /**
          * CommentStatus
          * @description Where a comment's instruction stands.
@@ -1970,6 +2103,26 @@ export interface components {
             status: "succeeded" | "failed" | "cancelled";
         };
         /**
+         * LastRevisionRun
+         * @description How the newest revision that has ended ended.
+         */
+        LastRevisionRun: {
+            /** Error */
+            error: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Job Id */
+            job_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "cancelled";
+        };
+        /**
          * LineLocator
          * @description A passage of a text file: its first and last line, counted from 1.
          */
@@ -2133,8 +2286,13 @@ export interface components {
         PutCommentRequest: {
             /** Body */
             body: string;
-            /** Quote */
+            /**
+             * Quote
+             * @default
+             */
             quote: string;
+            /** @default selection */
+            scope: components["schemas"]["CommentScope"];
         };
         /**
          * Refusal
@@ -2198,6 +2356,12 @@ export interface components {
             project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
         };
+        /**
+         * RevisionDecision
+         * @description What the writer decided about a revision.
+         * @enum {string}
+         */
+        RevisionDecision: "accepted" | "discarded";
         /** RevisionDetail */
         RevisionDetail: {
             /**
@@ -2574,6 +2738,14 @@ export interface components {
             locator_kind: components["schemas"]["LocatorKind"];
             /** Text */
             text: string;
+        };
+        /**
+         * StartArticleRevisionRequest
+         * @description Which notes on the whole article the revision answers.
+         */
+        StartArticleRevisionRequest: {
+            /** Comment Ids */
+            comment_ids?: string[] | null;
         };
         /** StructuredAttemptOut */
         StructuredAttemptOut: {
@@ -4541,6 +4713,208 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProposalDecisions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_article_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleRevisionState"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    start_article_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartArticleRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleRevisionStarted"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    cancel_article_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    decide_article_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticleRevisionDecisionRequest"];
             };
         };
         responses: {

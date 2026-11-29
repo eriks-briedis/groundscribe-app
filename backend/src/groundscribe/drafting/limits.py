@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-#: Characters of source text sent with one draft.
-MAX_SOURCE_CHARS = 60_000
-
 #: Characters of the writer's own earlier drafts sent as a sample of their voice.
 MAX_VOICE_SAMPLE_CHARS = 6_000
 
@@ -29,11 +26,3 @@ MAX_POINTERS_CHARS = 8_000
 MAX_NOTES_CHARS = 8_000
 MAX_READER_CHARS = 500
 MAX_VOICE_CHARS = 2_000
-
-#: A stream is shown to the writer in pieces of at least this many characters,
-#: or whatever has arrived after this many seconds, never one piece per token.
-DELTA_CHARS = 200
-DELTA_SECONDS = 0.4
-
-#: How often a stream asks whether the job was cancelled.
-CANCEL_CHECK_SECONDS = 0.5

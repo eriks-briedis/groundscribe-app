@@ -35,8 +35,8 @@ router = APIRouter(prefix="/projects/{project_id}", tags=["comments"])
 
 @router.get("/comments", operation_id="list_comments")
 def list_comments(project_id: str, user: CurrentUser, session: ReadSessionDep) -> CommentList:
-    """The comments whose mark is in the current document, the edits proposed for them and the
-    state of the run.
+    """The comments whose mark is in the current document and the notes on the whole article,
+    the edits proposed for them and the state of the run.
 
     A comment whose mark has left the document is not listed, and neither is an
     edit for one. An edit the writer rejected is history and is not listed.
@@ -54,7 +54,9 @@ def fix_comments(
 ) -> FixStarted:
     """Ask the saved model for edits for the comments that are waiting, or for those named.
 
-    Answers 202 with the job to follow. Refused with 422 when a named comment
+    Answers 202 with the job to follow. A note on the whole article is never taken: without
+    `comment_ids` it is left out, and named it is refused (`comment_ids`), because the
+    revision of the article answers it. Refused with 422 when a named comment
     is not in the article or is not waiting for an edit (`comment_ids`), and when
     there is none to fix; with 409 when there is no saved model connection (`field: connection`) and
     when a run is already waiting or running; and with 429 after six requests in
@@ -99,15 +101,20 @@ def put_comment(
 
     Answers 201 when it was made and 200 when it was there. A comment keeps the
     `quote` it was made with. Changing the words of a comment rejects the edits
-    waiting for it and makes it wait again. Refused with 422 for an id that is
-    not a UUID or words that are empty or over 2,000 characters, and with 409
-    over 200 comments in the article and for new words on a comment whose edit was
-    accepted.
+    waiting for it and makes it wait again. A comment whose `scope` is `article` is a
+    note on the whole article: it has no quote, and changing its words discards the
+    revision of the article that was waiting to answer it. Refused with 422 for an id
+    that is not a UUID, words that are empty or over 2,000 characters, and a quote on a
+    note on the whole article (`quote`), and with 409 over 200 comments in the article,
+    for new words on a comment whose edit or revision was accepted, and for a `scope`
+    other than the comment was made with.
     """
     project = owned_project(session, project_id, user)
     ledger = CommentLedger(session)
     ledger.lock(project)
-    comment, made = ledger.put(project, comment_id, body.body, body.quote, runtime.clock())
+    comment, made = ledger.put(
+        project, comment_id, body.body, body.quote, runtime.clock(), scope=body.scope
+    )
     if not made:
         response.status_code = 200
     return comment_out(comment)
@@ -115,14 +122,15 @@ def put_comment(
 
 @router.delete("/comments/{comment_id}", operation_id="delete_comment", status_code=204)
 def delete_comment(
-    project_id: str, comment_id: str, user: CurrentUser, session: SessionDep
+    project_id: str, comment_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
 ) -> None:
     """Remove the comment, and the edits that answered only it, whatever became of them. Its mark
-    stays in the document until the editor removes it."""
+    stays in the document until the editor removes it. A revision of the article that was
+    waiting to answer a note on the whole article is discarded with it."""
     project = owned_project(session, project_id, user)
     ledger = CommentLedger(session)
     ledger.lock(project)
-    ledger.delete(project, comment_id)
+    ledger.delete(project, comment_id, runtime.clock())
 
 
 @router.post("/proposals/decisions", operation_id="decide_proposals")

@@ -37,6 +37,23 @@ class BodyTooLong(InvalidInput):
         super().__init__(f"A comment can be up to {MAX_BODY_CHARS} characters.", field="body")
 
 
+class QuoteOfArticleNote(InvalidInput):
+    """A note on the whole article was given a quote: it is about no passage."""
+
+    def __init__(self) -> None:
+        super().__init__("A note on the whole article has no quoted text.", field="quote")
+
+
+class ScopeChanged(Conflict):
+    """A comment about a passage cannot become a note on the whole article, or the reverse."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "A note on the whole article cannot become a comment on a passage, or the reverse. "
+            "Add a new one instead."
+        )
+
+
 class TooManyComments(Conflict):
     def __init__(self) -> None:
         super().__init__(
@@ -49,6 +66,13 @@ class CommentApplied(Conflict):
 
     def __init__(self) -> None:
         super().__init__("The edit for this comment was accepted. Add a new comment instead.")
+
+
+class NoteApplied(Conflict):
+    """The revision for the note was accepted: its words are history now."""
+
+    def __init__(self) -> None:
+        super().__init__("The revision for this note was accepted. Add a new note instead.")
 
 
 class CannotAccept(Conflict):
@@ -82,5 +106,8 @@ __all__ = [
     "NoSuchComment",
     "NoSuchProposal",
     "NotAnId",
+    "NoteApplied",
+    "QuoteOfArticleNote",
+    "ScopeChanged",
     "TooManyComments",
 ]

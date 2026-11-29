@@ -18,16 +18,15 @@ from groundscribe.document.text import count_words
 from groundscribe.drafting.brief import DRAFT_ARTICLE, Brief
 from groundscribe.drafting.errors import DraftStopped
 from groundscribe.drafting.material import Material, choose_material
-from groundscribe.drafting.pacing import Deltas, throttled
 from groundscribe.drafting.snapshot import Snapshot, take_snapshot
 from groundscribe.drafting.writer import write_draft
+from groundscribe.jobs.pacing import Deltas, throttled
+from groundscribe.jobs.stopped import CANCELLED
 from groundscribe.jobs.worker import JobContext, JobOutcome
 from groundscribe.llm.endpoint import EndpointValidationError
 from groundscribe.llm.generation import GenerationCancelled, GenerationFailed
 from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.provenance import models
-
-CANCELLED = "Cancelled by the writer."
 
 _log = event_logger(__name__)
 

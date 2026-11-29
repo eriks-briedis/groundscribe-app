@@ -1,8 +1,8 @@
-"""The text of the sources a draft may draw on, as the model sees it before it is chosen.
+"""The text of the sources a model may draw on, as it is before a selection is made.
 
 Only the current revision of a source, and only if it was read. Which sources
-are meant is the brief's ``source_ids``: ``None`` is every source of the
-project and an empty list is none.
+are meant is a request's ``source_ids``: ``None`` is every source of the
+project and an empty collection is none.
 """
 
 from __future__ import annotations

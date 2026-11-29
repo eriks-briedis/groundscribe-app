@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Any
 
 from groundscribe.connections.targets import PreparedModel
@@ -67,15 +66,15 @@ async def write_draft(
     :class:`~groundscribe.llm.generation.GenerationCancelled` when ``cancelled``
     says so.
     """
-    result = await prepared.generator.generate_text(
+    text = await prepared.stream_text(
         operation,
-        replace(prepared.target, max_output_tokens=brief.length.output_tokens),
         template_id=DRAFT_ARTICLE_TEMPLATE,
         variables=prompt_variables(brief, material),
+        max_output_tokens=brief.length.output_tokens,
         on_text=on_text,
         cancelled=cancelled,
     )
-    return clean_draft(result.text)
+    return clean_draft(text)
 
 
 def clean_draft(raw: str) -> str:

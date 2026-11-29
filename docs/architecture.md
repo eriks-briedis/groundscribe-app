@@ -46,14 +46,15 @@ All under `backend/src/groundscribe/`.
 | `domain` | The table every stored piece of content has a row in (`ArtifactSnapshot`) and its types |
 | `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
-| `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for a block or part of one |
+| `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for the whole article, a block or part of one |
 | `projects` | Projects, their revisions, saving and restoring |
-| `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
-| `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`) |
+| `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search, the choice of source text a model is shown within a budget (`passages`, `selection`) |
+| `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
-| `comments` | The writer's comments on selected text and the edits proposed for them: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
+| `comments` | The writer's comments on selected text and notes on the whole article, and the edits proposed for the comments: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
 | `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
+| `revising` | The `revise_article` job: asking the writer's model for the whole article revised to answer the notes on it, checking the answer, keeping the revision for the writer's decision, without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
@@ -463,10 +464,12 @@ if there is one (key `draft:<project_id>`, no supersede) and otherwise enqueues 
 (`drafting.job`) reads the project's ready source passages (and those of its
 draft-role sources, for a voice sample) and the owner's prepared model in one
 short transaction (`snapshot`), chooses the text to send without a model
-(`material`, ranking with `sources.search.rank` when it does not all fit), opens
+(`material`, which asks `sources.selection` and so ranks with `sources.search.rank`
+when it does not all fit), opens
 one provenance operation of kind `draft_article` and streams the answer
-(`writer`, through `StructuredGenerator.generate_text(on_text=...)`) with no
-transaction open. The text becomes `draft.delta` events in pieces (`pacing`), and
+(`writer`, through `PreparedModel.stream_text`, which is
+`StructuredGenerator.generate_text(on_text=...)` under the job's own output budget) with no
+transaction open. The text becomes `draft.delta` events in pieces (`jobs.pacing`), and
 `draft.done` carries the cleaned Markdown. The job's result is that event's
 payload: nothing is written to the article, a revision or a claim, because
 turning Markdown into the editor's content is done by the web app. The last
@@ -495,6 +498,12 @@ Three connections matter here.
 - **Proposals** are rows (`edit_proposals`, linked to comments through
   `edit_proposal_comments`) holding Markdown and a target. Nothing here, and
   nothing in the job, changes the article, a revision or a claim.
+
+A comment has a `scope`. A `selection` comment is what is described above. An
+`article` comment is a note on the whole article: it has no mark and no quote, so
+`comments.sync.reconcile` leaves it alone and no save can detach it, and the edit
+run never takes it (`editing.request.choose_comments`). It is answered by the
+revision of the whole article, below.
 
 ### Editing
 
@@ -533,6 +542,42 @@ included, as a check's is. No transaction is held across a model call.
 
 The last run for the web app is read from the project's `propose_edits` jobs,
 so the run needed no table of its own.
+
+### Revising
+
+`POST .../revision` is the third place a model is called, and the one whose answer
+is the whole article. It takes the project's row lock
+(`revising.request.choose_notes`), refuses while a revision, a draft or a run of
+edits is waiting or running, discards the revision that was finished and not
+decided (its notes wait again), chooses the notes, refuses an article without
+text and a missing connection, and enqueues a `revise_article` job with the key
+`revision:<project_id>`, at most five a minute per project. The handler
+(`revising.job`) follows the draft's shape: one read transaction (`snapshot`: the
+head revision's document, the waiting notes, the sources' passages, the saved
+connection), the material without a model (`material`: the article as Markdown by
+`document.markdown.document_markdown`, which agrees with the web app's exporter,
+and the sources by `sources.selection`), one provenance operation of kind
+`revise_article` around one streamed call with no transaction open (`writer`),
+and a second short transaction to record the answer (`apply`).
+
+The answer is plain text: the article, a line holding only `===NOTE===`, and the
+model's note. `writer.ArticleStream` passes the article part on as `revision.delta`
+events and holds back the line that might be the marker; `split_answer` splits the
+whole answer. `verify` refuses an answer with no article or one that says what the
+article says, and lists the figures neither the article, the notes nor the sources
+shown state (the prose reading of `editing.verify`). `apply` records the result
+under the project's lock, and only if every note is still waiting with the words
+the run read and the job is still running; otherwise the run fails whole, since the
+writer takes a revision entirely or not at all.
+
+A finished revision is the job's result, so the article's text is stored once and
+no table was added. It is *waiting* until a decision is added to that result
+(`revising.waiting`): `POST .../revision/decision` makes the notes `applied` or
+`pending`, and so does anything that makes the revision stale (rewording or
+deleting a note it answers, a new run, `comments.ledger` calling
+`WaitingRevisions`). Cancelling a run, or starting one, also makes `pending` any note
+a run marked `proposed` and nothing waiting answers, which is how a run that was
+stopped between recording and finishing leaves nothing behind.
 
 ## Jobs
 

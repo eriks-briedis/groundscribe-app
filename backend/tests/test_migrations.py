@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0009_article_notes",
         "0008_comments",
         "0007_cited_quote",
         "0006_claims",
@@ -909,3 +911,94 @@ def test_a_migrated_database_refuses_comments_and_proposals_that_belong_to_nothi
         _insert_proposal(connection, "of-p2", "p2")
         _insert_answer(connection, "of-p2", "comment-p1", "p2")
     engine.dispose()
+
+
+def test_adding_notes_on_the_whole_article_keeps_every_comment_as_a_comment_on_a_passage(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0008_comments")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_comment(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, scope, quote FROM comments")).all() == [
+            ("comment-p1", "selection", "A long sentence.")
+        ]
+        assert connection.execute(text("SELECT count(*) FROM edit_proposal_comments")).scalar() == 1
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_a_migrated_database_says_a_comment_is_about_a_passage_unless_told_otherwise(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_comment(connection, "c1", "p1")
+        connection.execute(
+            text(
+                "INSERT INTO comments (project_id, id, body, quote, scope, status, created_at, "
+                f"updated_at) VALUES ('p1', 'c2', 'Open with the result.', '', 'article', "
+                f"'pending', {_AT}, {_AT})"
+            )
+        )
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, scope FROM comments ORDER BY id")).all() == [
+            ("c1", "selection"),
+            ("c2", "article"),
+        ]
+    engine.dispose()
+
+
+def test_downgrading_forgets_the_notes_on_the_whole_article_and_keeps_the_comments(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_comment(connection, "p1")
+        connection.execute(
+            text(
+                "INSERT INTO comments (project_id, id, body, quote, scope, status, created_at, "
+                f"updated_at) VALUES ('p1', 'note', 'Open with the result.', '', 'article', "
+                f"'pending', {_AT}, {_AT})"
+            )
+        )
+
+    command.downgrade(cfg, "0008_comments")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM comments")).scalars().all() == ["comment-p1"]
+    assert "scope" not in {column["name"] for column in inspect(engine).get_columns("comments")}
+    engine.dispose()
+
+
+def test_the_migration_for_notes_on_the_whole_article_is_plain_sql_on_postgresql() -> None:
+    """Written out for PostgreSQL without a connection: one added column, one delete, no
+    table rebuilt."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    up, down = io.StringIO(), io.StringIO()
+    cfg.output_buffer = up
+    command.upgrade(cfg, "0008_comments:0009_article_notes", sql=True)
+    cfg.output_buffer = down
+    command.downgrade(cfg, "0009_article_notes:0008_comments", sql=True)
+
+    assert (
+        "ALTER TABLE comments ADD COLUMN scope VARCHAR(32) DEFAULT 'selection' NOT NULL;"
+        in up.getvalue()
+    )
+    assert "CREATE TABLE" not in up.getvalue() + down.getvalue()
+    assert "DELETE FROM comments WHERE scope = 'article';" in down.getvalue()
+    assert "ALTER TABLE comments DROP COLUMN scope;" in down.getvalue()

@@ -6,6 +6,7 @@
   },
   "expected": {
     "title": "Untitled",
+    "markdown": "",
     "wordCount": 0,
     "blocks": [{ "id": "para000001", "type": "paragraph", "depth": 0, "text": "" }],
     "annotations": []

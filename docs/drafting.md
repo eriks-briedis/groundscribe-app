@@ -179,13 +179,18 @@ The package is `backend/src/groundscribe/drafting/`.
 |---|---|
 | `limits.py` | The numbers above |
 | `brief.py` | `Brief`, `DraftLength`, the job kind, `enqueue_draft` (what is refused, one live draft, the rate limit) |
-| `sources.py` | The ready text of the project's sources, and the checks of a source choice |
-| `material.py` | `choose_material`: the pure choice of source text and sample |
+| `material.py` | `choose_material`: the source text and the voice sample |
 | `snapshot.py` | What a draft reads, in one short transaction; the client is built after it |
 | `writer.py` | The prompt's variables, the streamed call, `clean_draft` |
-| `pacing.py` | Coalescing text into events, and asking about cancellation no more than needed |
 | `job.py` | `draft_article`: orchestration only |
 | `errors.py` | Why a request is refused, and `DraftStopped` |
+
+What a draft shares with the revision of an article ([comments.md](comments.md#notes-on-the-whole-article))
+is not in this package: the ready text of the sources (`sources/passages.py`),
+the choice of source text within the budget above (`sources/selection.py`),
+coalescing text into events and asking about cancellation no more than needed
+(`jobs/pacing.py`) and the streamed call with its own output budget
+(`PreparedModel.stream_text` in `connections/targets.py`).
 
 The job holds no database transaction while the model is called: it reads
 everything in one short transaction, then streams, writing one short transaction

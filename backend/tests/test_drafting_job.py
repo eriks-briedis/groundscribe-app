@@ -41,8 +41,8 @@ from groundscribe.connections.models import ModelConnection
 from groundscribe.db import create_engine
 from groundscribe.document.text import count_words
 from groundscribe.domain.models import ArtifactSnapshot
-from groundscribe.drafting.limits import DELTA_CHARS
 from groundscribe.jobs.enums import JobStatus
+from groundscribe.jobs.pacing import DELTA_CHARS
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.endpoint import MODEL_ENDPOINTS_ENV
 from groundscribe.llm.errors import LLMNetworkError
@@ -295,7 +295,7 @@ async def test_source_text_over_the_limit_is_cut_to_the_passages_that_matter_and
     drafter: StreamingClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("groundscribe.drafting.material.MAX_SOURCE_CHARS", 60)
+    monkeypatch.setattr("groundscribe.sources.selection.MAX_SOURCE_CHARS", 60)
     saved(writer)
     project = new_project(writer)
     await add_source(check_runtime, writer, project)
@@ -575,7 +575,7 @@ async def test_a_cancelled_draft_stops_reading_the_stream_and_says_nothing_more(
     check_runtime: Runtime,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("groundscribe.drafting.pacing.CANCEL_CHECK_SECONDS", 0)
+    monkeypatch.setattr("groundscribe.jobs.pacing.CANCEL_CHECK_SECONDS", 0)
     saved(writer)
     project = new_project(writer)
     cancelled_after = 6

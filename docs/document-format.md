@@ -137,9 +137,10 @@ mailto: and have no spaces or control characters (doc.content[3].content[0]).":
 The order of marks within a text node is kept as sent, not checked.
 
 `backend/tests/fixtures/documents/` holds documents next to the blocks,
-annotations and title a reader must find in them. The same fixture files are
-read by the backend tests and by a web test
-(`frontend/src/editor/fixtures.test.ts`).
+annotations, title and Markdown a reader must find in them (`expected.markdown`
+is what the web app's exporter writes for the document, which the backend's
+`document_markdown` must write too). The same fixture files are read by the
+backend tests and by a web test (`frontend/src/editor/fixtures.test.ts`).
 
 ## Annotations
 

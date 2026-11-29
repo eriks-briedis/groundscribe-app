@@ -33,15 +33,15 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`) |
-| 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft or a request for edits needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`) |
+| 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft, a request for edits or a revision needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
 | 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
-| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, and more than five drafts for one article in a minute |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, more than five drafts for one article in a minute, and more than five revisions of one article in a minute |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -84,7 +84,7 @@ No admin route returns anything a user has written.
 | Route | Does |
 |---|---|
 | `GET /jobs/{job_id}` | The state of one of the user's background jobs |
-| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft or edits that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits stopped because of an unexpected error. Try again." The raw error is never sent |
+| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft, edits or a revision that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits/revision stopped because of an unexpected error. Try again." The raw error is never sent |
 
 ### Projects
 
@@ -247,15 +247,18 @@ routes are all under `/projects/{project_id}`.
 | Route | Does |
 |---|---|
 | `GET /comments` | `{comments, proposals, run}`. `comments` are those whose mark is in the current document, oldest first. `proposals` are the edits that are `pending`, `accepted` or `stale` and whose comments are all in the document, oldest first; a rejected edit is not listed. `run` is `{running_job_id, last}`: the id of a run that is waiting or running, or null, and `last`, the newest run that ended, or null |
-| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote}`. Answers 201 when it was made and 200 when it was there, with the comment. `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments whose marks are in it (409 "An article can hold 200 comments. Remove one to add another."). A project keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead." |
-| `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits that answered it alone are deleted, whatever became of them; one shared with other comments stays for them |
-| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
+| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote?, scope?}`. Answers 201 when it was made and 200 when it was there, with the comment. `scope` is `selection` (the default) or `article`, a note on the whole article, see [below](#notes-on-the-whole-article-and-their-revision): its `quote` must be empty or left out (422 "A note on the whole article has no quoted text.", `field: "quote"`), and the scope of a comment cannot change (409 "A note on the whole article cannot become a comment on a passage, or the reverse. Add a new one instead."). `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments: those whose marks are in it, and the notes on the whole article (409 "An article can hold 200 comments. Remove one to add another."). A project keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead.", and for a note whose revision was accepted 409 "The revision for this note was accepted. Add a new note instead." |
+| `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits that answered it alone are deleted, whatever became of them; one shared with other comments stays for them. A revision of the article that was waiting to answer a note is discarded |
+| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. Notes on the whole article are never taken: without names they are left out, and a named one is 422 "A note on the whole article is answered by revising the article." with `field: "comment_ids"`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
 | `DELETE /comments/fix` | Cancels the run that is waiting or running; edits it already stored stay. Answers 204, also when there is none |
 | `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the project's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
 
-A comment is `{id, body, quote, status, error, created_at, updated_at}`. `status`
-is `pending` (waiting for an edit), `proposed` (an edit waits for the writer) or
-`applied` (the writer accepted it). `error` is a sentence from the last attempt
+A comment is `{id, body, quote, scope, status, error, created_at, updated_at}`.
+`scope` is `selection` or `article`; `quote` is empty for a note on the whole
+article. `status` is `pending` (waiting for an edit, or for a revision),
+`proposed` (an edit, or a revision, waits for the writer) or `applied` (the writer
+accepted it). A note on the whole article has no mark, so it is listed whatever
+the document holds. `error` is a sentence from the last attempt
 that did not end in an edit, or null.
 
 An edit is `{id, job_id, comment_ids, in_scope, target, original, replacement,
@@ -301,6 +304,48 @@ were stored; and `edits.done` `{proposed, failed, skipped, stale}`, the job's
 result, which counts comments. A run that stops on an error fails the job, and its
 `error_message` is a sentence for the writer beginning "The edits stopped". A
 cancelled job ends `cancelled`.
+
+### Notes on the whole article and their revision
+
+A note on the whole article is a comment with `scope: "article"`; the model answers
+the notes with a revision of the whole article, which the writer takes entirely or
+not at all ([comments.md](comments.md#notes-on-the-whole-article)). The server
+never changes the article: the web app compares the revision with the saved text
+and replaces it. The routes are owned through the project, as the draft's are.
+
+| Route | Does |
+|---|---|
+| `POST /projects/{project_id}/revision` | Asks for a revision by the saved model: `{comment_ids}`, a list of notes (up to 50, 16,000 characters of words together) or null for every note that is `pending` (the oldest that fit). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named id must be a `pending` note on the whole article, else 422 "Only notes on the whole article that are waiting for an answer can be revised." and more than the limits 422 "A revision can answer up to 50 notes, 16,000 characters together. Name fewer.", both with `field: "comment_ids"`; with no such note, or `[]`, 422 "There are no notes on the whole article."; an article without text 422 "There is nothing to revise yet."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Something is still being written for this article. Wait for it or stop it." while a revision, a draft or a run of edits is waiting or running; 429 with `Retry-After` after five requests for one article in a minute. A finished revision still waiting for the writer is discarded first, its notes `pending` again, and the notes asked for are taken after that. Nothing is sent to the model until the job runs |
+| `GET /projects/{project_id}/revision` | `{running_job_id, waiting, last}`: the id of a revision that is waiting or running, or null; `waiting`, the finished revision the writer has not decided on, or null; and `last`, the newest revision that ended, or null |
+| `DELETE /projects/{project_id}/revision` | Cancels the revision that is waiting or running; nothing is kept of it, and a finished revision that waits for the writer is not touched. Answers 204, also when there is none |
+| `POST /projects/{project_id}/revision/decision` | Records what the writer did with the revision that waits: `{job_id, decision}`, `decision` being `accepted` (its notes become `applied`) or `discarded` (its notes are `pending` again). Either way it stops waiting. Answers 200 with the same body as `GET /comments`. 409 "That revision is no longer waiting." when `job_id` is not the revision that waits (it was decided, discarded by a new request or by changing a note, or never existed) |
+
+`waiting` is `{job_id, comment_ids, markdown, words, note, unverified_figures,
+revision_ordinal, sources_used, sources_cut, finished_at}`: `markdown` is the whole
+revised article; `comment_ids` the notes it answers, oldest first; `note` what the
+model says it did or could not do, or null; `unverified_figures` the figures of the
+revision that neither the article, the notes nor the sources shown state;
+`revision_ordinal` the saved revision of the article it was written from (the web
+app tells the writer when the article has changed since); `sources_used` how many
+sources had text sent, and `sources_cut` that not all of it fitted.
+
+`last` is `{job_id, status, finished_at, error}`: `status` is `succeeded`, `failed`
+or `cancelled`, and `error` the sentence the run stopped with, else null. Among them
+"The article is too long to revise in one go. Use comments on parts of it instead.",
+"The model proposed no change: " and the model's note (or "The model proposed no
+change. Reword the notes and try again."), "The revision stopped: the notes changed
+while the article was being revised." and "The revision stopped: " with any other
+reason, or "The revision stopped because of an unexpected error. Try again.". A
+revision that did not succeed leaves its notes `pending`.
+
+A revision is a job of kind `revise_article`, with the payload `{comment_ids}`. Its
+events are `revision.delta` `{text}`, the next piece of the article part of the
+model's answer, as it wrote it (pieces of at least 200 characters or after 0.4
+seconds, in order; the model's note is not sent, and `revision.done` does not carry
+the Markdown, which is `waiting.markdown`), and `revision.done` `{words,
+sources_used, sources_cut}` once it is recorded. The job's result is the `waiting`
+body without `job_id` and `finished_at`, and later `decision`. A cancelled job ends
+`cancelled`, sends no further event and has no result.
 
 ### Model connection (`settings`)
 

@@ -15,10 +15,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
-from groundscribe.comments.enums import CommentStatus
+from groundscribe.comments.enums import CommentScope, CommentStatus
 from groundscribe.comments.ledger import CommentLedger
 from groundscribe.comments.limits import MAX_COMMENTS_PER_RUN
 from groundscribe.editing.errors import (
+    ArticleNote,
     EditsRunning,
     NotFixable,
     NothingToFix,
@@ -57,20 +58,27 @@ def choose_comments(
 
     Takes the project's row lock, so a second request made at the same moment
     waits and then sees what the first did. Without ids at most
-    ``MAX_COMMENTS_PER_RUN`` comments are taken, the oldest first. Refused when a
-    named comment is not in the article or not waiting for an edit, when too many
-    are named, and when there is nothing to fix.
+    ``MAX_COMMENTS_PER_RUN`` comments are taken, the oldest first; a note on the whole
+    article is never one of them. Refused when a named comment is such a note, is not in
+    the article or not waiting for an edit, when too many are named, and when there is
+    nothing to fix.
     """
     ledger = CommentLedger(session)
     ledger.lock(project)
     live = {comment.id: comment for comment in ledger.live(project)}
     if comment_ids is None:
-        chosen = [id_ for id_, comment in live.items() if comment.status is CommentStatus.PENDING]
+        chosen = [
+            id_
+            for id_, comment in live.items()
+            if comment.scope is CommentScope.SELECTION and comment.status is CommentStatus.PENDING
+        ]
         chosen = chosen[:MAX_COMMENTS_PER_RUN]
     else:
         chosen = list(dict.fromkeys(comment_ids))
         if len(chosen) > MAX_COMMENTS_PER_RUN:
             raise TooManyToFix()
+        if any(id_ in live and live[id_].scope is CommentScope.ARTICLE for id_ in chosen):
+            raise ArticleNote()
         if any(id_ not in live or live[id_].status is not CommentStatus.PENDING for id_ in chosen):
             raise NotFixable()
     if not chosen:

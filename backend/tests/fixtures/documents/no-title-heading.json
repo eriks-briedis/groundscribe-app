@@ -32,6 +32,7 @@
   },
   "expected": {
     "title": "This opening sentence runs well past eighty characters, so the title has to be…",
+    "markdown": "1. This opening sentence runs well past eighty characters,\\\n   so the title has to be cut between two of its words.\n\n## A section — not the title\n",
     "wordCount": 25,
     "blocks": [
       { "id": "para000001", "type": "paragraph", "depth": 0, "text": "" },

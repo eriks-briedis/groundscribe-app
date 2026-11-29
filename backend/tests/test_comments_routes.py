@@ -67,8 +67,22 @@ def test_comments_are_listed_oldest_first_with_what_the_writer_wrote(
         (SECOND, "Second one."),
         (FIRST, "First one."),
     ]
-    assert set(found[0]) == {"id", "body", "quote", "status", "error", "created_at", "updated_at"}
-    assert (found[0]["status"], found[0]["error"], found[0]["quote"]) == ("pending", None, SENTENCE)
+    assert set(found[0]) == {
+        "id",
+        "body",
+        "quote",
+        "scope",
+        "status",
+        "error",
+        "created_at",
+        "updated_at",
+    }
+    assert (found[0]["status"], found[0]["error"], found[0]["quote"], found[0]["scope"]) == (
+        "pending",
+        None,
+        SENTENCE,
+        "selection",
+    )
 
 
 # ---------------------------------------------------------------- making and changing

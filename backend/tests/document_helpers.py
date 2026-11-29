@@ -12,7 +12,8 @@ FIXTURES = Path(__file__).parent / "fixtures" / "documents"
 
 #: Every fixture by file name: ``{"description", "document", "expected"}``.
 #: The same files are the contract an implementation in another language is
-#: held to, so the expectations in them are written by hand, not generated.
+#: held to, so the expectations in them are written by hand, not generated; but for
+#: ``markdown``, which is what the web app's exporter writes for the document.
 CASES: dict[str, dict[str, Any]] = {
     path.stem: json.loads(path.read_text(encoding="utf-8"))
     for path in sorted(FIXTURES.glob("*.json"))

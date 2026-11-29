@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 
 from groundscribe.drafting.brief import Brief, DraftLength
-from groundscribe.drafting.material import GAP, Material, SourceText
+from groundscribe.drafting.material import Material
 from groundscribe.drafting.writer import DRAFT_ARTICLE_TEMPLATE, clean_draft, prompt_variables
 from groundscribe.paths import prompts_root
 from groundscribe.prompts import PromptStore, RenderedPrompt
+from groundscribe.sources.selection import GAP, SourceText
 
 NOTES = SourceText("eval-run-notes.md", "Suite: retrieval-v2. 6 of 10 tests passed.")
 NO_SOURCES = Material(sources=(), sample=None, cut=False)

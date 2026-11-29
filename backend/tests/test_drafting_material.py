@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from groundscribe.drafting import material
+from groundscribe.drafting import material as drafting_material
 from groundscribe.drafting.brief import Brief
-from groundscribe.drafting.material import GAP, Material, SourceText, choose_material
-from groundscribe.drafting.sources import Passage
+from groundscribe.drafting.material import Material, choose_material
+from groundscribe.sources import selection
+from groundscribe.sources.passages import Passage
+from groundscribe.sources.selection import GAP, SourceText
 
 
 def _passages(source_id: str, name: str, *texts: str) -> list[Passage]:
@@ -27,7 +29,7 @@ LUNCH = _passages("s2", "lunch-plans.md", "Lunch is at noon on Friday.", "Bring 
 @pytest.fixture
 def budget(monkeypatch: pytest.MonkeyPatch) -> None:
     """Room for about three of the short passages above."""
-    monkeypatch.setattr(material, "MAX_SOURCE_CHARS", 120)
+    monkeypatch.setattr(selection, "MAX_SOURCE_CHARS", 120)
 
 
 def test_everything_that_fits_is_sent_whole_in_the_order_the_sources_were_added() -> None:
@@ -75,7 +77,7 @@ def test_when_it_does_not_fit_the_passages_sharing_words_with_the_brief_come_fir
 def test_chosen_passages_stay_in_their_own_order_with_a_gap_wherever_some_were_left_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(material, "MAX_SOURCE_CHARS", 80)
+    monkeypatch.setattr(selection, "MAX_SOURCE_CHARS", 80)
     run = _passages(
         "s1",
         "eval-run-notes.md",
@@ -145,7 +147,7 @@ def test_the_start_of_the_writers_drafts_is_a_sample_and_never_a_source() -> Non
 
 
 def test_a_sample_is_cut_to_its_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(material, "MAX_VOICE_SAMPLE_CHARS", 12)
+    monkeypatch.setattr(drafting_material, "MAX_VOICE_SAMPLE_CHARS", 12)
     old = _passages("d1", "old-draft.md", "I like short sentences.")
 
     assert choose_material([], old, Brief()).sample == "I like short"

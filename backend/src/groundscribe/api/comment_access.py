@@ -40,6 +40,7 @@ def comment_out(comment: Comment) -> CommentOut:
         id=comment.id,
         body=comment.body,
         quote=comment.quote,
+        scope=comment.scope,
         status=comment.status,
         error=comment.error,
         created_at=comment.created_at,

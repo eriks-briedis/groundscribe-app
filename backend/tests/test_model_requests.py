@@ -37,6 +37,8 @@ from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.llm.protocol import LLMRequest
 from hostile_endpoints import FAILURES
+from revision_helpers import NOTE_ONE, REVISE, put_note, revise
+from revision_helpers import say as say_revision
 from secret_scan import MODEL_KEY
 from source_helpers import extraction_worker, pasted, uploaded
 from streaming_helpers import StreamingClient
@@ -168,6 +170,31 @@ async def test_a_draft_sends_the_brief_and_the_sources_and_nothing_of_the_articl
     assert IN_THE_ARTICLE not in payload and SENTENCE not in payload
 
 
+# ---------------------------------------------------------------- revising the whole article
+
+
+async def test_a_revision_sends_the_notes_the_whole_article_and_the_sources_and_nothing_else(
+    world: World, drafter: StreamingClient
+) -> None:
+    assert put_note(world.article, body="Open with the NOTE-MARKER result.").status_code == 201
+    say_revision(drafter, f"A new opening.\n\n{IN_THE_ARTICLE}.\n===NOTE===\nDone.")
+
+    job = await revise(world.runtime, world.article)
+
+    assert job.status is JobStatus.SUCCEEDED
+    calls = _sent(drafter)
+    _nobody_elses(world, calls)
+    ((call_key, payload),) = calls
+    assert call_key == REVISE
+    assert "NOTE-MARKER" in payload
+    assert IN_THE_ARTICLE in payload and SENTENCE in payload and PASSED in payload
+    assert "Failed: Q3" in payload, "the sources are sent"
+    assert DRAFT_SAMPLE not in payload, "the writer's earlier drafts are not evidence"
+    assert FIRST not in payload and CLAIM not in payload, "ids of marks are not sent"
+    assert "b000000003" not in payload, "ids of blocks are not sent"
+    assert NOTE_ONE not in payload, "the id of the note is not sent"
+
+
 # ---------------------------------------------------------------- comments fixed by the model
 
 
@@ -192,7 +219,7 @@ async def test_fixing_comments_sends_the_passage_the_article_and_passages_of_the
 # ---------------------------------------------------------------- on the wire
 
 
-@pytest.mark.parametrize("feature", ["check", "draft", "fix"])
+@pytest.mark.parametrize("feature", ["check", "draft", "fix", "revise"])
 async def test_what_goes_over_the_wire_is_the_documented_request_and_the_key_in_one_header(
     world: World, monkeypatch: pytest.MonkeyPatch, feature: str
 ) -> None:
@@ -202,6 +229,9 @@ async def test_what_goes_over_the_wire_is_the_documented_request_and_the_key_in_
         await check(world.runtime, world.article, "all")
     elif feature == "draft":
         await draft(world.runtime, world.writer, world.article.id, pointers="Why")
+    elif feature == "revise":
+        assert put_note(world.article).status_code == 201
+        await revise(world.runtime, world.article)
     else:
         await edit(world.runtime, world.article)
 

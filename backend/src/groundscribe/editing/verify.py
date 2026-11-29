@@ -100,7 +100,9 @@ def verify(
     return Verified(
         replacement=replacement if _changes(replacement, material) else None,
         note=answer.note or None,
-        unverified_figures=tuple(_unverified(replacement, [material.original, *material.supplied])),
+        unverified_figures=tuple(
+            unstated_figures(replacement, [material.original, *material.supplied])
+        ),
         suggestions=suggestions,
         dropped=dropped,
     )
@@ -144,9 +146,9 @@ def _block_words(markdown: str) -> list[str]:
     return [normalise(block) for block in split_blocks(markdown)]
 
 
-def _unverified(replacement: str, references: Sequence[str]) -> list[str]:
-    """The figures of the replacement that none of the references state."""
-    return missing_figures(_prose(replacement), *(_prose(text) for text in references))
+def unstated_figures(markdown: str, references: Sequence[str]) -> list[str]:
+    """The figures of the Markdown, as the writer reads it, that none of the references state."""
+    return missing_figures(_prose(markdown), *(_prose(text) for text in references))
 
 
 def _prose(markdown: str) -> str:
@@ -208,7 +210,7 @@ def _suggestion(
         original=original,
         replacement=replacement,
         reason=item.reason,
-        unverified_figures=tuple(_unverified(replacement, [original, *material.supplied])),
+        unverified_figures=tuple(unstated_figures(replacement, [original, *material.supplied])),
     )
 
 
@@ -244,4 +246,4 @@ def _overlaps(places: Sequence[tuple[int, int, int]], place: tuple[int, int, int
     return any(other == number and first < end and start < last for other, first, last in places)
 
 
-__all__ = ["Suggestion", "Verified", "target_of", "verify"]
+__all__ = ["Suggestion", "Verified", "target_of", "unstated_figures", "verify"]
