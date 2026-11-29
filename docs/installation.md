@@ -13,7 +13,7 @@ else.
 Requirements: Docker with the Compose plugin.
 
 ```sh
-git clone <repository-url> groundscribe
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
 cd groundscribe
 docker compose up -d
 ```
@@ -53,7 +53,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) (which fetches Python 3.12 if
 the machine has none) and Node 22 or newer.
 
 ```sh
-git clone <repository-url> groundscribe
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
 cd groundscribe
 uv sync
 npm --prefix frontend ci && npm --prefix frontend run build

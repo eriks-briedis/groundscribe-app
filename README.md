@@ -73,7 +73,7 @@ never any other.
 Requires Docker with the Compose plugin.
 
 ```sh
-git clone <repository-url> groundscribe
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
 cd groundscribe
 docker compose up -d
 ```
@@ -87,7 +87,7 @@ The first start builds the image, which takes a few minutes. Open
 Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22 or newer.
 
 ```sh
-git clone <repository-url> groundscribe
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
 cd groundscribe
 uv sync
 npm --prefix frontend ci

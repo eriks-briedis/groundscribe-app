@@ -3,7 +3,7 @@
 ## Getting started
 
 ```sh
-git clone <repository-url> groundscribe
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
 cd groundscribe
 uv sync
 npm --prefix frontend ci
