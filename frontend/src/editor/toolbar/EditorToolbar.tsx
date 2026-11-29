@@ -5,12 +5,18 @@
  * and End) move between its controls. Toggle buttons say whether they are on
  * with `aria-pressed`. Using a control with the pointer does not take the
  * selection away from the article.
+ *
+ * On a phone it is one row that scrolls sideways, with controls the size of a
+ * fingertip. Its pop-ups hang from the toolbar itself and not from the control
+ * that opened them, because a row that scrolls would cut them off.
  */
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { useCallback, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 
 import { buttonClassName } from '@/ui/Button';
+import { Icon } from '@/ui/Icon';
+import { IconButton } from '@/ui/IconButton';
 import { useDismiss } from '@/ui/useDismiss';
 
 import { BlockTypeMenu } from './BlockTypeMenu';
@@ -23,9 +29,11 @@ export interface EditorToolbarProps {
   onLinkOpenChange: (open: boolean) => void;
   /** Without it the toolbar has no comment button. */
   onRequestComment?: () => void;
+  /** Undo and redo lead the toolbar, where the page has no room for them in its header. */
+  withHistory?: boolean;
 }
 
-type ItemName = 'block' | 'bold' | 'italic' | 'link' | 'bulletList' | 'orderedList' | 'blockquote' | 'code' | 'comment';
+type ItemName = 'undo' | 'redo' | 'block' | 'bold' | 'italic' | 'link' | 'bulletList' | 'orderedList' | 'blockquote' | 'code' | 'comment';
 
 const ITEM_SELECTOR = '[data-toolbar-item]:not(:disabled)';
 
@@ -44,7 +52,7 @@ function Toggle({ pressed, modifier, children, ...button }: ToggleProps) {
   );
 }
 
-export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestComment }: EditorToolbarProps) {
+export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestComment, withHistory = false }: EditorToolbarProps) {
   const state = useEditorState({ editor, selector: ({ editor: current }) => readToolbarState(current) });
   const [tabStop, setTabStop] = useState<ItemName>('block');
   const linkAnchor = useRef<HTMLSpanElement>(null);
@@ -52,7 +60,8 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
   useDismiss(linkAnchor, linkOpen, closeLink);
 
   // A disabled button cannot hold the toolbar's one tab stop.
-  const stop = tabStop === 'comment' && !state.hasSelection ? 'block' : tabStop;
+  const unavailable: Partial<Record<ItemName, boolean>> = { comment: !state.hasSelection, undo: !state.canUndo, redo: !state.canRedo };
+  const stop = unavailable[tabStop] ? 'block' : tabStop;
   const item = (name: ItemName): ButtonHTMLAttributes<HTMLButtonElement> & { 'data-toolbar-item': '' } => ({
     'data-toolbar-item': '',
     tabIndex: name === stop ? 0 : -1,
@@ -78,67 +87,76 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
 
   return (
     <div className="editor-toolbar" role="toolbar" aria-label="Formatting" onKeyDown={onKeyDown}>
-      <BlockTypeMenu value={state.blockType} onSelect={(type) => setBlockType(editor, type)} itemProps={item('block')} />
-      <Toggle {...item('bold')} pressed={state.bold} modifier="bold" aria-label="Bold" aria-keyshortcuts="Control+B Meta+B" onClick={() => editor.chain().focus().toggleBold().run()}>
-        B
-      </Toggle>
-      <Toggle {...item('italic')} pressed={state.italic} modifier="italic" aria-label="Italic" aria-keyshortcuts="Control+I Meta+I" onClick={() => editor.chain().focus().toggleItalic().run()}>
-        I
-      </Toggle>
-      <span className="editor-toolbar__anchor" ref={linkAnchor}>
-        <Toggle
-          {...item('link')}
-          pressed={state.link !== null}
-          aria-haspopup="dialog"
-          aria-expanded={linkOpen}
-          aria-keyshortcuts="Control+K Meta+K"
-          onClick={() => onLinkOpenChange(!linkOpen)}
-        >
-          Link
-        </Toggle>
-        {linkOpen ? (
-          <LinkPopover
-            current={state.link}
-            onApply={(address) => {
-              const applied = applyLink(editor, address);
-              if (applied) closeLink();
-              return applied;
-            }}
-            onRemove={() => {
-              removeLink(editor);
-              closeLink();
-            }}
-            onCancel={() => {
-              closeLink();
-              editor.commands.focus();
-            }}
-          />
+      <div className="editor-toolbar__items">
+        {withHistory ? (
+          <>
+            <IconButton {...item('undo')} icon="undo" label="Undo" size="sm" className="editor-toolbar__button" disabled={!state.canUndo} onClick={() => editor.chain().focus().undo().run()} />
+            <IconButton {...item('redo')} icon="redo" label="Redo" size="sm" className="editor-toolbar__button" disabled={!state.canRedo} onClick={() => editor.chain().focus().redo().run()} />
+          </>
         ) : null}
-      </span>
-      <Toggle {...item('bulletList')} pressed={state.bulletList} onClick={() => editor.chain().focus().toggleBulletList().run()}>
-        List
-      </Toggle>
-      <Toggle {...item('orderedList')} pressed={state.orderedList} aria-label="1. List (numbered)" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
-        1. List
-      </Toggle>
-      <Toggle {...item('blockquote')} pressed={state.blockquote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
-        Quote
-      </Toggle>
-      <Toggle {...item('code')} pressed={state.code} onClick={() => toggleCode(editor)}>
-        Code
-      </Toggle>
-      {onRequestComment ? (
-        <button
-          {...item('comment')}
-          type="button"
-          className={buttonClassName('primary', 'sm', false, 'editor-toolbar__comment')}
-          aria-keyshortcuts="Control+Alt+M Meta+Alt+M"
-          disabled={!state.hasSelection}
-          onClick={onRequestComment}
-        >
-          Comment on selection
-        </button>
-      ) : null}
+        <BlockTypeMenu value={state.blockType} onSelect={(type) => setBlockType(editor, type)} itemProps={item('block')} />
+        <Toggle {...item('bold')} pressed={state.bold} modifier="bold" aria-label="Bold" aria-keyshortcuts="Control+B Meta+B" onClick={() => editor.chain().focus().toggleBold().run()}>
+          B
+        </Toggle>
+        <Toggle {...item('italic')} pressed={state.italic} modifier="italic" aria-label="Italic" aria-keyshortcuts="Control+I Meta+I" onClick={() => editor.chain().focus().toggleItalic().run()}>
+          I
+        </Toggle>
+        <span className="editor-toolbar__anchor" ref={linkAnchor}>
+          <Toggle
+            {...item('link')}
+            pressed={state.link !== null}
+            aria-haspopup="dialog"
+            aria-expanded={linkOpen}
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={() => onLinkOpenChange(!linkOpen)}
+          >
+            Link
+          </Toggle>
+          {linkOpen ? (
+            <LinkPopover
+              current={state.link}
+              onApply={(address) => {
+                const applied = applyLink(editor, address);
+                if (applied) closeLink();
+                return applied;
+              }}
+              onRemove={() => {
+                removeLink(editor);
+                closeLink();
+              }}
+              onCancel={() => {
+                closeLink();
+                editor.commands.focus();
+              }}
+            />
+          ) : null}
+        </span>
+        <Toggle {...item('bulletList')} pressed={state.bulletList} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+          List
+        </Toggle>
+        <Toggle {...item('orderedList')} pressed={state.orderedList} aria-label="1. List (numbered)" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+          1. List
+        </Toggle>
+        <Toggle {...item('blockquote')} pressed={state.blockquote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+          Quote
+        </Toggle>
+        <Toggle {...item('code')} pressed={state.code} onClick={() => toggleCode(editor)}>
+          Code
+        </Toggle>
+        {onRequestComment ? (
+          <button
+            {...item('comment')}
+            type="button"
+            className={buttonClassName('primary', 'sm', false, 'editor-toolbar__comment')}
+            aria-keyshortcuts="Control+Alt+M Meta+Alt+M"
+            disabled={!state.hasSelection}
+            onClick={onRequestComment}
+          >
+            <Icon name="comment" size={18} className="editor-toolbar__comment-icon" />
+            <span className="editor-toolbar__comment-label">Comment on selection</span>
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -45,9 +45,24 @@
   border-radius: var(--radius-sm);
 }
 
+/* A phone: the sheet is the page. A frame and a shadow would only take width from the text. */
 @media (max-width: 640px) {
   .prose-sheet {
-    padding: 24px 20px;
+    max-width: none;
+    min-height: 100%;
+    padding: 16px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* The title would otherwise take four lines of a 390 pixel screen. The body stays above 16px, below which iOS zooms in on focus. */
+  .prose h1 {
+    font-size: 24px;
+    line-height: 1.25;
+  }
+
+  .prose h2 {
+    font-size: 20px;
   }
 }
 

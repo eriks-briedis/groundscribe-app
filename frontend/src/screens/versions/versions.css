@@ -228,3 +228,8 @@
 .revision-pane .editor__sheet {
   max-width: none;
 }
+
+/* The compact header has no room for it, and the page's own heading says it. */
+.app-header--compact .versions-where {
+  display: none;
+}

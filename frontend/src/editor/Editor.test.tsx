@@ -231,6 +231,34 @@ describe('annotations in the editor', () => {
 });
 
 describe('<EditorToolbar>', () => {
+  it('leads with undo and redo where the page has no room for them in its header', async () => {
+    const { live } = renderEditor({ withHistory: true });
+    expect(button('Undo')).toBeDisabled();
+    expect(button('Redo')).toBeDisabled();
+
+    act(() => type(live, 'More. '));
+    expect(button('Undo')).toBeEnabled();
+    await userEvent.click(button('Undo'));
+    expect(live.getText()).not.toContain('More.');
+    expect(button('Redo')).toBeEnabled();
+    await userEvent.click(button('Redo'));
+    expect(live.getText()).toContain('More.');
+  });
+
+  it('has no undo and redo unless asked', () => {
+    renderEditor();
+
+    expect(within(toolbar()).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  it('names the comment button by its words, with an icon that stands for them on a phone', () => {
+    renderEditor({ onRequestComment: vi.fn() });
+
+    const comment = button('Comment on selection');
+    expect(comment.querySelector('svg[data-icon="comment"]')).not.toBeNull();
+    expect(comment.querySelector('.editor-toolbar__comment-label')).toHaveTextContent('Comment on selection');
+  });
+
   it('is one tab stop and moves between its controls with the arrow keys', async () => {
     renderEditor({ onRequestComment: vi.fn() });
     const items = within(toolbar()).getAllByRole('button');

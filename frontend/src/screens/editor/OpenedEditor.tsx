@@ -5,15 +5,15 @@ import { WorkspaceLayout } from '@/app/layouts';
 import { usePageTitle } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
 import { Dialog } from '@/ui/Dialog';
+import { useWindowWidth } from '@/ui/useWindowWidth';
 
 import { SourceDropZone } from '../sources/SourceDropZone';
 import { useProjectSources } from '../sources/useProjectSources';
 
 import { EvidenceDialog } from './claims/EvidenceDialog';
 import { EvidencePanel } from './claims/EvidencePanel';
-import { StaleCheckBanner } from './claims/StaleCheckBanner';
+import { RecheckBar } from './claims/RecheckBar';
 import { useProjectClaims } from './claims/useProjectClaims';
-import { useWideWindow } from './claims/useWideWindow';
 import { CommentsPanel } from './comments/CommentsPanel';
 import { useProjectComments } from './comments/useProjectComments';
 import { savedCopyOf } from './documentSaver';
@@ -21,15 +21,19 @@ import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
 import { useDraft } from './drafting/useDraft';
 import { useEmptyArticle } from './drafting/useEmptyArticle';
-import { EditorActions } from './EditorActions';
+import { EditorActions, EditorCompactActions } from './EditorActions';
 import { EditorRail } from './EditorRail';
+import { leaveTo } from './LeavingLink';
 import { rememberProject } from './lastProject';
 import type { Recovery } from './openForEditing';
+import { PhoneSheets } from './PhoneSheets';
 import { ProjectTitle } from './ProjectTitle';
 import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
 import { SidePanel } from './SidePanel';
 import { useDocumentSaving } from './useDocumentSaving';
+import { usePhoneMenu } from './usePhoneMenu';
+import { useRailCollapsed } from './useRailCollapsed';
 import { useRecoveredChanges } from './useRecoveredChanges';
 import { useSidePanel } from './useSidePanel';
 
@@ -83,7 +87,9 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   const claims = useProjectClaims(project.id, { editor, saving, sources: sources.sources });
   const draft = useDraft(project.id, { editor, saving, claims });
   const article = useEmptyArticle(shown);
-  const wide = useWideWindow();
+  const width = useWindowWidth();
+  const wide = width === 'wide';
+  const rail = useRailCollapsed();
   const { selected } = claims;
   const panel = useSidePanel(selected?.id ?? null);
   const { showComments } = panel;
@@ -93,6 +99,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     showComments();
   };
   const comments = useProjectComments(project.id, { editor, saving, claims, showPanel });
+  const phoneMenu = usePhoneMenu({ commentCount: comments.cards.length, showComments: showPanel, selectedClaimId: claims.selectedId });
   const [evidenceTakesFocus, setEvidenceTakesFocus] = useState(false);
   const stopTakingFocus = useCallback(() => setEvidenceTakesFocus(false), []);
   // Closing the panel from the keyboard must not strand the focus on something that is gone: it goes back to the claim.
@@ -126,18 +133,29 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
       <WorkspaceLayout
         project={{ id: project.id, title: <ProjectTitle title={saving.title} onRename={rename} /> }}
         actions={
-          <EditorActions
-            projectId={project.id}
+          wide ? (
+            <EditorActions
+              projectId={project.id}
+              saving={saving}
+              canUndo={history.canUndo}
+              canRedo={history.canRedo}
+              onUndo={() => editor.current?.undo()}
+              onRedo={() => editor.current?.redo()}
+              unapplied={comments.toReview.length}
+            />
+          ) : undefined
+        }
+        compact={
+          <EditorCompactActions
             saving={saving}
-            canUndo={history.canUndo}
-            canRedo={history.canRedo}
-            onUndo={() => editor.current?.undo()}
-            onRedo={() => editor.current?.redo()}
             unapplied={comments.toReview.length}
-            comments={wide ? undefined : { count: comments.cards.length, onOpen: showPanel }}
+            comments={width === 'narrow' ? { count: comments.cards.length, onOpen: showPanel } : undefined}
           />
         }
-        rail={<EditorRail projectId={project.id} claims={claims} sources={sources} />}
+        menuItems={width === 'phone' ? phoneMenu.items : undefined}
+        goTo={(to) => leaveTo(to, saving)}
+        railFolded={rail.collapsed}
+        rail={<EditorRail projectId={project.id} claims={claims} sources={sources} collapse={rail} />}
         detail={
           wide ? (
             <SidePanel
@@ -174,7 +192,6 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
         <DraftBanner draft={draft} projectId={project.id} />
-        {claims.notice && !draft.showing ? <StaleCheckBanner notice={claims.notice} onDismiss={claims.dismissNotice} /> : null}
         <ArticleFrame projectId={project.id} saving={saving} empty={article.empty}>
           <EditorErrorBoundary document={asDocument(shown)}>
             <Editor
@@ -187,6 +204,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
                 comments.documentChanged(document);
               }}
               onHistoryChange={setHistory}
+              withHistory={!wide}
               claimStates={claims.claimStates}
               selectedClaimId={claims.selectedId}
               onClaimClick={claims.select}
@@ -201,14 +219,16 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             />
           </EditorErrorBoundary>
         </ArticleFrame>
+        {draft.showing ? null : <RecheckBar claims={claims} />}
         {!wide && selected ? (
           <EvidenceDialog projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
         ) : null}
         {!wide && panel.commentsOpen ? (
-          <Dialog open onClose={panel.closeComments} title="Comments" width={520}>
+          <Dialog open onClose={panel.closeComments} title="Comments" width={520} closeButton>
             <CommentsPanel comments={comments} />
           </Dialog>
         ) : null}
+        {width === 'phone' ? <PhoneSheets menu={phoneMenu} projectId={project.id} claims={claims} sources={sources} /> : null}
       </WorkspaceLayout>
     </SourceDropZone>
   );

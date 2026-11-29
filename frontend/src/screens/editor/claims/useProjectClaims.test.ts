@@ -470,14 +470,12 @@ describe('the notice about a check that left results out', () => {
     data: { payload: { checked: 2, proposed: 0, discarded: 0, unjudged: 0, revision_ordinal: 14, note: '', ...extra } },
   });
 
-  it('is kept when results were discarded, until it is dismissed', async () => {
+  it('is kept when results were discarded', async () => {
     const { result, stream } = await checking();
 
     act(() => stream.emit(checked({ discarded: 2 })));
-    expect(result.current.notice).toEqual({ discarded: 2 });
 
-    act(() => result.current.dismissNotice());
-    expect(result.current.notice).toBeNull();
+    expect(result.current.notice).toEqual({ discarded: 2 });
   });
 
   it('goes when the next check ends without discards', async () => {

@@ -138,4 +138,27 @@ describe('Dialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(document.body.style.overflow).toBe('');
   });
+
+  it('has a Close button beside the title when asked, for a phone, which has no Escape key', async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Comments" closeButton>
+        <p>Nothing yet.</p>
+      </Dialog>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no Close button unless asked', () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Comments">
+        <p>Nothing yet.</p>
+      </Dialog>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
 });

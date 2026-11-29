@@ -109,6 +109,107 @@
   gap: 8px;
 }
 
+/* The rail folded into a strip: only what needs attention ------------ */
+
+.rail-attention ul {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+}
+
+.rail-attention__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--row-color);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.rail-attention__item--contradicted {
+  --row-color: var(--claim-contradicted);
+}
+
+.rail-attention__item--unsupported {
+  --row-color: var(--claim-unsupported);
+}
+
+.rail-attention__item--waiting {
+  --row-color: var(--claim-recheck);
+}
+
+/* The bar over the article: claims are waiting for a check --------------- */
+
+.recheck-bar {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 8px 8px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-dialog);
+}
+
+.recheck-bar__icon {
+  flex: none;
+  color: var(--claim-recheck);
+}
+
+.recheck-bar__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.recheck-bar__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* The last lines of the article must be able to scroll clear of the bar. */
+.workspace__main:has(.recheck-bar) .editor__canvas {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+  .recheck-bar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .recheck-bar__body {
+    flex: 1;
+  }
+
+  .recheck-bar .button {
+    height: var(--control-touch);
+  }
+
+  .recheck-bar .icon-button {
+    width: var(--control-touch);
+  }
+}
+
 /* The evidence column ------------------------------------------------ */
 
 .evidence-panel {
@@ -300,12 +401,6 @@
 .claim-history__revision {
   flex: 0 0 52px;
   color: var(--text-muted);
-}
-
-/* After a check that overlapped edits -------------------------------- */
-
-.stale-check {
-  margin: 12px 20px;
 }
 
 /* The two dialogs ----------------------------------------------------- */

@@ -4,14 +4,17 @@ import type { ReactNode } from 'react';
 import { Banner } from '@/ui/Banner';
 import { LogoMark } from '@/ui/Icon';
 import { NavTabs, type NavTabItem } from '@/ui/Tabs';
+import { useWindowWidth } from '@/ui/useWindowWidth';
 
 import { AppHeader, type AppHeaderProps } from './AppHeader';
 import { isAdministrator, useSession } from './session';
 
 import './layouts.css';
 
+type HeaderSlots = Pick<AppHeaderProps, 'project' | 'actions' | 'compact' | 'menuItems' | 'goTo'>;
+
 /** The header, told who is signed in. Every framed screen shows the same person. */
-function SessionHeader(props: Pick<AppHeaderProps, 'project' | 'actions'>) {
+function SessionHeader(props: HeaderSlots) {
   const { user, signOut } = useSession();
   return (
     <AppHeader
@@ -52,22 +55,25 @@ export function PageLayout({ width = 1160, children, ...header }: PageLayoutProp
   );
 }
 
-export interface WorkspaceLayoutProps extends Pick<AppHeaderProps, 'project' | 'actions'> {
-  /** The column on the left of the work; it is left out when the window is narrow. */
+export interface WorkspaceLayoutProps extends HeaderSlots {
+  /** The column on the left of the work; a phone has no room for it, so it is left out there. */
   rail: ReactNode;
+  /** The rail is folded into a thin strip. */
+  railFolded?: boolean;
   /** A column on the right of the work, for what is open beside it. It is left out when there is none. */
   detail?: ReactNode;
   children: ReactNode;
 }
 
 /** The project header above the rail and the work, which fill the window and scroll on their own. */
-export function WorkspaceLayout({ rail, detail, children, ...header }: WorkspaceLayoutProps) {
+export function WorkspaceLayout({ rail, railFolded = false, detail, children, ...header }: WorkspaceLayoutProps) {
+  const phone = useWindowWidth() === 'phone';
   return (
     <div className="page page--workspace">
       <SessionHeader {...header} />
       <SignOutProblem />
       <div className="workspace">
-        <aside className="workspace__rail">{rail}</aside>
+        {phone ? null : <aside className={railFolded ? 'workspace__rail workspace__rail--folded' : 'workspace__rail'}>{rail}</aside>}
         <main id="main" className="workspace__main">
           {children}
         </main>

@@ -70,7 +70,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-function useTheme(): ThemeState {
+export function useTheme(): ThemeState {
   return useContext(ThemeContext);
 }
 

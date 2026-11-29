@@ -186,6 +186,18 @@ input[type='radio'] {
   letter-spacing: -0.01em;
 }
 
+/*
+ * iOS zooms into a field whose text is smaller than 16px and does not zoom back out. On a phone every
+ * field is at least that, whatever its own rule says, hence the weight of the selector.
+ */
+@media (max-width: 640px) {
+  html input:not([type='checkbox'], [type='radio'], [type='file']),
+  html select,
+  html textarea {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

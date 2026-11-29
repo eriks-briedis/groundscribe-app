@@ -264,3 +264,18 @@ describe('the Check now button', () => {
     expect(screen.getByRole('button', { name: 'Check now' })).not.toHaveAttribute('aria-disabled');
   });
 });
+
+describe('the button in the rail', () => {
+  it('is the main action while claims wait for a check', () => {
+    show(claimsState([claim({ state: 'needs_rechecking' })]));
+
+    expect(screen.getByRole('button', { name: 'Check now' })).toHaveClass('button--primary');
+  });
+
+  it('is an ordinary button when nothing waits', () => {
+    show(claimsState([claim({ state: 'evidence_linked' })]));
+
+    expect(screen.getByRole('button', { name: 'Check now' })).toHaveClass('button--secondary');
+    expect(screen.getByRole('button', { name: 'Check now' })).not.toHaveClass('button--primary');
+  });
+});

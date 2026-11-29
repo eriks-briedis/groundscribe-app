@@ -42,6 +42,51 @@
   text-align: right;
 }
 
+/*
+ * A phone: the indicator is a 44 pixel target in the header's row and the words wrap to a row of their
+ * own under it. The header's row is the container, so the elements here are its flex items.
+ */
+.save-state--compact {
+  display: contents;
+}
+
+.save-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-touch);
+  height: var(--control-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.save-indicator--problem {
+  color: var(--danger);
+}
+
+.save-state--compact .save-state__words:not(.visually-hidden) {
+  order: 10;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  padding: 4px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+
+.save-state--compact .save-warning {
+  max-width: none;
+  text-align: left;
+}
+
 .sources-rail {
   display: flex;
   flex-direction: column;

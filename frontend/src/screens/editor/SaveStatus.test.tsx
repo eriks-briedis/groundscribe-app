@@ -1,5 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { fakeSaving } from '@/test/claims';
+import { stubWindowWidth } from '@/test/windowWidth';
 
 import type { SaveStatus as Status } from './documentSaver';
 import { SaveStatus } from './SaveStatus';
@@ -83,5 +87,74 @@ describe('SaveStatus', () => {
     show('unsaved');
 
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
+  });
+});
+
+describe('SaveStatus on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function showOnPhone(status: Status, retryNow = vi.fn(), backupFailed = false) {
+    stubWindowWidth(390);
+    render(<SaveStatus saving={fakeSaving({ status, revision: 5, backupFailed, retryNow })} />);
+  }
+
+  it.each([
+    ['saved', 'Saved, revision 5', 'check'],
+    ['unsaved', 'Unsaved changes', 'dot-filled'],
+    ['saving', 'Saving…', 'recheck'],
+  ] as const)('is an icon named by the status when it is %s, and the words stay out of sight', (status, name, icon) => {
+    showOnPhone(status);
+
+    const indicator = screen.getByRole('button', { name });
+    expect(indicator.querySelector(`svg[data-icon="${icon}"]`)).not.toBeNull();
+    expect(indicator).toHaveAttribute('aria-expanded', 'false');
+    expect(indicator.closest('.save-state')?.querySelector('.visually-hidden')).not.toBeNull();
+  });
+
+  it('shows the words on a tap, and hides them on the next', async () => {
+    showOnPhone('saved');
+    const words = () => document.querySelector('.save-state__words');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Saved, revision 5' }));
+    expect(screen.getByRole('button', { name: 'Saved, revision 5' })).toHaveAttribute('aria-expanded', 'true');
+    expect(words()).not.toHaveClass('visually-hidden');
+    expect(words()).toHaveTextContent('Saved, revision 5');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Saved, revision 5' }));
+    expect(words()).toHaveClass('visually-hidden');
+  });
+
+  it.each([
+    ['conflict', 'Not saved: changed elsewhere'],
+    ['invalid', 'Not saved'],
+    ['signed-out', 'Not saved: you were signed out'],
+  ] as const)('says a problem in words without being asked: %s', (status, text) => {
+    showOnPhone(status);
+
+    expect(document.querySelector('.save-state__words')).not.toHaveClass('visually-hidden');
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: text })).toHaveClass('save-indicator--problem');
+  });
+
+  it('offers Retry now beside the words when the connection is down', async () => {
+    const retryNow = vi.fn();
+    showOnPhone('offline', retryNow);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry now' }));
+
+    expect(retryNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('says in words that there is no safety copy', () => {
+    showOnPhone('unsaved', vi.fn(), true);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(WARNING);
+    expect(document.querySelector('.save-state__words')).not.toHaveClass('visually-hidden');
+  });
+
+  it('keeps the live region the end-to-end tests and screen readers rely on', () => {
+    showOnPhone('saved');
+
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent('Saved, revision 5');
   });
 });

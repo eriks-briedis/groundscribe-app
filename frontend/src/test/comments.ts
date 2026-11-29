@@ -8,6 +8,7 @@ export function comment(overrides: Partial<CommentOut> = {}): CommentOut {
     id: 'm-1',
     body: 'Lead with what went wrong.',
     quote: 'We moved the retrieval suite to the new index.',
+    scope: 'selection',
     status: 'pending',
     error: null,
     created_at: MOMENT,

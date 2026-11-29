@@ -1,9 +1,20 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppHeader } from './AppHeader';
+import { stubWindowWidth } from '@/test/windowWidth';
+
+import { AppHeader, type AppHeaderProps } from './AppHeader';
 import { AuthLayout, SettingsLayout, WorkspaceLayout } from './layouts';
+import { Router } from './router';
+import { ThemeProvider } from './theme';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+});
 
 describe('AppHeader', () => {
   it('shows the brand, the main navigation, the person and a way out', async () => {
@@ -115,5 +126,126 @@ describe('AuthLayout', () => {
     expect(screen.getByRole('banner')).toHaveTextContent('This server has no accounts yet.');
     expect(screen.getByText('First run')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveTextContent('Create the administrator account');
+  });
+});
+
+/** The header at an address, where the router can say which page it is, and with a theme to choose. */
+function showAt(path: string, props: AppHeaderProps) {
+  window.history.replaceState(null, '', path);
+  return render(
+    <ThemeProvider>
+      <Router routes={[]} notFound={<AppHeader {...props} />} />
+    </ThemeProvider>,
+  );
+}
+
+const PROJECT = { id: 'p1', title: 'Notes on a failed retrieval eval' };
+const WRITER = { displayName: 'Writer', isAdmin: false };
+const more = () => screen.getByRole('button', { name: 'More' });
+const itemsOf = () => [...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent);
+
+describe('AppHeader on a phone', () => {
+  it('is one row: the logo mark alone, the project, what the screen keeps beside the menu, and one More button', () => {
+    stubWindowWidth(390);
+    render(<AppHeader user={WRITER} project={PROJECT} compact={<span>Saved</span>} />);
+
+    expect(screen.getByRole('link', { name: 'GroundScribe, all projects' })).toHaveAttribute('href', '/projects');
+    expect(screen.queryByText('GroundScribe')).not.toBeInTheDocument();
+    expect(screen.getByText('Notes on a failed retrieval eval')).toBeInTheDocument();
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /theme/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([more()]);
+  });
+
+  it('holds the project\'s places, what the screen adds, Settings and the theme choice, and marks where the person is', async () => {
+    stubWindowWidth(390);
+    showAt('/projects/p1/editor', { user: WRITER, project: PROJECT, menuItems: [{ id: 'comments', label: 'Comments · 2', onSelect: () => undefined }] });
+
+    await userEvent.click(more());
+
+    expect(itemsOf()).toEqual(['Sources', 'Editor', 'Draft', 'Versions', 'Export', 'Comments · 2', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+    expect(screen.getByRole('menuitem', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('menuitem', { name: 'Sources' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('menuitemradio', { name: 'System theme' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('goes to a place through the screen\'s own way of leaving, and gives the focus back to the button', async () => {
+    stubWindowWidth(390);
+    const goTo = vi.fn();
+    render(<AppHeader user={WRITER} project={PROJECT} goTo={goTo} />);
+
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Versions' }));
+
+    expect(goTo).toHaveBeenCalledWith('/projects/p1/versions');
+    expect(more()).toHaveFocus();
+  });
+
+  it('changes the theme from the menu', async () => {
+    stubWindowWidth(390);
+    showAt('/projects/p1/editor', { user: WRITER, project: PROJECT });
+
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark theme' }));
+    await userEvent.click(more());
+
+    expect(screen.getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('outside a project holds Projects, Settings, the theme and Sign out, and Accounts for an administrator', async () => {
+    stubWindowWidth(390);
+    const onSignOut = vi.fn();
+    const { unmount } = showAt('/settings/password', { user: WRITER, onSignOut });
+    expect(screen.getByText('GroundScribe')).toBeInTheDocument();
+
+    await userEvent.click(more());
+    expect(itemsOf()).toEqual(['Projects', 'Settings', 'System theme', 'Light theme', 'Dark theme', 'Sign out']);
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    unmount();
+
+    showAt('/projects', { user: { displayName: 'Admin', isAdmin: true }, onSignOut });
+    await userEvent.click(more());
+    expect(itemsOf().slice(0, 3)).toEqual(['Projects', 'Settings', 'Accounts']);
+  });
+
+  it('lets the project\'s name be a control that renames it', () => {
+    stubWindowWidth(390);
+    render(<AppHeader project={{ id: 'p1', title: <button type="button">Rename Notes</button> }} />);
+
+    expect(screen.getByRole('button', { name: 'Rename Notes' })).toBeInTheDocument();
+  });
+});
+
+describe('AppHeader on a tablet', () => {
+  it('keeps the tabs and the name in the row, and puts the rest in the menu without Sources and Editor twice', async () => {
+    stubWindowWidth(900);
+    render(<AppHeader user={WRITER} project={PROJECT} compact={<span>Saved</span>} />);
+
+    expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('SourcesEditor');
+    expect(screen.queryByText('GroundScribe')).not.toBeInTheDocument();
+    await userEvent.click(more());
+    expect(itemsOf()).toEqual(['Draft', 'Versions', 'Export', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+  });
+
+  it('keeps the main tabs outside a project', () => {
+    stubWindowWidth(900);
+    render(<AppHeader user={WRITER} />);
+
+    expect(screen.getByRole('navigation', { name: 'Main' })).toHaveTextContent('ProjectsSettings');
+  });
+});
+
+describe('AppHeader where there is room', () => {
+  it('is the full header on a wide window, with no menu', () => {
+    stubWindowWidth(1440);
+    render(<AppHeader user={WRITER} project={PROJECT} actions={<span>Autosaved</span>} compact={<span>Compact</span>} />);
+
+    expect(screen.getByText('GroundScribe')).toBeInTheDocument();
+    expect(screen.getByText('Autosaved')).toBeInTheDocument();
+    expect(screen.queryByText('Compact')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
   });
 });

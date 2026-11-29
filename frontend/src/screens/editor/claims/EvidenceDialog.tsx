@@ -14,7 +14,7 @@ interface EvidenceDialogProps {
 /** The evidence for the selected claim where the window has no room for a column beside the article. */
 export function EvidenceDialog({ projectId, claim, claims, onClose }: EvidenceDialogProps) {
   return (
-    <Dialog open onClose={onClose} title="Evidence" width={520}>
+    <Dialog open onClose={onClose} title="Evidence" width={520} closeButton>
       <EvidenceContent key={claim.id} projectId={projectId} claim={claim} claims={claims} />
     </Dialog>
   );

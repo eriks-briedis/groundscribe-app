@@ -23,6 +23,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { IconButton } from './IconButton';
+
 import './Dialog.css';
 
 const FOCUSABLE = [
@@ -59,6 +61,8 @@ export interface DialogProps {
   footer?: ReactNode;
   /** Maximum width in CSS pixels. */
   width?: number;
+  /** A Close button beside the title, for a dialog that has no button of its own to end it: a phone has no Escape key. */
+  closeButton?: boolean;
 }
 
 export function Dialog({
@@ -69,6 +73,7 @@ export function Dialog({
   children,
   footer,
   width = 660,
+  closeButton = false,
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -135,9 +140,12 @@ export function Dialog({
         style={{ maxWidth: width }}
         onKeyDown={handleKeyDown}
       >
-        <h2 className="dialog__title" id={titleId}>
-          {title}
-        </h2>
+        <div className="dialog__head">
+          <h2 className="dialog__title" id={titleId}>
+            {title}
+          </h2>
+          {closeButton ? <IconButton icon="close" label="Close" size="lg" onClick={onClose} /> : null}
+        </div>
         {description ? (
           <p className="dialog__description" id={descriptionId}>
             {description}

@@ -42,7 +42,7 @@ const isWanting = (claim: Claim) => WANTING_A_CHECK.includes(claim.state);
  * judgement is what counts; the end of the check is only the stand-in for a
  * claim that has never been judged.
  */
-function wantsCheck(claim: Claim, finishedAt: string | null): boolean {
+export function wantsCheck(claim: Claim, finishedAt: string | null): boolean {
   if (!isWanting(claim)) return false;
   const since = claim.checked_at ?? finishedAt;
   return since === null || new Date(claim.updated_at).getTime() > new Date(since).getTime();

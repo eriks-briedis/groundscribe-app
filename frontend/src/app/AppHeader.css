@@ -90,3 +90,79 @@
   background: var(--surface-subtle);
   color: var(--text);
 }
+
+/* Compact forms ------------------------------------------------------ */
+
+/*
+ * One row. The title takes what the logo, the tabs and the controls leave and is cut with an ellipsis;
+ * `viewport-fit=cover` lets the page reach under a notch, so the header keeps clear of the safe areas.
+ */
+.app-header--compact {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 48px;
+  padding: 1px max(12px, env(safe-area-inset-right)) 1px max(12px, env(safe-area-inset-left));
+  padding-top: calc(1px + env(safe-area-inset-top));
+}
+
+.app-header--compact .app-header__brand {
+  flex: none;
+  min-width: var(--control-touch);
+  min-height: var(--control-touch);
+}
+
+.app-header--compact .app-header__project-title {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-header--compact .project-title {
+  display: block;
+  width: 100%;
+  min-height: var(--control-touch);
+  max-width: 100%;
+}
+
+.app-header__gap {
+  flex: 1;
+}
+
+.app-header--compact .app-header__end {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-left: 0;
+}
+
+/* The tabs are links of a pill's height; here they are pressed with a finger as well. */
+.app-header--compact .tab-strip__item {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-touch);
+}
+
+.app-header__more .menu__trigger {
+  width: var(--control-touch);
+  height: var(--control-touch);
+  padding: 0;
+  font-size: 22px;
+}
+
+/*
+ * A phone: the save indicator and the menu are 44 pixel targets, the wrapped row is for the words of a
+ * saving problem, and the field that renames the project is the width of the title.
+ */
+.app-header--phone {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.app-header--phone .app-header__end {
+  display: contents;
+}
+
+.app-header--phone .app-header__project-title .inline-rename {
+  width: 100%;
+}

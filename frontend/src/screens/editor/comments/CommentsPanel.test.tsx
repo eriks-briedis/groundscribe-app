@@ -76,6 +76,7 @@ describe('writing a comment on the selection', () => {
     expect(backend.commands.find((command) => command.path.includes('/comments/0000'))?.body).toEqual({
       body: 'Use the failed example instead.',
       quote: 'old index',
+      scope: 'selection',
     });
     expect(annotatedText(liveEditor())).toContain('old index{00000000-0000-4000-8000-000000000001}');
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'New comment on the selection' })).not.toBeInTheDocument());
@@ -207,6 +208,7 @@ describe('the comments listed', () => {
     await waitFor(() => expect(backend.commands.find((command) => command.method === 'PUT' && command.path.endsWith('/m-1'))?.body).toEqual({
       body: 'Lead with the failure.',
       quote: 'We moved the retrieval suite to the new index.',
+      scope: 'selection',
     }));
     expect(await panel().findByText('Lead with the failure.')).toBeInTheDocument();
     expect(panel().queryByRole('textbox')).not.toBeInTheDocument();

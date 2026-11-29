@@ -11,6 +11,16 @@ export type LeavingSaving = Pick<DocumentSaving, 'status' | 'saveBeforeLeaving'>
 /** Text that may still be on its way to the server, and is given a few seconds to arrive before another screen shows the stored article. */
 const isUnsent = (status: LeavingSaving['status']) => status === 'unsaved' || status === 'saving' || status === 'offline';
 
+/** Goes to another page, after the text that may still be on its way has had its few seconds to be sent. */
+export function leaveTo(to: string, saving: LeavingSaving): void {
+  if (!isUnsent(saving.status)) {
+    navigate(to);
+    return;
+  }
+  // Whether or not it was saved, the text is also in this browser, and the person asked to leave.
+  void saving.saveBeforeLeaving().then(() => navigate(to));
+}
+
 /** The click handler of a link out of the editor, and whether it is waiting for the text to be saved. */
 function useLeaving(to: string, saving: LeavingSaving) {
   const [leaving, setLeaving] = useState(false);

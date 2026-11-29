@@ -8,11 +8,14 @@
  * dialog the action opens returns focus to the button when it closes.
  *
  * An item is an action (`onSelect`) or a link (`href`), which the browser
- * follows itself.
+ * follows itself. It can say that it is the screen the person is on
+ * (`current`) or the chosen one of several (`checked`), and a change of
+ * `group` between neighbours draws a line between them.
  */
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { buttonClassName } from './Button';
+import { Icon } from './Icon';
 import { useDismiss } from './useDismiss';
 
 import './Menu.css';
@@ -23,6 +26,12 @@ interface ItemBase {
   label: string;
   /** Styled as an action that removes something. */
   danger?: boolean;
+  /** The page the person is on, marked so that it is not offered as somewhere to go. */
+  current?: boolean;
+  /** One of a set of choices, such as a theme: marked when it is the one in force. */
+  checked?: boolean;
+  /** Items of one group sit together; a line is drawn where the group changes. */
+  group?: string;
 }
 
 export type MenuItem = ItemBase & ({ onSelect: () => void; href?: undefined } | { href: string; onSelect?: undefined });
@@ -42,7 +51,7 @@ export function Menu({ label, items, className }: MenuProps) {
   const close = useCallback(() => setOpen(false), []);
   useDismiss(container, open, close);
 
-  const entries = () => [...(container.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  const entries = () => [...(container.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
 
   useEffect(() => {
     if (open) entries()[0]?.focus();
@@ -101,16 +110,37 @@ export function Menu({ label, items, className }: MenuProps) {
       </button>
       {open ? (
         <div id={menuId} className="menu__list" role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>
-          {items.map((item) => {
+          {items.map((item, at) => {
             const classes = ['menu__item', item.danger ? 'menu__item--danger' : ''].filter(Boolean).join(' ');
-            return item.href !== undefined ? (
-              <a key={item.id} role="menuitem" tabIndex={-1} className={classes} href={item.href} onClick={closeAndReturn}>
+            const marked = item.current === true || item.checked === true;
+            const content = (
+              <>
                 {item.label}
-              </a>
-            ) : (
-              <button key={item.id} type="button" role="menuitem" tabIndex={-1} className={classes} onClick={() => choose(item)}>
-                {item.label}
-              </button>
+                {marked ? <Icon name="check" size={14} className="menu__mark" /> : null}
+              </>
+            );
+            const separated = at > 0 && items[at - 1]?.group !== item.group;
+            return (
+              <Fragment key={item.id}>
+                {separated ? <div role="separator" className="menu__separator" /> : null}
+                {item.href !== undefined ? (
+                  <a role="menuitem" tabIndex={-1} className={classes} href={item.href} aria-current={item.current ? 'page' : undefined} onClick={closeAndReturn}>
+                    {content}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={item.checked}
+                    aria-current={item.current ? 'page' : undefined}
+                    tabIndex={-1}
+                    className={classes}
+                    onClick={() => choose(item)}
+                  >
+                    {content}
+                  </button>
+                )}
+              </Fragment>
             );
           })}
         </div>

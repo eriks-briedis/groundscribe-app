@@ -169,14 +169,6 @@ describe('adding sources from the rail', () => {
     expect(await rail().findByRole('link', { name: 'Pasted notes' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Article' })).toBeInTheDocument();
   });
-
-  it('leads to the Sources screen from the header, for the window where the rail is hidden', async () => {
-    articleBackend();
-    await openEditor();
-
-    const header = within(screen.getAllByRole('banner')[0] as HTMLElement);
-    expect(header.getByRole('link', { name: 'Add sources' })).toHaveAttribute('href', '/projects/p-1/sources');
-  });
 });
 
 describe('dropping files anywhere on the page', () => {

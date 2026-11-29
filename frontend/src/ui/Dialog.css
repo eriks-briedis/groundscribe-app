@@ -30,6 +30,19 @@
   outline-offset: -2px;
 }
 
+.dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* A close button is a touch target: it hangs out of the padding so that it does not make the title row taller. */
+.dialog__head .icon-button {
+  margin: -8px -10px -8px 0;
+  border-color: transparent;
+}
+
 .dialog__title {
   font-family: var(--font-brand);
   font-size: var(--text-xl);
@@ -66,4 +79,22 @@
 .dialog-quote__text {
   font-family: var(--font-prose);
   font-size: 16px;
+}
+
+/*
+ * On a phone a dialog is a sheet from the bottom edge: the thumb reaches it, and the
+ * page behind shows above it. It keeps clear of the home indicator.
+ */
+@media (max-width: 640px) {
+  .dialog-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog {
+    max-height: 92dvh;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
 }

@@ -38,9 +38,20 @@ export async function listComments(projectId: string): Promise<CommentList> {
   return unwrap(await api.GET('/projects/{project_id}/comments', at(projectId)));
 }
 
-/** Makes the comment (the id is the writer's browser's own) or changes what it says; `quote` is kept from the first time. */
-export async function saveComment(projectId: string, commentId: string, comment: { body: string; quote: string }): Promise<CommentOut> {
-  return unwrap(await api.PUT('/projects/{project_id}/comments/{comment_id}', { ...atComment(projectId, commentId), body: comment }));
+export type CommentScope = CommentOut['scope'];
+
+/**
+ * Makes the comment (the id is the writer's browser's own) or changes what it
+ * says; `quote` is kept from the first time. A comment is on a selection unless
+ * it says it is a note on the whole article.
+ */
+export async function saveComment(
+  projectId: string,
+  commentId: string,
+  comment: { body: string; quote: string; scope?: CommentScope },
+): Promise<CommentOut> {
+  const body = { ...comment, scope: comment.scope ?? 'selection' };
+  return unwrap(await api.PUT('/projects/{project_id}/comments/{comment_id}', { ...atComment(projectId, commentId), body }));
 }
 
 export async function deleteComment(projectId: string, commentId: string): Promise<void> {

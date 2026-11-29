@@ -112,6 +112,8 @@
   --control-md: 36px;
   --control-lg: 42px;
   --control-xl: 46px;
+  /* The smallest a control may be where it is pressed with a finger. */
+  --control-touch: 44px;
 
   --motion-fast: 120ms;
 }

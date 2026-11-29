@@ -119,3 +119,67 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   });
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`on a phone in the ${scheme} colour scheme`, () => {
+    test.use({ colorScheme: scheme, viewport: { width: 390, height: 844 }, hasTouch: true });
+
+    test('the editor, with its menu and a sheet open, Projects and Sources have no serious findings', async ({ page }) => {
+      let projectId: string | null = null;
+
+      try {
+        await test.step('Projects, with the compact header and its menu', async () => {
+          await signedIn(page);
+          await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible();
+          await expectAccessible(page);
+
+          await page.getByRole('button', { name: 'More', exact: true }).click();
+          await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+        });
+
+        await test.step('the editor, with the toolbar that scrolls sideways', async () => {
+          await page.getByRole('button', { name: 'New project' }).first().click();
+          await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+          projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+          await article(page).click();
+          await page.keyboard.type('Overlap helps multi-hop questions. We kept it.');
+          await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
+          await expectAccessible(page);
+        });
+
+        await test.step('the editor with its menu open', async () => {
+          await page.getByRole('button', { name: 'More', exact: true }).click();
+          await expect(page.getByRole('menu', { name: 'More' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+        });
+
+        await test.step('the editor with the claims and sources sheet open', async () => {
+          await page.getByRole('button', { name: 'More', exact: true }).click();
+          await page.getByRole('menuitem', { name: 'Claims and sources' }).click();
+          await expect(page.getByRole('dialog', { name: 'Claims and sources' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+        });
+
+        await test.step('the editor with the comments sheet open', async () => {
+          await page.getByRole('button', { name: 'More', exact: true }).click();
+          await page.getByRole('menuitem', { name: /^Comments/ }).click();
+          await expect(page.getByRole('dialog', { name: 'Comments' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+        });
+
+        await test.step('Sources', async () => {
+          await page.goto(`/projects/${projectId}/sources`);
+          await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible();
+          await expectAccessible(page);
+        });
+      } finally {
+        await cleanUp(page, projectId);
+      }
+    });
+  });
+}

@@ -15,13 +15,17 @@
 /* Toolbar ------------------------------------------------------------ */
 
 .editor-toolbar {
+  position: relative;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.editor-toolbar__items {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 
 .editor-toolbar__button,
@@ -64,6 +68,11 @@
 .editor-toolbar__comment {
   margin-left: auto;
   padding: 0 12px;
+}
+
+/* Beside its words on a wide screen; on a phone the icon stands for them and they are only for a screen reader. */
+.editor-toolbar__comment-icon {
+  display: none;
 }
 
 .editor-toolbar__anchor {
@@ -151,13 +160,89 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * Where the rail and the side column leave the toolbar too little room, it is one row that scrolls
+ * sideways instead of wrapping into three. The edges of the row fade where more is hidden, drawn by
+ * the same background that scrolls with it.
+ */
+@media (max-width: 1439px) {
+  .editor-toolbar__items {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    background:
+      linear-gradient(to right, var(--surface) 12px, transparent) left / 32px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 12px, transparent) right / 32px 100% no-repeat local,
+      linear-gradient(to right, color-mix(in srgb, var(--text) 16%, transparent), transparent) left / 10px 100% no-repeat scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--text) 16%, transparent), transparent) right / 10px 100% no-repeat scroll;
+  }
+
+  .editor-toolbar__items::-webkit-scrollbar {
+    display: none;
+  }
+
+  .editor-toolbar__button,
+  .editor-toolbar__comment {
+    flex: none;
+  }
+
+  /* Anchored to the toolbar, which does not scroll, and not to a control that does. */
+  .editor-toolbar__anchor {
+    position: static;
+  }
+
+  .editor-menu,
+  .editor-link {
+    left: 12px;
+  }
+}
+
+/* A phone: controls the size of a fingertip, comments as an icon, and the sheet is the page. */
 @media (max-width: 640px) {
-  .editor-toolbar {
-    padding: 8px 12px;
+  .editor-toolbar__items {
+    gap: 4px;
+    padding: 4px 12px;
+  }
+
+  .editor-toolbar__button,
+  .editor-toolbar__comment {
+    height: var(--control-touch);
+    min-width: var(--control-touch);
+  }
+
+  .editor-toolbar__button--bold,
+  .editor-toolbar__button--italic {
+    width: var(--control-touch);
+  }
+
+  .editor-toolbar__comment {
+    position: relative;
+    margin-left: 0;
+    padding: 0;
+  }
+
+  .editor-toolbar__comment-icon {
+    display: block;
+  }
+
+  .editor-toolbar__comment-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .editor-menu__item {
+    height: var(--control-touch);
   }
 
   .editor__canvas {
-    padding: 16px 12px;
+    padding: 0;
+    background: var(--surface);
   }
 }
 

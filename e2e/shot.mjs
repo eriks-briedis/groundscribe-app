@@ -1,7 +1,10 @@
 // Opens a page in headless Chromium, optionally runs steps, and saves a screenshot.
 //
-//   node shot.mjs <url> <out.png> [--w 1440] [--h 900] [--dark] [--full]
+//   node shot.mjs <url> <out.png> [--w 1440] [--h 900] [--mobile] [--dark] [--full]
 //                 [--wait <ms>] [--steps <file.mjs>] [--storage <state.json>]
+//
+// --mobile makes the page a phone's: touch input, mobile viewport handling
+// and twice the pixel density. Pair it with --w 390 --h 844.
 //
 // A steps file default-exports `async (page) => { ... }` and runs before the
 // screenshot. Console errors and failed requests are printed, so a blank page
@@ -29,6 +32,7 @@ const context = await browser.newContext({
   viewport: { width: Number(value('w', 1440)), height: Number(value('h', 900)) },
   colorScheme: flag('dark') ? 'dark' : 'light',
   storageState: storage,
+  ...(flag('mobile') ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
 });
 const page = await context.newPage();
 page.on('console', (message) => {

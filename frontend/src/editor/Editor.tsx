@@ -106,6 +106,8 @@ export interface EditorProps {
    * Without it the editor offers neither; whether it is given is read once, when the editor is created.
    */
   onRequestComment?: () => void;
+  /** Undo and redo lead the toolbar, for a page whose header has no room for them. */
+  withHistory?: boolean;
   readOnly?: boolean;
   ariaLabel: string;
 }
@@ -145,6 +147,7 @@ export function Editor(props: EditorProps) {
     selectedCommentId = null,
     proposals = NO_PROPOSALS,
     readOnly = false,
+    withHistory = false,
     ariaLabel,
   } = props;
   const latest = useLatest(props);
@@ -230,6 +233,7 @@ export function Editor(props: EditorProps) {
           linkOpen={linkOpen}
           onLinkOpenChange={setLinkOpen}
           onRequestComment={commentable ? () => latest.current.onRequestComment?.() : undefined}
+          withHistory={withHistory}
         />
       )}
       <div className="editor__canvas">

@@ -51,7 +51,7 @@ function Lines({ claims }: { claims: ProjectClaimsState }) {
   );
 }
 
-/** Where checking stands, and the button to start one. Marking the article's claims needs no source. */
+/** Where checking stands, and the button to start one: the main action of the rail while claims wait for a check. Marking the article's claims needs no source. */
 export function CheckStatus({ claims }: { claims: ProjectClaimsState }) {
   const waiting = useCountdown(claims.check.waitUntil);
   return (
@@ -63,6 +63,7 @@ export function CheckStatus({ claims }: { claims: ProjectClaimsState }) {
       {/* Waiting rather than disabled while a check runs, so the button that started it keeps the focus. */}
       <Button
         size="md"
+        variant={claims.waiting.ids.length > 0 ? 'primary' : 'secondary'}
         disabled={claims.connection !== 'present'}
         aria-disabled={claims.check.running || waiting > 0 || undefined}
         onClick={() => void claims.checkNow()}

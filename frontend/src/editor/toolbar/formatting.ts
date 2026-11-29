@@ -23,6 +23,8 @@ export interface ToolbarState {
   blockquote: boolean;
   code: boolean;
   hasSelection: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export function readToolbarState(editor: Editor): ToolbarState {
@@ -37,6 +39,8 @@ export function readToolbarState(editor: Editor): ToolbarState {
     blockquote: editor.isActive('blockquote'),
     code: editor.isActive('code') || editor.isActive('codeBlock'),
     hasSelection: !editor.state.selection.empty,
+    canUndo: editor.can().undo(),
+    canRedo: editor.can().redo(),
   };
 }
 

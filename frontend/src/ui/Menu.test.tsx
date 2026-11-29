@@ -141,4 +141,43 @@ describe('Menu', () => {
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
+
+  it('marks the page the person is on, and the choice in force, for assistive technology and the eye', async () => {
+    render(
+      <Menu
+        label="More"
+        items={[
+          { id: 'editor', label: 'Editor', current: true, onSelect: () => undefined },
+          { id: 'export', label: 'Export', onSelect: () => undefined },
+          { id: 'light', label: 'Light theme', checked: true, onSelect: () => undefined },
+          { id: 'dark', label: 'Dark theme', checked: false, onSelect: () => undefined },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+
+    expect(screen.getByRole('menuitem', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('menuitem', { name: 'Editor' }).querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Export' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('menuitemradio', { name: 'Light theme' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('draws a line where the group changes, and keeps the arrow keys moving over the radio items too', async () => {
+    render(
+      <Menu
+        label="More"
+        items={[
+          { id: 'a', label: 'A', group: 'one', onSelect: () => undefined },
+          { id: 'b', label: 'B', group: 'one', onSelect: () => undefined },
+          { id: 'c', label: 'C', group: 'two', checked: true, onSelect: () => undefined },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+    await userEvent.keyboard('{End}');
+    expect(screen.getByRole('menuitemradio', { name: 'C' })).toHaveFocus();
+  });
 });

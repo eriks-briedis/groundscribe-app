@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import type { Claim, ClaimCounts, ClaimDetail, ClaimEvent, Evidence, ProjectClaims } from '@/api/claims';
 import type { ApplyClaimsResult, ClaimPlacement, DocumentJSON, EditorHandle } from '@/editor';
 import type { ProjectClaimsState } from '@/screens/editor/claims/useProjectClaims';
+import { waitingForCheck } from '@/screens/editor/claims/waitingForCheck';
 import type { DocumentSaving } from '@/screens/editor/useDocumentSaving';
 
 const MOMENT = '2026-03-01T10:00:00Z';
@@ -141,7 +142,7 @@ export function claimsState(claims: Claim[] = [], overrides: Partial<ProjectClai
     hasReadySource: true,
     canCheck: true,
     notice: null,
-    dismissNotice: vi.fn(),
+    waiting: waitingForCheck(claims, true, null),
     selectedId,
     selected: selectedId === null ? null : (byId.get(selectedId) ?? null),
     select: vi.fn(),

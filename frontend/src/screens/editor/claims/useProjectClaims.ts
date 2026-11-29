@@ -16,6 +16,7 @@ import { useCheckJob, type CheckProgress, type DiscardNotice } from './useCheckJ
 import { useClaimActions, type ClaimActions } from './useClaimActions';
 import { useClaimList } from './useClaimList';
 import { usePlacedProposals } from './usePlacedProposals';
+import { waitingForCheck, type WaitingClaims } from './waitingForCheck';
 
 const NO_COUNTS: ClaimCounts = { unchecked: 0, evidence_linked: 0, needs_rechecking: 0, unsupported: 0, contradicted: 0, resolved: 0 };
 const NO_CLAIMS: readonly Claim[] = [];
@@ -51,8 +52,10 @@ export interface ProjectClaimsState extends ClaimActions {
   hasReadySource: boolean;
   /** A model connection and a source that was read: what a check of claims compares. */
   canCheck: boolean;
+  /** Results the last check left out, because the article or its sources changed while it ran. */
   notice: DiscardNotice | null;
-  dismissNotice: () => void;
+  /** The claims a check is due for: what the bar and the rail's button call attention to. */
+  waiting: WaitingClaims;
   selectedId: string | null;
   selected: Claim | null;
   select: (claimId: string | null) => void;
@@ -100,6 +103,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
   // A draft the writer brought is never evidence, so it gives a check nothing to compare with.
   const draftSources = useMemo(() => new Set(sources.filter((source) => source.role === 'draft').map((source) => source.id)), [sources]);
   const hasReadySource = sources.some((source) => source.role === 'source' && source.revision.status === 'ready');
+  const waiting = useMemo(() => waitingForCheck(claims, hasReadySource, last?.finished_at ?? null), [claims, hasReadySource, last?.finished_at]);
 
   // A check started elsewhere, or before this page was opened, is followed to its end like one started here.
   const runningJobId = list?.check.running_job_id ?? null;
@@ -202,7 +206,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
     hasReadySource,
     canCheck: hasReadySource && connection === 'present',
     notice: job.notice,
-    dismissNotice: job.dismissNotice,
+    waiting,
     selectedId,
     selected: selectedId === null ? null : (byId.get(selectedId) ?? null),
     select,

@@ -27,6 +27,8 @@
  */
 .page--workspace {
   height: 100vh;
+  /* The part of the screen that is there, with the browser's own bars in or out. */
+  height: 100dvh;
   flex: none;
 }
 
@@ -46,7 +48,17 @@
   gap: 26px;
 }
 
+.workspace__rail--folded {
+  flex-basis: 44px;
+  padding: 8px 4px;
+  align-items: center;
+  gap: 16px;
+  overflow: hidden;
+}
+
+/* Where the recheck bar floats, over the bottom of the article. */
 .workspace__main {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -54,10 +66,13 @@
   flex-direction: column;
 }
 
-@media (max-width: 1099px) {
-  .workspace__rail {
-    display: none;
-  }
+.rail-toggle {
+  align-self: flex-end;
+  flex: none;
+}
+
+.workspace__rail--folded .rail-toggle {
+  align-self: center;
 }
 
 /* A list and the work beside it ------------------------------------- */
