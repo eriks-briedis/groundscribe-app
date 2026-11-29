@@ -7,6 +7,8 @@ import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { Spinner } from '@/ui/Spinner';
 
+import { RelativeTime } from '../shared/RelativeTime';
+
 import { PassageList } from './PassageList';
 import { usePassages } from './usePassages';
 
@@ -25,6 +27,38 @@ interface SourceViewerProps {
 
 function replaced(times: number): string {
   return `Replaced ${times === 1 ? 'once' : `${times} times`} since upload; earlier revisions are kept.`;
+}
+
+/** Where the original came from, as whoever added it stated it. It is text only: it was never fetched and may be a file path. */
+function Origin({ origin, revision }: { origin: string; revision: SourceRevision | undefined }) {
+  return (
+    <dl className="viewer__origin">
+      <div>
+        <dt>From</dt>
+        <dd className="viewer__origin-value">{origin}</dd>
+      </div>
+      {revision?.origin_revision ? (
+        <div>
+          <dt>Revision</dt>
+          <dd className="viewer__origin-value">{revision.origin_revision}</dd>
+        </div>
+      ) : null}
+      {revision?.origin_author ? (
+        <div>
+          <dt>Author</dt>
+          <dd>{revision.origin_author}</dd>
+        </div>
+      ) : null}
+      {revision?.origin_recorded_at ? (
+        <div>
+          <dt>Recorded</dt>
+          <dd>
+            <RelativeTime at={revision.origin_recorded_at} />
+          </dd>
+        </div>
+      ) : null}
+    </dl>
+  );
 }
 
 function ChangeNote({ count }: { count: number }) {
@@ -131,6 +165,7 @@ export function SourceViewer({ projectId, source, revision, at, onSelectRevision
           ) : null}
         </span>
         {revisions.length > 1 ? <span className="viewer__meta">{replaced(revisions.length - 1)}</span> : null}
+        {source.origin ? <Origin origin={source.origin} revision={shown} /> : null}
       </div>
       <div className="viewer__body">
         {shown ? (

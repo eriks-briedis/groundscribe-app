@@ -41,6 +41,8 @@ export default defineConfig({
         changeOrigin: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // The address the Access keys page gives a client is this origin's `/mcp`, which the API serves at its root.
+      '/mcp': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false },
     },
   },
   test: {

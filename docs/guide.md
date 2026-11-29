@@ -44,7 +44,7 @@ Details: [models.md](models.md#what-is-sent-and-when),
 
 The bar at the top shows the project you are in with its screens: **Sources**
 and **Editor**. The editor's own bar has **Draft**, **Versions** and
-**Export**. **Settings** (model connection, password, sessions) is at the top
+**Export**. **Settings** (model connection, password, sessions, access keys) is at the top
 right, and its menu lists **Accounts** last for administrators. The theme switch
 beside it offers Auto, Light and Dark.
 
@@ -136,6 +136,31 @@ a source means it could not be read.
 
 Originals are private to your account and are never shown inline by the
 browser. Nothing is sent to a model when you add, read or replace a source.
+
+### Adding sources from an assistant
+
+A coding assistant that can read the files on your computer can add them to a
+project for you. It signs in with an **access key**, not with your password.
+
+1. Open **Settings**, then **Access keys**. Type a name that says where the key
+   will be used, and press **Make key**.
+2. Copy the key. **It is shown once.** The page also shows the address to give
+   the assistant and a configuration you can paste into a client.
+3. Tell the assistant which files to add and to which project. The
+   assistant is told to show you what will be added, which sources are new and
+   which changed, before it adds anything.
+
+Sources added this way are shown with where they came from. Open one with
+**Read** and the line above its text says **From** where the original lives,
+and, when the assistant gave them, its revision, its author and when it was
+recorded. This is plain text: GroundScribe never opens it.
+
+A key lets the assistant list your projects, read their sources, make a project
+and add or update sources. It cannot read or change an article, a claim or a
+comment, cannot delete anything and does not work anywhere else in the web app.
+It does not stop when you change your password: press **Revoke** beside it in
+Settings, Access keys, when you no longer want it to work. How to connect a
+client, and what the assistant can do, is in [mcp.md](mcp.md).
 
 ## 3. The model connection
 
@@ -553,6 +578,9 @@ paragraph, so those are left out. The mapping is in
   your other browsers out.
 - **Sessions.** Settings, Sessions lists where you are signed in and lets you end
   any of them.
+- **Access keys.** Settings, Access keys makes and revokes the keys programs use
+  to add sources, see [Adding sources from an assistant](#adding-sources-from-an-assistant).
+  Changing your password does not revoke them.
 - **Locked out.** After five failed sign-ins for a name, that name is paused for
   15 minutes. If the only administrator has lost their password, see
   [recovery](accounts.md#recovery-when-no-administrator-can-sign-in).

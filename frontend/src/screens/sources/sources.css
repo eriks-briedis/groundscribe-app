@@ -194,6 +194,34 @@
   color: var(--text-muted);
 }
 
+.viewer__origin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+}
+
+.viewer__origin div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.viewer__origin dt {
+  color: var(--text-muted);
+}
+
+.viewer__origin dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.viewer__origin-value {
+  font-family: var(--font-mono);
+}
+
 .viewer__revision {
   min-width: 170px;
 }

@@ -93,7 +93,7 @@ describe('SettingsLayout', () => {
     );
 
     const menu = screen.getByRole('navigation', { name: 'Settings' });
-    expect(menu).toHaveTextContent('Model connectionPasswordActive sessions');
+    expect(menu).toHaveTextContent('Model connectionPasswordActive sessionsAccess keys');
     expect(screen.getByRole('main')).toHaveTextContent('Password');
     expect(screen.getByRole('complementary')).toHaveTextContent('What gets sent');
   });

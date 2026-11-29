@@ -21,8 +21,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', testIgnore: /accessibility\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: /access(ibility|-keys)\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     // After the others: the first spec of a run sets the server up, and the accounts spec is that spec.
+    // Alphabetically these two would come before it.
+    { name: 'access-keys', testMatch: /access-keys\.spec\.ts/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } },
     { name: 'accessibility', testMatch: /accessibility\.spec\.ts/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {

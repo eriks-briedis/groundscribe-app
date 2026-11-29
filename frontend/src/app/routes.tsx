@@ -16,6 +16,7 @@ import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
 import { AccountsScreen } from '@/screens/settings/accounts/AccountsScreen';
+import { AccessKeysScreen } from '@/screens/settings/keys/AccessKeysScreen';
 import { ModelConnectionScreen } from '@/screens/settings/model/ModelConnectionScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
@@ -110,6 +111,7 @@ export const routes: readonly Route[] = [
   { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => guarded('user', <ModelConnectionScreen />) },
   { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },
   { path: '/settings/sessions', name: 'sessions', title: 'Active sessions', render: () => guarded('user', <SessionsScreen />) },
+  { path: '/settings/access-keys', name: 'access-keys', title: 'Access keys', render: () => guarded('user', <AccessKeysScreen />) },
   { path: '/settings/accounts', name: 'accounts', title: 'Accounts', render: () => guarded('admin', <AccountsScreen />) },
 
   ...devRoutes,

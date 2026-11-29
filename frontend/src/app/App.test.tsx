@@ -100,6 +100,9 @@ describe('signed in', () => {
     await heading('Password');
     expect(screen.getByText('Writer')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link');
+    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys']);
+    expect(menu[3]).toHaveAttribute('href', '/settings/access-keys');
   });
 
   it('shows the role to an administrator, and Accounts as the last item of the settings menu only', async () => {
@@ -110,8 +113,8 @@ describe('signed in', () => {
     expect(screen.getByText('Admin · Administrator')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
     const menu = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link');
-    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Accounts']);
-    expect(menu[3]).toHaveAttribute('href', '/settings/accounts');
+    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys', 'Accounts']);
+    expect(menu[4]).toHaveAttribute('href', '/settings/accounts');
   });
 
   it('marks Settings as the current place of the header on the accounts page', async () => {
@@ -284,13 +287,14 @@ describe('moving between screens', () => {
     [WRITER, '/projects', 'Projects · GroundScribe'],
     [WRITER, '/projects/p1/editor', 'Editor · GroundScribe'],
     [WRITER, '/settings/sessions', 'Active sessions · GroundScribe'],
+    [WRITER, '/settings/access-keys', 'Access keys · GroundScribe'],
     [ADMIN, '/settings/accounts', 'Accounts · GroundScribe'],
     [null, '/projects', 'Sign in · GroundScribe'],
     [WRITER, '/nowhere', 'Page not found · GroundScribe'],
     // A person who may not open the page is told it does not exist, in the title too.
     [WRITER, '/settings/accounts', 'Page not found · GroundScribe'],
   ])('names the screen in the document title (%o at %s)', async (user, path, title) => {
-    backendFor(user, { '/auth/sessions': [], '/admin/users': [] });
+    backendFor(user, { '/auth/sessions': [], '/admin/users': [], '/settings/access-keys': { keys: [] } });
     openApp(path);
 
     await waitFor(() => expect(document.title).toBe(title));

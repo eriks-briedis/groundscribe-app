@@ -149,6 +149,75 @@ describe('the text of a source', () => {
   });
 });
 
+describe('where a source came from', () => {
+  const imported = source({
+    origin: 'docs/eval-notes.md',
+    revision: sourceRevision({
+      origin_revision: '9f2c1ab',
+      origin_author: 'Dana Example',
+      origin_recorded_at: '2026-03-04T12:00:00Z',
+    }),
+  });
+
+  it('says where it came from, with the revision label, the author and when it was recorded', async () => {
+    serving(passages(1), imported);
+    await openSources();
+
+    await viewer().findByText('Passage 0.');
+    const origin = viewer().getByText('From').closest('dl') as HTMLElement;
+    expect(within(origin).getByText('From').nextSibling).toHaveTextContent('docs/eval-notes.md');
+    expect(within(origin).getByText('Revision').nextSibling).toHaveTextContent('9f2c1ab');
+    expect(within(origin).getByText('Author').nextSibling).toHaveTextContent('Dana Example');
+    const recorded = within(origin).getByText('Recorded').nextSibling as HTMLElement;
+    expect(within(recorded).getByRole('time')).toHaveAttribute('datetime', '2026-03-04T12:00:00Z');
+  });
+
+  it('shows the origin as plain text, never as a link', async () => {
+    const link = source({ origin: 'https://example.com/results' });
+    serving(passages(1), link);
+    await openSources();
+
+    expect(await viewer().findByText('https://example.com/results')).toBeInTheDocument();
+    expect(viewer().queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows only what is known about the original', async () => {
+    serving(passages(1), source({ origin: 'docs/eval-notes.md' }));
+    await openSources();
+
+    await viewer().findByText('docs/eval-notes.md');
+    expect(viewer().getByText('From')).toBeInTheDocument();
+    expect(viewer().queryByText('Revision')).not.toBeInTheDocument();
+    expect(viewer().queryByText('Author')).not.toBeInTheDocument();
+    expect(viewer().queryByText('Recorded')).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for a source added in the web app', async () => {
+    serving(passages(1));
+    await openSources();
+
+    await viewer().findByText('Passage 0.');
+    expect(viewer().queryByText('From')).not.toBeInTheDocument();
+  });
+
+  it('shows the details of the revision that is open', async () => {
+    const current = source({ origin: 'docs/eval-notes.md', revision: sourceRevision({ ordinal: 2, origin_revision: 'second' }) });
+    sourcesBackend([current], {
+      '/projects/p-1/sources/s-1': detailOf(current, sourceRevision({ ordinal: 1, origin_revision: 'first' })),
+      '/projects/p-1/sources/s-1/revisions/2/segments': pagedSegments(passages(1)),
+      '/projects/p-1/sources/s-1/revisions/2/changes': { previous_ordinal: 1, added: [], removed_count: 0 },
+      '/projects/p-1/sources/s-1/revisions/1/segments': pagedSegments(passages(1, 100)),
+    });
+    await openSources();
+    await viewer().findByText('second');
+
+    await userEvent.selectOptions(viewer().getByRole('combobox', { name: 'Revision' }), 'Revision 1');
+
+    expect(await viewer().findByText('first')).toBeInTheDocument();
+    expect(viewer().queryByText('second')).not.toBeInTheDocument();
+  });
+});
+
 describe('a source that has no text to show', () => {
   it('says why a file was not read and that the original can be downloaded', async () => {
     const unreadable = source({

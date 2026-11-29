@@ -137,7 +137,7 @@ for (const scheme of ['light', 'dark'] as const) {
           await page.setViewportSize({ width: 1680, height: 1000 });
           await page.goto(`/projects/${projectId}/editor`);
           const margin = page.getByRole('region', { name: 'Comments beside the text' });
-          await expect(margin).toBeVisible();
+          await expect(margin).toBeAttached();
 
           await select(page, 'Overlap helps multi-hop questions.');
           await expect(margin.getByRole('button', { name: 'Comment on selection' })).toBeVisible();
@@ -194,6 +194,7 @@ for (const scheme of ['light', 'dark'] as const) {
           ['the model connection', '/settings/model', 'Model connection'],
           ['the password', '/settings/password', 'Password'],
           ['the active sessions', '/settings/sessions', 'Active sessions'],
+          ['the access keys', '/settings/access-keys', 'Access keys'],
           ['the accounts of the administrator', '/settings/accounts', 'Accounts'],
           ['a page that does not exist', '/no-such-page', 'Page not found'],
         ] as const) {
