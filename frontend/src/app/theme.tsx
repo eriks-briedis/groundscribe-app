@@ -4,7 +4,8 @@
  * `system` is the default and leaves the root element unmarked, so the
  * stylesheet's `prefers-color-scheme` query answers and follows the OS without
  * a listener. Choosing a theme stamps `data-theme`, which the stylesheet lets
- * win in both directions.
+ * win in both directions. The toggle chooses between light and dark; a visitor
+ * who never touches it keeps following the system.
  */
 import {
   createContext,
@@ -15,6 +16,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+
+import { Icon } from '@/ui/Icon';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -72,25 +75,48 @@ function useTheme(): ThemeState {
   return useContext(ThemeContext);
 }
 
-const LABELS: Record<Theme, string> = { system: 'Auto', light: 'Light', dark: 'Dark' };
+const SYSTEM_DARK = '(prefers-color-scheme: dark)';
 
-/** All three states visible: a two-way toggle would hide the way back to Auto. */
+/** Whether the operating system asks for dark, kept current while it is the one deciding. */
+function useSystemDark(): boolean {
+  const [dark, setDark] = useState(() => globalThis.matchMedia?.(SYSTEM_DARK).matches ?? false);
+
+  useEffect(() => {
+    const query = globalThis.matchMedia?.(SYSTEM_DARK);
+    if (!query) return;
+    const update = () => setDark(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  return dark;
+}
+
+/**
+ * One switch, sun on one side and moon on the other. It shows what the page
+ * looks like now, the system's choice included, and a click picks the other.
+ */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
+  const systemDark = useSystemDark();
+  const dark = theme === 'system' ? systemDark : theme === 'dark';
 
   return (
-    <div className="theme-toggle" role="group" aria-label="Colour theme">
-      {THEMES.map((option) => (
-        <button
-          key={option}
-          type="button"
-          className="theme-toggle__option"
-          aria-pressed={theme === option}
-          onClick={() => setTheme(option)}
-        >
-          {LABELS[option]}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      role="switch"
+      className="theme-toggle"
+      aria-checked={dark}
+      aria-label="Dark theme"
+      title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+    >
+      <span className="theme-toggle__side" data-active={!dark}>
+        <Icon name="sun" size={14} />
+      </span>
+      <span className="theme-toggle__side" data-active={dark}>
+        <Icon name="moon" size={14} />
+      </span>
+    </button>
   );
 }
