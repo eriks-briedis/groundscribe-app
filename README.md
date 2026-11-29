@@ -1,4 +1,9 @@
-# GroundScribe
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo.svg" alt="GroundScribe" width="420">
+  </picture>
+</h1>
 
 GroundScribe is a self-hosted writing editor for people who write articles
 from source material: notes, reports, result files, an earlier draft. You load
