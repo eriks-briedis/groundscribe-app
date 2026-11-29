@@ -7,6 +7,12 @@ works in both). Everything else is the web app: its files, and its page for any
 other path, so a client-side route such as ``/projects/abc/editor`` survives a
 reload.
 
+``/mcp`` is where a program that holds an access key finds the MCP server and its
+upload endpoint. The API application serves them (its guard checks the key), and
+they are handed to it unchanged and not mounted: a mount would take the prefix off
+and answer the bare ``/mcp`` with a redirect, which a client may not follow with
+the header it was given.
+
 The page is served to anyone. It holds no data; the web app asks the API who is
 signed in and redirects to sign-in itself, and the API still answers 401 to a
 call without a session. Nothing under ``/api`` ever falls through to the page,
@@ -34,6 +40,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
 from groundscribe.api.app import RESPONSE_HEADERS, health
+from groundscribe.api.key_access import MCP_PREFIX
 from groundscribe.jobs.worker import Worker, WorkerThread
 
 #: Where the web app expects the API.
@@ -85,6 +92,9 @@ PAGE_HEADERS = {
 #: kills the process, so the job is released rather than left to expire.
 WORKER_GRACE_SECONDS = 5.0
 
+#: Every method a route may be asked for, since a route answers only those it names.
+_EVERY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+
 Lifespan = Callable[[Starlette], AbstractAsyncContextManager[None]]
 
 
@@ -116,6 +126,10 @@ def create_site(
     Without a ``web_root`` only the API is served. Without a ``worker`` no jobs
     run in this process, which is what an installation with separate worker
     processes wants.
+
+    The site runs the API's own lifespan, which starts the MCP server: the
+    lifespan of an application that is mounted or routed to is not run by the
+    one that does.
     """
     routes: list[BaseRoute] = [
         # Also at the root, where a load balancer or container healthcheck looks.
@@ -123,7 +137,16 @@ def create_site(
         # A mount matches only below its prefix; the bare prefix belongs to the
         # API too, not to the page.
         Route(API_PREFIX, _not_found),
+        # ``/mcp`` has one address, at the root. The mount below would otherwise serve it
+        # a second time, as ``/api/mcp``.
+        Route(f"{API_PREFIX}{MCP_PREFIX}", _not_found, methods=_EVERY_METHOD),
+        Route(f"{API_PREFIX}{MCP_PREFIX}/{{path:path}}", _not_found, methods=_EVERY_METHOD),
         Mount(API_PREFIX, app=api),
+        # Routes to the API itself, not mounts: the request arrives with its path
+        # whole, as the API's guard and routes expect it for ``/mcp``, and the bare
+        # ``/mcp`` is answered and not redirected to ``/mcp/``.
+        Route(MCP_PREFIX, api),
+        Route(f"{MCP_PREFIX}/{{path:path}}", api),
     ]
     if web_root is not None:
         root = web_root.resolve()
@@ -131,8 +154,7 @@ def create_site(
         if hashed.is_dir():
             routes.append(Mount(f"/{HASHED_ASSETS}", app=HashedAssets(directory=hashed)))
         routes.append(Route("/{path:path}", _page_endpoint(root)))
-    lifespan = _run_worker(worker, worker_grace_seconds) if worker is not None else None
-    return Starlette(routes=routes, lifespan=lifespan)
+    return Starlette(routes=routes, lifespan=_lifespan(api, worker, worker_grace_seconds))
 
 
 def _health(_request: Request) -> Response:
@@ -156,28 +178,38 @@ def _page_endpoint(root: Path) -> Callable[[Request], Response]:
     return endpoint
 
 
-def _run_worker(worker: Worker, grace_seconds: float) -> Lifespan:
-    """Run ``worker`` for as long as the server is up.
+def _lifespan(api: FastAPI, worker: Worker | None, grace_seconds: float) -> Lifespan:
+    """Run the API's own lifespan and the worker, if there is one, while the server is up."""
+
+    @asynccontextmanager
+    async def lifespan(_site: Starlette) -> AsyncIterator[None]:
+        async with api.router.lifespan_context(api), _running(worker, grace_seconds):
+            yield
+
+    return lifespan
+
+
+@asynccontextmanager
+async def _running(worker: Worker | None, grace_seconds: float) -> AsyncIterator[None]:
+    """Run ``worker``, when there is one, until the server stops.
 
     The server owns the process's signals, so the worker installs none. On
     shutdown it is asked to stop, which lets the job in hand finish; a job
     still running after the grace period is interrupted and handed back to the
     queue, to be run again on the next start.
     """
-
-    @asynccontextmanager
-    async def lifespan(_site: Starlette) -> AsyncIterator[None]:
-        running = WorkerThread(worker)
-        running.start()
-        try:
-            yield
-        finally:
+    if worker is None:
+        yield
+        return
+    running = WorkerThread(worker)
+    running.start()
+    try:
+        yield
+    finally:
+        running.stop()
+        if not await asyncio.to_thread(running.join, grace_seconds):
             running.stop()
-            if not await asyncio.to_thread(running.join, grace_seconds):
-                running.stop()
-                await asyncio.to_thread(running.join)
-
-    return lifespan
+            await asyncio.to_thread(running.join)
 
 
 __all__ = [

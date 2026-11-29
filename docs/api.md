@@ -10,12 +10,18 @@ serves them at the root, and Vite proxies `/api` to it.
 
 ## Signing in
 
-There are no API keys. A client signs in with `POST /auth/sign-in` and the
-server sets a session cookie (`groundscribe_session`, HttpOnly). Every route
-needs that cookie except `/health`, `/auth/status`, `/auth/sign-in`,
-`/setup/admin` and `/setup/tokens/{token}`; without it the answer is 401, also
-for paths that do not exist. See [accounts.md](accounts.md) for sessions,
-setup links and throttling.
+A client signs in with `POST /auth/sign-in` and the server sets a session
+cookie (`groundscribe_session`, HttpOnly). Every route needs that cookie except
+`/health`, `/auth/status`, `/auth/sign-in`, `/setup/admin` and
+`/setup/tokens/{token}`; without it the answer is 401, also for paths that do not
+exist. See [accounts.md](accounts.md) for sessions, setup links and throttling.
+
+There is one other way in, and it opens one place: an **access key** (`gsk_…`),
+sent as `Authorization: Bearer`, opens `/mcp` for a program such as a coding
+assistant, and **no other route**. A session cookie does not open `/mcp`. Those
+paths are described [below](#mcp-mcp-and-mcpuploads) and in
+[mcp.md](mcp.md); the CSRF check does not apply to them, because nothing in
+them is read from a cookie.
 
 Every request that is not a GET, HEAD or OPTIONS must repeat the
 `groundscribe_csrf` cookie in an `X-CSRF-Token` header, and if it carries an
@@ -26,7 +32,7 @@ there.
 Every response carries `Cache-Control: no-store` and
 `X-Content-Type-Options: nosniff`. A request body may be at most 3 MB, except
 where a route says otherwise (adding a file or pasted text, under
-[Sources](#sources)). The application serves no interactive documentation
+[Sources](#sources), and the two [`/mcp`](#mcp-mcp-and-mcpuploads) routes). The application serves no interactive documentation
 pages: the contract is the file named above.
 
 ## Errors
@@ -119,9 +125,14 @@ they hold is in [sources.md](sources.md).
 | `GET .../{source_id}/revisions/{ordinal}/text` | `{text, locator_kind, char_count}`: the whole extracted text, which the segments' offsets point into; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/original` | The stored file, byte for byte, as an attachment (`application/octet-stream`, never shown inline) |
 
-A source is `{id, name, media_type, role, created_at, updated_at, revision}`,
-and its `revision` is `{ordinal, status, status_detail, locator_kind,
-segment_count, char_count, size_bytes, created_at, extracted_at, job_id}`.
+A source is `{id, name, origin, media_type, role, created_at, updated_at,
+revision}`, and its `revision` is `{ordinal, status, status_detail,
+locator_kind, segment_count, char_count, size_bytes, content_hash, created_at,
+extracted_at, job_id, origin_revision, origin_author, origin_recorded_at}`.
+`content_hash` is the SHA-256 of the file. `origin` (where the original lives)
+and the three `origin_` fields (which version it is, who wrote it, when) are
+what a program said when it imported the source (see
+[mcp.md](mcp.md)), and are null for a file added in the web app.
 `status` is `processing`, `ready`, `unreadable` or `failed`; `status_detail` is
 a sentence for the person, or null. While the status is `processing`, `job_id`
 names the job reading the file: follow it with `GET /jobs/{job_id}/events`
@@ -385,6 +396,35 @@ detail, needed_for, duration_ms}` with the `status` values `works`,
 `not_available`, `failed`, `skipped` and `inconclusive`
 ([what they mean](models.md#the-connection-test)). `model_ids` is what the
 endpoint listed, for a picker; it is not stored and not part of the report.
+
+### Access keys (`settings`)
+
+The signed-in user's own keys, for programs that use [`/mcp`](mcp.md). A key is
+addressed by its `id`, and another user's is "No such access key." (404).
+
+| Route | Does |
+|---|---|
+| `GET /settings/access-keys` | `{keys: [{id, name, prefix, created_at, last_used_at}]}`, oldest first. `prefix` is the key's first characters (`gsk_AbCd`); `last_used_at` is null until first use and kept to within a minute |
+| `POST /settings/access-keys` | Makes a key from `{name}` (1 to 80 characters). Answers 201 with the same fields and `key`, the key itself. **This is the only response that ever holds a key**; the server keeps only its hash |
+| `DELETE /settings/access-keys/{key_id}` | Revokes it, effective at once. 204 |
+
+A user has at most ten keys (422 "You can have up to 10 access keys. Revoke one
+to make another."). A key
+stops working when its account is disabled, and is not ended by a change of
+password.
+
+### MCP (`/mcp` and `/mcp/uploads`)
+
+Served at the root of the server, where `groundscribe serve` serves `/api` too:
+**not under `/api`**, where `/api/mcp` and everything below it are 404, so that there is one address. Authenticated by an access key only; a missing, unknown,
+revoked or disabled-account key is 401 `{"detail": "..."}` with
+`WWW-Authenticate: Bearer`, and these paths are in no case checked for a session
+or a CSRF token. A call body may be at most 16 MB, and an upload 25 MB.
+
+| Route | Does |
+|---|---|
+| `POST /mcp` | The [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP: stateless, one JSON answer per request, no stream. Tools: `list_projects`, `create_project`, `list_sources`, `get_source`, `preview_source_import`, `commit_source_import`, all described in [mcp.md](mcp.md#the-tools). Any other method is 405 |
+| `POST /mcp/uploads` | Keeps a file for 24 hours to be named in a preview: `multipart/form-data` with the part `file` (up to 25 MB, in a format that is read). Answers 201 `{upload_id, file_name, size_bytes, content_hash, expires_at}` |
 
 ### Document
 

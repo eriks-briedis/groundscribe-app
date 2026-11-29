@@ -45,6 +45,7 @@ def test_a_new_source_is_stored_at_once_and_waits_for_its_text_to_be_read(
     assert set(added) == {
         "id",
         "name",
+        "origin",
         "media_type",
         "role",
         "created_at",
@@ -65,10 +66,15 @@ def test_a_new_source_is_stored_at_once_and_waits_for_its_text_to_be_read(
         "segment_count",
         "char_count",
         "size_bytes",
+        "content_hash",
         "created_at",
         "extracted_at",
         "job_id",
+        "origin_revision",
+        "origin_author",
+        "origin_recorded_at",
     }
+    assert (added["origin"], revision["origin_revision"]) == (None, None)
     assert (revision["ordinal"], revision["status"], revision["size_bytes"]) == (
         1,
         "processing",

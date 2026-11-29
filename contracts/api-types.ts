@@ -295,6 +295,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Import File
+         * @description Keep a file for 24 hours, to be named by its ``upload_id`` in a preview.
+         *
+         *     ``multipart/form-data`` with the part ``file``, up to 25 MB, in a format the
+         *     application reads. Authenticated by an access key, sent as a bearer token.
+         */
+        post: operations["upload_import_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -1087,6 +1110,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/access-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Access Keys
+         * @description The user's access keys, oldest first. None of them shows more than its first characters.
+         */
+        get: operations["list_access_keys"];
+        put?: never;
+        /**
+         * Create Access Key
+         * @description Make a key for a program to use on ``/mcp``, at most ten a user.
+         *
+         *     The answer holds the key. It is the only time it is shown: the server keeps
+         *     a hash of it, so a key that is lost is revoked and made again.
+         */
+        post: operations["create_access_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/access-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Access Key
+         * @description Revoke the key: it stops working at once. Another user's key is not found.
+         */
+        delete: operations["revoke_access_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/api-types": {
         parameters: {
             query?: never;
@@ -1214,6 +1284,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccessKeyList */
+        AccessKeyList: {
+            /** Keys */
+            keys: components["schemas"]["AccessKeyOut"][];
+        };
+        /**
+         * AccessKeyOut
+         * @description A key as a list shows it: enough to tell it from the others.
+         */
+        AccessKeyOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+        };
         /**
          * AccountStatus
          * @description Whether an account can sign in, derived from its row rather than stored.
@@ -1345,6 +1439,11 @@ export interface components {
             file: string;
             /** Name */
             name?: string | null;
+        };
+        /** Body_upload_import_file */
+        Body_upload_import_file: {
+            /** File */
+            file: string;
         };
         /** Body_upload_source */
         Body_upload_source: {
@@ -1654,6 +1753,11 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** CreateAccessKeyRequest */
+        CreateAccessKeyRequest: {
+            /** Name */
+            name: string;
+        };
         /** CreateProjectRequest */
         CreateProjectRequest: {
             /** Document */
@@ -1670,6 +1774,24 @@ export interface components {
             /** Login */
             login: string;
             role: components["schemas"]["Role"];
+        };
+        /** CreatedAccessKey */
+        CreatedAccessKey: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Key */
+            key: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
         };
         /**
          * CurrentConnection
@@ -2657,6 +2779,8 @@ export interface components {
             media_type: string;
             /** Name */
             name: string;
+            /** Origin */
+            origin: string | null;
             revision: components["schemas"]["SourceRevisionOut"];
             /** Revisions */
             revisions: components["schemas"]["SourceRevisionOut"][];
@@ -2683,6 +2807,8 @@ export interface components {
             media_type: string;
             /** Name */
             name: string;
+            /** Origin */
+            origin: string | null;
             revision: components["schemas"]["SourceRevisionOut"];
             role: components["schemas"]["SourceRole"];
             /**
@@ -2705,6 +2831,8 @@ export interface components {
         SourceRevisionOut: {
             /** Char Count */
             char_count: number;
+            /** Content Hash */
+            content_hash: string;
             /**
              * Created At
              * Format: date-time
@@ -2717,6 +2845,12 @@ export interface components {
             locator_kind: components["schemas"]["LocatorKind"];
             /** Ordinal */
             ordinal: number;
+            /** Origin Author */
+            origin_author: string | null;
+            /** Origin Recorded At */
+            origin_recorded_at: string | null;
+            /** Origin Revision */
+            origin_revision: string | null;
             /** Segment Count */
             segment_count: number;
             /** Size Bytes */
@@ -2789,6 +2923,25 @@ export interface components {
             /** Name */
             name?: string | null;
             role?: components["schemas"]["SourceRole"] | null;
+        };
+        /**
+         * UploadedFile
+         * @description What the upload endpoint answers: the id to name the file by in a preview.
+         */
+        UploadedFile: {
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** File Name */
+            file_name: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Upload Id */
+            upload_id: string;
         };
         /**
          * UserOut
@@ -3479,6 +3632,57 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    upload_import_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_import_file"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadedFile"];
                 };
             };
             /** @description The request is not valid. */
@@ -5866,6 +6070,151 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SourceText"];
                 };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_access_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessKeyList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    create_access_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAccessKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAccessKey"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    revoke_access_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request is not valid. */
             422: {

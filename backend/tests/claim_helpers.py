@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from document_helpers import claimed, doc, heading
 from groundscribe.app.runtime import Runtime
 from groundscribe.claims.enums import CheckOutcome, ClaimKind
@@ -123,10 +122,10 @@ class Article:
     def url(self, claim_id: str = CLAIM, *tail: str) -> str:
         return "/".join([f"/projects/{self.id}/claims/{claim_id}", *tail])
 
-    def attach(self, claim_id: str = CLAIM, **body: Any) -> httpx.Response:
+    def attach(self, claim_id: str = CLAIM, **body: Any) -> ClientResponse:
         return self.browser.post(self.url(claim_id, "evidence"), json=body)
 
-    def resolve(self, claim_id: str = CLAIM, **body: Any) -> httpx.Response:
+    def resolve(self, claim_id: str = CLAIM, **body: Any) -> ClientResponse:
         return self.browser.post(self.url(claim_id, "resolve"), json=body)
 
 

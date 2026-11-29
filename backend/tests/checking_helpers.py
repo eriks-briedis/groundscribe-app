@@ -5,11 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import httpx
 import pytest
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from claim_helpers import CLAIM, OTHER, Article
 from connection_helpers import saved
 from document_helpers import claimed, doc, heading, paragraph
@@ -159,7 +158,7 @@ async def started(browser: Browser, runtime: Runtime, document: Document | None 
     return article
 
 
-def ask(article: Article, scope: str = "all", **body: Any) -> httpx.Response:
+def ask(article: Article, scope: str = "all", **body: Any) -> ClientResponse:
     return article.browser.post(
         f"/projects/{article.id}/claims/check", json={"scope": scope, **body}
     )

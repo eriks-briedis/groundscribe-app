@@ -8,12 +8,20 @@ import threading
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
 
-from account_helpers import ADMIN_PASSWORD, NEW_INSTALLATION, make_runtime, set_cookies
+from account_helpers import (
+    ADMIN_PASSWORD,
+    NEW_INSTALLATION,
+    Browser,
+    ClientResponse,
+    make_runtime,
+    set_cookies,
+)
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
 from groundscribe.api.csrf import CSRF_COOKIE, CSRF_HEADER
@@ -25,6 +33,7 @@ from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobHandler, JobOutcome, Worker
+from mcp_helpers import make_key
 
 PAGE = "<!doctype html><title>GroundScribe</title><div id=root></div>"
 SCRIPT = "console.log('app')"
@@ -54,10 +63,10 @@ def client(site: Starlette) -> TestClient:
     return TestClient(site, base_url=ORIGIN)
 
 
-def _create_admin(client: TestClient) -> httpx.Response:
+def _create_admin(client: TestClient) -> ClientResponse:
     """First-run setup the way the web app does it: token from a read, then the write."""
     client.get("/api/auth/status")
-    created: httpx.Response = client.post(
+    created: ClientResponse = client.post(
         "/api/setup/admin",
         json={"display_name": "Admin", "login": "admin", "password": ADMIN_PASSWORD},
         headers={CSRF_HEADER: client.cookies[CSRF_COOKIE], "Origin": ORIGIN},
@@ -390,3 +399,95 @@ async def test_requests_are_answered_while_the_worker_waits_for_a_locked_databas
 
     assert stall < 0.25
     assert read.status_code == 200
+
+
+# ---------------------------------------------------------------- /mcp
+
+
+MCP_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
+
+
+async def test_the_site_serves_mcp_at_its_own_path_and_runs_the_server_with_the_site(
+    app: FastAPI, writer: Browser, web_root: Path
+) -> None:
+    key = make_key(writer)
+    site = create_site(app, web_root=web_root)
+    headers = {**MCP_HEADERS, "Authorization": f"Bearer {key}"}
+
+    async with (
+        site.router.lifespan_context(site),
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=site), base_url=ORIGIN) as http,
+    ):
+        listed = await http.post("/mcp", json=MCP_LIST, headers=headers)
+        uploaded = await http.post(
+            "/mcp/uploads", files={"file": ("notes.md", b"Six passed.")}, headers=headers
+        )
+        refused = await http.post("/mcp", json=MCP_LIST, headers=MCP_HEADERS)
+        page = await http.get("/mcp/elsewhere", headers=headers)
+        wrong_method = await http.get("/mcp", headers=headers)
+
+    assert listed.status_code == 200
+    assert [tool["name"] for tool in listed.json()["result"]["tools"]][:1] == ["list_projects"]
+    assert uploaded.status_code == 201
+    assert refused.status_code == 401 and refused.headers["www-authenticate"] == "Bearer"
+    # Below /mcp is the API's to answer, never the web app's page.
+    assert page.status_code == 404 and page.headers["content-type"] == "application/json"
+    assert wrong_method.status_code == 405
+
+
+async def test_the_site_answers_mcp_without_a_redirect_to_a_slash(
+    app: FastAPI, writer: Browser
+) -> None:
+    key = make_key(writer)
+    site = create_site(app, web_root=None)
+
+    async with (
+        site.router.lifespan_context(site),
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=site), base_url=ORIGIN, follow_redirects=False
+        ) as http,
+    ):
+        answered = await http.post(
+            "/mcp", json=MCP_LIST, headers={**MCP_HEADERS, "Authorization": f"Bearer {key}"}
+        )
+
+    assert answered.status_code == 200
+
+
+async def test_the_page_does_not_answer_for_mcp_and_a_key_opens_no_api_route(
+    app: FastAPI, writer: Browser, web_root: Path
+) -> None:
+    key = make_key(writer)
+    site = create_site(app, web_root=web_root)
+
+    async with (
+        site.router.lifespan_context(site),
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=site), base_url=ORIGIN) as http,
+    ):
+        through_api = await http.get("/api/projects", headers={"Authorization": f"Bearer {key}"})
+
+    assert through_api.status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/mcp", "/api/mcp/", "/api/mcp/uploads", "/api/mcp/anything"])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+async def test_mcp_has_one_address_and_the_api_prefix_does_not_serve_it_again(
+    app: FastAPI, writer: Browser, web_root: Path, method: str, path: str
+) -> None:
+    key = make_key(writer)
+    site = create_site(app, web_root=web_root)
+
+    async with (
+        site.router.lifespan_context(site),
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=site), base_url=ORIGIN) as http,
+    ):
+        answered = await http.request(
+            method,
+            path,
+            headers={**MCP_HEADERS, "Authorization": f"Bearer {key}"},
+            content=b"{}",
+        )
+
+    assert answered.status_code == 404
+    assert answered.json() == {"detail": "Not Found"}

@@ -9,12 +9,11 @@ import zipfile
 from collections.abc import Callable
 from typing import Any
 
-import httpx
 from docx import Document
 from docx.document import Document as WordDocument
 from pypdf import PdfReader, PdfWriter
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from groundscribe.app.runtime import Runtime
 from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
@@ -148,7 +147,7 @@ def upload(
     *,
     role: str | None = None,
     content_type: str = "application/octet-stream",
-) -> httpx.Response:
+) -> ClientResponse:
     return browser.post(
         f"/projects/{project_id}/sources",
         files={"file": (name, data, content_type)},
@@ -175,7 +174,7 @@ def pasted(browser: Browser, project_id: str, name: str, text: str, **body: Any)
 
 def replace(
     browser: Browser, project_id: str, source_id: str, file_name: str, data: bytes, **fields: str
-) -> httpx.Response:
+) -> ClientResponse:
     return browser.post(
         f"/projects/{project_id}/sources/{source_id}/revisions",
         files={"file": (file_name, data, "application/octet-stream")},

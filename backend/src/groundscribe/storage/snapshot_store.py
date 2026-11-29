@@ -51,6 +51,23 @@ class SnapshotStore:
         self._session.flush()
         return snapshot
 
+    def share(self, snapshot: ArtifactSnapshot) -> ArtifactSnapshot:
+        """Another snapshot of the same bytes, so that either row can go without the other.
+
+        Nothing is read or written in the blob store: both rows name one blob.
+        """
+        shared = ArtifactSnapshot(
+            id=uuid.uuid4().hex,
+            artifact_type=snapshot.artifact_type,
+            schema_version=snapshot.schema_version,
+            content_hash=snapshot.content_hash,
+            content_location=snapshot.content_location,
+            size=snapshot.size,
+        )
+        self._session.add(shared)
+        self._session.flush()
+        return shared
+
     def read(self, snapshot: ArtifactSnapshot) -> bytes:
         """Return the stored bytes for ``snapshot``."""
         return self._blobs.get(snapshot.content_hash)

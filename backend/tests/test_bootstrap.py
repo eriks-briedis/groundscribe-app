@@ -228,6 +228,72 @@ def test_the_served_app_is_closed_to_a_signed_out_client(
     assert "Secure" in status.headers["set-cookie"]
 
 
+MCP_REQUEST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+MCP_ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+def _sign_in_and_make_a_key(client: TestClient, prefix: str = "") -> str:
+    """The first administrator, set up as the web app does it, and a key that person made."""
+    client.get(f"{prefix}/auth/status")
+    csrf = {"X-CSRF-Token": client.cookies["groundscribe_csrf"]}
+    made = client.post(
+        f"{prefix}/setup/admin",
+        json={"display_name": "Admin", "login": "admin", "password": "admin correct horse"},
+        headers=csrf,
+    )
+    assert made.status_code == 201, made.text
+    key = client.post(f"{prefix}/settings/access-keys", json={"name": "laptop"}, headers=csrf)
+    assert key.status_code == 201, key.text
+    return str(key.json()["key"])
+
+
+def test_the_served_app_opens_mcp_to_a_key_and_to_nothing_else(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asgi, "load_env_file", lambda: {})
+    monkeypatch.setattr(asgi, "configure_logging", lambda: None)
+    Base.metadata.create_all(bootstrap.build_runtime().engine)
+
+    with TestClient(asgi.served_app()) as client:
+        key = _sign_in_and_make_a_key(client)
+        by_cookie = client.post("/mcp", json=MCP_REQUEST, headers=MCP_ACCEPT)
+        client.cookies.clear()
+        anonymous = client.post("/mcp", json=MCP_REQUEST, headers=MCP_ACCEPT)
+        upload = client.post("/mcp/uploads", files={"file": ("a.md", b"text")})
+        by_key = client.post(
+            "/mcp", json=MCP_REQUEST, headers={**MCP_ACCEPT, "Authorization": f"Bearer {key}"}
+        )
+
+    assert by_cookie.status_code == anonymous.status_code == upload.status_code == 401
+    assert by_key.status_code == 200
+    assert by_key.json()["result"]["tools"][0]["name"] == "list_projects"
+
+
+def test_the_served_site_opens_mcp_at_its_root_to_a_key_and_to_nothing_else(
+    installation: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(asgi, "load_env_file", lambda: {})
+    monkeypatch.setattr(asgi, "configure_logging", lambda: None)
+    (installation / "index.html").write_text("<!doctype html>the page", encoding="utf-8")
+    monkeypatch.setenv(WEB_ROOT_ENV, str(installation))
+    Base.metadata.create_all(bootstrap.build_runtime().engine)
+
+    with TestClient(asgi.served_site(with_worker=False)) as client:
+        key = _sign_in_and_make_a_key(client, "/api")
+        client.cookies.clear()
+        anonymous = client.post("/mcp", json=MCP_REQUEST, headers=MCP_ACCEPT)
+        by_key = client.post(
+            "/mcp",
+            json=MCP_REQUEST,
+            headers={**MCP_ACCEPT, "Authorization": f"Bearer {key}"},
+            follow_redirects=False,
+        )
+
+    assert anonymous.status_code == 401
+    assert by_key.status_code == 200
+    assert by_key.json()["result"]["tools"][0]["name"] == "list_projects"
+
+
 def test_the_runtime_takes_its_account_lifetimes_from_the_environment(
     installation: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

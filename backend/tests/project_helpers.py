@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
-
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from groundscribe.document import Document
 
 
@@ -24,7 +22,7 @@ def open_document(browser: Browser, project_id: str) -> dict[str, Any]:
 
 def save(
     browser: Browser, project_id: str, document: Document, base_etag: str, **flags: bool
-) -> httpx.Response:
+) -> ClientResponse:
     return browser.put(
         f"/projects/{project_id}/document",
         json={"document": document, "base_etag": base_etag, **flags},

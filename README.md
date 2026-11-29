@@ -48,6 +48,10 @@ not a guarantee that it is true.
   the revision entirely or not at all; the earlier text stays in Versions.
 - **Export.** Markdown, to download or copy, optionally with a footnote naming
   the source of each evidence-linked claim.
+- **Sources from your coding assistant.** An access key lets an assistant that
+  speaks MCP add a pack of sources to a project, after showing you a preview of
+  what is new and what changed. It sends originals, never calls a model and never
+  touches the article. See [docs/mcp.md](docs/mcp.md).
 - **Your own infrastructure.** One process serves the web app, the API and the
   background jobs. SQLite by default, PostgreSQL if you prefer. Docker Compose
   is included.

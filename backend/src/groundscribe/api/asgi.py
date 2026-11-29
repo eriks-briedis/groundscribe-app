@@ -20,6 +20,7 @@ from groundscribe.api.access import require_session
 from groundscribe.api.access_log import hide_setup_tokens
 from groundscribe.api.app import create_app
 from groundscribe.api.http import HttpSettings
+from groundscribe.api.key_access import require_access_key
 from groundscribe.api.site import create_site
 from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, build_runtime
 from groundscribe.config import load_env_file
@@ -33,13 +34,17 @@ SERVE_WORKER_ID = "serve"
 
 
 def served_app() -> FastAPI:
-    """The local installation: its ``.env`` loaded, its logs structured, its routes closed."""
+    """The local installation: its ``.env`` loaded, its logs structured, its routes closed.
+
+    Closed to a session on every route, and to an access key on ``/mcp``.
+    """
     load_env_file()
     configure_logging()
     hide_setup_tokens()
     return create_app(
         runtime_factory=build_runtime,
         access_check=require_session,
+        key_check=require_access_key,
         http_settings=HttpSettings.from_env(),
     )
 

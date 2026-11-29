@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from checking_helpers import EVAL_NOTES, events_of, serve
 from groundscribe.app.runtime import Runtime
 from groundscribe.drafting.brief import DRAFT_ARTICLE
@@ -31,7 +30,7 @@ ARTICLE = (
 )
 
 
-def ask(browser: Browser, project_id: str, **body: Any) -> httpx.Response:
+def ask(browser: Browser, project_id: str, **body: Any) -> ClientResponse:
     return browser.post(f"/projects/{project_id}/draft", json=body)
 
 

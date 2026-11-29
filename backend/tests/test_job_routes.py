@@ -5,10 +5,9 @@ from __future__ import annotations
 import threading
 import time
 
-import httpx
 import pytest
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from groundscribe.api.routes import jobs as job_routes
 from groundscribe.app.runtime import Runtime
 from groundscribe.jobs.queue import JobQueue
@@ -107,7 +106,7 @@ def test_an_open_stream_ends_when_its_session_is_revoked(
     writer_id = _writer_id(writer)
     with runtime.transaction() as session:
         job_id = JobQueue(session).enqueue(kind="check_claims", user_id=writer_id).id
-    received: list[httpx.Response] = []
+    received: list[ClientResponse] = []
     stream = threading.Thread(
         target=lambda: received.append(writer.get(f"/jobs/{job_id}/events")), daemon=True
     )

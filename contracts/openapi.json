@@ -1,6 +1,65 @@
 {
   "components": {
     "schemas": {
+      "AccessKeyList": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/AccessKeyOut"
+            },
+            "title": "Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "title": "AccessKeyList",
+        "type": "object"
+      },
+      "AccessKeyOut": {
+        "description": "A key as a list shows it: enough to tell it from the others.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AccessKeyOut",
+        "type": "object"
+      },
       "AccountStatus": {
         "description": "Whether an account can sign in, derived from its row rather than stored.",
         "enum": [
@@ -350,6 +409,20 @@
           "file"
         ],
         "title": "Body_replace_source",
+        "type": "object"
+      },
+      "Body_upload_import_file": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_import_file",
         "type": "object"
       },
       "Body_upload_source": {
@@ -1202,6 +1275,20 @@
         "title": "ConnectionTestRequest",
         "type": "object"
       },
+      "CreateAccessKeyRequest": {
+        "properties": {
+          "name": {
+            "maxLength": 1024,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateAccessKeyRequest",
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "properties": {
           "document": {
@@ -1254,6 +1341,53 @@
           "role"
         ],
         "title": "CreateUserRequest",
+        "type": "object"
+      },
+      "CreatedAccessKey": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix",
+          "created_at",
+          "last_used_at",
+          "key"
+        ],
+        "title": "CreatedAccessKey",
         "type": "object"
       },
       "CurrentConnection": {
@@ -3654,6 +3788,17 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
           "revision": {
             "$ref": "#/components/schemas/SourceRevisionOut"
           },
@@ -3676,6 +3821,7 @@
         "required": [
           "id",
           "name",
+          "origin",
           "media_type",
           "role",
           "created_at",
@@ -3706,6 +3852,17 @@
             "title": "Name",
             "type": "string"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
           "revision": {
             "$ref": "#/components/schemas/SourceRevisionOut"
           },
@@ -3721,6 +3878,7 @@
         "required": [
           "id",
           "name",
+          "origin",
           "media_type",
           "role",
           "created_at",
@@ -3754,6 +3912,10 @@
           "char_count": {
             "title": "Char Count",
             "type": "integer"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -3790,6 +3952,40 @@
             "title": "Ordinal",
             "type": "integer"
           },
+          "origin_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Author"
+          },
+          "origin_recorded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Recorded At"
+          },
+          "origin_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Revision"
+          },
           "segment_count": {
             "title": "Segment Count",
             "type": "integer"
@@ -3821,9 +4017,13 @@
           "segment_count",
           "char_count",
           "size_bytes",
+          "content_hash",
           "created_at",
           "extracted_at",
-          "job_id"
+          "job_id",
+          "origin_revision",
+          "origin_author",
+          "origin_recorded_at"
         ],
         "title": "SourceRevisionOut",
         "type": "object"
@@ -3974,6 +4174,41 @@
           }
         },
         "title": "UpdateSourceRequest",
+        "type": "object"
+      },
+      "UploadedFile": {
+        "description": "What the upload endpoint answers: the id to name the file by in a preview.",
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "upload_id": {
+            "title": "Upload Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload_id",
+          "file_name",
+          "size_bytes",
+          "content_hash",
+          "expires_at"
+        ],
+        "title": "UploadedFile",
         "type": "object"
       },
       "UserOut": {
@@ -4851,6 +5086,68 @@
         "summary": "Stream Job Events",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/mcp/uploads": {
+      "post": {
+        "description": "Keep a file for 24 hours, to be named by its ``upload_id`` in a preview.\n\n``multipart/form-data`` with the part ``file``, up to 25 MB, in a format the\napplication reads. Authenticated by an access key, sent as a bearer token.",
+        "operationId": "upload_import_file",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_import_file"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Upload Import File",
+        "tags": [
+          "mcp"
         ]
       }
     },
@@ -8284,6 +8581,174 @@
         "summary": "Get Source Text",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/settings/access-keys": {
+      "get": {
+        "description": "The user's access keys, oldest first. None of them shows more than its first characters.",
+        "operationId": "list_access_keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessKeyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Access Keys",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "description": "Make a key for a program to use on ``/mcp``, at most ten a user.\n\nThe answer holds the key. It is the only time it is shown: the server keeps\na hash of it, so a key that is lost is revoked and made again.",
+        "operationId": "create_access_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccessKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAccessKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Create Access Key",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/access-keys/{key_id}": {
+      "delete": {
+        "description": "Revoke the key: it stops working at once. Another user's key is not found.",
+        "operationId": "revoke_access_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Revoke Access Key",
+        "tags": [
+          "settings"
         ]
       }
     },

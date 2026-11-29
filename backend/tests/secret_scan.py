@@ -22,11 +22,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
-import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
-from groundscribe.accounts.models import SetupToken, User, UserSession
+from account_helpers import Browser, ClientResponse
+from groundscribe.accounts.models import AccessKey, SetupToken, User, UserSession
 from groundscribe.api.csrf import CSRF_COOKIE
 from groundscribe.api.session_cookie import SESSION_COOKIE
 from groundscribe.app.runtime import Runtime
@@ -47,12 +46,13 @@ DATABASE_PASSWORD = "sentinel-database-password-Gw6zUe1F"
 FRAGMENT = 8
 
 #: The places a secret may be, as patterns for the name of the place.
-IN_THE_DATABASE_AS_A_HASH = (r"db:(users|sessions|setup_tokens)$",)
+IN_THE_DATABASE_AS_A_HASH = (r"db:(users|sessions|setup_tokens|access_keys)$",)
 WHERE_A_LINK_IS_ISSUED = (
     r"http body: POST /admin/users #\d+$",
     r"http body: POST /admin/users/\w+/reset #\d+$",
     r"cli: users reset \w+$",
 )
+WHERE_AN_ACCESS_KEY_IS_MADE = (r"http body: POST /settings/access-keys #\d+$",)
 
 
 @dataclass(frozen=True)
@@ -117,7 +117,7 @@ def find_leaks(secrets: Iterable[Secret], sinks: Mapping[str, str]) -> list[Leak
 _SET_COOKIE = re.compile(rf"^({re.escape(SESSION_COOKIE)}|{re.escape(CSRF_COOKIE)})=[^;]*")
 
 
-def _headers_of(response: httpx.Response) -> str:
+def _headers_of(response: ClientResponse) -> str:
     """The response's headers, without the two cookies that are meant to carry a token."""
     lines = []
     for name, value in response.headers.multi_items():
@@ -127,7 +127,7 @@ def _headers_of(response: httpx.Response) -> str:
     return "\n".join(lines)
 
 
-def _cookie_values(response: httpx.Response) -> list[tuple[str, str | None]]:
+def _cookie_values(response: ClientResponse) -> list[tuple[str, str | None]]:
     """The name and value of each cookie the response sets."""
     return [
         (header.partition("=")[0], header.partition("=")[2].partition(";")[0])
@@ -135,7 +135,7 @@ def _cookie_values(response: httpx.Response) -> list[tuple[str, str | None]]:
     ]
 
 
-def _link_token_of(response: httpx.Response) -> str | None:
+def _link_token_of(response: ClientResponse) -> str | None:
     """The one-time link token a response issued, if it issued one."""
     if not response.content or not response.headers.get("content-type", "").startswith(
         "application/json"
@@ -144,6 +144,15 @@ def _link_token_of(response: httpx.Response) -> str | None:
     body = response.json()
     token = body.get("setup_token") if isinstance(body, dict) else None
     return token if isinstance(token, str) else None
+
+
+def _access_key_of(response: ClientResponse) -> str | None:
+    """The access key a response made, if it made one."""
+    request = response.request
+    if (request.method, request.url.path) != ("POST", "/settings/access-keys"):
+        return None
+    key = response.json().get("key") if response.status_code == 201 else None
+    return key if isinstance(key, str) else None
 
 
 @dataclass
@@ -202,6 +211,9 @@ class Evidence:
                 token = _link_token_of(response)
                 if token is not None:
                     secrets.append(Secret("link token", token, WHERE_A_LINK_IS_ISSUED))
+                key = _access_key_of(response)
+                if key is not None:
+                    secrets.append(Secret("access key", key, WHERE_AN_ACCESS_KEY_IS_MADE))
             secrets += [
                 Secret(cookies[name], value) for name, value in held if name in cookies and value
             ]
@@ -210,6 +222,7 @@ class Evidence:
                 *(value for value in session.scalars(select(User.password_hash)) if value),
                 *session.scalars(select(UserSession.token_hash)),
                 *session.scalars(select(SetupToken.token_hash)),
+                *session.scalars(select(AccessKey.token_hash)),
             ]
         secrets += [Secret("stored hash", value, IN_THE_DATABASE_AS_A_HASH) for value in hashes]
         secrets += [

@@ -25,6 +25,9 @@ dependencies = [
     "python-docx>=1.2.0",
     # What FastAPI needs to accept an uploaded file.
     "python-multipart>=0.0.34",
+    # The protocol the MCP endpoint speaks. Its server API changed between major
+    # versions, so the range is closed.
+    "mcp>=2.3,<3",
 ]
 
 [project.optional-dependencies]
@@ -46,6 +49,9 @@ dev = [
     "watchfiles>=0.21",
     # For running the suite against PostgreSQL (GROUNDSCRIBE_TEST_DATABASE_URL).
     "psycopg[binary]>=3.2",
+    # What Starlette's test client uses where it is installed, and so the type of every response
+    # the tests get from it (the MCP SDK brings it in too, but a test must not rely on that).
+    "httpx2>=2.16.2",
 ]
 
 [project.scripts]

@@ -19,9 +19,12 @@ class Source(Base):
     """One file or pasted text in a project.
 
     ``name`` is what the writer sees: the file's name, or the title of pasted
-    text. ``media_type`` and ``current_revision_id`` follow the latest
-    revision; the revision is nullable only because the two tables point at
-    each other.
+    text. ``origin`` is where the original lives, as whoever brought it said:
+    a path in a repository, an address, a record reference. It is also what
+    recognises the same source on a later import, and it is only ever shown:
+    nothing opens it. ``media_type`` and ``current_revision_id`` follow the
+    latest revision; the revision is nullable only because the two tables
+    point at each other.
 
     A source is reached only through its project, which is how it is owned.
     """
@@ -35,6 +38,7 @@ class Source(Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
+    origin: Mapped[str | None] = mapped_column(String, nullable=True)
     media_type: Mapped[str] = mapped_column(String, nullable=False)
     role: Mapped[SourceRole] = mapped_column(enum_column(SourceRole), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
@@ -60,6 +64,10 @@ class SourceRevision(Base):
 
     ``job_id`` is the extraction job while the revision is ``processing``. It
     names no foreign key: a job is a log that outlives nothing here.
+
+    ``origin_revision`` (a commit, a version label), ``origin_author`` and
+    ``origin_recorded_at`` say which version of the original this revision is,
+    as whoever brought it said, and are null for a file added in the web app.
     """
 
     __tablename__ = "source_revisions"
@@ -94,6 +102,9 @@ class SourceRevision(Base):
     segment_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     job_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    origin_revision: Mapped[str | None] = mapped_column(String, nullable=True)
+    origin_author: Mapped[str | None] = mapped_column(String, nullable=True)
+    origin_recorded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     extracted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 

@@ -21,7 +21,8 @@ _NOT_TEXT = frozenset({"Cc", "Zl", "Zp"})
 _MAX_EXTENSION = 16
 
 
-def _without_control(name: str) -> str:
+def without_control(name: str) -> str:
+    """``name`` without control codes and line separators."""
     return "".join(char for char in name if unicodedata.category(char) not in _NOT_TEXT)
 
 
@@ -30,7 +31,7 @@ def file_name(raw: str) -> str:
 
     A long name keeps its extension, which is what decides how the file is read.
     """
-    last = _without_control(raw).replace("\\", "/").rpartition("/")[2].strip()
+    last = without_control(raw).replace("\\", "/").rpartition("/")[2].strip()
     if len(last) > MAX_NAME_LENGTH:
         extension = PurePosixPath(last).suffix
         if len(extension) > _MAX_EXTENSION:
@@ -41,7 +42,7 @@ def file_name(raw: str) -> str:
 
 def title(raw: str) -> str:
     """A name the person typed: trimmed, and 1 to 200 characters long."""
-    cleaned = _without_control(raw).strip()
+    cleaned = without_control(raw).strip()
     if not cleaned or len(cleaned) > MAX_NAME_LENGTH:
         raise InvalidInput(
             f"The name must be 1 to {MAX_NAME_LENGTH} characters long.", field="name"
@@ -49,4 +50,18 @@ def title(raw: str) -> str:
     return cleaned
 
 
-__all__ = ["UNTITLED", "file_name", "title"]
+def optional_text(raw: str | None, *, limit: int, field: str) -> str | None:
+    """Free text that may be left out: trimmed, without control characters, or ``None``.
+
+    For what a person or a program says about a source rather than what it is
+    called, so an empty value is no value and not a refusal. Never a path.
+    """
+    if raw is None:
+        return None
+    cleaned = without_control(raw).strip()
+    if len(cleaned) > limit:
+        raise InvalidInput(f"The {field} can be up to {limit:,} characters long.", field=field)
+    return cleaned or None
+
+
+__all__ = ["UNTITLED", "file_name", "optional_text", "title", "without_control"]

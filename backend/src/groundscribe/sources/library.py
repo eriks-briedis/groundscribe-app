@@ -30,6 +30,7 @@ from groundscribe.sources.extraction_job import EXTRACT_SOURCE
 from groundscribe.sources.formats import kind_of
 from groundscribe.sources.limits import MAX_PASTED_CHARS, MAX_SOURCES_PER_PROJECT
 from groundscribe.sources.models import Source, SourceRevision
+from groundscribe.sources.origin import Origin
 from groundscribe.sources.watching import SourceWatcher
 from groundscribe.storage.blob_store import BlobStorage, content_hash
 from groundscribe.storage.snapshot_store import SnapshotStore
@@ -61,9 +62,19 @@ class SourceLibrary:
         self._clock = clock
 
     def add(
-        self, project: Project, *, name: str, file_name: str, data: bytes, role: SourceRole
+        self,
+        project: Project,
+        *,
+        name: str,
+        file_name: str,
+        data: bytes,
+        role: SourceRole,
+        origin: Origin | None = None,
     ) -> Source:
-        """A new source whose first revision holds ``data`` and is queued to be read."""
+        """A new source whose first revision holds ``data`` and is queued to be read.
+
+        ``origin`` says where the original came from, when whoever brought it said.
+        """
         # A rule about several rows: two uploads at once must not both pass it.
         serialise(self._session, f"sources:{project.id}")
         held = self._session.execute(
@@ -76,6 +87,7 @@ class SourceLibrary:
             id=uuid.uuid4().hex,
             project_id=project.id,
             name=name,
+            origin=None if origin is None else origin.location,
             media_type=kind_of(file_name).media_type,
             role=role,
             created_at=now,
@@ -83,7 +95,7 @@ class SourceLibrary:
         )
         self._session.add(source)
         self._session.flush()
-        revision = self._add_revision(project, source, 1, file_name, data, now)
+        revision = self._add_revision(project, source, 1, file_name, data, now, origin)
         _log.info("source.added", _about(project), source_id=source.id, size=revision.size_bytes)
         return source
 
@@ -159,11 +171,20 @@ class SourceLibrary:
         source.updated_at = self._clock()
 
     def replace(
-        self, project: Project, source: Source, *, file_name: str, data: bytes, name: str | None
+        self,
+        project: Project,
+        source: Source,
+        *,
+        file_name: str,
+        data: bytes,
+        name: str | None,
+        origin: Origin | None = None,
     ) -> SourceRevision:
         """Add a revision holding ``data`` and make it the source's current one.
 
-        The earlier revisions stay, and so do their text and segments.
+        The earlier revisions stay, and so do their text and segments. ``origin``
+        says which version of the original this is; the source keeps the place it
+        was first brought from.
         """
         # Two replacements at once would both take the next number.
         lock_row(self._session, source)
@@ -172,9 +193,32 @@ class SourceLibrary:
             source.name = naming.title(name)
         source.media_type = kind_of(file_name).media_type
         ordinal = self.current(source).ordinal + 1
-        revision = self._add_revision(project, source, ordinal, file_name, data, now)
+        revision = self._add_revision(project, source, ordinal, file_name, data, now, origin)
         _log.info("source.replaced", _about(project), source_id=source.id, ordinal=ordinal)
         return revision
+
+    def record_origin(self, source: Source, origin: Origin) -> None:
+        """Keep what is newly said of where the current revision came from, adding no revision.
+
+        For bytes that are already held: the place, if the source had none, and each of the
+        revision, author and time the origin carries that differs from the revision's. Nothing
+        is read again, so no claim that rests on the source goes out of date.
+        """
+        current = self.current(source)
+        changed = False
+        if source.origin is None and origin.location is not None:
+            source.origin = origin.location
+            changed = True
+        for name, value in (
+            ("origin_revision", origin.revision),
+            ("origin_author", origin.author),
+            ("origin_recorded_at", origin.recorded_at),
+        ):
+            if value is not None and getattr(current, name) != value:
+                setattr(current, name, value)
+                changed = True
+        if changed:
+            source.updated_at = self._clock()
 
     def retry(self, project: Project, source: Source) -> SourceRevision:
         """Read the current revision again, if reading it did not work.
@@ -226,6 +270,7 @@ class SourceLibrary:
         file_name: str,
         data: bytes,
         now: datetime,
+        origin: Origin | None,
     ) -> SourceRevision:
         snapshot = self._snapshots.write(artifact_type=ArtifactType.SOURCE_ORIGINAL, content=data)
         revision = SourceRevision(
@@ -238,6 +283,9 @@ class SourceLibrary:
             content_hash=content_hash(data),
             status=RevisionStatus.PROCESSING,
             locator_kind=LocatorKind.NONE,
+            origin_revision=None if origin is None else origin.revision,
+            origin_author=None if origin is None else origin.author,
+            origin_recorded_at=None if origin is None else origin.recorded_at,
             created_at=now,
         )
         self._session.add(revision)

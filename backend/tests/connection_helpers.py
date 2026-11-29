@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.models import ModelConnection
 from groundscribe.llm.endpoint import EndpointPolicy
@@ -122,7 +122,7 @@ def probe_body(**overrides: Any) -> dict[str, Any]:
     return {key: value for key, value in form(**overrides).items() if key != "test_id"}
 
 
-def save(browser: Browser, **overrides: Any) -> httpx.Response:
+def save(browser: Browser, **overrides: Any) -> ClientResponse:
     return browser.put("/settings/model-connection", json=form(**overrides))
 
 
@@ -133,7 +133,7 @@ def saved(browser: Browser, **overrides: Any) -> dict[str, Any]:
     return dict(response.json())
 
 
-def run_test(browser: Browser, **overrides: Any) -> httpx.Response:
+def run_test(browser: Browser, **overrides: Any) -> ClientResponse:
     return browser.post("/settings/model-connection/test", json=probe_body(**overrides))
 
 

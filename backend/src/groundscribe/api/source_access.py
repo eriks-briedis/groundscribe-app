@@ -67,6 +67,7 @@ def source_out(source: Source, current: SourceRevision) -> SourceOut:
     return SourceOut(
         id=source.id,
         name=source.name,
+        origin=source.origin,
         media_type=source.media_type,
         role=source.role,
         created_at=source.created_at,

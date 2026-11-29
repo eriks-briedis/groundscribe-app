@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import DateTime, Dialect, Engine, Enum, event, text
 from sqlalchemy import create_engine as sa_create_engine
 from sqlalchemy.engine import ExceptionContext, make_url
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
@@ -316,6 +316,30 @@ def is_unique_violation(error: IntegrityError) -> bool:
     return getattr(origin, "sqlstate", None) == _UNIQUE_VIOLATION or (
         "UNIQUE constraint failed" in str(origin)
     )
+
+
+#: What a database says when it is *held*, rather than broken.
+#:
+#: Matched on the driver's own words because both supported databases report
+#: contention through the exception class they use for everything else. Treating
+#: every ``OperationalError`` as contention would tell someone whose schema is
+#: missing to try again, forever.
+CONTENTION_MARKERS: tuple[str, ...] = (
+    "database is locked",
+    "database table is locked",
+    "lock timeout",
+    "deadlock detected",
+)
+
+#: What a person or a program is told of contention. Written here rather than taken from
+#: the exception, whose message is a SQL statement and a link to driver documentation.
+BUSY_DETAIL = "The database is busy. Nothing was changed; try again in a moment."
+
+
+def is_contention(error: OperationalError) -> bool:
+    """Whether ``error`` is the database being held by somebody else, which waiting cures."""
+    origin = getattr(error, "orig", error)
+    return any(marker in str(origin).lower() for marker in CONTENTION_MARKERS)
 
 
 def session_factory(engine: Engine) -> sessionmaker[Session]:

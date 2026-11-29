@@ -13,9 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-import httpx
-
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 
 #: Routes that address one row by identifier. Asked for another user's row,
 #: each must answer 404: the same answer as for a row that does not exist.
@@ -71,6 +69,7 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("DELETE", "/projects/{project_id}/sources/{source_id}"),
     ("PATCH", "/projects/{project_id}"),
     ("DELETE", "/projects/{project_id}"),
+    ("DELETE", "/settings/access-keys/{key_id}"),
     ("DELETE", "/auth/sessions/{session_id}"),
 )
 
@@ -170,7 +169,7 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
 POSITIONS: dict[str, str] = {"ordinal": "1"}
 
 #: Routes that list the signed-in user's rows. None may mention another user's.
-LISTING_ROUTES: tuple[str, ...] = ("/auth/sessions", "/projects")
+LISTING_ROUTES: tuple[str, ...] = ("/auth/sessions", "/projects", "/settings/access-keys")
 
 #: Routes with a path parameter that are deliberately not owner-scoped, and why.
 EXEMPT_ROUTES: dict[tuple[str, str], str] = {
@@ -182,7 +181,7 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
 }
 
 
-def send(browser: Browser, method: str, template: str, ids: Mapping[str, str]) -> httpx.Response:
+def send(browser: Browser, method: str, template: str, ids: Mapping[str, str]) -> ClientResponse:
     """The request the harness makes to one route, with ``ids`` in its path."""
     route = (method, template)
     file = FILES.get(route)

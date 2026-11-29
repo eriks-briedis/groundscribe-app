@@ -19,6 +19,7 @@ import groundscribe.claims.models
 import groundscribe.comments.models
 import groundscribe.connections.models
 import groundscribe.domain.models
+import groundscribe.importing.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models

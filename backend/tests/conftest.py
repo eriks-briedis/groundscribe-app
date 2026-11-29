@@ -24,6 +24,7 @@ import groundscribe.claims.models
 import groundscribe.comments.models
 import groundscribe.connections.models
 import groundscribe.domain.models
+import groundscribe.importing.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
@@ -33,6 +34,7 @@ from checking_helpers import serve
 from connection_helpers import Clients
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
+from groundscribe.api.key_access import require_access_key
 from groundscribe.api.routes.connections import get_client_builder
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import Base, TransactionFactory, create_engine
@@ -44,6 +46,7 @@ from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
 from job_helpers import transactions
 from log_helpers import Captured
+from mcp_helpers import Agent, make_key, serving
 from secret_scan import ACCOUNT_PASSWORD, Evidence, Scene
 from streaming_helpers import StreamingClient
 
@@ -192,7 +195,11 @@ def drafter(monkeypatch: pytest.MonkeyPatch) -> StreamingClient:
 @pytest.fixture
 def app(runtime: Runtime) -> FastAPI:
     """The application as it is served: every path behind the access check."""
-    return create_app(runtime_factory=lambda: runtime, access_check=require_session)
+    return create_app(
+        runtime_factory=lambda: runtime,
+        access_check=require_session,
+        key_check=require_access_key,
+    )
 
 
 @pytest.fixture
@@ -231,6 +238,25 @@ def writer2(admin: Browser, new_browser: Callable[..., Browser]) -> Browser:
         admin, signed_in, login="writer2", display_name="Writer Two", password=WRITER_TWO_PASSWORD
     )
     return signed_in
+
+
+@pytest.fixture
+def serving_browser(new_browser: Callable[..., Browser]) -> Iterator[Browser]:
+    """A signed-out browser whose application is running its lifespan, so that ``/mcp`` answers."""
+    with serving(new_browser()) as running:
+        yield running
+
+
+@pytest.fixture
+def agent(writer: Browser, serving_browser: Browser) -> Agent:
+    """A program holding an access key of ``writer``."""
+    return Agent(serving_browser, make_key(writer))
+
+
+@pytest.fixture
+def agent2(writer2: Browser, serving_browser: Browser) -> Agent:
+    """A program holding an access key of ``writer2``, on the same server."""
+    return Agent(serving_browser, make_key(writer2))
 
 
 @pytest.fixture

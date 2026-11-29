@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import httpx2
 from argon2 import PasswordHasher
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -23,6 +24,11 @@ from groundscribe.privacy.encryption import SECRETS_KEY_NAME, KeyFileStore, Secr
 from groundscribe.projects.models import Project
 from groundscribe.prompts import PromptStore
 from groundscribe.storage.blob_store import BlobStore
+
+#: The response a ``TestClient`` gives. Starlette's client is built on ``httpx2``, which is a
+#: different library from the ``httpx`` the application's own model clients use: every helper
+#: that returns what the application answered is annotated with this one name.
+ClientResponse = httpx2.Response
 
 START = datetime(2026, 3, 4, 12, 0, 0, tzinfo=UTC)
 
@@ -125,29 +131,29 @@ class Browser:
             raise_server_exceptions=raise_server_exceptions,
         )
         #: Every response this browser has received, for tests that audit them all.
-        self.history: list[httpx.Response] = []
+        self.history: list[ClientResponse] = []
 
-    def request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+    def request(self, method: str, path: str, **kwargs: Any) -> ClientResponse:
         headers = dict(kwargs.pop("headers", None) or {})
         if method not in SAFE_METHODS and CSRF_HEADER not in headers:
             headers[CSRF_HEADER] = self.csrf_token()
-        response: httpx.Response = self.http.request(method, path, headers=headers, **kwargs)
+        response: ClientResponse = self.http.request(method, path, headers=headers, **kwargs)
         self.history.append(response)
         return response
 
-    def get(self, path: str, **kwargs: Any) -> httpx.Response:
+    def get(self, path: str, **kwargs: Any) -> ClientResponse:
         return self.request("GET", path, **kwargs)
 
-    def post(self, path: str, **kwargs: Any) -> httpx.Response:
+    def post(self, path: str, **kwargs: Any) -> ClientResponse:
         return self.request("POST", path, **kwargs)
 
-    def put(self, path: str, **kwargs: Any) -> httpx.Response:
+    def put(self, path: str, **kwargs: Any) -> ClientResponse:
         return self.request("PUT", path, **kwargs)
 
-    def patch(self, path: str, **kwargs: Any) -> httpx.Response:
+    def patch(self, path: str, **kwargs: Any) -> ClientResponse:
         return self.request("PATCH", path, **kwargs)
 
-    def delete(self, path: str, **kwargs: Any) -> httpx.Response:
+    def delete(self, path: str, **kwargs: Any) -> ClientResponse:
         return self.request("DELETE", path, **kwargs)
 
     def csrf_token(self) -> str:
@@ -173,10 +179,10 @@ class Browser:
         assert response.status_code == 201, response.text
         return dict(response.json())
 
-    def use_setup_link(self, token: str, password: str) -> httpx.Response:
+    def use_setup_link(self, token: str, password: str) -> ClientResponse:
         return self.post(f"/setup/tokens/{token}", json={"password": password})
 
-    def sign_in(self, login: str, password: str) -> httpx.Response:
+    def sign_in(self, login: str, password: str) -> ClientResponse:
         return self.post("/auth/sign-in", json={"login": login, "password": password})
 
     def user(self) -> dict[str, Any] | None:
@@ -201,7 +207,7 @@ def enrol(
     return dict(response.json())
 
 
-def set_cookies(response: httpx.Response) -> dict[str, str]:
+def set_cookies(response: httpx.Response | ClientResponse) -> dict[str, str]:
     """The response's ``Set-Cookie`` headers, lowercased, by cookie name."""
     return {
         header.partition("=")[0]: header.lower()
@@ -218,6 +224,7 @@ __all__ = [
     "WRITER_PASSWORD",
     "WRITER_TWO_PASSWORD",
     "Browser",
+    "ClientResponse",
     "SteppedClock",
     "add_project",
     "add_user",

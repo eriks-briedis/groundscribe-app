@@ -132,12 +132,22 @@ Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):
   (`account_helpers.py`) keeps its own cookies and sends the CSRF header, and
   `enrol(admin, browser)` creates an account and signs that browser in to it.
 - `writer`: a browser signed in as an ordinary user.
+- `serving_browser`, `agent`, `agent2`: the application with its lifespan
+  running (which is what runs the MCP server), and a program holding an access
+  key of `writer` or of `writer2` that calls `/mcp` and `/mcp/uploads` as a
+  protocol client does (`mcp_helpers.py`: `agent.call("preview_source_import",
+  ...)` answers the typed result and says whether it was an error). A server can
+  be run once, so a test that needs `/mcp` takes one of these, and every
+  application a test builds has a server of its own.
 - `captured`: every log record written during the test.
 
 `document_helpers.py` builds documents (`doc(heading(1, "Title"), paragraph(2,
 "Text"))`) and loads the shared fixtures in `fixtures/documents/`;
 `project_helpers.py` calls the project routes as a browser does
 (`create_project`, `open_document`, `saved`).
+
+Responses a `Browser` returns are `httpx2.Response`s: Starlette's test client
+uses `httpx2` where it is installed, and the MCP SDK brings it in.
 
 Model calls are scripted with `FakeLLMClient`, which is part of the package
 (`groundscribe.llm.fake`); `llm_helpers.py` in the tests builds the generator

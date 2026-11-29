@@ -44,11 +44,13 @@ All under `backend/src/groundscribe/`.
 | `config` | Reading a checkout's `.env` file into the environment |
 | `db` | Engine and session set-up, transaction helpers, column types, the lock for rules that span rows |
 | `domain` | The table every stored piece of content has a row in (`ArtifactSnapshot`) and its types |
-| `accounts` | Users, sessions, one-time links, sign-in throttling, the ownership rule |
+| `accounts` | Users, sessions, access keys, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
 | `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for the whole article, a block or part of one |
 | `projects` | Projects, their revisions, saving and restoring |
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search, the choice of source text a model is shown within a budget (`passages`, `selection`) |
+| `importing` | Importing a batch of sources a program sends: previewing it against the project, staging what was previewed, committing exactly that through `sources` |
+| `mcp_server` | The MCP endpoint a program uses to do that: the tools, the server and its instructions, what the tools answer |
 | `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
@@ -103,8 +105,8 @@ The test suite runs on either database
 
 Bytes are stored once under their SHA-256 hash in the blob store. Today those
 are document revisions and the files of sources (as uploaded, and as extracted
-text); the provenance recorder stores model requests and responses the same
-way. A *snapshot*
+text), what a program has staged for an import until it is committed or expires,
+and the provenance recorder stores model requests and responses the same way. A *snapshot*
 row points at a blob and records its type and size. Snapshots are write-once:
 a change is a new snapshot, which is what makes version history and restore
 cheap.
@@ -316,8 +318,8 @@ is the description for users and for anyone adding a format.
 
 | Table | Holds |
 |---|---|
-| `sources` | One per file: its project, name, media type, role (`source`, or `draft` for an existing draft that is never used as evidence), and its current revision |
-| `source_revisions` | One per version of the file: ordinal from 1, the file name it arrived with, the original's snapshot, size and SHA-256, status (`processing`, `ready`, `unreadable`, `failed`), a sentence of detail, the kind of locator, counts, and the snapshot of the extracted text |
+| `sources` | One per file: its project, name, `origin` (where the original lives, when a program said so), media type, role (`source`, or `draft` for an existing draft that is never used as evidence), and its current revision |
+| `source_revisions` | One per version of the file: ordinal from 1, the file name it arrived with, the original's snapshot, size and SHA-256, status (`processing`, `ready`, `unreadable`, `failed`), a sentence of detail, the kind of locator, counts, the snapshot of the extracted text, and `origin_revision`, `origin_author` and `origin_recorded_at` where a program said them |
 | `source_segments` | One per passage: ordinal from 0, kind, text, its hash, offsets into the revision's text, and the locator |
 
 A source belongs to its project and is reached only through it, so a project
@@ -355,7 +357,10 @@ stops as soon as it passes 25 MB. In one transaction it stores the bytes,
 records the source and a revision that is `processing`, and enqueues an
 `extract_source` job; the response names that job (`job_id`) so the web app can
 follow its events. Pasted text takes the same path, stored as a Markdown file.
-A name is only ever shown; it never builds a path.
+A name is only ever shown; it never builds a path. The same holds for `origin`:
+it is text that is kept and shown, never opened or fetched. A program adds
+sources through the same `SourceLibrary` calls, with the origin fields given
+([below](#importing-sources-from-a-program)).
 
 **The extraction job** (`sources.extraction_job`) reads the original in one
 short transaction, runs the reader in a thread, **with no transaction open**,
@@ -395,6 +400,77 @@ alike. It reads the current revision, once read, of each source whose role is
 searched. `Bm25Index` counts the words of the passages once and ranks any number
 of queries against them; a check builds one index for all its claims, and `rank`
 is the same thing for a single query.
+
+## Importing sources from a program
+
+`importing` and `mcp_server` let a program, such as a writer's coding assistant,
+add a pack of sources to a project. [mcp.md](mcp.md) describes the tools and the
+upload endpoint for users. Nothing in either calls a model, reads a source's text
+or touches the article.
+
+**Two steps.** `preview_source_import` judges each item of a batch and
+`commit_source_import` imports what was previewed. Between them the batch is
+**staged**, so that a commit imports the previewed bytes and not anything sent
+again, and so that the program does not have to resend a large batch.
+
+- **The preview** (`importing.previews`) judges each item on its own (title, text
+  or upload, a format that is read, size, origin fields) and then against the
+  project (`importing.catalogue`): its origin, or without one its title among the
+  sources that have none, finds the source it is the same as, and the SHA-256 of
+  the bytes, computed by the server, says whether it differs. Only sources that
+  are evidence are matched, never an existing draft (which still counts towards
+  the 200). An item with an origin that matches none may be the source that has
+  no origin and holds the same bytes, which a commit then records the origin on;
+  a commit also records a newer revision, author or time on the current revision
+  of an unchanged source (`SourceLibrary.record_origin`), without a new revision.
+  The outcome is `add`, `update`, `unchanged` or `rejected` with a sentence. A rejected item
+  does not fail the call. Nothing is added to the project.
+- **The commit** (`importing.commits`) takes the project's source lock, judges
+  every item again against the project as it is now, and adds or replaces through
+  `SourceLibrary` (so the 200-source limit, the `extract_source` job and the
+  claims that rest on a changed source behave as in the web app). An item the
+  library refuses is `failed` with its sentence, undone by a savepoint, and the
+  others go on. The result is stored on the batch, so committing again returns it
+  and adds nothing; the batch's bytes are released at the commit.
+- **Staging** (`importing.staging`) keeps two kinds of row, `staged_uploads` (a
+  file sent to `POST /mcp/uploads`, 24 hours) and `staged_imports` (a previewed
+  batch, one hour). Their bytes are ordinary snapshots in the content store, of
+  type `staged_import`, which is what keeps `storage prune` from collecting
+  them: a blob that a snapshot names is never unreferenced. A batch that names an
+  upload gets a snapshot row of its own over the same blob
+  (`SnapshotStore.share`), so each expires on its own. The rows are deleted when
+  their time is past, **by whoever next stages something** (nothing runs
+  periodically), and with their user or project by the cascade; deleting a
+  project also deletes the snapshots of the batches staged for it. One user may
+  have 200 MB staged, counted under a `db.serialise` lock, and 20 previews
+  waiting: staging a new one removes the oldest. Expired rows are removed by
+  statements on their ids, so two requests purging at once do not trip over each
+  other.
+
+**The endpoint.** `mcp_server.server.McpEndpoint` builds the SDK's `MCPServer`
+once for each application: stateless, plain JSON answers, no sessions. Its ASGI
+app is a *route* of the API (`POST /mcp`), not a mount, so the bare path is
+answered and not redirected to a path with a slash; `create_site` routes `/mcp`
+and `/mcp/*` to the API unchanged, which is why they are at the root of the
+server and not under `/api` (`/api/mcp` is routed to a 404, so there is one
+address). The SDK's session manager runs the tools' tasks and
+can be run once, so the application's lifespan runs it, and the site runs the
+API's lifespan, because a lifespan of an application that is mounted or routed
+to is not run by the one that does. An application built without one runs no
+tool (the call fails), and each test builds its own application. The SDK's own
+check of the `Host` and `Origin` headers, which by default accepts only
+`localhost`, is switched off, since an installation has any host name and the
+attack that check stops needs a credential the browser sends by itself (see
+[mcp.md](mcp.md#security)). The SDK configures the root logger when a server is
+built; the application guards against that, as it formats only its own records.
+
+**Who is calling.** The guard (see *The access check* below) leaves the key's
+identity on the request as `access_key`, never as `identity`; a tool reads it
+from the request the SDK hands it (`mcp_server.access.caller`) and does its
+database work in the thread pool through the runtime's transactions, as a route
+does. A tool that finds no identity refuses. An `AccountError` becomes a tool
+error with the same sentence a route would answer with, and a project that is
+not the caller's is "No project with that id. Call list_projects.".
 
 ## Claims
 
@@ -686,17 +762,18 @@ first, so keys and bearer tokens are never stored.
 
 ## Accounts and access
 
-`accounts` holds four tables and the rules around them. Details for operators
+`accounts` holds five tables and the rules around them. Details for operators
 are in [accounts.md](accounts.md).
 
 | Table | Holds |
 |---|---|
 | `users` | Sign-in name (lowercased, unique), name, argon2id password hash, role, when disabled |
 | `sessions` | SHA-256 of the session token, when opened, last used, absolute end, when revoked |
+| `access_keys` | SHA-256 of a key, its first characters, its name, when made and last used (at most once a minute); revoking deletes the row |
 | `setup_tokens` | SHA-256 of a one-time link token, its purpose, expiry, when used |
 | `sign_in_attempts` | Keyed digest of the name as typed (people type their password there), client address, outcome, time; what throttling counts |
 
-No table holds a password or a token, only hashes.
+No table holds a password, a token or a key, only hashes.
 
 **The access check.** Every request passes through one guard in `api.app`.
 Paths on a short public list (`/health`, `/auth/status`, `/auth/sign-in`,
@@ -711,6 +788,14 @@ through the `CurrentUser` and `AdminUser` dependencies.
 HEAD or OPTIONS unless it repeats the `groundscribe_csrf` cookie in an
 `X-CSRF-Token` header and, when the browser sends `Origin`, that origin is the
 application's own: scheme, host and port. This applies to public paths too.
+
+**Access keys.** Paths under `/mcp` are neither public nor checked for a session:
+the guard hands them to the key check (`api.key_access.require_access_key`),
+which reads `Authorization: Bearer`, looks the hash up (a key of a disabled
+account is refused, as a session is) and answers 401 with `WWW-Authenticate:
+Bearer` otherwise. The two checks never mix: a key is not looked at on any other
+path, and a cookie is not looked at on these. No CSRF check applies to them and
+no CSRF cookie is set, because nothing there is read from a cookie.
 
 **Flows that hash a password own their transactions.** Hashing is slow on
 purpose, so sign-in, first-run setup, link redemption and password change read
@@ -738,7 +823,7 @@ other calls every operation in the API contract without a session and expects
 
 ## What is kept secret, and how it is checked
 
-Nine things are secret. Each is kept in one form in one place, and each has a
+Ten things are secret. Each is kept in one form in one place, and each has a
 short list of places it may be seen.
 
 | Secret | Typed or made | Kept as | May appear only in | Guarded by |
@@ -747,6 +832,7 @@ short list of places it may be seen.
 | Account passwords | Setup, sign-in, link redemption, password change | argon2id hash in `users.password_hash` | Nowhere. The request that carries one is not echoed: a refused body is answered without its input | No log line, response field or exception carries one |
 | What was typed as a sign-in name | The sign-in form | A keyed digest (`SecretBox.digest`) in `sign_in_attempts.login` | Nowhere. The name is not logged either | People type their password into the name field, so the name is treated as one |
 | Session tokens | Made at sign-in | SHA-256 in `sessions.token_hash` | The `groundscribe_session` cookie of the response that opens the session | `HttpOnly`; never in a body |
+| Access keys | Made in Settings | SHA-256 in `access_keys.token_hash`; the first eight characters in `prefix` | The response to `POST /settings/access-keys`, and the `Authorization` header of the program's requests | A list shows `prefix` only; the access log records no header; no log, event, provenance record or other response has one (a test reads them all after a run that uses keys) |
 | CSRF tokens | Made on first contact | Not stored | The `groundscribe_csrf` cookie, which the page repeats in a header | Double submit only |
 | Setup and reset link tokens | Made by an administrator, or by `users reset` | SHA-256 in `setup_tokens.token_hash` | The response that issues it (`POST /admin/users`, `POST /admin/users/{id}/reset`) and the line `users reset` prints | `/setup/<token>` is replaced in the access log |
 | The server's encryption keys | Generated on first use, or supplied in the environment | `keys/*.key`, 0600 in a 0700 directory, made with those modes whatever the umask; a key from the environment is never written to disk | Its file | Not in the database, a blob, a log, a response or a traceback (`pretty_exceptions_show_locals` is off) |
@@ -783,7 +869,8 @@ characters of a key are looked for as well. A secret is allowed in its
 *homes*, which are named: a hash in its own column, a link token in the response
 that issues it, a session or CSRF token in the cookie made for it.
 
-The scenarios are in `test_secret_flows.py` (the connection form, a check, a draft
+Access keys are in the sweep: the key is a secret that may be only in the response that made it, and
+its hash only in its own column (`test_secret_access_keys.py`). The scenarios are in `test_secret_flows.py` (the connection form, a check, a draft
 that streams and one that is cancelled, comments fixed by the model, each against an
 endpoint that fails in every way, and quotes the request it refused, key included),
 `test_secret_accounts.py` (a whole account lifecycle), `test_secret_cli.py`,
@@ -824,7 +911,8 @@ no-store` and `X-Content-Type-Options: nosniff`, and answers 503 with
 `Retry-After` when the database is busy, wherever in the request that
 happens. A request body over 3 MB is refused with 413 as its bytes arrive,
 before anything parses it (`api.body_limit`). The routes that add a file or
-pasted text have limits of their own, named in `api.routes.sources.BODY_RULES`.
+pasted text have limits of their own, named in `api.routes.sources.BODY_RULES`;
+so have `POST /mcp` (16 MB) and `POST /mcp/uploads` (25 MB).
 
 The application serves no `/docs`, `/redoc` or `/openapi.json`: those pages
 describe every route and load their scripts from another site.
@@ -844,6 +932,10 @@ is a short tour of the routes.
 - **`/health`** answers at the root as well as under `/api`, for healthchecks.
 - **`/assets/...`** are the build's content-hashed files, served with
   `Cache-Control: immutable`. A missing one is 404.
+- **`/mcp` and `/mcp/...`** are routed to the API application itself, with the
+  path whole, not mounted: a mount would take the prefix off and answer the bare
+  path with a redirect. The API's guard checks the access key (see *Importing
+  sources from a program*).
 - **Any other GET** is a file of the build if one has that name, otherwise
   `index.html`, so a client-side route survives a reload. The page is served to
   anyone and is revalidated on each load; it carries a Content-Security-Policy
@@ -852,7 +944,7 @@ is a short tour of the routes.
   asks the API who is signed in, and the web app sends them to sign-in.
 
 The worker starts with the server and stops with it, in its own thread (see
-*Jobs*). On shutdown the job in hand is given a few seconds to finish; one that
+*Jobs*). The site also runs the API's own lifespan, which runs the MCP server. On shutdown the job in hand is given a few seconds to finish; one that
 needs longer is handed back to the queue and runs again on the next start.
 
 **Files that ship with the application.** The migrations (`backend/alembic`)

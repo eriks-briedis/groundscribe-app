@@ -6,10 +6,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from checking_helpers import events_of, started
 from claim_helpers import Article
 from document_helpers import doc, heading, paragraph
@@ -71,14 +70,14 @@ def put_note(
     note_id: str = NOTE_ONE,
     body: str = "Put the reranker first.",
     **extra: Any,
-) -> httpx.Response:
+) -> ClientResponse:
     return article.browser.put(
         f"/projects/{article.id}/comments/{note_id}",
         json={"body": body, "scope": "article", **extra},
     )
 
 
-def ask(article: Article, ids: Sequence[str] | None = None) -> httpx.Response:
+def ask(article: Article, ids: Sequence[str] | None = None) -> ClientResponse:
     return article.browser.post(
         f"/projects/{article.id}/revision",
         json={"comment_ids": None if ids is None else list(ids)},
@@ -91,13 +90,13 @@ def state(article: Article) -> dict[str, Any]:
     return dict(response.json())
 
 
-def decide(article: Article, job_id: str, decision: str) -> httpx.Response:
+def decide(article: Article, job_id: str, decision: str) -> ClientResponse:
     return article.browser.post(
         f"/projects/{article.id}/revision/decision", json={"job_id": job_id, "decision": decision}
     )
 
 
-def stop(article: Article) -> httpx.Response:
+def stop(article: Article) -> ClientResponse:
     return article.browser.delete(f"/projects/{article.id}/revision")
 
 

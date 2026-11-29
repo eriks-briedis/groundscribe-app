@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 
-from account_helpers import Browser
+from account_helpers import Browser, ClientResponse
 from checking_helpers import PASSED_LINE, started
 from claim_helpers import Article
 from document_helpers import block_id, comment, doc, heading, paragraph, text
@@ -53,7 +52,7 @@ def put(
     comment_id: str = FIRST,
     body: str = "Make this shorter.",
     quote: str = SENTENCE,
-) -> httpx.Response:
+) -> ClientResponse:
     return article.browser.put(
         comment_url(article, "comments", comment_id), json={"body": body, "quote": quote}
     )
@@ -65,14 +64,14 @@ def listing(article: Article) -> dict[str, Any]:
     return dict(response.json())
 
 
-def fix(article: Article, ids: Sequence[str] | None = None) -> httpx.Response:
+def fix(article: Article, ids: Sequence[str] | None = None) -> ClientResponse:
     return article.browser.post(
         comment_url(article, "comments", "fix"),
         json={"comment_ids": None if ids is None else list(ids)},
     )
 
 
-def decide(article: Article, *decisions: tuple[str, str]) -> httpx.Response:
+def decide(article: Article, *decisions: tuple[str, str]) -> ClientResponse:
     return article.browser.post(
         comment_url(article, "proposals", "decisions"),
         json={"decisions": [{"proposal_id": i, "decision": d} for i, d in decisions]},

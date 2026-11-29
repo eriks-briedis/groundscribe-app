@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from account_helpers import ADMIN_PASSWORD, Browser
 from groundscribe.api.app import create_app, is_public
 from groundscribe.api.deps import UNAUTHENTICATED
+from groundscribe.api.key_access import KEY_REQUIRED, is_key_path
 from groundscribe.api.openapi import build_schema
 from groundscribe.app.runtime import Runtime
 
@@ -50,7 +51,11 @@ def test_a_signed_out_client_gets_401_from_every_route_but_the_public_ones(
 
     refused = {operation for operation, answer in answers.items() if answer.status_code == 401}
     assert operations - refused == PUBLIC_OPERATIONS
-    assert all(answers[operation].json() == {"detail": UNAUTHENTICATED} for operation in refused)
+    assert all(
+        answers[operation].json()
+        == {"detail": KEY_REQUIRED if is_key_path(operation[1]) else UNAUTHENTICATED}
+        for operation in refused
+    )
 
 
 def test_every_claim_route_is_behind_the_access_check(app: FastAPI, browser: Browser) -> None:
@@ -131,6 +136,7 @@ def test_routes_for_a_signed_in_user_refuse_even_without_an_access_check(
         "/projects/anything/sources/anything/revisions/1/original",
         "/settings/api-types",
         "/settings/model-connection",
+        "/settings/access-keys",
     ):
         response = signed_out.get(path)
         assert (response.status_code, response.json()) == (401, {"detail": UNAUTHENTICATED})

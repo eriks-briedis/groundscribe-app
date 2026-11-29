@@ -8,7 +8,11 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from groundscribe.accounts.enums import Role
+from groundscribe.accounts.models import User
 from groundscribe.domain.enums import ArtifactType
+from groundscribe.importing.limits import UPLOAD_LIFETIME
+from groundscribe.importing.staging import Staging
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.prune import GRACE, delete_unreferenced, unreferenced_blobs
 from groundscribe.storage.snapshot_store import SnapshotStore
@@ -43,3 +47,22 @@ def test_a_blob_put_again_since_it_was_found_is_not_deleted(tmp_path: Path) -> N
 
     assert deleted == 1
     assert list(store.digests()) == [reused]
+
+
+def test_a_staged_upload_is_not_pruned_while_it_waits_and_is_when_it_has_expired(
+    db_session: Session, tmp_path: Path
+) -> None:
+    store = BlobStore(tmp_path)
+    staging = Staging(db_session, store, clock=lambda: NOW)
+    db_session.add(User(id="u1", login="u1", display_name="u1", role=Role.USER, created_at=NOW))
+    db_session.flush()
+    upload = staging.stage_upload("u1", file_name="notes.md", data=b"Waiting for a preview.")
+    digest = upload.content_hash
+    old = NOW + UPLOAD_LIFETIME + timedelta(days=1)
+    os.utime(tmp_path / digest[:2] / digest[2:], (NOW.timestamp(), NOW.timestamp()))
+
+    assert unreferenced_blobs(db_session, store, now=old) == []
+
+    Staging(db_session, store, clock=lambda: old).purge_expired()
+
+    assert unreferenced_blobs(db_session, store, now=old) == [digest]

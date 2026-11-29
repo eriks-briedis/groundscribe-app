@@ -54,6 +54,38 @@ reads an `unreadable` or `failed` revision again, and also one that still says
 A file can also be read only in part and still be `ready`: `status_detail` then
 says what was left out.
 
+## Where a source came from
+
+A source brought by a program, such as a coding assistant ([mcp.md](mcp.md)),
+says where the original lives and which version this is. That is kept and shown,
+so that a writer can find the original again and a later import can tell the
+same source from a new one:
+
+| Field | Kept on | What it is | Length |
+|---|---|---|---|
+| `origin` | the source | Where the original lives, as the importer states it: a file path relative to its repository, a URL or a record reference. It is also how the **same source is recognised** on a later import | 1,000 |
+| `origin_revision` | the revision | A commit, a record revision or a version label | 200 |
+| `origin_author` | the revision | Who wrote or said it | 200 |
+| `origin_recorded_at` | the revision | When it was written or recorded | an ISO 8601 date or time, kept in UTC |
+
+A revision also shows `content_hash`, the SHA-256 of its original, which is how
+an import tells a changed file from an unchanged one.
+
+On the Sources screen, **Read** shows them above the text of a source that has
+an origin: **From** the origin, and when they are set the revision label, the
+author and when it was recorded, for the revision that is open. The origin is
+shown as plain text, never as a link. A source added in the web app has none of
+these: they are null, and nothing is shown. Nothing here is
+ever used as a path or fetched: they are text, treated like a name, with control
+characters removed.
+
+An import of an origin that a source already has adds a new revision of that
+source when the content changed, and does nothing when it did not. The source
+keeps the name it has, and a writer's rename is not undone. Without an origin the
+title is all there is to go on, and it recognises only a source that has no origin
+either: a source that came from somewhere is never overwritten because a title
+happens to match.
+
 ## Limits
 
 | What | Limit |
@@ -80,6 +112,8 @@ says what was left out.
   therefore name the exact revision it assessed, and `changes` says which
   passages of a revision are new since the one before.
 - Deleting a source deletes its revisions and passages.
+- A program that imports sources can read the names, origins and text of a user's
+  sources with the user's access key, and no one else's ([mcp.md](mcp.md)).
 - A source's role is `source` (evidence) or `draft` (an existing draft the writer
   brought, which is never searched or used as evidence). It can be changed at
   any time.

@@ -29,6 +29,8 @@ class ArtifactType(StrEnum):
     SOURCE_ORIGINAL = "source_original"
     #: The text read out of a source file: what segment offsets point into.
     SOURCE_TEXT = "source_text"
+    #: Bytes waiting for a program's import to be committed, or to expire.
+    STAGED_IMPORT = "staged_import"
     EFFECTIVE_REQUEST = "effective_request"
     RAW_RESPONSE = "raw_response"
     PARSED_RESPONSE = "parsed_response"

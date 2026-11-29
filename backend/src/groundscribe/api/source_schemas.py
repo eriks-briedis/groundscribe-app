@@ -66,11 +66,20 @@ class SourceRevisionOut(BaseModel):
     segment_count: int
     char_count: int
     size_bytes: int
+    #: SHA-256 of the original, in lower-case hex.
+    content_hash: str
     created_at: datetime
     extracted_at: datetime | None
     #: The job reading it, while ``status`` is ``processing``; follow it at
     #: ``GET /jobs/{job_id}/events``.
     job_id: str | None
+    #: Which version of the original this is (a commit, a version label), as whoever
+    #: brought it said. Null for a file added in the web app.
+    origin_revision: str | None
+    #: Who wrote or said it, as whoever brought it said.
+    origin_author: str | None
+    #: When the original was written or recorded.
+    origin_recorded_at: datetime | None
 
 
 class SourceOut(BaseModel):
@@ -78,6 +87,9 @@ class SourceOut(BaseModel):
 
     id: str
     name: str
+    #: Where the original lives, as whoever brought it said: a path in a repository, an
+    #: address or a record reference. Null for a file added in the web app.
+    origin: str | None
     media_type: str
     role: SourceRole
     created_at: datetime

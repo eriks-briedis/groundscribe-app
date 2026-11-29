@@ -86,6 +86,31 @@ A session ends when any of these happens:
 
 A session that has ended is refused on its very next request. Nothing is cached.
 
+## Access keys
+
+A program that acts for you, such as a coding assistant that adds sources to a
+project (see [mcp.md](mcp.md)), signs in with an **access key** instead of a
+session. You make keys in Settings, under **Access keys**: a name, and a key
+that starts `gsk_` and is shown **once**. The server keeps only its hash, so a
+lost key is revoked and made again.
+
+A key is not a session, and differs from one in what it may do and how long it
+lasts:
+
+| | Session | Access key |
+|---|---|---|
+| Opens | The web app and the API | `/mcp` only |
+| Sent as | A cookie | `Authorization: Bearer gsk_…` |
+| Ends | When used up, signed out or ended by an administrator | Only when you revoke it, or when your account is disabled |
+| Password change | Every other session ends | **Nothing ends**: revoke a key yourself if the password was changed because of a leak |
+| Account disabled | Ends | Refused (and works again when the account is enabled) |
+| Reset link used | Ends | Not ended; a reset link is for a forgotten password |
+
+You can have ten keys. The list shows each key's name,
+its first characters and when it was last used (to within a minute), and
+revoking one takes effect on its very next use. An administrator sees nobody's
+keys: like everything else a user owns, they belong to their owner.
+
 ## Too many failed sign-ins
 
 After 5 failed attempts for one sign-in name within 15 minutes, sign-in for
@@ -202,9 +227,9 @@ as `GROUNDSCRIBE_SESSION_MAX_DAYS` or a database URL, must be the same too.
   [argon2-cffi](https://argon2-cffi.readthedocs.io/) library's recommended
   parameters. If those parameters are raised in a later release, a hash is
   upgraded the next time its owner signs in.
-- **Session and link tokens** are 256 random bits from the operating system.
-  The database stores only their SHA-256 hashes, so a copy of the database
-  signs nobody in.
+- **Session, link and access key tokens** are 256 random bits from the
+  operating system. The database stores only their SHA-256 hashes, so a copy of
+  the database signs nobody in.
 - **The session cookie** (`groundscribe_session`) is `HttpOnly`, so scripts on
   the page cannot read it, and `SameSite=Lax`. It is marked `Secure` whenever
   the application is reached over HTTPS.
@@ -214,6 +239,10 @@ as `GROUNDSCRIBE_SESSION_MAX_DAYS` or a database URL, must be the same too.
   the page a request came from (`Origin`), it must be the application's own
   address: the same scheme (`https`), host and port. Both checks also apply to
   sign-in and first-run setup.
+- **An access key** is read only from the `Authorization` header and opens only
+  `/mcp`. It is never in a URL, in a response other than the one that made it, in
+  a log or in the access log, which records no header. A key of a disabled
+  account is refused on its next request.
 - **Guessing** is slowed by the pauses described above, at sign-in and when
   changing a password. An unknown sign-in name takes as long to refuse as a
   wrong password.

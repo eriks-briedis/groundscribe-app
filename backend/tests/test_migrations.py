@@ -20,6 +20,7 @@ import groundscribe.comments.models
 import groundscribe.connections.models
 import groundscribe.db
 import groundscribe.domain.models
+import groundscribe.importing.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
@@ -47,6 +48,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0010_mcp_import",
         "0009_article_notes",
         "0008_comments",
         "0007_cited_quote",
@@ -138,6 +140,7 @@ def test_adding_accounts_keeps_existing_rows_and_clears_owners_that_named_nobody
 CONNECTION_TABLES = {"model_connections", "connection_tests"}
 CLAIM_TABLES = {"claims", "claim_evidence", "claim_events"}
 COMMENT_TABLES = {"comments", "edit_proposals", "edit_proposal_comments"}
+MCP_TABLES = {"access_keys", "staged_uploads", "staged_imports"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -392,7 +395,7 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
         name
         for name in Base.metadata.tables
         if not name.startswith("source")
-        and name not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES
+        and name not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES | MCP_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -522,7 +525,11 @@ def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Pat
 
     assert (
         _tables(engine)
-        == set(Base.metadata.tables) - CONNECTION_TABLES - CLAIM_TABLES - COMMENT_TABLES
+        == set(Base.metadata.tables)
+        - CONNECTION_TABLES
+        - CLAIM_TABLES
+        - COMMENT_TABLES
+        - MCP_TABLES
     )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
@@ -632,7 +639,7 @@ def test_downgrading_removes_the_claims_and_keeps_the_sources(tmp_path: Path) ->
 
     command.downgrade(cfg, "0005_model_connections")
 
-    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES - MCP_TABLES
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
     engine.dispose()
@@ -816,7 +823,7 @@ def test_downgrading_removes_the_comments_and_keeps_the_claims(tmp_path: Path) -
 
     command.downgrade(cfg, "0007_cited_quote")
 
-    assert _tables(engine) == set(Base.metadata.tables) - COMMENT_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - COMMENT_TABLES - MCP_TABLES
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-p1"]
     engine.dispose()
@@ -1002,3 +1009,204 @@ def test_the_migration_for_notes_on_the_whole_article_is_plain_sql_on_postgresql
     assert "CREATE TABLE" not in up.getvalue() + down.getvalue()
     assert "DELETE FROM comments WHERE scope = 'article';" in down.getvalue()
     assert "ALTER TABLE comments DROP COLUMN scope;" in down.getvalue()
+
+
+def test_adding_access_keys_and_origins_keeps_the_sources_of_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0009_article_notes")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, name, origin FROM sources")).all() == [
+            ("src-p1", "eval-run-notes.md", None)
+        ]
+        assert connection.execute(
+            text("SELECT origin_revision, origin_author, origin_recorded_at FROM source_revisions")
+        ).all() == [(None, None, None)]
+        assert connection.execute(text("SELECT count(*) FROM source_segments")).scalar() == 1
+        for table in MCP_TABLES:
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_keys_and_staged_batches_and_the_origins_and_keeps_the_sources(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+        connection.execute(text("UPDATE sources SET origin = 'docs/notes.md'"))
+        connection.execute(
+            text(
+                "INSERT INTO access_keys (id, user_id, name, token_hash, prefix, created_at) "
+                f"VALUES ('k1', 'writer', 'laptop', 'h', 'gsk_AbCd', {_AT})"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO artifact_snapshots (id, schema_version, artifact_type, "
+                "content_hash, content_location, size) VALUES ('staged', 1, 'staged_import', "
+                "'h', 'h', 1)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO staged_uploads (id, user_id, file_name, snapshot_id, size_bytes, "
+                f"content_hash, created_at, expires_at) VALUES ('up', 'writer', 'a.md', "
+                f"'staged', 1, 'h', {_AT}, {_AT})"
+            )
+        )
+
+    command.downgrade(cfg, "0009_article_notes")
+
+    assert _tables(engine) == set(Base.metadata.tables) - MCP_TABLES
+    sources = {column["name"] for column in inspect(engine).get_columns("sources")}
+    revisions = {column["name"] for column in inspect(engine).get_columns("source_revisions")}
+    assert "origin" not in sources
+    assert not {"origin_revision", "origin_author", "origin_recorded_at"} & revisions
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
+        # The snapshots of what was staged go with it; the source's own stay.
+        kept = connection.execute(text("SELECT id FROM artifact_snapshots")).scalars().all()
+        assert "staged" not in kept and "o-p1" in kept
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_user_takes_their_keys_and_staged_data(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        for user in ("doomed", "kept"):
+            _insert_user(connection, user)
+            connection.execute(
+                text(
+                    "INSERT INTO access_keys (id, user_id, name, token_hash, prefix, created_at) "
+                    f"VALUES ('key-{user}', '{user}', 'laptop', 'hash-{user}', 'gsk_AbCd', {_AT})"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO artifact_snapshots (id, schema_version, artifact_type, "
+                    "content_hash, content_location, size) "
+                    f"VALUES ('s-{user}', 1, 'staged_import', 'h', 'h', 1)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO staged_uploads (id, user_id, file_name, snapshot_id, size_bytes, "
+                    f"content_hash, created_at, expires_at) VALUES ('up-{user}', '{user}', "
+                    f"'a.md', 's-{user}', 1, 'h', {_AT}, {_AT})"
+                )
+            )
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM users WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM access_keys")).scalars().all() == [
+            "key-kept"
+        ]
+        assert connection.execute(text("SELECT id FROM staged_uploads")).scalars().all() == [
+            "up-kept"
+        ]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_the_batches_staged_for_it(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project in ("doomed", "kept"):
+            _insert_project_with_a_revision(connection, project)
+            connection.execute(
+                text(
+                    "INSERT INTO staged_imports (id, user_id, project_id, items, staged_bytes, "
+                    f"created_at, expires_at) VALUES ('batch-{project}', 'writer', '{project}', "
+                    f"'[]', 0, {_AT}, {_AT})"
+                )
+            )
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM staged_imports")).scalars().all() == [
+            "batch-kept"
+        ]
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_a_key_twice_and_a_key_that_belongs_to_nobody(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        connection.execute(
+            text(
+                "INSERT INTO access_keys (id, user_id, name, token_hash, prefix, created_at) "
+                f"VALUES ('k1', 'writer', 'laptop', 'same-hash', 'gsk_AbCd', {_AT})"
+            )
+        )
+
+    for key_id, owner in (("k2", "writer"), ("k3", "nobody")):
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO access_keys (id, user_id, name, token_hash, prefix, created_at) "
+                    f"VALUES ('{key_id}', '{owner}', 'other', 'same-hash', 'gsk_AbCd', {_AT})"
+                )
+            )
+    engine.dispose()
+
+
+def test_the_migration_for_access_keys_and_origins_is_plain_sql_on_postgresql() -> None:
+    """Written out for PostgreSQL without a connection: new tables and added columns, no rebuild."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    up, down = io.StringIO(), io.StringIO()
+    cfg.output_buffer = up
+    command.upgrade(cfg, "0009_article_notes:0010_mcp_import", sql=True)
+    cfg.output_buffer = down
+    command.downgrade(cfg, "0010_mcp_import:0009_article_notes", sql=True)
+
+    written = up.getvalue()
+    assert "CREATE TABLE access_keys (" in written
+    assert "CONSTRAINT uq_access_keys_token_hash UNIQUE (token_hash)" in written
+    assert "ON DELETE CASCADE" in written
+    assert "last_used_at TIMESTAMP WITH TIME ZONE" in written
+    assert "CREATE TABLE staged_uploads (" in written and "CREATE TABLE staged_imports (" in written
+    assert "items JSON NOT NULL" in written
+    assert "ALTER TABLE sources ADD COLUMN origin VARCHAR;" in written
+    assert "ALTER TABLE source_revisions ADD COLUMN origin_revision VARCHAR;" in written
+    assert "ALTER TABLE source_revisions ADD COLUMN origin_author VARCHAR;" in written
+    assert (
+        "ALTER TABLE source_revisions ADD COLUMN origin_recorded_at TIMESTAMP WITH TIME ZONE;"
+        in written
+    )
+    assert "_alembic_tmp" not in written + down.getvalue()
+    for table in ("access_keys", "staged_uploads", "staged_imports"):
+        assert f"DROP TABLE {table};" in down.getvalue()
+    assert "ALTER TABLE sources DROP COLUMN origin;" in down.getvalue()
+    assert (
+        "DELETE FROM artifact_snapshots WHERE artifact_type = 'staged_import';" in down.getvalue()
+    )

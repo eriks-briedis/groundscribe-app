@@ -69,6 +69,31 @@ class UserSession(Base):
     label: Mapped[str] = mapped_column(String, nullable=False)
 
 
+class AccessKey(Base):
+    """A key that lets a program act for one user, on the ``/mcp`` paths only.
+
+    ``token_hash`` is the SHA-256 of the whole key; the key itself is shown once,
+    when it is made. ``prefix`` is its first characters, which is what a list
+    shows so that a person can tell their keys apart. Revoking a key deletes the
+    row, so a key that is in the table works.
+    """
+
+    __tablename__ = "access_keys"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_access_keys_token_hash"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", name="fk_access_keys_user_id_users", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String, nullable=False)
+    prefix: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
 class SetupToken(Base):
     """A single-use link that lets its holder set one account's password."""
 
@@ -108,4 +133,4 @@ class SignInAttempt(Base):
     attempted_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
 
-__all__ = ["SetupToken", "SignInAttempt", "User", "UserSession"]
+__all__ = ["AccessKey", "SetupToken", "SignInAttempt", "User", "UserSession"]

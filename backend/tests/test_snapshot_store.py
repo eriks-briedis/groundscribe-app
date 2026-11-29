@@ -37,6 +37,25 @@ def test_identical_content_is_two_snapshots_over_one_blob(
     assert db_session.get(ArtifactSnapshot, first.id) is first
 
 
+def test_a_shared_snapshot_is_a_row_of_its_own_over_the_same_bytes(
+    snapshot_store: SnapshotStore, db_session: Session
+) -> None:
+    original = snapshot_store.write(artifact_type=ArtifactType.STAGED_IMPORT, content=b"kept")
+
+    shared = snapshot_store.share(original)
+    db_session.delete(original)
+    db_session.flush()
+
+    assert shared.id != original.id
+    assert (shared.content_hash, shared.content_location, shared.size) == (
+        original.content_hash,
+        original.content_location,
+        4,
+    )
+    assert shared.artifact_type is ArtifactType.STAGED_IMPORT
+    assert snapshot_store.read(shared) == b"kept"
+
+
 def test_verify_notices_a_blob_that_changed_under_its_snapshot(
     snapshot_store: SnapshotStore, tmp_path: Path
 ) -> None:

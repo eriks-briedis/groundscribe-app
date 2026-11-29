@@ -12,6 +12,8 @@ from groundscribe.accounts.context import Clock
 from groundscribe.accounts.errors import InvalidInput
 from groundscribe.accounts.models import User
 from groundscribe.domain.models import ArtifactSnapshot
+from groundscribe.importing.models import StagedImport
+from groundscribe.importing.staging import staged_snapshot_ids
 from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.projects.content import Prepared
 from groundscribe.projects.enums import RevisionKind
@@ -101,7 +103,7 @@ class ProjectLibrary:
         project.title_is_custom = True
 
     def delete(self, project: Project) -> None:
-        """Remove the project, its revisions and its sources.
+        """Remove the project, its revisions, its sources and the batches staged for it.
 
         The database removes the revisions and sources with the project (and
         their segments with them) and clears the project from jobs and
@@ -113,6 +115,7 @@ class ProjectLibrary:
                 select(Revision.snapshot_id).where(Revision.project_id == project.id)
             ),
             *snapshot_ids(self._session, Source.project_id == project.id),
+            *staged_snapshot_ids(self._session, StagedImport.project_id == project.id),
         ]
         about = _about(project)
         self._session.delete(project)

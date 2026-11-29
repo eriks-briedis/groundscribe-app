@@ -14,6 +14,12 @@ MAX_SOURCES_PER_PROJECT = 200
 
 MAX_NAME_LENGTH = 200
 
+#: Where a source came from: a path, an address or a record reference.
+MAX_ORIGIN_LENGTH = 1_000
+
+#: A revision, an author or a version label of the original.
+MAX_ORIGIN_DETAIL_LENGTH = 200
+
 #: Data rows of a table that are read.
 MAX_CSV_ROWS = 20_000
 

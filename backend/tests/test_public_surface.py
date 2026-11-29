@@ -184,7 +184,7 @@ def test_the_contract_holds_no_value_that_looks_like_a_credential_or_a_setting()
 
 def test_no_route_answers_with_a_password_a_hash_a_key_or_a_cookie() -> None:
     schema = build_schema(contract_app())
-    named = re.compile(r"hash|password|api_key|secret|cookie|csrf|token", re.IGNORECASE)
+    named = re.compile(r"hash|password|api_key|^key$|secret|cookie|csrf|token", re.IGNORECASE)
     answered = {
         (name, field)
         for name in _answered_with(schema)
@@ -192,6 +192,14 @@ def test_no_route_answers_with_a_password_a_hash_a_key_or_a_cookie() -> None:
         if named.search(field)
     }
 
-    # A key is answered as whether there is one, and a link token once, to the administrator
-    # who made it.
-    assert answered == {("ModelConnectionOut", "has_api_key"), ("IssuedSetupToken", "setup_token")}
+    # A model key is answered as whether there is one. A link token is answered once, to the
+    # administrator who made it, and an access key once, to the user who made it. A content
+    # hash names a file's bytes, which is what makes two versions of a source tell apart: it
+    # opens nothing.
+    assert answered == {
+        ("ModelConnectionOut", "has_api_key"),
+        ("IssuedSetupToken", "setup_token"),
+        ("CreatedAccessKey", "key"),
+        ("SourceRevisionOut", "content_hash"),
+        ("UploadedFile", "content_hash"),
+    }

@@ -329,6 +329,24 @@ server {
 If the site is served on a port other than 443, use `$http_host` in place of
 `$host` in both `Host` lines, so the port is passed on too.
 
+A coding assistant that adds sources over [MCP](mcp.md) calls `/mcp` and
+`/mcp/uploads` at the root of the site, with its key in an `Authorization`
+header, which the proxy must pass on. A call can be up to 16 MB and an upload up
+to 25 MB (and so can a file added in the web app), more than the
+`client_max_body_size` above, so give them a limit of their own:
+
+```nginx
+    location ~ ^/(mcp|api/projects/[^/]+/sources)(/|$) {
+        client_max_body_size 26m;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+    }
+```
+
 With a proxy that cannot set those headers, pass `Host` through unchanged and
 set `GROUNDSCRIBE_SECURE_COOKIES=1` instead. That setting says the site is
 reached over HTTPS only: cookies are marked `Secure` and a request is accepted

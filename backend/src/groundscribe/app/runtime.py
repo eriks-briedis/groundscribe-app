@@ -10,6 +10,7 @@ caller asks for one, for as long as it has something to read or write.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
@@ -65,4 +66,8 @@ class Runtime:
         return StructuredGenerator(recorder=self.recorder(redactor=redactor), prompts=self.prompts)
 
 
-__all__ = ["Runtime"]
+#: How an application gets its runtime: a real deployment hands over the process-wide
+#: one, a test the one bound to its own database.
+RuntimeFactory = Callable[[], Runtime]
+
+__all__ = ["Runtime", "RuntimeFactory"]

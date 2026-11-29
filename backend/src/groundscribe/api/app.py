@@ -8,7 +8,11 @@ everything else to the application's access check. A route added later is
 covered without anyone remembering to ask.
 
 **Requests that change something are checked for forgery.** The same guard
-applies the CSRF checks to every such request, public paths included.
+applies the CSRF checks to every such request, public paths included. The one
+exception is ``/mcp``: it is opened by an access key in a header and never by
+a cookie, so there is nothing for a forged request to ride on. The guard sends
+those paths to the key check instead of the session check, and the other way
+round, so a key never opens a route of the API and a session never opens ``/mcp``.
 
 **Failures keep the distinction the domain already draws.** Each domain
 exception is mapped to the status it earns, with its own message, so a precise
@@ -32,20 +36,24 @@ route and load their scripts from another site have no place in an installation.
 from __future__ import annotations
 
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError, OperationalError
+from starlette.routing import Route
 
 from groundscribe import __version__
 from groundscribe.accounts import errors as account_errors
 from groundscribe.api.body_limit import MAX_BODY_BYTES, BodyLimit
 from groundscribe.api.csrf import csrf_refusal, ensure_csrf_cookie
 from groundscribe.api.http import HttpSettings, route_path
+from groundscribe.api.key_access import is_key_path
 from groundscribe.api.routes import (
+    access_keys,
     admin,
     auth,
     claims,
@@ -54,6 +62,7 @@ from groundscribe.api.routes import (
     documents,
     draft,
     jobs,
+    mcp_uploads,
     projects,
     revision,
     revisions,
@@ -61,14 +70,11 @@ from groundscribe.api.routes import (
     sources,
 )
 from groundscribe.api.schemas import REFUSALS
-from groundscribe.app.runtime import Runtime
-from groundscribe.db import is_unique_violation
+from groundscribe.app.runtime import RuntimeFactory
+from groundscribe.db import BUSY_DETAIL, CONTENTION_MARKERS, is_contention, is_unique_violation
 from groundscribe.document import InvalidDocument
+from groundscribe.mcp_server import server as mcp
 from groundscribe.sources import errors as source_errors
-
-#: How the app gets its runtime: a real deployment hands over the process-wide
-#: one, a test the one bound to its own database.
-RuntimeFactory = Callable[[], Runtime]
 
 #: Decides whether a request may proceed: ``None`` to let it through, or the
 #: response that refuses it.
@@ -105,25 +111,8 @@ DOMAIN_STATUS: tuple[tuple[type[Exception], int], ...] = (
     (source_errors.TooLarge, 413),
 )
 
-#: What a database says when it is *held*, rather than broken.
-#:
-#: Matched on the driver's own words because both supported databases report
-#: contention through the exception class they use for everything else. Treating
-#: every ``OperationalError`` as contention would tell someone whose schema is
-#: missing to try again, forever.
-CONTENTION_MARKERS: tuple[str, ...] = (
-    "database is locked",
-    "database table is locked",
-    "lock timeout",
-    "deadlock detected",
-)
-
 #: How long a client is asked to wait before trying again.
 RETRY_AFTER_SECONDS = 5
-
-#: Written here rather than taken from the exception, whose message is a SQL
-#: statement and a link to driver documentation.
-BUSY_DETAIL = "The database is busy. Nothing was changed; try again in a moment."
 
 #: What a unique constraint the code did not check for first is reported as:
 #: two requests made the same thing at the same moment, and this one lost.
@@ -155,15 +144,29 @@ def create_app(
     *,
     runtime_factory: RuntimeFactory,
     access_check: AccessCheck | None = None,
+    key_check: AccessCheck | None = None,
     http_settings: HttpSettings | None = None,
 ) -> FastAPI:
     """Build the API around a way of getting a runtime.
 
-    ``access_check`` is asked about every request outside the public paths.
-    Without one the guard lets every path through, which is what a test of
-    something else wants and what a served application must not do. Routes
-    that act for a signed-in user refuse regardless.
+    ``access_check`` is asked about every request outside the public paths and
+    ``/mcp``, ``key_check`` about every request to ``/mcp``. Without one the
+    guard lets those paths through, which is what a test of something else wants
+    and what a served application must not do. Routes and tools that act for a
+    user refuse regardless.
+
+    The MCP server's tasks run in this application's lifespan, which a server
+    started on it runs and a mounting application must run (see
+    :func:`~groundscribe.api.site.create_site`); a server cannot be run twice, so
+    each application builds its own.
     """
+    endpoint = mcp.McpEndpoint(runtime_factory)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        async with endpoint.running():
+            yield
+
     app = FastAPI(
         title=TITLE,
         version=VERSION,
@@ -171,9 +174,11 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.runtime_factory = runtime_factory
     app.state.access_check = access_check
+    app.state.key_check = key_check
     app.state.http_settings = http_settings or HttpSettings()
     app.include_router(router)
     for routes in (
@@ -190,11 +195,19 @@ def create_app(
         draft.router,
         revision.router,
         connections.router,
+        access_keys.router,
+        mcp_uploads.router,
     ):
         app.include_router(routes, responses=REFUSALS)
+    # A route, not a mount: a mount answers its bare path with a redirect to the one with a slash.
+    app.router.routes.append(Route(mcp.PATH, endpoint, methods=["POST"]))
     # Added before the guard, so it runs inside it: a signed-out client is told
     # 401 whatever it sends, and a refusal for size carries the guard's headers.
-    app.add_middleware(BodyLimit, max_bytes=MAX_BODY_BYTES, rules=sources.BODY_RULES)
+    app.add_middleware(
+        BodyLimit,
+        max_bytes=MAX_BODY_BYTES,
+        rules=(*sources.BODY_RULES, *mcp_uploads.BODY_RULES, *mcp.BODY_RULES),
+    )
     app.middleware("http")(_guard)
     register_domain_errors(app, DOMAIN_STATUS)
     app.add_exception_handler(account_errors.TooManyAttempts, _paused_handler)
@@ -220,7 +233,8 @@ async def _guard(request: Request, call_next: Callable[[Request], Awaitable[Resp
     whatever else is wrong with its request.
     """
     response = await _refusal(request) or await call_next(request)
-    ensure_csrf_cookie(request, response)
+    if not is_key_path(route_path(request)):
+        ensure_csrf_cookie(request, response)
     for header, value in RESPONSE_HEADERS.items():
         response.headers.setdefault(header, value)
     return response
@@ -228,17 +242,26 @@ async def _guard(request: Request, call_next: Callable[[Request], Awaitable[Resp
 
 async def _refusal(request: Request) -> Response | None:
     """The response that turns the request away at the door, if anything does."""
-    check: AccessCheck | None = request.app.state.access_check
-    if check is not None and not is_public(route_path(request)):
-        try:
-            refusal = await check(request)
-        except OperationalError as exc:
-            # Raised here, outside the routes, it would pass every exception
-            # handler and reach the client as a bare 500.
-            return _contention_handler(request, exc)
+    path = route_path(request)
+    if is_key_path(path):
+        return await _checked(request, request.app.state.key_check)
+    if not is_public(path):
+        refusal = await _checked(request, request.app.state.access_check)
         if refusal is not None:
             return refusal
     return csrf_refusal(request)
+
+
+async def _checked(request: Request, check: AccessCheck | None) -> Response | None:
+    """What ``check`` says of the request; nothing, where there is no check."""
+    if check is None:
+        return None
+    try:
+        return await check(request)
+    except OperationalError as exc:
+        # Raised here, outside the routes, it would pass every exception
+        # handler and reach the client as a bare 500.
+        return _contention_handler(request, exc)
 
 
 def register_domain_errors(app: FastAPI, statuses: tuple[tuple[type[Exception], int], ...]) -> None:
@@ -293,8 +316,7 @@ def _contention_handler(_request: Request, exc: Exception) -> JSONResponse:
     Anything else wearing the same exception class is re-raised unchanged: a
     missing table is not a condition that clears while a person waits.
     """
-    origin = getattr(exc, "orig", exc)
-    if not any(marker in str(origin).lower() for marker in CONTENTION_MARKERS):
+    if not isinstance(exc, OperationalError) or not is_contention(exc):
         raise exc
     return JSONResponse(
         status_code=503,

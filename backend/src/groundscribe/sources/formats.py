@@ -87,6 +87,20 @@ _READERS: dict[Format, Callable[[bytes, Deadline], Extraction]] = {
 }
 
 
+#: The extensions of the files that have a reader, in a stable order.
+READABLE_EXTENSIONS: tuple[str, ...] = tuple(
+    sorted(extension for extension, kind in _KINDS.items() if kind.format in _READERS)
+)
+
+#: The formats whose bytes are text, which is what can be given as text and not as a file.
+TEXT_FORMATS = frozenset({Format.MARKDOWN, Format.PLAIN, Format.CSV, Format.TSV})
+
+#: Their extensions, in a stable order.
+TEXT_EXTENSIONS: tuple[str, ...] = tuple(
+    sorted(extension for extension, kind in _KINDS.items() if kind.format in TEXT_FORMATS)
+)
+
+
 def kind_of(file_name: str) -> FileKind:
     """What the name's extension says the file is."""
     return _KINDS.get(PurePath(file_name).suffix.lower(), FileKind(Format.OTHER, OCTET_STREAM))
@@ -117,6 +131,9 @@ def extract(file_name: str, data: bytes, *, deadline: Deadline | None = None) ->
 __all__ = [
     "EMPTY",
     "MARKDOWN_MEDIA_TYPE",
+    "READABLE_EXTENSIONS",
+    "TEXT_EXTENSIONS",
+    "TEXT_FORMATS",
     "TOO_MANY_SEGMENTS",
     "UNSUPPORTED",
     "FileKind",
