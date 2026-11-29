@@ -15,6 +15,7 @@ import { markdownToDocument, type EditorHandle } from '@/editor';
 
 import { isEmptyArticle } from '../../sources/emptyArticle';
 import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import { useCheckpoint } from '../useCheckpoint';
 import type { DocumentSaving } from '../useDocumentSaving';
 
 import { handledDraft, rememberHandledDraft } from './handledDraft';
@@ -104,23 +105,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
   const [placing, setPlacing] = useState(false);
   // A second click arrives before the first one has re-rendered the buttons as disabled.
   const placingNow = useRef(false);
-  const latest = useRef({ saving, claims });
-  useEffect(() => {
-    latest.current = { saving, claims };
-  });
-
-  /** Sends the text as it is now and leaves a kept version, waiting for the server for a few seconds at most. */
-  const checkpoint = useCallback(async () => {
-    const { saving: current } = latest.current;
-    current.saveNow();
-    await current.saveBeforeLeaving();
-  }, []);
-
-  /** A draft changes what the claims are about: with sources and a model connection, they are looked at again. */
-  const checkClaims = useCallback(async () => {
-    const { claims: current } = latest.current;
-    if (current.canCheck) await current.checkNow();
-  }, []);
+  const { checkpoint, checkClaims } = useCheckpoint(saving, claims);
 
   const place = useCallback(
     async (how: 'empty' | 'replaced' | 'added', draft: ReadyDraft) => {

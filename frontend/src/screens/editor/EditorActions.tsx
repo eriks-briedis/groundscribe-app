@@ -13,15 +13,24 @@ interface EditorActionsProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  /** Edits the model proposed that are waiting for a decision. */
+  unapplied: number;
+  /** Where the comments have no column of their own, this opens them. */
+  comments?: { count: number; onOpen: () => void };
 }
 
 /** The right-hand side of the header: where saving stands, undo and redo, and the ways on. */
-export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo }: EditorActionsProps) {
+export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied, comments }: EditorActionsProps) {
   return (
     <>
-      <SaveStatus saving={saving} />
+      <SaveStatus saving={saving} unapplied={unapplied} />
       <IconButton icon="undo" label="Undo" disabled={!canUndo} onClick={onUndo} />
       <IconButton icon="redo" label="Redo" disabled={!canRedo} onClick={onRedo} />
+      {comments ? (
+        <Button variant="quiet" onClick={comments.onOpen}>
+          {`Comments · ${comments.count}`}
+        </Button>
+      ) : null}
       {/* The rail that holds this is hidden in a narrow window; this is how sources are added there. */}
       <Button href={buildPath('/projects/:projectId/sources', { projectId })} variant="quiet" className="editor-actions__add-sources">
         Add sources

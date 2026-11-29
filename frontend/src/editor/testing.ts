@@ -9,11 +9,13 @@ import type { DocumentJSON, MarkJSON, NodeJSON } from './types';
 const noop = () => undefined;
 
 const QUIET_BEHAVIOUR: EditorBehaviour = {
-  initial: { claimStates: {}, selectedClaimId: null, comments: [] },
+  initial: { claimStates: {}, selectedClaimId: null, selectedCommentId: null, comments: [] },
   onClaimClick: noop,
   onCommentClick: noop,
   onRequestLink: noop,
   onRequestComment: noop,
+  onProposalChoice: noop,
+  onProposalsStale: noop,
 };
 
 /** jsdom has no layout; the editor only needs these calls not to fail. */

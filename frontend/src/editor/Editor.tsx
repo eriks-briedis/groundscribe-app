@@ -16,21 +16,28 @@ import {
   addComment,
   appendDocument,
   applyClaims,
+  focusAfterSelection,
   getSelection,
   removeAnnotation,
   replaceAnchor,
+  replaceBlocks,
+  replaceComment,
   scrollToAnnotation,
+  scrollToProposal,
   setDocument,
   type ApplyClaimsResult,
   type ClaimPlacement,
+  type CommentScope,
   type EditorSelection,
+  type ReplaceOptions,
   type ReplaceResult,
   type SetDocumentOptions,
 } from './commands';
 import { editorExtensions } from './extensions';
 import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
+import { presentProposals } from './plugins/proposalView';
 import { EditorToolbar } from './toolbar/EditorToolbar';
-import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment } from './types';
+import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorProposal, ProposalChoice } from './types';
 
 import './editor.css';
 
@@ -45,6 +52,8 @@ export interface EditorHandle {
   canUndo(): boolean;
   canRedo(): boolean;
   focus(): void;
+  /** Puts the caret after the selected text and focuses the editor. */
+  focusAfterSelection(): void;
   getDocument(): DocumentJSON;
   setDocument(doc: DocumentJSON, options?: SetDocumentOptions): void;
   /** Adds the document's blocks after the last one, as one undoable step. */
@@ -55,9 +64,15 @@ export interface EditorHandle {
   /** Removes an annotation from all of its text. False when it was not in the document. */
   removeAnnotation(kind: AnnotationKind, id: string): boolean;
   applyClaims(placements: readonly ClaimPlacement[]): ApplyClaimsResult;
-  replaceAnchor(anchor: Anchor, markdown: string): ReplaceResult;
+  replaceAnchor(anchor: Anchor, markdown: string, options?: ReplaceOptions): ReplaceResult;
+  /** Replaces a run of whole blocks, if they are still those of the quote. */
+  replaceBlocks(blockIds: readonly string[], quote: string, markdown: string, options?: ReplaceOptions): ReplaceResult;
+  /** Replaces what a comment's mark covers, if that is still `expected`: takes an accepted edit back. */
+  replaceComment(commentId: string, markdown: string, scope: CommentScope, expected: string): ReplaceResult;
   /** False when the annotation is not in the document. */
   scrollToAnnotation(kind: AnnotationKind, id: string): boolean;
+  /** False when the proposal is not drawn. */
+  scrollToProposal(proposalId: string): boolean;
 }
 
 export interface EditorProps {
@@ -73,6 +88,12 @@ export interface EditorProps {
   selectedClaimId?: string | null;
   /** The comments to show. A comment mark whose id is not listed is not drawn. */
   comments?: readonly EditorComment[];
+  /** The comment whose text is highlighted. */
+  selectedCommentId?: string | null;
+  /** The edits on offer, drawn in the article. A proposal that does not resolve there is reported, not drawn. */
+  proposals?: readonly EditorProposal[];
+  onProposalChoice?: (proposalId: string, choice: ProposalChoice) => void;
+  onProposalsStale?: (proposalIds: string[]) => void;
   onClaimClick?: (claimId: string) => void;
   onCommentClick?: (commentId: string) => void;
   /**
@@ -86,6 +107,7 @@ export interface EditorProps {
 
 const NO_CLAIM_STATES: Readonly<Record<string, EditorClaimState>> = {};
 const NO_COMMENTS: readonly EditorComment[] = [];
+const NO_PROPOSALS: readonly EditorProposal[] = [];
 
 function contentAttributes(ariaLabel: string, readOnly: boolean): Record<string, string> {
   return {
@@ -113,6 +135,8 @@ export function Editor(props: EditorProps) {
     claimStates = NO_CLAIM_STATES,
     selectedClaimId = null,
     comments = NO_COMMENTS,
+    selectedCommentId = null,
+    proposals = NO_PROPOSALS,
     readOnly = false,
     ariaLabel,
   } = props;
@@ -124,8 +148,8 @@ export function Editor(props: EditorProps) {
   const history = useRef<HistoryState>({ canUndo: false, canRedo: false });
 
   const presentation = useMemo<AnnotationPresentation>(
-    () => ({ claimStates, selectedClaimId, comments }),
-    [claimStates, selectedClaimId, comments],
+    () => ({ claimStates, selectedClaimId, selectedCommentId, comments }),
+    [claimStates, selectedClaimId, selectedCommentId, comments],
   );
 
   const editor = useEditor({
@@ -135,6 +159,8 @@ export function Editor(props: EditorProps) {
       onCommentClick: (commentId) => latest.current.onCommentClick?.(commentId),
       onRequestLink: () => setLinkOpen(true),
       onRequestComment: commentable ? () => latest.current.onRequestComment?.() : undefined,
+      onProposalChoice: (proposalId, choice) => latest.current.onProposalChoice?.(proposalId, choice),
+      onProposalsStale: (proposalIds) => latest.current.onProposalsStale?.(proposalIds),
     }),
     content,
     editable: !readOnly,
@@ -158,6 +184,10 @@ export function Editor(props: EditorProps) {
     editor.view.dispatch(presentAnnotations(editor.state, presentation));
   }, [editor, presentation]);
 
+  useEffect(() => {
+    editor.view.dispatch(presentProposals(editor.state.tr, proposals));
+  }, [editor, proposals]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -166,6 +196,7 @@ export function Editor(props: EditorProps) {
       canUndo: () => editor.can().undo(),
       canRedo: () => editor.can().redo(),
       focus: () => editor.commands.focus(),
+      focusAfterSelection: () => focusAfterSelection(editor),
       getDocument: () => editor.getJSON() as DocumentJSON,
       setDocument: (doc, options) => setDocument(editor, doc, options),
       appendDocument: (doc) => appendDocument(editor, doc),
@@ -173,8 +204,11 @@ export function Editor(props: EditorProps) {
       addComment: (commentId) => addComment(editor, commentId),
       removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
       applyClaims: (placements) => applyClaims(editor, placements),
-      replaceAnchor: (anchor, markdown) => replaceAnchor(editor, anchor, markdown),
+      replaceAnchor: (anchor, markdown, options) => replaceAnchor(editor, anchor, markdown, options),
+      replaceBlocks: (blockIds, quote, markdown, options) => replaceBlocks(editor, blockIds, quote, markdown, options),
+      replaceComment: (commentId, markdown, scope, expected) => replaceComment(editor, commentId, markdown, scope, expected),
       scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
+      scrollToProposal: (proposalId) => scrollToProposal(editor, proposalId),
     }),
     [editor],
   );

@@ -16,7 +16,13 @@ function saveStatusText(status: Status, revision: number): string {
   return status === 'saved' ? `Saved, revision ${revision}` : TEXT[status];
 }
 
-export function SaveStatus({ saving }: { saving: DocumentSaving }) {
+interface SaveStatusProps {
+  saving: DocumentSaving;
+  /** Edits the model proposed that are waiting for a decision. */
+  unapplied?: number;
+}
+
+export function SaveStatus({ saving, unapplied = 0 }: SaveStatusProps) {
   // While the text is being saved or is saved, the browser's copy no longer matters.
   const unprotected = saving.backupFailed && saving.status !== 'saved' && saving.status !== 'saving';
   return (
@@ -24,6 +30,7 @@ export function SaveStatus({ saving }: { saving: DocumentSaving }) {
       <span className="save-state">
         <span className="save-status" aria-live="polite">
           {saveStatusText(saving.status, saving.revision)}
+          {unapplied > 0 ? ` · ${unapplied} ${unapplied === 1 ? 'proposal' : 'proposals'} not yet applied` : ''}
         </span>
         {unprotected ? (
           <span className="save-warning" role="alert">

@@ -135,6 +135,7 @@ export function claimsState(claims: Claim[] = [], overrides: Partial<ProjectClai
     claimStates: {},
     check: { running: false, progress: null, last: null, error: null, waitUntil: null },
     connection: 'present',
+    markConnectionMissing: vi.fn(),
     draftSources: new Set(),
     hasReadySource: true,
     canCheck: true,

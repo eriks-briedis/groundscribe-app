@@ -27,6 +27,12 @@ export type AnchorResolution =
   | { status: 'resolved'; from: number; to: number; relocated: boolean }
   | { status: 'stale'; reason: StaleReason };
 
+/** A run of whole blocks: `from` is before the first, `to` after the last. */
+export type BlocksResolution = { status: 'resolved'; from: number; to: number } | { status: 'stale'; reason: StaleReason };
+
+/** What separates the plain texts of consecutive blocks in a quote. */
+export const BLOCK_SEPARATOR = '\n\n';
+
 export interface ExtractedAnnotation {
   id: string;
   kind: AnnotationKind;
@@ -102,6 +108,30 @@ export function resolveAnchor(doc: ProseMirrorNode, anchor: Anchor): AnchorResol
   const moved = anchor.quote === '' ? null : occursOnce(text, anchor.quote);
   if (moved === null) return { status: 'stale', reason: 'text-changed' };
   return { status: 'resolved', from: contentStart + moved, to: contentStart + moved + anchor.quote.length, relocated: true };
+}
+
+/**
+ * Where a run of whole blocks is now. It resolves when the blocks still
+ * exist, follow each other as siblings in this order, and their plain texts
+ * joined with a blank line are the quote.
+ */
+export function resolveBlocks(doc: ProseMirrorNode, blockIds: readonly string[], quote: string): BlocksResolution {
+  const blocks = textBlocks(doc);
+  const first = blocks.findIndex(({ block }) => block.attrs.id === blockIds[0]);
+  if (blockIds.length === 0 || first < 0) return { status: 'stale', reason: 'block-missing' };
+
+  const run = blocks.slice(first, first + blockIds.length);
+  if (run.length !== blockIds.length || run.some(({ block }, index) => block.attrs.id !== blockIds[index])) {
+    return { status: 'stale', reason: 'block-missing' };
+  }
+  const adjacent = run.every(({ block, contentStart }, index) => {
+    const next = run[index + 1];
+    return next === undefined || contentStart - 1 + block.nodeSize === next.contentStart - 1;
+  });
+  const text = run.map(({ block }) => blockText(block)).join(BLOCK_SEPARATOR);
+  const [head, tail] = [run[0], run[run.length - 1]];
+  if (!adjacent || text !== quote || !head || !tail) return { status: 'stale', reason: 'text-changed' };
+  return { status: 'resolved', from: head.contentStart - 1, to: tail.contentStart - 1 + tail.block.nodeSize };
 }
 
 const ANNOTATION_ATTRIBUTES: Record<string, { kind: AnnotationKind; attribute: string }> = {

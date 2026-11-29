@@ -52,7 +52,7 @@ describe('opening an article', () => {
     await waitFor(() => expect(document.title).toBe('Chunk overlap, a first look · GroundScribe'));
   });
 
-  it('shows only what exists: the rails of an article with no claims and no sources, and no evidence panel', async () => {
+  it('shows only what exists: the rails of an article with no claims and no sources, and no evidence', async () => {
     articleBackend(undefined, { '/projects/p-1/claims': claimList([]) });
     await openEditor();
 
@@ -64,7 +64,8 @@ describe('opening an article', () => {
     expect(within(rail).getByText('No sources yet. Add a source to check claims.')).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'Check now' })).toBeDisabled();
     expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Evidence', 'Comments · 0']);
+    expect(screen.getByText('Select a claim in the article or in the list to see its evidence.')).toBeInTheDocument();
   });
 
   it('remembers which project was opened last', async () => {

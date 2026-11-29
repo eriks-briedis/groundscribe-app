@@ -7,13 +7,16 @@
  * alone there.
  */
 import type { Editor } from '@tiptap/core';
-import { Slice, type Mark, type Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { EditorState, Selection } from '@tiptap/pm/state';
+import { closeHistory } from '@tiptap/pm/history';
+import { Fragment, Slice, type Mark, type Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 
-import { anchorFromRange, resolveAnchor, type Anchor, type StaleReason } from './anchors';
+import { anchorFromRange, blockText, BLOCK_SEPARATOR, resolveAnchor, resolveBlocks, type Anchor, type StaleReason } from './anchors';
 import { ensureBlockIds } from './blockIds';
 import { markdownToDocument } from './markdown';
 import { currentPresentation, presentAnnotations } from './plugins/annotationView';
+import { currentProposals, presentProposals, PROPOSAL_DOM_ATTRIBUTE } from './plugins/proposalView';
 import { ANNOTATION_DOM_ATTRIBUTE, ANNOTATION_ID_ATTRIBUTE } from './schema/annotations';
 import { documentFromJSON } from './schema/schema';
 import type { AnnotationKind, DocumentJSON } from './types';
@@ -37,6 +40,20 @@ export interface ApplyClaimsResult {
 }
 
 export type ReplaceResult = { status: 'replaced' } | { status: 'stale'; reason: StaleReason };
+
+export interface ReplaceOptions {
+  /** Comments the edit answers. Their marks stay on the new text, even where they covered only part of what was replaced. */
+  keepComments?: readonly string[];
+}
+
+/** What a comment's mark stands for: text inside one block, or whole blocks (with the ids they had before). */
+export type CommentScope = { kind: 'range' } | { kind: 'blocks'; blockIds: readonly string[] };
+
+/** A stretch of the document, in positions. */
+export interface TextSpan {
+  from: number;
+  to: number;
+}
 
 export interface SetDocumentOptions {
   /**
@@ -71,11 +88,13 @@ export function setDocument(editor: Editor, json: DocumentJSON, { history = 'res
     return;
   }
   const presentation = currentPresentation(state);
+  const proposals = currentProposals(state);
   // A fresh state is the only way to drop the undo history along with the old content.
   view.updateState(EditorState.create({ doc, plugins: state.plugins }));
   // An ordinary transaction, so everything that listens for changes sees the new state.
-  // A fresh state also starts every plugin over, so what the annotations are drawn with is handed on.
+  // A fresh state also starts every plugin over, so what the annotations and proposals are drawn with is handed on.
   const transaction = presentation ? presentAnnotations(view.state, presentation) : view.state.tr.setMeta('addToHistory', false);
+  if (proposals) presentProposals(transaction, proposals);
   view.dispatch(transaction.setSelection(Selection.atStart(doc)));
 }
 
@@ -159,23 +178,28 @@ function openDepth(block: ProseMirrorNode | null): number {
   return block?.type.name === 'paragraph' ? 1 : 0;
 }
 
-/**
- * Replaces the anchored range with content read from Markdown, as one undo
- * step. Annotations on text outside the range are not touched; claims inside
- * it go with the text they described.
- */
-export function replaceAnchor(editor: Editor, anchor: Anchor, markdown: string): ReplaceResult {
-  const { state, view } = editor;
-  const resolution = resolveAnchor(state.doc, anchor);
-  if (resolution.status === 'stale') return resolution;
+/** One undo step of its own: not joined to the typing before it, nor to what is typed after. */
+function dispatchAsStep(view: EditorView, transaction: Transaction): void {
+  view.dispatch(closeHistory(transaction));
+  view.dispatch(closeHistory(view.state.tr));
+}
 
-  const { from, to } = resolution;
+/** The comments to leave on new text: those that covered all of what it replaces, and those the edit answers. */
+function carriedComments(editor: Editor, from: number, to: number, answered: readonly string[]): Mark[] {
+  const covering = commentsCovering(editor.state.doc, from, to);
+  const named = answered.map((id) => annotationMark(editor, 'comment', id));
+  return [...covering, ...named.filter((mark) => !mark.isInSet(covering))];
+}
+
+/** Replaces text inside one block with content read from Markdown. */
+function replaceText(editor: Editor, { from, to }: TextSpan, markdown: string, { keepComments = [] }: ReplaceOptions): void {
+  const { state, view } = editor;
   const transaction = state.tr;
   if (state.doc.resolve(from).parent.type.spec.code) {
     // Code has no formatting to read: the replacement is the text itself.
     transaction.insertText(markdown, from, to);
   } else {
-    const comments = commentsCovering(state.doc, from, to);
+    const comments = carriedComments(editor, from, to, keepComments);
     const replacement = editor.schema.nodeFromJSON(markdownToDocument(markdown));
     const only = replacement.childCount === 1 ? replacement.firstChild : null;
     if (only?.type.name === 'paragraph') transaction.replaceWith(from, to, only.content);
@@ -185,13 +209,117 @@ export function replaceAnchor(editor: Editor, anchor: Anchor, markdown: string):
     }
     for (const comment of comments) transaction.addMark(from, transaction.mapping.map(to), comment);
   }
-  view.dispatch(transaction);
+  dispatchAsStep(view, transaction);
+}
+
+/**
+ * Replaces the anchored range with content read from Markdown, as one undo
+ * step. Annotations on text outside the range are not touched; claims inside
+ * it go with the text they described.
+ */
+export function replaceAnchor(editor: Editor, anchor: Anchor, markdown: string, options: ReplaceOptions = {}): ReplaceResult {
+  const resolution = resolveAnchor(editor.state.doc, anchor);
+  if (resolution.status === 'stale') return resolution;
+  replaceText(editor, resolution, markdown, options);
   return { status: 'replaced' };
+}
+
+/** The blocks of the Markdown, wearing `ids` when each of them is a text block and there are as many as ids. */
+function replacementBlocks(editor: Editor, markdown: string, ids?: readonly string[]): Fragment {
+  const { content } = editor.schema.nodeFromJSON(markdownToDocument(markdown));
+  const nodes = content.content;
+  if (!ids || ids.length !== nodes.length || !nodes.every((node) => node.isTextblock)) return content;
+  return Fragment.fromArray(nodes.map((node, index) => node.type.create({ ...node.attrs, id: ids[index] }, node.content, node.marks)));
+}
+
+/** Replaces whole blocks, `from` before the first and `to` after the last, by the blocks of the Markdown. */
+function replaceWholeBlocks(editor: Editor, { from, to }: TextSpan, markdown: string, { keepComments = [] }: ReplaceOptions, ids?: readonly string[]): ReplaceResult {
+  const { state, view } = editor;
+  const comments = carriedComments(editor, from, to, keepComments);
+  const transaction = state.tr.replaceWith(from, to, replacementBlocks(editor, markdown, ids));
+  if (!transaction.docChanged) return { status: 'stale', reason: 'text-changed' };
+  for (const comment of comments) transaction.addMark(from, transaction.mapping.map(to), comment);
+  dispatchAsStep(view, transaction);
+  return { status: 'replaced' };
+}
+
+/**
+ * Replaces a run of whole blocks, which must still be those of the quote, by
+ * the blocks of the Markdown, as one undo step.
+ */
+export function replaceBlocks(editor: Editor, blockIds: readonly string[], quote: string, markdown: string, options: ReplaceOptions = {}): ReplaceResult {
+  const resolution = resolveBlocks(editor.state.doc, blockIds, quote);
+  if (resolution.status === 'stale') return resolution;
+  return replaceWholeBlocks(editor, resolution, markdown, options);
+}
+
+/** The pieces of text a comment's mark covers now, in order: one for each unbroken run in a block. */
+export function commentRanges(doc: ProseMirrorNode, commentId: string): TextSpan[] {
+  const ranges: TextSpan[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isInline) return true;
+    if (!node.marks.some((mark) => mark.type.name === 'comment' && mark.attrs.commentId === commentId)) return false;
+    const last = ranges[ranges.length - 1];
+    if (last && last.to === pos) last.to = pos + node.nodeSize;
+    else ranges.push({ from: pos, to: pos + node.nodeSize });
+    return false;
+  });
+  return ranges;
+}
+
+/** The plain texts of the text blocks between two positions, joined as a quote of blocks is. */
+function blocksTextBetween(doc: ProseMirrorNode, from: number, to: number): string {
+  const texts: string[] = [];
+  doc.nodesBetween(from, to, (node) => {
+    if (!node.isTextblock) return true;
+    texts.push(blockText(node));
+    return false;
+  });
+  return texts.join(BLOCK_SEPARATOR);
+}
+
+/**
+ * Replaces what a comment's mark covers with content read from Markdown, as
+ * one undo step: how an accepted edit is taken back. The text must still be
+ * `expected`, so work done on it since is never overwritten. With the scope
+ * of blocks, the whole blocks the mark touches are replaced, and the new
+ * blocks take the ids they had before the edit when there are as many.
+ */
+export function replaceComment(editor: Editor, commentId: string, markdown: string, scope: CommentScope, expected: string): ReplaceResult {
+  const { doc } = editor.state;
+  const ranges = commentRanges(doc, commentId);
+  const first = ranges[0];
+  const last = ranges[ranges.length - 1];
+  if (!first || !last) return { status: 'stale', reason: 'block-missing' };
+
+  const keep = { keepComments: [commentId] };
+  if (scope.kind === 'range') {
+    if (ranges.length > 1 || doc.textBetween(first.from, first.to, '\n', '\n') !== expected) return { status: 'stale', reason: 'text-changed' };
+    replaceText(editor, first, markdown, keep);
+    return { status: 'replaced' };
+  }
+  const span = { from: doc.resolve(first.from).before(), to: doc.resolve(last.to).after() };
+  if (blocksTextBetween(doc, span.from, span.to) !== expected) return { status: 'stale', reason: 'text-changed' };
+  return replaceWholeBlocks(editor, span, markdown, keep, scope.blockIds);
+}
+
+/** Puts the caret after the selected text and focuses the editor, so writing goes on after the text and not over it. */
+export function focusAfterSelection(editor: Editor): void {
+  editor.commands.setTextSelection(editor.state.selection.to);
+  editor.commands.focus();
 }
 
 export function scrollToAnnotation(editor: Editor, kind: AnnotationKind, id: string): boolean {
   const attribute = ANNOTATION_DOM_ATTRIBUTE[kind];
   const element = [...editor.view.dom.querySelectorAll(`[${attribute}]`)].find((candidate) => candidate.getAttribute(attribute) === id);
+  if (!element) return false;
+  element.scrollIntoView({ block: 'center' });
+  return true;
+}
+
+/** Brings a drawn proposal into view. False when it is not drawn. */
+export function scrollToProposal(editor: Editor, proposalId: string): boolean {
+  const element = editor.view.dom.querySelector(`[${PROPOSAL_DOM_ATTRIBUTE}="${CSS.escape(proposalId)}"]`);
   if (!element) return false;
   element.scrollIntoView({ block: 'center' });
   return true;

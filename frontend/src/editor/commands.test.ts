@@ -269,6 +269,7 @@ describe('setDocument', () => {
       presentAnnotations(editor.state, {
         claimStates: { c9: 'contradicted' },
         selectedClaimId: 'c9',
+        selectedCommentId: null,
         comments: [{ id: 'm9', number: 3, status: 'proposed' }],
       }),
     );

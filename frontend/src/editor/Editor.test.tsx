@@ -1,5 +1,5 @@
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -434,5 +434,66 @@ describe('<EditorToolbar>', () => {
       expect(handle().addComment('m9')).toBe(true);
     });
     expect(JSON.stringify(handle().getDocument())).toContain('"commentId":"m9"');
+  });
+});
+
+describe('proposed edits in the editor', () => {
+  const proposal = {
+    id: 'x-1',
+    number: 1,
+    target: { kind: 'range' as const, anchor: { blockId: 'intro', start: 10, end: 30, quote: '6 of 10 tests passed' } },
+    replacement: 'Six of ten passed',
+  };
+
+  it('draws a proposal without changing the document, and reports the choice made on it', async () => {
+    const onChange = vi.fn();
+    const onProposalChoice = vi.fn();
+    const { content } = renderEditor({ proposals: [proposal], onChange, onProposalChoice });
+
+    expect(content.querySelector('.proposal-removed')).toHaveTextContent('6 of 10 tests passed');
+    await userEvent.click(within(content).getByRole('button', { name: 'Accept edit 1' }));
+
+    expect(onProposalChoice).toHaveBeenCalledWith('x-1', 'accept');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('reports a proposal whose text is not there as stale', () => {
+    const onProposalsStale = vi.fn();
+    renderEditor({ proposals: [{ ...proposal, target: { kind: 'range', anchor: { ...proposal.target.anchor, quote: 'something else' } } }], onProposalsStale });
+
+    expect(onProposalsStale).toHaveBeenCalledWith(['x-1']);
+  });
+
+  it('highlights the comment that was chosen', () => {
+    const { content } = renderEditor({ comments: [{ id: 'm1', number: 1, status: 'pending' }], selectedCommentId: 'm1' });
+
+    expect(within(content).getByText('We moved.')).toHaveClass('comment-mark--selected');
+  });
+
+  it('puts the caret after the selected text and focuses the editor, so that writing goes on after it', async () => {
+    const { handle, live, content } = renderEditor();
+    act(() => select(live, 'old index'));
+
+    act(() => handle().focusAfterSelection());
+
+    const { from, to, empty } = live.state.selection;
+    expect(empty).toBe(true);
+    expect(from).toBe(to);
+    expect(live.state.doc.textBetween(from - 9, from)).toBe('old index');
+    await waitFor(() => expect(content).toHaveFocus());
+  });
+
+  it('replaces blocks and what a comment covers through the handle, each in one step', () => {
+    const { handle, live } = renderEditor();
+
+    act(() => {
+      expect(handle().replaceBlocks(['intro'], 'We moved. 6 of 10 tests passed. Fine.', 'Short.', { keepComments: ['m1'] })).toEqual({ status: 'replaced' });
+    });
+    expect(live.state.doc.child(1).textContent).toBe('Short.');
+    act(() => {
+      expect(handle().replaceComment('m1', 'We moved. Fine.', { kind: 'blocks', blockIds: ['intro'] }, 'Short.')).toEqual({ status: 'replaced' });
+    });
+    expect(live.state.doc.child(1).textContent).toBe('We moved. Fine.');
+    expect(handle().scrollToProposal('x-9')).toBe(false);
   });
 });

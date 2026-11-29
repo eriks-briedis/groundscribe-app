@@ -4,6 +4,7 @@ import { openDocument, renameProject, type OpenedDocument, type StoredDocument }
 import { WorkspaceLayout } from '@/app/layouts';
 import { usePageTitle } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
+import { Dialog } from '@/ui/Dialog';
 
 import { SourceDropZone } from '../sources/SourceDropZone';
 import { useProjectSources } from '../sources/useProjectSources';
@@ -13,6 +14,8 @@ import { EvidencePanel } from './claims/EvidencePanel';
 import { StaleCheckBanner } from './claims/StaleCheckBanner';
 import { useProjectClaims } from './claims/useProjectClaims';
 import { useWideWindow } from './claims/useWideWindow';
+import { CommentsPanel } from './comments/CommentsPanel';
+import { useProjectComments } from './comments/useProjectComments';
 import { savedCopyOf } from './documentSaver';
 import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
@@ -25,10 +28,13 @@ import type { Recovery } from './openForEditing';
 import { ProjectTitle } from './ProjectTitle';
 import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
+import { SidePanel } from './SidePanel';
 import { useDocumentSaving } from './useDocumentSaving';
 import { useRecoveredChanges } from './useRecoveredChanges';
+import { useSidePanel } from './useSidePanel';
 
 import './claims/claims.css';
+import './comments/comments.css';
 import './editor-screen.css';
 
 // The contract can only say "a JSON object" for a document; the editor types the same tree and checks it on load.
@@ -76,6 +82,14 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   const article = useEmptyArticle(shown);
   const wide = useWideWindow();
   const { selected } = claims;
+  const panel = useSidePanel(selected?.id ?? null);
+  const { showComments } = panel;
+  // Comments and evidence share the column; asking for one puts the other away.
+  const showPanel = () => {
+    claims.select(null);
+    showComments();
+  };
+  const comments = useProjectComments(project.id, { editor, saving, claims, showPanel });
 
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
@@ -102,12 +116,26 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             canRedo={history.canRedo}
             onUndo={() => editor.current?.undo()}
             onRedo={() => editor.current?.redo()}
+            unapplied={comments.toReview.length}
+            comments={wide ? undefined : { count: comments.cards.length, onOpen: showPanel }}
           />
         }
         rail={<EditorRail projectId={project.id} claims={claims} sources={sources} />}
         detail={
-          wide && selected ? (
-            <EvidencePanel projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+          wide ? (
+            <SidePanel
+              tab={panel.tab}
+              onTab={panel.setTab}
+              commentCount={comments.cards.length}
+              evidence={
+                selected ? (
+                  <EvidencePanel projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+                ) : (
+                  <p className="muted side-panel__hint">Select a claim in the article or in the list to see its evidence.</p>
+                )
+              }
+              comments={<CommentsPanel comments={comments} />}
+            />
           ) : null
         }
       >
@@ -130,16 +158,29 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               onChange={(document) => {
                 saving.change(asStored(document));
                 article.observe(asStored(document));
+                comments.documentChanged(document);
               }}
               onHistoryChange={setHistory}
               claimStates={claims.claimStates}
               selectedClaimId={claims.selectedId}
               onClaimClick={claims.select}
+              comments={comments.forEditor.comments}
+              selectedCommentId={comments.forEditor.selectedCommentId}
+              onCommentClick={comments.commentClicked}
+              onRequestComment={comments.requestComment}
+              proposals={comments.forEditor.proposals}
+              onProposalChoice={(proposalId, choice) => void comments.decisions.choose(proposalId, choice)}
+              onProposalsStale={comments.decisions.markStale}
             />
           </EditorErrorBoundary>
         </ArticleFrame>
         {!wide && selected ? (
           <EvidenceDialog projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+        ) : null}
+        {!wide && panel.commentsOpen ? (
+          <Dialog open onClose={panel.closeComments} title="Comments" width={520}>
+            <CommentsPanel comments={comments} />
+          </Dialog>
         ) : null}
       </WorkspaceLayout>
     </SourceDropZone>

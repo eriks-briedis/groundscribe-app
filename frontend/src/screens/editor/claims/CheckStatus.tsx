@@ -2,8 +2,8 @@ import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
 import { useCountdown } from '../../auth/useCountdown';
-import { LeavingTextLink } from '../LeavingLink';
 
+import { MissingConnection } from './MissingConnection';
 import type { ProjectClaimsState } from './useProjectClaims';
 
 const PACE = 'Checks run after you pause and never block typing.';
@@ -43,12 +43,7 @@ function Lines({ claims }: { claims: ProjectClaimsState }) {
   return (
     <>
       {noConnection ? (
-        <p className="muted check-status__line">
-          Checking needs a model connection.{' '}
-          <LeavingTextLink to="/settings/model" saving={claims.saving}>
-            Add one in Settings
-          </LeavingTextLink>
-        </p>
+        <MissingConnection what="Checking" saving={claims.saving} className="check-status__line" />
       ) : null}
       {claims.hasReadySource ? null : <p className="muted check-status__line">{withoutSources(check)}</p>}
     </>

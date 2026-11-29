@@ -22,6 +22,8 @@ import { claimIconElement } from './claimIcons';
 export interface AnnotationPresentation {
   claimStates: Readonly<Record<string, EditorClaimState>>;
   selectedClaimId: string | null;
+  /** The comment whose text is highlighted, because its card was chosen. */
+  selectedCommentId: string | null;
   comments: readonly EditorComment[];
 }
 
@@ -78,7 +80,8 @@ function decorate(doc: ProseMirrorNode, presentation: AnnotationPresentation): D
     for (const mark of node.marks) {
       const comment = mark.type.name === 'comment' ? comments.get(mark.attrs.commentId as string) : undefined;
       if (!comment) continue;
-      commentClasses.push(`comment-mark comment-mark--${comment.status}`);
+      const chosen = comment.id === presentation.selectedCommentId ? ' comment-mark--selected' : '';
+      commentClasses.push(`comment-mark comment-mark--${comment.status}${chosen}`);
       commentEnds.set(comment.id, end);
     }
     const commentClass = commentClasses[0] ?? '';

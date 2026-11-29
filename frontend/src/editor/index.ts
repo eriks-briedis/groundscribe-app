@@ -9,15 +9,17 @@ export type { EditorToolbarProps } from './toolbar/EditorToolbar';
 export type {
   ApplyClaimsResult,
   ClaimPlacement,
+  CommentScope,
   EditorSelection,
+  ReplaceOptions,
   ReplaceResult,
   SetDocumentOptions,
 } from './commands';
 
-export { anchorFromRange, blockText, extractAnnotations, resolveAnchor } from './anchors';
+export { anchorFromRange, BLOCK_SEPARATOR, blockText, extractAnnotations, resolveAnchor } from './anchors';
 export type { Anchor, AnchorResolution, ExtractedAnnotation, StaleReason } from './anchors';
 
-export { documentToMarkdown, markdownToDocument } from './markdown';
+export { documentToMarkdown, markdownTextBlocks, markdownToDocument } from './markdown';
 export type { MarkdownExportOptions } from './markdown';
 
 export { documentFromJSON, documentToJSON } from './schema/schema';
@@ -28,6 +30,9 @@ export type {
   DocumentJSON,
   EditorClaimState,
   EditorComment,
+  EditorProposal,
+  EditorProposalTarget,
   MarkJSON,
   NodeJSON,
+  ProposalChoice,
 } from './types';

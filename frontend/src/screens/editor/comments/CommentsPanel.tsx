@@ -1,0 +1,58 @@
+import type { EditProposalOut } from '@/api/comments';
+import { Button } from '@/ui/Button';
+
+import { CommentCardView } from './CommentCardView';
+import { CommentComposer } from './CommentComposer';
+import { CommentsFooter } from './CommentsFooter';
+import { OutsideSuggestions } from './OutsideSuggestions';
+import { RunStatus } from './RunStatus';
+import type { ProjectComments } from './useProjectComments';
+
+const HOW_TO_COMMENT = 'Select text in the article and press Comment on selection to say what should change.';
+
+/** Where the edits waiting for a decision come from, and that the article has not been touched by them. */
+function ReviewNote({ proposals }: { proposals: readonly EditProposalOut[] }) {
+  const revisions = new Set(proposals.map(({ revision_ordinal: revision }) => revision));
+  const [only] = revisions;
+  const source = revisions.size === 1 ? `written against revision ${only}` : 'written against earlier revisions';
+  return <p className="muted comments-panel__note">{`${proposals.length === 1 ? 'One edit was' : `${proposals.length} edits were`} ${source}. Nothing is in the article until you accept it.`}</p>;
+}
+
+/** The comments of the article: the one being written, the ones made, what was proposed for them, and what to do with them all. */
+export function CommentsPanel({ comments }: { comments: ProjectComments }) {
+  const { composer, cards, loaded, loadFailed } = comments;
+  const empty = loaded && cards.length === 0 && composer.text === null && comments.outside.length === 0;
+
+  return (
+    <section className="comments-panel" aria-label="Comments">
+      <div className="comments-panel__body">
+        {composer.text !== null ? <CommentComposer composer={composer} /> : null}
+        <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} />
+        {comments.toReview.length > 0 ? <ReviewNote proposals={comments.toReview} /> : null}
+        {comments.problem !== null ? (
+          <p className="failure comments-panel__problem" role="alert">
+            {comments.problem}
+          </p>
+        ) : null}
+        {loadFailed ? (
+          <div className="comments-panel__problem">
+            <p className="failure">The comments could not be read.</p>
+            <Button size="sm" variant="secondary" onClick={comments.reload}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {empty ? <p className="muted comments-panel__empty">{HOW_TO_COMMENT}</p> : null}
+        {cards.length > 0 ? (
+          <ul className="comment-list">
+            {cards.map((card) => (
+              <CommentCardView key={card.comment.id} card={card} comments={comments} />
+            ))}
+          </ul>
+        ) : null}
+        <OutsideSuggestions comments={comments} />
+      </div>
+      <CommentsFooter comments={comments} />
+    </section>
+  );
+}

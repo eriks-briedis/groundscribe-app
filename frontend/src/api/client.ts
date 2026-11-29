@@ -361,7 +361,7 @@ export function subscribeToJob(jobId: string, onEvent: (event: JobEvent) => void
   // The backend names its frames (`event: job.status`), and an EventSource only
   // delivers named frames to a listener of that name; `onmessage` would see
   // none of them.
-  for (const name of ['job.status', 'job.progress', 'source.extracted', 'claims.progress', 'claims.checked', 'draft.delta', 'draft.done', 'message']) {
+  for (const name of ['job.status', 'job.progress', 'source.extracted', 'claims.progress', 'claims.checked', 'draft.delta', 'draft.done', 'edits.progress', 'edits.proposed', 'edits.done', 'message']) {
     source.addEventListener(name, handle as EventListener);
   }
   return () => source.close();

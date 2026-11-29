@@ -6,12 +6,13 @@ import { AnnotationPaste } from './plugins/annotationPaste';
 import { AnnotationView, type AnnotationViewOptions } from './plugins/annotationView';
 import { BlurredSelection } from './plugins/blurredSelection';
 import { MarkdownPaste } from './plugins/markdownPaste';
+import { ProposalView, type ProposalViewOptions } from './plugins/proposalView';
 import { Shortcuts, type ShortcutOptions } from './plugins/shortcuts';
 import { schemaExtensions } from './schema/extensions';
 
 export const PLACEHOLDER = 'Start writing, or paste a draft.';
 
-export type EditorBehaviour = AnnotationViewOptions & ShortcutOptions;
+export type EditorBehaviour = AnnotationViewOptions & ShortcutOptions & ProposalViewOptions;
 
 /** The schema plus everything the live editor does on top of it. */
 export function editorExtensions(behaviour: EditorBehaviour): Extensions {
@@ -22,6 +23,7 @@ export function editorExtensions(behaviour: EditorBehaviour): Extensions {
     MarkdownPaste,
     BlurredSelection,
     AnnotationView.configure(behaviour),
+    ProposalView.configure(behaviour),
     Shortcuts.configure(behaviour),
     Placeholder.configure({ placeholder: PLACEHOLDER }),
   ];

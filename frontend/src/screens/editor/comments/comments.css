@@ -1,0 +1,288 @@
+/* The column beside the article: evidence and comments ------------------- */
+
+.side-panel {
+  flex: 0 0 348px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.side-panel .tabs {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Each side scrolls on its own, so the footer of the comments stays where it is. */
+.side-panel .tabs__panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.side-panel .evidence-panel {
+  flex: 1 1 auto;
+  border-left: 0;
+}
+
+.side-panel__hint {
+  margin: 0;
+  padding: 20px;
+}
+
+/* Comments ---------------------------------------------------------------- */
+
+.comments-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.comments-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog .comments-panel__body {
+  overflow-y: visible;
+  padding: 0;
+}
+
+.comments-panel__problem,
+.comments-panel__empty,
+.comments-panel__note,
+.comments-run__line,
+.comments-outside__note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.comments-panel__problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* The comment being written */
+
+.comment-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.comment-composer__label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.comment-composer__quote {
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 7em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-family: var(--font-prose);
+  font-size: var(--text-sm);
+  background: var(--secondary-tint);
+  border-left: 3px solid var(--secondary);
+}
+
+.comment-composer__actions,
+.comment-card__actions,
+.comments-footer__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A comment and what stands to be done with it */
+
+.comment-card {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.comment-card--selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.comment-card__select {
+  flex: none;
+  align-self: flex-start;
+}
+
+.comment-card__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comment-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comment-card__head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comment-card__number {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  color: var(--text-inverse);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.comment-card--applied .comment-card__number {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.comment-card__text {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.comment-card__line,
+.comment-card__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.comment-card__warning {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--claim-recheck);
+}
+
+.comment-card__warning svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.comment-card__actions {
+  margin-top: 4px;
+}
+
+.comment-card__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* What the model suggested beyond the selections */
+
+.comments-outside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comments-outside .eyebrow {
+  margin: 0;
+}
+
+/* Where writing the edits stands */
+
+.comments-run:empty {
+  display: none;
+}
+
+.comments-run {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.comments-run__running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* What can be done with them all */
+
+.comments-footer {
+  flex: none;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.dialog .comments-footer {
+  padding: 14px 0 0;
+}
+
+.comments-footer__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comments-footer__note {
+  margin: 0;
+  font-size: var(--text-sm);
+}

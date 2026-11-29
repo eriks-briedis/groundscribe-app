@@ -7,9 +7,9 @@ import type { DocumentSaving } from './useDocumentSaving';
 
 const WARNING = 'This browser cannot keep a safety copy. Do not close the tab until it says Saved.';
 
-function show(status: Status, backupFailed = false) {
+function show(status: Status, backupFailed = false, unapplied?: number) {
   const saving = { status, revision: 5, backupFailed, retryNow: () => undefined } as DocumentSaving;
-  render(<SaveStatus saving={saving} />);
+  render(<SaveStatus saving={saving} unapplied={unapplied} />);
 }
 
 describe('SaveStatus', () => {
@@ -25,6 +25,21 @@ describe('SaveStatus', () => {
     show(status);
 
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(new RegExp(`^${text}$`));
+  });
+
+  it.each([
+    [1, 'Saved, revision 5 · 1 proposal not yet applied'],
+    [2, 'Saved, revision 5 · 2 proposals not yet applied'],
+  ])('says how many proposed edits wait for a decision: %s', (unapplied, text) => {
+    show('saved', false, unapplied);
+
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(new RegExp(`^${text}$`));
+  });
+
+  it('says nothing of proposed edits when none wait', () => {
+    show('saved', false, 0);
+
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(/^Saved, revision 5$/);
   });
 
   it.each(['unsaved', 'offline', 'conflict', 'invalid', 'signed-out'] as const)(

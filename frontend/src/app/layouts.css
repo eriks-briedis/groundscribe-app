@@ -20,9 +20,14 @@
 
 /* Workspace ---------------------------------------------------------- */
 
-/* A fixed height, so that the article scrolls inside its own canvas and the toolbar stays in view. */
+/*
+ * A fixed height, so that the article scrolls inside its own canvas and the
+ * toolbar stays in view. Not `flex: 1` as a page otherwise is: that would size
+ * the page by its content, and a long list in the side panel would stretch it.
+ */
 .page--workspace {
   height: 100vh;
+  flex: none;
 }
 
 .workspace {

@@ -6,7 +6,8 @@
  * In scripted mode it also plays the part of a model for a claim check: it
  * finds "6 of 10 tests passed" in the article's blocks, and judges a claim
  * that says 6 of 10 as supported and one that says 9 of 10 as contradicted.
- * It writes a draft too: a short article, in several pieces when streamed.
+ * It writes a draft too: a short article, in several pieces when streamed,
+ * and answers a comment's instruction with a rewritten passage.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
@@ -44,6 +45,12 @@ const DRAFT_PIECES = [
 ];
 const DRAFT = DRAFT_PIECES.join('');
 const PIECE_PAUSE_MS = 700;
+
+/** What the scripted editor writes for the instruction "Lead with what went wrong." */
+export const LEAD_SENTENCE = 'Things went wrong when we moved the retrieval suite to the new index last week.';
+
+/** The scripted editor shortens any other passage to its first words. */
+const SHORTENED_WORDS = 4;
 
 /** A property that points at a definition (an enum, usually) is read from the definition. */
 function resolved(property: SchemaProperty, schema: Schema): SchemaProperty {
@@ -121,10 +128,19 @@ function judgedClaims(prompt: string): string {
   return JSON.stringify({ verdicts });
 }
 
-/** What a scripted model answers, or `null` for a call that is neither a check nor a draft. */
+/** The edit call: the passage between `<<<` and `>>>` rewritten as the first instruction asks, with a note and no other changes. */
+function proposedEdit(prompt: string): string {
+  const passage = /<<<\n([\s\S]*?)\n>>>/.exec(prompt)?.[1] ?? '';
+  const instruction = /Instructions from the writer:\s+1\. ([^\n]*)/.exec(prompt)?.[1] ?? '';
+  const replacement = instruction.startsWith('Lead with') ? LEAD_SENTENCE : `${passage.split(' ').slice(0, SHORTENED_WORDS).join(' ').replace(/[.,;]$/, '')}.`;
+  return JSON.stringify({ replacement, note: 'Rewrote the passage as asked.', elsewhere: [] });
+}
+
+/** What a scripted model answers, or `null` for a call that is neither a check, a draft nor an edit. */
 function scriptedAnswer(body: ChatRequest): string | null {
   const prompt = promptOf(body);
   if (prompt.includes('Write the first draft of a technical article')) return DRAFT;
+  if (prompt.includes('Rewrite the marked passage')) return proposedEdit(prompt);
   const properties = body.response_format?.json_schema?.schema?.properties ?? {};
   if (properties.verdicts?.type === 'array' || prompt.includes('Choose one verdict')) return judgedClaims(prompt);
   if (prompt.includes('FACTUAL ASSERTIONS') || properties.claims?.type === 'array') return detectedClaims(prompt);

@@ -44,6 +44,8 @@ export interface ProjectClaimsState extends ClaimActions {
   claimStates: Readonly<Record<string, EditorClaimState>>;
   check: CheckView;
   connection: ConnectionState;
+  /** Something found out there is no model connection after all. */
+  markConnectionMissing: () => void;
   /** The sources the writer has since marked as an existing draft: their links no longer count as evidence. */
   draftSources: ReadonlySet<string>;
   hasReadySource: boolean;
@@ -193,6 +195,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
     claimStates,
     check: { running: job.running, progress: job.progress, last, error: job.error ?? last?.error ?? null, waitUntil },
     connection,
+    markConnectionMissing: markMissing,
     draftSources,
     hasReadySource,
     canCheck: hasReadySource && connection === 'present',

@@ -360,6 +360,18 @@ describe('subscribeToJob', () => {
     expect(events).toEqual(['claims.progress', 'claims.checked']);
   });
 
+  it('hears the frames a run of proposed edits reports, which the backend names itself', () => {
+    const stream = fakeEventSource();
+    const events: string[] = [];
+    subscribeToJob('job-1', (event) => events.push(event.event));
+
+    stream.emit({ event: 'edits.progress', data: { payload: { done: 1, total: 3 } } });
+    stream.emit({ event: 'edits.proposed', data: { payload: { proposal_ids: ['x-1'], comment_ids: ['m-1'] } } });
+    stream.emit({ event: 'edits.done', data: { payload: { proposed: 1 } } });
+
+    expect(events).toEqual(['edits.progress', 'edits.proposed', 'edits.done']);
+  });
+
   it('gives the address of an API path for what the browser itself fetches', () => {
     expect(apiUrl('/projects/p-1/sources')).toMatch(/\/api\/projects\/p-1\/sources$/);
   });
