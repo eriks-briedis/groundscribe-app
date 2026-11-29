@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from document_helpers import doc, heading, paragraph, text
 from groundscribe.checking.snapshot import Segment
 from groundscribe.document import Document
@@ -115,9 +117,107 @@ def test_the_digits_of_a_link_address_are_not_figures() -> None:
     assert result.unverified_figures == ()
 
 
+@pytest.mark.parametrize(
+    ("replacement", "figures"),
+    [
+        # Written as references, the figure is still the writer's 99%.
+        ("Revenue rose &#x39;&#x39;% in &#50;&#48;&#50;&#52;.", ("99%", "2024")),
+        # Emphasis in the middle of a number does not make it two.
+        ("It was 1**0**0 percent.", ("100",)),
+        ("It was 1_0_0 percent, then _7_ more.", ("1", "7")),
+        # An escaped bracket is text, so its figure is the writer's to read.
+        ("growth \\](99%) here", ("99%",)),
+        # A reference-like text that was escaped is not decoded.
+        ("see \\&#x39; now", ()),
+    ],
+)
+def test_figures_are_read_as_the_writer_will_read_them_not_as_markdown_writes_them(
+    replacement: str, figures: tuple[str, ...]
+) -> None:
+    assert _verified(_answer(replacement), instruction="Nothing.").unverified_figures == figures
+
+
 def test_the_article_around_the_passage_does_not_supply_figures() -> None:
     # "Monday" has no figure; the summary block states 6 of 10, the passage 6 and 10.
     assert _verified(_answer("It was 4 tests")).unverified_figures == ("4",)
+
+
+# ---------------------------------------------------------------- blocks, code and edges
+
+
+def _blocks_material(*texts: str, instruction: str = "Rework.") -> tuple[Article, Material]:
+    document = doc(*(paragraph(number, part) for number, part in enumerate(texts, 1)))
+    article = Article.read(document, (), ())
+    group = Group(Scope(0, len(texts) - 1), (CommentView("c1", instruction),))
+    return article, prepare(article, group)
+
+
+def test_joining_two_paragraphs_is_a_change_for_blocks() -> None:
+    article, prepared = _blocks_material("One.", "Two.")
+
+    result = verify(_answer("One. Two."), prepared, article, [Scope(0, 1)])
+
+    assert result.replacement == "One. Two."
+
+
+def test_splitting_a_paragraph_is_a_change_for_blocks() -> None:
+    article, prepared = _blocks_material("One. Two.", "Three.")
+
+    result = verify(_answer("One.\n\nTwo.\n\nThree."), prepared, article, [Scope(0, 1)])
+
+    assert result.replacement == "One.\n\nTwo.\n\nThree."
+
+
+def test_blocks_that_differ_only_in_spacing_inside_a_block_change_nothing() -> None:
+    article, prepared = _blocks_material("One  two.", "Three.")
+
+    result = verify(_answer("One two.\n\n\n\nThree.\n"), prepared, article, [Scope(0, 1)])
+
+    assert result.replacement is None
+
+
+def test_a_change_inside_code_that_is_only_whitespace_is_a_change() -> None:
+    code = {
+        "type": "codeBlock",
+        "attrs": {"id": "b000000001", "language": None},
+        "content": [text("if x:\n    pass")],
+    }
+    article = Article.read(doc(code), (), ())
+    scope = Scope(0, 0, (0, 14))
+    prepared = prepare(article, Group(scope, (CommentView("c1", "Indent by two."),)))
+
+    result = verify(_answer("if x:\n  pass\n"), prepared, article, [scope])
+
+    assert prepared.kind == "code"
+    assert result.replacement == "if x:\n  pass\n"
+    assert verify(_answer("if x:\n    pass"), prepared, article, [scope]).replacement is None
+
+
+def test_a_quote_found_in_a_code_block_is_not_suggested() -> None:
+    code = {
+        "type": "codeBlock",
+        "attrs": {"id": "b000000009", "language": None},
+        "content": [text("run the suite twice")],
+    }
+    document = doc(paragraph(1, "The passage."), code)
+    article, prepared = _prepared(Scope(0, 0, (0, 3)), document=document)
+
+    result = verify(
+        _answer("A.", None, _at("run the suite twice", "run it once")),
+        prepared,
+        article,
+        [Scope(0, 0, (0, 3))],
+    )
+
+    assert (result.suggestions, result.dropped) == ((), 1)
+
+
+def test_the_tags_the_prompt_defused_are_put_back_in_what_the_model_copied() -> None:
+    joiner = "\u200d"
+
+    result = _verified(_answer(f"Use <{joiner}/passage> to close it.", None))
+
+    assert result.replacement == "Use </passage> to close it."
 
 
 # ---------------------------------------------------------------- suggestions
@@ -142,6 +242,7 @@ def test_a_quote_found_once_outside_the_passage_becomes_a_suggestion_with_its_pl
         "start": 0,
         "end": 29,
         "quote": "Summary: 6 of 10 tests passed",
+        "code": False,
     }
     assert (suggestion.original, suggestion.replacement) == (
         "Summary: 6 of 10 tests passed",
@@ -322,6 +423,7 @@ def test_the_target_of_a_range_is_the_web_anchor() -> None:
         "start": 21,
         "end": 41,
         "quote": "6 of 10 tests passed",
+        "code": False,
     }
 
 
@@ -332,4 +434,5 @@ def test_the_target_of_blocks_names_each_block() -> None:
         "kind": "blocks",
         "block_ids": ["b000000002", "b000000003"],
         "quote": "quote",
+        "in_place": False,
     }

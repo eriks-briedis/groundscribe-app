@@ -10,11 +10,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
@@ -31,8 +30,6 @@ if TYPE_CHECKING:
     from groundscribe.checking.snapshot import ClaimView
 
 CHECK_CLAIMS = "check_claims"
-
-_WINDOW = timedelta(minutes=1)
 
 
 def check_key(project_id: str) -> str:
@@ -130,21 +127,11 @@ def enqueue_check(
     # One request at a time per article: two tabs asking at once would both find no
     # active check, and the second would meet the unique key of the first.
     lock_row(session, project)
-    now = clock()
-    recent = list(
-        session.scalars(
-            select(Job.created_at)
-            .where(
-                Job.kind == CHECK_CLAIMS,
-                Job.project_id == project.id,
-                Job.created_at > now - _WINDOW,
-            )
-            .order_by(Job.created_at)
-        )
-    )
-    if len(recent) >= MAX_CHECKS_PER_MINUTE:
-        raise TooManyChecks(recent[0] + _WINDOW - now)
-    return JobQueue(session, clock=clock).enqueue(
+    queue = JobQueue(session, clock=clock)
+    wait = queue.wait_for_room(CHECK_CLAIMS, project.id, limit=MAX_CHECKS_PER_MINUTE)
+    if wait is not None:
+        raise TooManyChecks(wait)
+    return queue.enqueue(
         kind=CHECK_CLAIMS,
         payload=request.payload(),
         dedupe_key=check_key(project.id),

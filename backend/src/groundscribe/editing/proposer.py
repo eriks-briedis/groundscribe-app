@@ -1,19 +1,22 @@
 """Asking the model for the edit, in the shape the passage allows.
 
-The answer is held to a schema. For a passage inside one block the replacement
-must be the content of one paragraph; an answer that is not is sent back through
-the generator's repair ladder like any other answer that does not fit its
-schema, and fails the group if the ladder is spent.
+The answer is held to a schema that depends on the passage. For text inside one
+block the replacement must be the content of one paragraph; for text inside a
+code block it is raw text; for blocks that are not adjacent siblings it must have
+one block for each. An answer that does not fit is sent back through the
+generator's repair ladder like any other, and fails the group if the ladder is
+spent.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from groundscribe.connections.targets import PreparedModel
-from groundscribe.document.markdown import is_inline
+from groundscribe.document.markdown import is_inline, split_blocks
 from groundscribe.editing.errors import CUT_OFF_ANSWER, DECLINED, UNUSABLE_ANSWER
 from groundscribe.editing.limits import (
     MAX_NOTE_CHARS,
@@ -54,9 +57,59 @@ class RangeEdit(BlocksEdit):
         if not is_inline(replacement):
             raise ValueError(
                 "the replacement must be the content of one paragraph: no heading, list, "
-                "quotation, code fence, rule or blank line"
+                "quotation, code fence, rule, indented first line or blank line"
             )
         return replacement
+
+
+class CodeEdit(BlocksEdit):
+    """The answer for a passage inside a code block: the replacement is raw text, whatever it
+    holds, and is inserted as it is."""
+
+
+_HEADING_MARKER = re.compile(r"#{1,6}[ \t]+")
+_FENCE_START = re.compile(r"(?:`{3,}|~{3,})")
+
+
+def _is_one_text_block(block: str) -> bool:
+    """Whether the Markdown block is what a paragraph, a heading or a code block is written as."""
+    if _FENCE_START.match(block):
+        return True
+    return is_inline(_HEADING_MARKER.sub("", block, count=1))
+
+
+def in_place_edit(count: int) -> type[BlocksEdit]:
+    """The answer for ``count`` blocks that are not adjacent siblings (list items, a paragraph
+    and a list): the replacement has one block for each, in the same order, because each
+    is replaced where it stands."""
+
+    class InPlaceEdit(BlocksEdit):
+        @field_validator("replacement")
+        @classmethod
+        def _one_for_each(cls, replacement: str) -> str:
+            blocks = split_blocks(replacement)
+            if len(blocks) != count:
+                raise ValueError(
+                    f"the replacement must have exactly {count} blocks, one for each block of "
+                    f"the passage in the same order, separated by blank lines; it has {len(blocks)}"
+                )
+            if not all(_is_one_text_block(block) for block in blocks):
+                raise ValueError(
+                    "each block of the replacement must be a paragraph, a heading or a code "
+                    "fence: no list, quotation or rule"
+                )
+            return replacement
+
+    return InPlaceEdit
+
+
+def schema_for(material: Material) -> type[BlocksEdit]:
+    """The schema the answer for the passage is held to."""
+    if material.kind == "range":
+        return RangeEdit
+    if material.kind == "code":
+        return CodeEdit
+    return in_place_edit(material.block_count) if material.in_place else BlocksEdit
 
 
 #: How a failed call ends for the group, by what the generator says went wrong with the answer.
@@ -78,13 +131,12 @@ async def propose(
     ``error_type`` is a key of :data:`UNUSABLE_ANSWERS` when the model answered
     but the answer cannot be used, and anything else when the endpoint failed.
     """
-    schema = RangeEdit if material.kind == "range" else BlocksEdit
     result = await model.generator.generate(
         operation,
         model.target,
         template_id=PROPOSE_EDITS_TEMPLATE,
         variables=material.variables(),
-        schema=schema,
+        schema=schema_for(material),
     )
     return result.value
 
@@ -93,7 +145,10 @@ __all__ = [
     "PROPOSE_EDITS_TEMPLATE",
     "UNUSABLE_ANSWERS",
     "BlocksEdit",
+    "CodeEdit",
     "Elsewhere",
     "RangeEdit",
+    "in_place_edit",
     "propose",
+    "schema_for",
 ]

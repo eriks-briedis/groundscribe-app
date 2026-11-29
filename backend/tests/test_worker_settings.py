@@ -60,6 +60,7 @@ def test_the_command_line_worker_runs_as_many_jobs_as_the_setting_says(
         return None
 
     monkeypatch.setattr(main, "Worker", _Spy)
+    monkeypatch.setattr(main, "_use_existing_data", lambda directory: None)
     monkeypatch.setattr(Worker, "run_forever", stop_immediately)
     monkeypatch.setenv(WORKER_JOBS_ENV, "3")
 

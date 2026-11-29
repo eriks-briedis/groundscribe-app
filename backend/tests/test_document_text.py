@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import asdict
+from typing import Any
 
 import pytest
 
@@ -14,6 +15,7 @@ from groundscribe.document import (
     canonical_bytes,
     parse,
     plain_text,
+    sibling_runs,
     title_of,
     word_count,
 )
@@ -161,3 +163,39 @@ def test_offsets_agree_with_a_real_utf16_encoding_for_any_text() -> None:
             offset = utf16_offset(text, index)
             assert encoded[: offset * 2].decode("utf-16-le") == text[:index]
             assert string_index(text, offset) == index
+
+
+def _item(*children: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "listItem", "content": list(children)}
+
+
+def test_blocks_that_follow_each_other_in_one_container_are_one_run() -> None:
+    assert sibling_runs(doc(paragraph(1, "a"), paragraph(2, "b"), heading(3, "c"))) == [0, 0, 0]
+
+
+def test_list_items_are_runs_of_their_own() -> None:
+    document = doc(
+        paragraph(1, "intro"),
+        {"type": "bulletList", "content": [_item(paragraph(2, "a")), _item(paragraph(3, "b"))]},
+        paragraph(4, "after"),
+    )
+
+    assert sibling_runs(document) == [0, 1, 2, 3]
+
+
+def test_blocks_of_one_item_are_siblings_until_something_that_is_not_text_comes_between() -> None:
+    nested = {"type": "bulletList", "content": [_item(paragraph(3, "inner"))]}
+    document = doc(
+        {
+            "type": "bulletList",
+            "content": [_item(paragraph(1, "a"), paragraph(2, "b"), nested, paragraph(4, "c"))],
+        },
+    )
+
+    assert sibling_runs(document) == [0, 0, 2, 3]
+
+
+def test_a_rule_between_two_paragraphs_separates_their_runs() -> None:
+    document = doc(paragraph(1, "a"), {"type": "horizontalRule"}, paragraph(2, "b"))
+
+    assert sibling_runs(document) == [0, 1]

@@ -19,7 +19,7 @@ Three rules the tests pin:
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -37,6 +37,9 @@ DEFAULT_LEASE = timedelta(minutes=5)
 #: Recorded on a job whose worker vanished: the work did not fail, the process
 #: holding it did.
 WORKER_LOST = "WorkerLost"
+
+#: The period over which a project's requests for one kind of job are limited.
+REQUEST_WINDOW = timedelta(minutes=1)
 
 _LIVE = (JobStatus.PENDING, JobStatus.RUNNING)
 
@@ -133,6 +136,35 @@ class JobQueue:
 
     def get(self, job_id: str) -> Job | None:
         return self._session.get(Job, job_id)
+
+    def last_ended(self, kind: str, project_id: str, statuses: Collection[JobStatus]) -> Job | None:
+        """The project's newest job of ``kind`` that ended in one of ``statuses``."""
+        return self._session.scalars(
+            select(Job)
+            .where(Job.kind == kind, Job.project_id == project_id, Job.status.in_(list(statuses)))
+            .order_by(Job.completed_at.desc(), Job.id)
+            .limit(1)
+        ).first()
+
+    def wait_for_room(
+        self, kind: str, project_id: str, *, limit: int, window: timedelta = REQUEST_WINDOW
+    ) -> timedelta | None:
+        """How long until the project may ask for another job of ``kind``; ``None`` if it may now.
+
+        At most ``limit`` jobs of a kind are made for a project in any ``window``,
+        counted from when they were requested, whatever became of them.
+        """
+        now = self._clock()
+        recent = list(
+            self._session.scalars(
+                select(Job.created_at)
+                .where(
+                    Job.kind == kind, Job.project_id == project_id, Job.created_at > now - window
+                )
+                .order_by(Job.created_at)
+            )
+        )
+        return recent[0] + window - now if len(recent) >= limit else None
 
     # ------------------------------------------------------------------
     # Claiming and running
@@ -338,4 +370,4 @@ def _release(job: Job, *, status: JobStatus, at: datetime) -> None:
     job.completed_at = at
 
 
-__all__ = ["DEFAULT_LEASE", "WORKER_LOST", "JobQueue"]
+__all__ = ["DEFAULT_LEASE", "REQUEST_WINDOW", "WORKER_LOST", "JobQueue"]

@@ -10,10 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
@@ -33,8 +31,6 @@ from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
 
 PROPOSE_EDITS = "propose_edits"
-
-_WINDOW = timedelta(minutes=1)
 
 
 def edit_key(project_id: str) -> str:
@@ -93,20 +89,9 @@ def enqueue_edits(session: Session, project: Project, request: EditRequest, *, c
     queue = JobQueue(session, clock=clock)
     if queue.active(edit_key(project.id)) is not None:
         raise EditsRunning()
-    now = clock()
-    recent = list(
-        session.scalars(
-            select(Job.created_at)
-            .where(
-                Job.kind == PROPOSE_EDITS,
-                Job.project_id == project.id,
-                Job.created_at > now - _WINDOW,
-            )
-            .order_by(Job.created_at)
-        )
-    )
-    if len(recent) >= MAX_EDIT_REQUESTS_PER_MINUTE:
-        raise TooManyEditRequests(recent[0] + _WINDOW - now)
+    wait = queue.wait_for_room(PROPOSE_EDITS, project.id, limit=MAX_EDIT_REQUESTS_PER_MINUTE)
+    if wait is not None:
+        raise TooManyEditRequests(wait)
     return queue.enqueue(
         kind=PROPOSE_EDITS,
         payload=request.payload(),

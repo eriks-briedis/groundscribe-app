@@ -12,10 +12,14 @@ from groundscribe.accounts.errors import Conflict, TooManyAttempts
 
 
 class NoModelConnection(Conflict):
-    """The user has no saved connection, and something needs one."""
+    """The user has no saved connection, and something needs one.
+
+    Named ``connection`` as the input it is about, so that a client tells it from
+    any other 409 by the ``field`` of the answer and not by its words.
+    """
 
     def __init__(self) -> None:
-        super().__init__("Add a model connection in Settings first.")
+        super().__init__("Add a model connection in Settings first.", field="connection")
 
 
 class NothingToKeep(Conflict):

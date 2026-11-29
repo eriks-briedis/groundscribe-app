@@ -18,7 +18,7 @@ or notes, or at least one source with text.
 | Pointers | What the article should say | 8,000 characters |
 | Notes | The writer's own reactions, interpretation and experience | 8,000 characters |
 | Reader | Who the article is for | 500 characters |
-| Length | `short` (about 600 words), `medium` (about 1,200, the default) or `long` (about 2,000) | |
+| Length | `short` (400 to 600 words), `medium` (900 to 1,200, the default) or `long` (1,500 to 2,000) | |
 | Voice | How the article should sound | 2,000 characters |
 | Sources | Which sources to draw on: all that have been read (the default), some, or none | |
 
@@ -32,9 +32,14 @@ and to put `[TODO: ...]` where a specific fact is needed.
 
 Through the writer's saved connection, and no other, in one request:
 
-- the brief: pointers, notes, reader, voice, and the length as "about N words";
-- the text of the chosen sources, each under its file name, in the order they
-  were added (see below for what happens when there is too much);
+- the brief: pointers, notes, reader, voice, and the length as a range of words
+  whose top is stated as the most the article may have;
+- the text of the chosen sources, each between `<source name="...">` tags, in the
+  order they were added (see below for what happens when there is too much). A
+  source cannot close its own tag: `</source>` and the like are written with a
+  zero-width joiner after the `<` in what is sent, and the joiner is taken out of
+  the answer; a file name is written as one plain line without quotes or angle
+  brackets;
 - optionally, the start of the writer's own earlier drafts (sources marked as a
   draft), as a sample of their voice. The model is told to imitate how it sounds
   and to use none of its facts.
@@ -48,6 +53,11 @@ The request is recorded under one operation of kind `draft_article`, without the
 connection's key. As for every recorded request, the stored copy of the prompt
 has anything shaped like a credential removed; the copy sent to the model does
 not.
+
+**The length** is a range, because a model asked for "about" a number goes over
+it. The prompt says "400 to 600 words, counting the whole article. 600 is the
+most: never write more", and that fewer is fine when the material is thin. No code
+counts the words of the answer: the number of words of a draft is in its result.
 
 **The output budget** of the call follows the length: 2,000 tokens for `short`,
 4,000 for `medium` and 6,500 for `long`, whatever the connection's own setting
@@ -125,8 +135,11 @@ most five drafts may be asked for per article in a minute.
 - **The endpoint fails** (an error, a refusal, a timeout, an answer cut off by the
   output budget, an empty answer): the job fails with one sentence beginning "The
   draft stopped: ", and nothing is inserted. The sentence is the same when the
-  connection was removed after the draft was asked for. The draft state then
-  shows the sentence as the last draft's `error`.
+  connection was removed after the draft was asked for, or its key can no longer be
+  read. The draft state then shows the sentence as the last draft's `error`.
+- **Anything unforeseen** fails the job with "The draft stopped because of an
+  unexpected error. Try again." in the draft state and in the job's events alike;
+  the log keeps what it was.
 - **A stream the endpoint will not provide**: a request that the endpoint
   refuses because streaming is not supported is sent once more without
   streaming, and the text arrives in one piece. A key that is rejected, an
@@ -163,14 +176,14 @@ The package is `backend/src/groundscribe/drafting/`.
 | Module | Holds |
 |---|---|
 | `limits.py` | The numbers above |
-| `brief.py` | `Brief`, `Length`, the job kind, `enqueue_draft` (what is refused, one live draft, the rate limit) |
+| `brief.py` | `Brief`, `DraftLength`, the job kind, `enqueue_draft` (what is refused, one live draft, the rate limit) |
 | `sources.py` | The ready text of the project's sources, and the checks of a source choice |
 | `material.py` | `choose_material`: the pure choice of source text and sample |
-| `snapshot.py` | What a draft reads, in one short transaction |
+| `snapshot.py` | What a draft reads, in one short transaction; the client is built after it |
 | `writer.py` | The prompt's variables, the streamed call, `clean_draft` |
 | `pacing.py` | Coalescing text into events, and asking about cancellation no more than needed |
 | `job.py` | `draft_article`: orchestration only |
-| `errors.py` | Why a request is refused |
+| `errors.py` | Why a request is refused, and `DraftStopped` |
 
 The job holds no database transaction while the model is called: it reads
 everything in one short transaction, then streams, writing one short transaction

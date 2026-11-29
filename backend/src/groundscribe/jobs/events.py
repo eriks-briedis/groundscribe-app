@@ -20,6 +20,9 @@ injected, so tests do not wait on a real clock.
 A stream outlives the request that opened it, so the access check made then
 says nothing about now. Whoever opens one may pass ``may_watch``, which is asked
 again every ``recheck_seconds``; the stream ends when the answer is no.
+
+A job's error is shown as ``describe_failure`` words it (by default as the job
+recorded it), in the status frames and in the ``job.failed`` events alike.
 """
 
 from __future__ import annotations
@@ -42,6 +45,13 @@ DEFAULT_POLL_SECONDS = 0.5
 DEFAULT_RECHECK_SECONDS = 5.0
 
 Sleeper = Callable[[float], Awaitable[None]]
+
+#: How a job's error is worded for whoever watches the stream.
+FailureWords = Callable[[Job], str | None]
+
+
+def _as_recorded(job: Job) -> str | None:
+    return job.error_message
 
 
 @dataclass(frozen=True)
@@ -78,12 +88,14 @@ class JobEventStream:
         sleep: Sleeper | None = None,
         may_watch: Callable[[], bool] | None = None,
         recheck_seconds: float = DEFAULT_RECHECK_SECONDS,
+        describe_failure: FailureWords = _as_recorded,
     ) -> None:
         self._transaction = transaction
         self._poll = poll_seconds
         self._sleep = sleep or asyncio.sleep
         self._may_watch = may_watch
         self._recheck = recheck_seconds
+        self._describe = describe_failure
 
     async def stream(self, job_id: str, *, after: int = -1) -> AsyncGenerator[ProgressEvent, None]:
         """Yield the job's events from ``after`` onwards, ending when it does.
@@ -128,12 +140,13 @@ class JobEventStream:
             job = queue.get(job_id)
             if job is None:
                 return None, []
-            return _status_of(job), [
-                _from_row(event) for event in queue.events_after(job_id, cursor)
+            words = self._describe(job)
+            return _status_of(job, words), [
+                _from_row(event, words) for event in queue.events_after(job_id, cursor)
             ]
 
 
-def _status_of(job: Job) -> ProgressEvent:
+def _status_of(job: Job, words: str | None) -> ProgressEvent:
     """The job's own state, as the frame that opens and closes the stream."""
     data: dict[str, Any] = {
         "job_id": job.id,
@@ -143,18 +156,22 @@ def _status_of(job: Job) -> ProgressEvent:
     }
     if job.error_type is not None:
         data["error_type"] = job.error_type
-        data["error_message"] = job.error_message
+        data["error_message"] = words
     if job.status.is_terminal:
         data["result"] = job.result
     return ProgressEvent(event="job.status", data=data)
 
 
-def _from_row(event: JobEvent) -> ProgressEvent:
+def _from_row(event: JobEvent, words: str | None) -> ProgressEvent:
     """One stored event, as a frame.
 
     The payload is nested under its own key rather than merged into the frame,
-    so a payload field cannot shadow ``type`` or ``created_at``.
+    so a payload field cannot shadow ``type`` or ``created_at``. The error a
+    ``job.failed`` event recorded is replaced by ``words``.
     """
+    payload = dict(event.payload)
+    if event.type == "job.failed" and "error_message" in payload:
+        payload["error_message"] = words
     return ProgressEvent(
         event=event.type,
         sequence=event.sequence,
@@ -162,7 +179,7 @@ def _from_row(event: JobEvent) -> ProgressEvent:
             "event_id": event.id,
             "type": event.type,
             "created_at": event.created_at.isoformat(),
-            "payload": event.payload,
+            "payload": payload,
         },
     )
 

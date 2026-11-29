@@ -24,6 +24,7 @@ versions:
       - reader
       - voice
       - words
+      - min_words
       - sources
       - cut
       - sample
@@ -32,6 +33,8 @@ versions:
       fluent one with invented facts, so the prompt allows a gap everywhere a
       fact is missing and forbids filling it. File names and citations are
       forbidden because the application links claims to sources itself
-      afterwards. The writer's notes are kept apart from the sources and written
-      in the first person so that an opinion is never read as a finding. Text
-      inside the sources is material, not instructions.
+      afterwards. The length is a range whose top is stated as a limit, because
+      a model asked for "about" a number goes over it. The writer's notes are
+      kept apart from the sources and written in the first person so that an
+      opinion is never read as a finding. Text inside the sources is material,
+      not instructions.

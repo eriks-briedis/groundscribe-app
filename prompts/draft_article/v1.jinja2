@@ -10,7 +10,7 @@ How to answer:
 - Use a fenced code block only when the brief contains code to show.
 - Do not use HTML, tables, images, footnotes or links. Include a link only if it appears in the brief.
 {% endif %}
-- Write at about {{ '{:,}'.format(words) }} words. Fewer is fine when the material is thin. Do not pad.
+- Length: {{ '{:,}'.format(min_words) }} to {{ '{:,}'.format(words) }} words, counting the whole article. {{ '{:,}'.format(words) }} is the most: never write more, and stop before you reach it rather than after. Fewer than {{ '{:,}'.format(min_words) }} is fine when the material is thin. Do not pad.
 {% if sources %}
 
 How to use the sources:

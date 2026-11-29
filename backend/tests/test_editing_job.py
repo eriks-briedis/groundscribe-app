@@ -162,6 +162,7 @@ async def test_comments_become_proposals_for_their_passages_and_overlapping_ones
         "start": 7,
         "end": 48,
         "quote": SENTENCE,
+        "code": False,
     }
     assert (first["original"], first["replacement"], first["note"]) == (
         SENTENCE,
@@ -240,6 +241,7 @@ async def test_a_passage_across_blocks_is_answered_with_block_markdown_for_those
         "kind": "blocks",
         "block_ids": ["b000000002", "b000000003"],
         "quote": "Intro end\n\nstart tail.",
+        "in_place": False,
     }
     assert (found["original"], found["replacement"]) == (
         "Intro end\n\nstart tail.",
@@ -299,6 +301,7 @@ async def test_suggestions_for_other_places_are_kept_when_their_quote_is_found_o
         "start": 0,
         "end": len(LAST),
         "quote": LAST,
+        "code": False,
     }
     assert (there["original"], there["replacement"], there["note"]) == (
         LAST,
@@ -636,7 +639,7 @@ async def test_an_article_deleted_during_the_call_ends_the_run_with_nothing_stor
     assert proposal_rows(check_runtime) == {}
 
 
-async def test_a_comment_whose_mark_is_not_in_the_saved_article_is_skipped_with_a_sentence(
+async def test_a_comment_whose_mark_is_not_in_the_saved_article_is_told_so_and_counts_as_failed(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     article = await _started(writer, check_runtime, doc(paragraph(1, "No marks yet.")), FIRST)
@@ -645,7 +648,7 @@ async def test_a_comment_whose_mark_is_not_in_the_saved_article_is_skipped_with_
 
     assert (job.status, job.result) == (
         JobStatus.SUCCEEDED,
-        {"proposed": 0, "failed": 0, "skipped": 1, "stale": 0},
+        {"proposed": 0, "failed": 1, "skipped": 0, "stale": 0},
     )
     assert (comment_status(article)["status"], comment_status(article)["error"]) == (
         "pending",
@@ -668,7 +671,7 @@ async def test_a_missing_mark_does_not_stop_the_comments_that_are_marked(
 
     job = await edit(check_runtime, article)
 
-    assert job.result == {"proposed": 1, "failed": 0, "skipped": 1, "stale": 0}
+    assert job.result == {"proposed": 1, "failed": 1, "skipped": 0, "stale": 0}
     assert comment_status(article, SECOND)["error"] == NO_MARK
     assert comment_status(article, FIRST)["status"] == "proposed"
 

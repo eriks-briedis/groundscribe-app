@@ -10,10 +10,16 @@ MAX_VOICE_SAMPLE_CHARS = 6_000
 
 MAX_DRAFTS_PER_MINUTE = 5
 
-#: How long the article is asked to be, and the output budget that allows for it.
-#: Keyed by the name of the length; the budget leaves room for a model that
-#: thinks before it writes, which spends the same budget.
-WORDS_BY_LENGTH: dict[str, int] = {"short": 600, "medium": 1_200, "long": 2_000}
+#: How long the article is asked to be, as the fewest and the most words, and the output
+#: budget that allows for it. Keyed by the name of the length. The most is a limit the prompt
+#: states as one, because a model asked for "about" a number goes over it; the fewest keeps a
+#: short draft from being a sketch. The budget leaves room for a model that thinks before it
+#: writes, which spends the same budget.
+WORDS_BY_LENGTH: dict[str, tuple[int, int]] = {
+    "short": (400, 600),
+    "medium": (900, 1_200),
+    "long": (1_500, 2_000),
+}
 OUTPUT_TOKENS_BY_LENGTH: dict[str, int] = {"short": 2_000, "medium": 4_000, "long": 6_500}
 
 #: Bounds on what the writer enters.

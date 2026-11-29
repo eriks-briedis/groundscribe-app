@@ -13,7 +13,14 @@ from sqlalchemy.engine import Engine
 
 from account_helpers import Browser, SteppedClock
 from checking_helpers import HookedClient
-from connection_helpers import Clients, refusing, saved, working_endpoint
+from connection_helpers import (
+    KEY_UNREADABLE,
+    Clients,
+    lose_the_keys,
+    refusing,
+    saved,
+    working_endpoint,
+)
 from drafting_helpers import (
     ARTICLE,
     DRAFT,
@@ -27,6 +34,7 @@ from drafting_helpers import (
     new_project,
     say,
     serve,
+    state,
 )
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.models import ModelConnection
@@ -132,7 +140,7 @@ async def test_the_model_is_called_with_the_brief_the_sources_and_the_budget_of_
     assert "I did not expect the reranker to matter." in prompt
     assert "Engineers who run evals" in prompt
     assert "Dry and plain" in prompt
-    assert "about 2,000 words" in prompt
+    assert "1,500 to 2,000 words" in prompt
     assert '<source name="eval-run-notes.md">' in prompt
     assert "Failed: Q3, Q5, Q8, Q9. All four are multi-hop." in prompt
     assert request.runtime is not None
@@ -458,6 +466,52 @@ async def test_a_connection_removed_before_the_job_runs_stops_it_with_a_sentence
         "The draft stopped: Add a model connection in Settings first.",
     )
     assert drafter.streams == []
+
+
+async def test_a_key_that_cannot_be_read_stops_the_draft_with_a_sentence(
+    writer: Browser, check_runtime: Runtime, drafter: StreamingClient, tmp_path: Path
+) -> None:
+    saved(writer)
+    project = new_project(writer)
+    lose_the_keys(check_runtime, tmp_path)
+
+    job = await draft(check_runtime, writer, project, pointers="Why")
+
+    assert (job.status, job.error_message) == (
+        JobStatus.FAILED,
+        f"The draft stopped: {KEY_UNREADABLE}",
+    )
+    assert state(writer, project)["last"]["error"] == f"The draft stopped: {KEY_UNREADABLE}"
+    assert drafter.streams == []
+
+
+async def test_a_fault_nobody_foresaw_tells_the_writer_to_try_again_and_shows_none_of_it(
+    writer: Browser,
+    check_runtime: Runtime,
+    drafter: StreamingClient,
+    captured: Captured,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved(writer)
+    project = new_project(writer)
+
+    def fall_over(*_args: object) -> None:
+        raise RuntimeError("a private detail")
+
+    monkeypatch.setattr("groundscribe.drafting.job.choose_material", fall_over)
+
+    job = await draft(check_runtime, writer, project, pointers="Why")
+
+    sentence = "The draft stopped because of an unexpected error. Try again."
+    assert (job.status, job.error_message) == (JobStatus.FAILED, sentence)
+    assert state(writer, project)["last"]["error"] == sentence
+    assert [
+        line["error_type"]
+        for line in captured.lines()
+        if line["event"] == "draft.failed_unexpectedly"
+    ] == ["RuntimeError"]
+    stream = writer.get(f"/jobs/{job.id}/events").text
+    assert "private detail" not in stream and sentence in stream
 
 
 async def test_an_endpoint_the_installation_does_not_allow_stops_the_draft_with_a_sentence(

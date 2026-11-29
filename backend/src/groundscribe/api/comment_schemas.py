@@ -41,6 +41,9 @@ class EditTargetRange(BaseModel):
     end: int
     #: The plain text between them.
     quote: str
+    #: True when the block is a code block: ``original`` and ``replacement`` of the edit are raw
+    #: text, which may hold newlines, and not Markdown.
+    code: bool
 
 
 class EditTargetBlocks(BaseModel):
@@ -50,6 +53,11 @@ class EditTargetBlocks(BaseModel):
     block_ids: list[str]
     #: Their plain texts joined by a blank line.
     quote: str
+    #: False when they are adjacent siblings: the replacement may be any number of blocks. True
+    #: when they are not (list items, a paragraph and a list): the replacement has one Markdown
+    #: block for each, in the same order, and each is replaced where it stands, keeping its
+    #: kind, attributes and id.
+    in_place: bool
 
 
 EditTarget = Annotated[EditTargetRange | EditTargetBlocks, Field(discriminator="kind")]
@@ -66,9 +74,9 @@ class EditProposalOut(BaseModel):
     #: False for a suggestion about text the comment does not cover.
     in_scope: bool
     target: EditTarget
-    #: Markdown of the text it replaces, as the model was shown it.
+    #: Markdown of the text it replaces, or raw text when the target is code.
     original: str
-    #: Markdown; empty deletes the text.
+    #: Markdown, or raw text when the target is code; empty deletes the text.
     replacement: str
     #: What the model did, or what it could not do because the sources do not say it.
     note: str | None
@@ -87,11 +95,18 @@ class LastEditRun(BaseModel):
     job_id: str
     status: Literal["succeeded", "failed", "cancelled"]
     finished_at: datetime
-    #: Comments an edit was proposed for.
+    #: Each count is of comments, and a comment is in at most one of them.
+    #:
+    #: Comments an edit now waits for.
     proposed: int
-    #: Comments the model could not make an edit for.
+    #: Comments an edit was stored for that was already out of date: the text changed while
+    #: the model wrote it.
+    stale: int
+    #: Comments left with a sentence saying why there is no edit: the model changed nothing,
+    #: its answer could not be used, the passage was too long, or its text was not in the article.
     failed: int
-    #: Comments whose text was no longer in the article, or that changed during the run.
+    #: Comments the run did not answer because they changed while it ran: reworded, answered,
+    #: removed or deleted.
     skipped: int
     #: Why it stopped, as a sentence for the writer; ``null`` unless it failed.
     error: str | None

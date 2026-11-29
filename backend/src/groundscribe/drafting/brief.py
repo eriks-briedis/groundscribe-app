@@ -8,11 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
@@ -29,8 +27,6 @@ from groundscribe.projects.models import Project
 
 DRAFT_ARTICLE = "draft_article"
 
-_WINDOW = timedelta(minutes=1)
-
 
 def draft_key(project_id: str) -> str:
     """What makes two requests the same work: one live draft per project."""
@@ -44,8 +40,13 @@ class DraftLength(StrEnum):
 
     @property
     def words(self) -> int:
-        """About how many words the article is asked to have."""
-        return WORDS_BY_LENGTH[self.value]
+        """The most words the article is asked to have."""
+        return WORDS_BY_LENGTH[self.value][1]
+
+    @property
+    def min_words(self) -> int:
+        """The fewest words the article is asked to have, when the material allows."""
+        return WORDS_BY_LENGTH[self.value][0]
 
     @property
     def output_tokens(self) -> int:
@@ -116,20 +117,9 @@ def enqueue_draft(session: Session, project: Project, brief: Brief, *, clock: Cl
     live = queue.active(draft_key(project.id))
     if live is not None:
         return live
-    now = clock()
-    recent = list(
-        session.scalars(
-            select(Job.created_at)
-            .where(
-                Job.kind == DRAFT_ARTICLE,
-                Job.project_id == project.id,
-                Job.created_at > now - _WINDOW,
-            )
-            .order_by(Job.created_at)
-        )
-    )
-    if len(recent) >= MAX_DRAFTS_PER_MINUTE:
-        raise TooManyDrafts(recent[0] + _WINDOW - now)
+    wait = queue.wait_for_room(DRAFT_ARTICLE, project.id, limit=MAX_DRAFTS_PER_MINUTE)
+    if wait is not None:
+        raise TooManyDrafts(wait)
     return queue.enqueue(
         kind=DRAFT_ARTICLE,
         payload=brief.to_payload(),

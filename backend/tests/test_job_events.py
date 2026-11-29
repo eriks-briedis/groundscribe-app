@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -123,6 +124,24 @@ async def test_a_failed_job_reports_its_error(transaction: TransactionFactory) -
 
     assert events[-1].data["status"] == "failed"
     assert (events[-1].data["error_type"], events[-1].data["error_message"]) == ("Boom", "it broke")
+
+
+async def test_the_error_is_worded_as_the_watcher_asks_in_the_frames_and_the_failed_event(
+    transaction: TransactionFactory,
+) -> None:
+    job_id = _enqueue(transaction)
+    with transaction() as session:
+        queue = JobQueue(session)
+        queue.claim(worker_id="w1")
+        queue.append_event(job_id, "job.failed", {"error_message": "private detail"})
+        queue.fail(job_id, worker_id="w1", error_type="Boom", error_message="private detail")
+
+    stream = JobEventStream(transaction, sleep=_no_sleep, describe_failure=lambda job: "Try again.")
+    events = await _collect(stream, job_id)
+
+    assert events[0].data["error_message"] == events[-1].data["error_message"] == "Try again."
+    assert events[1].data["payload"] == {"error_message": "Try again."}
+    assert "private detail" not in json.dumps([event.data for event in events])
 
 
 async def test_an_unknown_job_is_an_empty_stream(transaction: TransactionFactory) -> None:

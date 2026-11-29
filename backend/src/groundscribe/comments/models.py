@@ -15,22 +15,34 @@ from groundscribe.projects.models import Project
 
 
 class RangeTarget(TypedDict):
-    """Text inside one block: its id and a range of its plain text, in UTF-16 offsets."""
+    """Text inside one block: its id and a range of its plain text, in UTF-16 offsets.
+
+    ``code`` is true when the block is a code block: ``original`` and ``replacement``
+    of the proposal are then raw text, not Markdown.
+    """
 
     kind: Literal["range"]
     block_id: str
     start: int
     end: int
     quote: str
+    code: bool
 
 
 class BlocksTarget(TypedDict):
     """Whole blocks, consecutive in document order; ``quote`` is their plain texts joined by a
-    blank line."""
+    blank line.
+
+    ``in_place`` is false when they are adjacent siblings, which the replacement may
+    replace by any number of blocks. It is true when they are not (list items, a
+    paragraph and a list): the replacement then has one block for each, and each is
+    replaced where it stands.
+    """
 
     kind: Literal["blocks"]
     block_ids: list[str]
     quote: str
+    in_place: bool
 
 
 Target = RangeTarget | BlocksTarget

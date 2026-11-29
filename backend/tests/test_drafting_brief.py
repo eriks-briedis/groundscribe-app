@@ -53,17 +53,17 @@ def test_the_words_to_rank_sources_by_are_the_pointers_the_notes_and_the_reader(
 
 
 @pytest.mark.parametrize(
-    ("length", "words", "tokens"),
+    ("length", "fewest", "most", "tokens"),
     [
-        (DraftLength.SHORT, 600, 2000),
-        (DraftLength.MEDIUM, 1200, 4000),
-        (DraftLength.LONG, 2000, 6500),
+        (DraftLength.SHORT, 400, 600, 2000),
+        (DraftLength.MEDIUM, 900, 1200, 4000),
+        (DraftLength.LONG, 1500, 2000, 6500),
     ],
 )
-def test_each_length_has_a_word_target_and_an_output_budget(
-    length: DraftLength, words: int, tokens: int
+def test_each_length_has_a_word_range_and_an_output_budget(
+    length: DraftLength, fewest: int, most: int, tokens: int
 ) -> None:
-    assert (length.words, length.output_tokens) == (words, tokens)
+    assert (length.min_words, length.words, length.output_tokens) == (fewest, most, tokens)
 
 
 def test_one_draft_is_live_per_project() -> None:

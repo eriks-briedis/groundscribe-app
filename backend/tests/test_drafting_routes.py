@@ -29,7 +29,7 @@ from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.fake import InjectableFailure
 from streaming_helpers import StreamingClient
 
-CONNECT_FIRST = {"detail": "Add a model connection in Settings first."}
+CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 NOTHING_TO_DRAFT_FROM = {
     "detail": "Say what the article should cover, or add a source to draft from.",
     "field": "pointers",

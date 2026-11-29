@@ -29,7 +29,7 @@ from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.fake import FakeLLMClient, InjectableFailure
 
-CONNECT_FIRST = {"detail": "Add a model connection in Settings first."}
+CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 
 
 def _pending_claim(

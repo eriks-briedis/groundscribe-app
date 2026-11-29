@@ -7,8 +7,16 @@ when it is about one input, its name as ``field``.
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import ClassVar
 
 from groundscribe.accounts.errors import InvalidInput, TooManyAttempts
+from groundscribe.jobs.stopped import JobStopped
+
+
+class DraftStopped(JobStopped):
+    """The draft could not be written; the message is the sentence the writer is shown."""
+
+    subject: ClassVar[str] = "draft"
 
 
 class NothingToDraftFrom(InvalidInput):
@@ -38,4 +46,4 @@ class TooManyDrafts(TooManyAttempts):
         )
 
 
-__all__ = ["NothingToDraftFrom", "TooManyDrafts", "UnknownSource"]
+__all__ = ["DraftStopped", "NothingToDraftFrom", "TooManyDrafts", "UnknownSource"]

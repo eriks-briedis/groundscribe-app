@@ -73,13 +73,13 @@ Open <http://127.0.0.1:8000> and create the administrator account.
 
 If the web app has not been built, `serve` says so and serves the API only.
 
-**`--data-dir` belongs to `serve` alone.** Every other command (`users`,
-`db upgrade`, `worker run`, `storage prune`) finds the data directory through
-the `GROUNDSCRIBE_DATA_DIR` environment variable, or uses the default. If you
-start the server with `--data-dir`, give the same directory to those commands
-as `GROUNDSCRIBE_DATA_DIR=<directory> uv run groundscribe users list`. Without
-it they look in the default directory, find no accounts there and may create an
-empty database in it.
+**Every command takes `--data-dir`.** `serve`, `users list`, `users reset`,
+`db upgrade`, `worker run` and `storage prune` all accept it, and all fall back
+to the `GROUNDSCRIBE_DATA_DIR` environment variable and then to the default. If
+you start the server with `--data-dir`, give the same directory to the others:
+`uv run groundscribe users list --data-dir <directory>`. A command that only
+reads or changes existing data never creates a database: pointed at a directory
+without one, it says so and stops.
 
 ## 3. Where data lives, backup and restore
 
@@ -526,9 +526,8 @@ uv run groundscribe users reset <sign-in name>                         # checkou
 docker compose exec groundscribe groundscribe users reset <sign-in name>   # container
 ```
 
-If you started the server with `--data-dir`, put
-`GROUNDSCRIBE_DATA_DIR=<that directory>` in front of the checkout command (see
-[section 2](#2-without-docker)).
+If you started the server with `--data-dir`, add the same `--data-dir
+<directory>` to the checkout command (see [section 2](#2-without-docker)).
 
 **The model is on the same computer, and the connection cannot reach it.** In
 Docker, `localhost` is the container itself. Enter the computer's address on

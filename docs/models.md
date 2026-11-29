@@ -3,8 +3,10 @@
 > **Status.** Each user saves, tests and removes their own connection under
 > Settings, Model connection. Claim checking (see [claims.md](claims.md)),
 > drafting (see [drafting.md](drafting.md)) and requested edits (see
-> [comments.md](comments.md)) use the saved connection. This page also describes the model layer: the clients, the
-> connection test and the rules they follow.
+> [comments.md](comments.md)) use the saved connection; without one, each is
+> refused with 409 and `field: "connection"` ([api.md](api.md#errors)). This
+> page also describes the model layer: the clients, the connection test and the
+> rules they follow.
 
 GroundScribe has no model of its own. Drafting, requested edits and claim
 checking go to an endpoint you configure, with a key you supply. Writing,
@@ -89,6 +91,15 @@ always sends that one.
 Enter the root of the server: `http://localhost:11434`. GroundScribe appends
 `/api/chat`. A base URL ending in `/api` is accepted and means the same
 address. A local server needs no key.
+
+**Inside the Docker container, `localhost` is the container itself**, not your
+computer, so a model on the same computer cannot be reached as `localhost`. Enter
+the computer's address on your network instead (for example
+`http://192.168.1.20:11434`), and make sure the model server listens on that
+address and not only on `localhost`. Docker Desktop on macOS and Windows also
+answers to `host.docker.internal`, which means the computer; on Linux it does
+not, because the compose file does not map it, so use the network address there.
+Run without Docker, `localhost` is right.
 
 Ollama allocates its context window per call. When a call names none, Ollama
 uses its own small default, a few thousand tokens, and silently drops the part of

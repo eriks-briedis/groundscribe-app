@@ -34,6 +34,7 @@ pages: the contract is the file named above.
 | Status | Body | When |
 |---|---|---|
 | 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`) |
+| 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft or a request for edits needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
@@ -83,7 +84,7 @@ No admin route returns anything a user has written.
 | Route | Does |
 |---|---|
 | `GET /jobs/{job_id}` | The state of one of the user's background jobs |
-| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid |
+| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft or edits that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits stopped because of an unexpected error. Try again." The raw error is never sent |
 
 ### Projects
 
@@ -143,7 +144,7 @@ saving a document that marks a sentence; there is no route to create one.
 | Route | Does |
 |---|---|
 | `GET /projects/{project_id}/claims` | `{counts, claims, pending, check}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted. `pending` holds the claims a check found that were never marked in the document (each has a `pending_anchor`), oldest first: the web app marks each one and saves. `check` is `{running_job_id, last}`: the id of a check that is waiting or running, or null, and `last`, the newest check that ended, `{finished_at, revision_ordinal, checked, proposed, discarded, error}` (`error` is the sentence it stopped with, else null; `revision_ordinal` is null when it stopped or had no sources), or null |
-| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection, and only then; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made, also when two requests arrive at the same moment (the project's row lock makes the second wait and then see the first). With no source text a check of scope `all` still finds the assertions, as unchecked claims, and the job's result says `note: "no_sources"`; the other scopes call no model |
+| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection, and only then; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made, also when two requests arrive at the same moment (the project's row lock makes the second wait and then see the first). With no source text a check of scope `all` still finds the assertions, as unchecked claims, and the job's result says `note: "no_sources"`; the other scopes call no model |
 | `DELETE /projects/{project_id}/claims/{claim_id}` | Discards a claim a check found that was never marked in the document (one in `pending`). Answers 204; 409 "This claim is part of the article. Remove its mark in the editor instead." for any other claim |
 | `GET /projects/{project_id}/claims/{claim_id}` | The claim with `events`, oldest first |
 | `POST /projects/{project_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
@@ -216,7 +217,7 @@ project." (404).
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered |
+| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`: the article is asked to have 400 to 600, 900 to 1,200 or 1,500 to 2,000 words, the larger number being a limit. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered |
 | `GET /projects/{project_id}/draft` | `{running_job_id, last}`: the id of a draft that is waiting or running, or null, and `last`, the newest draft that succeeded or failed (a cancelled one is skipped), `{job_id, finished_at, brief, error, markdown, words, sources_used, sources_cut}`, or null. `brief` has the shape of the request, as stored. `error` is the sentence it stopped with, else null; `markdown` is the article, null on failure; `words` is 0 on failure; `sources_used` is how many sources had text sent; `sources_cut` says that not all the text of the sources fitted |
 | `DELETE /projects/{project_id}/draft` | Cancels the draft that is waiting or running. Answers 204, also when there is none |
 
@@ -228,8 +229,9 @@ together they are a preview of the article, before the tidying described in
 `draft.done` `{markdown, words, sources_used, sources_cut}` with the article to
 use, which is also the job's result. A draft that stops on an error fails the
 job, and its `error_message` is a sentence for the writer beginning "The draft
-stopped: ". A cancelled job ends `cancelled`, sends no further event and has no
-result.
+stopped: " (or "The draft stopped because of an unexpected error. Try again." for
+anything unforeseen, the connection's key that cannot be read excepted, which says
+so). A cancelled job ends `cancelled`, sends no further event and has no result.
 
 ### Comments
 
@@ -245,9 +247,9 @@ routes are all under `/projects/{project_id}`.
 | Route | Does |
 |---|---|
 | `GET /comments` | `{comments, proposals, run}`. `comments` are those whose mark is in the current document, oldest first. `proposals` are the edits that are `pending`, `accepted` or `stale` and whose comments are all in the document, oldest first; a rejected edit is not listed. `run` is `{running_job_id, last}`: the id of a run that is waiting or running, or null, and `last`, the newest run that ended, or null |
-| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote}`. Answers 201 when it was made and 200 when it was there, with the comment. `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments whose marks are in it (409 "An article can hold 200 comments. Remove one to add another."). New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead." |
-| `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits waiting for it alone are rejected; one shared with other comments stays for them |
-| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
+| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote}`. Answers 201 when it was made and 200 when it was there, with the comment. `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments whose marks are in it (409 "An article can hold 200 comments. Remove one to add another."). A project keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead." |
+| `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits that answered it alone are deleted, whatever became of them; one shared with other comments stays for them |
+| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
 | `DELETE /comments/fix` | Cancels the run that is waiting or running; edits it already stored stay. Answers 204, also when there is none |
 | `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the project's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
 
@@ -258,11 +260,17 @@ that did not end in an edit, or null.
 
 An edit is `{id, job_id, comment_ids, in_scope, target, original, replacement,
 note, unverified_figures, revision_ordinal, status, created_at, decided_at}`.
-`target` is `{kind: "range", block_id, start, end, quote}` (UTF-16 offsets in the
-plain text of one block, as the editor's anchor) or `{kind: "blocks", block_ids,
-quote}` (whole blocks in document order; `quote` is their plain texts joined by a
-blank line). `original` and `replacement` are Markdown, `replacement` empty to
-delete the text. `in_scope` is false for a suggestion about text the comment does
+`target` is `{kind: "range", block_id, start, end, quote, code}` (UTF-16 offsets in
+the plain text of one block, as the editor's anchor; `code` is true inside a code
+block) or `{kind: "blocks", block_ids, quote, in_place}` (whole blocks in document
+order; `quote` is their plain texts joined by a blank line; `in_place` is false
+for adjacent siblings and true for blocks that are not, such as two list items).
+`original` and `replacement` are Markdown, or raw text when `code` is true;
+`replacement` empty deletes the text. For an `in_place` target the replacement has
+exactly one Markdown block for each of `block_ids`, in order, and each block is
+replaced where it stands, keeping its kind, attributes and id. A range's spaces at
+either end are written in `original` and `replacement` literally, and the web
+app keeps them. `in_scope` is false for a suggestion about text the comment does
 not cover. `note` is a sentence from the model or null. `unverified_figures` are
 numbers of the replacement that neither the text, the comment nor the sources
 shown state. `revision_ordinal` is the saved revision it was written against.
@@ -270,21 +278,28 @@ shown state. `revision_ordinal` is the saved revision it was written against.
 until it is decided. What each decision does to the edit and its comments is in
 [comments.md](comments.md#statuses-and-decisions).
 
-The last run is `{job_id, status, finished_at, proposed, failed, skipped, error}`.
-`status` is `succeeded`, `failed` or `cancelled`. `proposed`, `failed` and `skipped`
-count comments: those an edit was proposed for (an edit that is out of date is
-counted by the job's result, not here), those the model could not make an edit
-for, and those whose text was no longer in the article or that changed during the
-run. For a run that failed or was cancelled the job has no result, so `proposed`
-counts the comments it stored an edit for and the others are 0. `error` is the
-sentence the run stopped with, else null.
+The last run is `{job_id, status, finished_at, proposed, stale, failed, skipped,
+error}`. `status` is `succeeded`, `failed` or `cancelled`. The four counts are of
+comments, and a comment is in at most one: `proposed` those an edit now waits
+for; `stale` those an edit was stored for that was already out of date; `failed`
+those left with a sentence saying why there is no edit (the model changed
+nothing, its answer could not be used, the passage was too long, or its text was
+not in the article); `skipped` those not answered because they changed while the
+run went on (reworded, answered, removed or detached). For a run that failed or
+was cancelled the job has no result, so `proposed` and `stale` count the comments
+it stored an edit for and `failed` and `skipped` are 0. `error` is the sentence
+the run stopped with, else null: "The edits stopped: " and a reason, or "The edits
+stopped because of an unexpected error. Try again." for anything else. A comment
+the model proposed no change for has as its `error` "The model proposed no change.
+Reword the comment and try again.", or, when the model gave a note, "The model
+proposed no change: " and the note.
 
 A run is a job of kind `propose_edits`, with the payload `{comment_ids}`. Its
 events are `edits.progress` `{done, total}` after each group of comments, in
 groups; `edits.proposed` `{proposal_ids, comment_ids}` after each group whose edits
 were stored; and `edits.done` `{proposed, failed, skipped, stale}`, the job's
 result, which counts comments. A run that stops on an error fails the job, and its
-`error_message` is a sentence for the writer beginning "The edits stopped: ". A
+`error_message` is a sentence for the writer beginning "The edits stopped". A
 cancelled job ends `cancelled`.
 
 ### Model connection (`settings`)

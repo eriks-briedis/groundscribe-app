@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
 from account_helpers import Browser, SteppedClock
 from claim_helpers import Article
@@ -25,7 +27,12 @@ from editing_helpers import (
 from groundscribe.api.csrf import CSRF_HEADER, MISSING_TOKEN
 from groundscribe.app.runtime import Runtime
 from groundscribe.comments.enums import CommentStatus, ProposalStatus
-from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_PROJECT, MAX_QUOTE_CHARS
+from groundscribe.comments.limits import (
+    MAX_BODY_CHARS,
+    MAX_COMMENTS_KEPT,
+    MAX_COMMENTS_PER_PROJECT,
+    MAX_QUOTE_CHARS,
+)
 from groundscribe.comments.models import Comment, EditProposal
 
 
@@ -266,6 +273,46 @@ def test_comments_whose_marks_left_the_article_do_not_count_towards_the_limit(
     assert [item["id"] for item in listing(run)["comments"]] == [FIRST]
 
 
+def _removed_comments(runtime: Runtime, project_id: str, count: int) -> None:
+    """``count`` comments whose marks left the article, removed in the order of their numbers."""
+    with runtime.transaction() as session:
+        for number in range(count):
+            session.add(
+                Comment(
+                    project_id=project_id,
+                    id=f"00000000-0000-4000-9000-{number:012d}",
+                    body="Words.",
+                    quote="",
+                    status=CommentStatus.PENDING,
+                    detached_at=runtime.clock() + timedelta(seconds=number),
+                    created_at=runtime.clock(),
+                    updated_at=runtime.clock(),
+                )
+            )
+
+
+def _comment_ids(runtime: Runtime, project_id: str) -> set[str]:
+    with runtime.read_transaction() as session:
+        return set(session.scalars(select(Comment.id).where(Comment.project_id == project_id)))
+
+
+def test_a_project_keeps_a_thousand_comments_and_forgets_the_ones_removed_longest_ago(
+    writer: Browser, runtime: Runtime
+) -> None:
+    run = _article(writer, runtime)
+    _removed_comments(runtime, run.id, MAX_COMMENTS_KEPT)
+    propose(runtime, run, "00000000-0000-4000-9000-000000000000", comment_status=None)
+
+    assert put(run).status_code == 201
+
+    kept = _comment_ids(runtime, run.id)
+    assert len(kept) == MAX_COMMENTS_KEPT
+    assert FIRST in kept
+    assert "00000000-0000-4000-9000-000000000000" not in kept
+    assert "00000000-0000-4000-9000-000000000001" in kept
+    assert proposal_rows(runtime) == {}
+
+
 def test_two_articles_may_use_one_comment_id(writer: Browser, runtime: Runtime) -> None:
     first = _article(writer, runtime)
     second = _article(writer, runtime)
@@ -294,20 +341,19 @@ def test_a_comment_is_removed_and_a_second_removal_finds_nothing(
     assert [item["id"] for item in listing(run)["comments"]] == [SECOND]
 
 
-def test_removing_a_comment_rejects_the_proposal_only_it_had(
+def test_removing_a_comment_removes_every_edit_only_it_had_whatever_became_of_it(
     writer: Browser, runtime: Runtime
 ) -> None:
     run = _article(writer, runtime)
     put(run)
     propose(runtime, run, FIRST)
     propose(runtime, run, FIRST, proposal_id="proposal0002", in_scope=False, comment_status=None)
+    propose(runtime, run, FIRST, proposal_id="proposal0003", status=ProposalStatus.STALE)
+    propose(runtime, run, FIRST, proposal_id="proposal0004", status=ProposalStatus.ACCEPTED)
 
     writer.delete(comment_url(run, "comments", FIRST))
 
-    assert proposal_rows(runtime) == {
-        "proposal0001": ProposalStatus.REJECTED,
-        "proposal0002": ProposalStatus.REJECTED,
-    }
+    assert proposal_rows(runtime) == {}
     assert listing(run)["proposals"] == []
 
 
@@ -329,7 +375,7 @@ def test_a_proposal_shared_with_another_comment_stays_for_the_other_one(
     assert comment_status(run, SECOND)["status"] == "proposed"
 
 
-def test_removing_a_comment_keeps_an_accepted_edit_as_it_was(
+def test_removing_a_comment_whose_edit_was_accepted_leaves_the_article_and_no_rows(
     writer: Browser, runtime: Runtime
 ) -> None:
     run = _article(writer, runtime)
@@ -340,7 +386,7 @@ def test_removing_a_comment_keeps_an_accepted_edit_as_it_was(
 
     writer.delete(comment_url(run, "comments", FIRST))
 
-    assert proposal_rows(runtime) == {"proposal0001": ProposalStatus.ACCEPTED}
+    assert proposal_rows(runtime) == {}
     assert listing(run) == {
         "comments": [],
         "proposals": [],
@@ -438,6 +484,7 @@ def test_a_proposal_shows_its_target_in_the_shape_of_its_kind(
         "kind": "blocks",
         "block_ids": ["b000000002", "b000000003"],
         "quote": "One\n\nTwo",
+        "in_place": False,
     }
 
 

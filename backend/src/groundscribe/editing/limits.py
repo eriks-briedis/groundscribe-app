@@ -11,6 +11,10 @@ MAX_OUTLINE_CHARS = 3_000
 #: The passage a group of comments is about, as Markdown. A longer one is not rewritten in one go.
 MAX_SCOPE_CHARS = 12_000
 
+#: The words of all the comments of one group together. Each is at most 2,000 characters,
+#: and a group can hold as many as a run does, which is more than one request can carry.
+MAX_INSTRUCTIONS_CHARS = 8_000
+
 #: Source passages sent with one group, and the most characters of them.
 MAX_PASSAGES = 12
 MAX_PASSAGE_CHARS_IN_ALL = 16_000

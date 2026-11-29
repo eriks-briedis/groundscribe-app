@@ -103,11 +103,13 @@ def block_markdown(node: dict[str, Any]) -> str:
 def range_markdown(node: dict[str, Any], start: int, end: int) -> str:
     """The inline Markdown of the text of a block between two UTF-16 offsets.
 
-    In a code block that is the text itself, which has no Markdown form.
+    In a code block that is the text itself, which has no Markdown form. A space at
+    either end of the range is written as it is: it is the range's own, and the web
+    app keeps it where a paragraph's Markdown would trim it.
     """
     if node["type"] == "codeBlock":
         return utf16_slice(block_text(node), start, end)
-    return _inline(_runs(node, start, end, {}, {}), heading=False)
+    return _inline(_runs(node, start, end, {}, {}), heading=False, literal_edges=True)
 
 
 def marked_markdown(node: dict[str, Any], start: int, end: int, opening: str, closing: str) -> str:
@@ -139,20 +141,48 @@ def _tagged(text: str, tags: dict[int, str]) -> str:
 
 _LINE_STARTS_A_BLOCK = re.compile(
     r"^ {0,3}(?:#{1,6}(?:\s|$)|>|[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|`{3,}|~{3,}"
-    r"|(?:[-*_][ \t]*){3,}$)",
+    r"|(?:[-*_][ \t]*){3,}$|(?:=+|-+)[ \t]*$)",
     re.MULTILINE,
 )
 _BLANK_LINE = re.compile(r"\n[ \t]*\n")
+#: A first line indented by four spaces or a tab is a code block, not a paragraph.
+_INDENTED_CODE = re.compile(r"(?: {4}|\t)")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 def is_inline(markdown: str) -> bool:
-    """Whether the Markdown is the content of one paragraph.
+    """Whether the Markdown is the content of one paragraph, as the web app's parser reads it.
 
-    No blank line, and no line that opens a heading, a quotation, a list, a rule
-    or a code fence. A line break written as a backslash at the end of a line is
-    allowed.
+    No blank line, no indented first line, and no line that opens a heading
+    (``#``, or an underline of ``=`` or ``-`` under a line of text), a quotation,
+    a list, a rule or a code fence. A line break written as a backslash at the
+    end of a line is allowed.
     """
-    return not _BLANK_LINE.search(markdown) and not _LINE_STARTS_A_BLOCK.search(markdown)
+    return (
+        not _BLANK_LINE.search(markdown)
+        and not _INDENTED_CODE.match(markdown)
+        and not _LINE_STARTS_A_BLOCK.search(markdown)
+    )
+
+
+def split_blocks(markdown: str) -> list[str]:
+    """The Markdown cut into blocks at its blank lines, apart from those inside a code fence.
+
+    Blank lines around the Markdown are not blocks; an empty text has none.
+    """
+    blocks: list[list[str]] = [[]]
+    fence: str | None = None
+    for line in markdown.replace("\r\n", "\n").split("\n"):
+        opening = _FENCE.match(line)
+        if fence is None and opening:
+            fence = opening.group(1)
+        elif fence is not None and line.strip().startswith(fence[0] * len(fence)):
+            fence = None
+        if fence is None and not line.strip() and blocks[-1]:
+            blocks.append([])
+        elif line.strip() or fence is not None:
+            blocks[-1].append(line)
+    return ["\n".join(lines) for lines in blocks if lines]
 
 
 # ---------------------------------------------------------------- runs
@@ -221,10 +251,14 @@ def _format_of(node: dict[str, Any]) -> _Format:
 # ---------------------------------------------------------------- pieces
 
 
-def _inline(runs: list[_Run | _Tag], *, heading: bool) -> str:
-    """The lines of one paragraph or heading; every line but the last ends in a hard break."""
+def _inline(runs: list[_Run | _Tag], *, heading: bool, literal_edges: bool = False) -> str:
+    """The lines of one paragraph or heading; every line but the last ends in a hard break.
+
+    With ``literal_edges`` a space at the very start or end is written as it is, not as a
+    character reference, for a reader that keeps them.
+    """
     pieces = _pieces(_on_one_line(runs) if heading else _without_trailing_breaks(runs))
-    _protect_whitespace(pieces)
+    _protect_whitespace(pieces, literal_edges)
     _satisfy_flanking(pieces)
     lines = _split_lines(pieces)
     return "\n".join(
@@ -338,14 +372,15 @@ def _pieces(runs: list[_Run | _Tag]) -> list[_Piece]:
     return pieces
 
 
-def _protect_whitespace(pieces: list[_Piece]) -> None:
+def _protect_whitespace(pieces: list[_Piece], literal_edges: bool) -> None:
     """Whitespace the parser would trim or reinterpret is written as a character reference."""
     for index, piece in enumerate(pieces):
         if not isinstance(piece, _Char) or not piece.char.isspace():
             continue
         at_start = index == 0 or pieces[index - 1] is _LineBreak.BREAK
         at_end = index == len(pieces) - 1 or pieces[index + 1] is _LineBreak.BREAK
-        if piece.char != " " or at_start or at_end:
+        kept = literal_edges and piece.char == " " and (index == 0 or index == len(pieces) - 1)
+        if not kept and (piece.char != " " or at_start or at_end):
             piece.entity = True
 
 
@@ -512,4 +547,10 @@ def _fenced(node: dict[str, Any], text: str) -> str:
     return "\n".join([fence + info, *([text] if text else []), fence])
 
 
-__all__ = ["block_markdown", "is_inline", "marked_markdown", "range_markdown"]
+__all__ = [
+    "block_markdown",
+    "is_inline",
+    "marked_markdown",
+    "range_markdown",
+    "split_blocks",
+]

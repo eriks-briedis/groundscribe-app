@@ -31,7 +31,13 @@ from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
-from groundscribe.paths import DATA_DIR_ENV, WEB_ROOT_ENV, migrations_root
+from groundscribe.paths import (
+    DATA_DIR_ENV,
+    DATABASE_FILENAME,
+    WEB_ROOT_ENV,
+    DataDirectoryNotWritable,
+    migrations_root,
+)
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
 
@@ -182,6 +188,7 @@ def test_worker_run_once_drains_the_queue_and_exits(monkeypatch: pytest.MonkeyPa
 
 
 def test_worker_run_without_once_runs_the_long_lived_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    runner.invoke(app, ["db", "upgrade"])
     polled: list[float] = []
 
     async def stop_immediately(self: Worker, *, poll_seconds: float) -> None:
@@ -202,6 +209,117 @@ def test_the_console_script_entry_point_runs_the_app(monkeypatch: pytest.MonkeyP
         main.run()
 
     assert exit_info.value.code == 0
+
+
+# ---------------------------------------------------------------- the data directory
+
+
+def _nothing_was_made(directory: Path) -> None:
+    assert sorted(path.name for path in directory.iterdir()) == []
+
+
+@pytest.fixture
+def empty_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A data directory with nothing in it, as the only place the commands may look.
+
+    The installation fixture points the database, blobs and keys at files of their own; here they
+    are left to follow the data directory, which is what a person who forgot ``--data-dir`` meets.
+    """
+    for name in (bootstrap.DATABASE_URL_ENV, bootstrap.BLOB_ROOT_ENV, bootstrap.KEY_ROOT_ENV):
+        monkeypatch.delenv(name)
+    empty = tmp_path / "somewhere-else"
+    empty.mkdir()
+    monkeypatch.setenv(DATA_DIR_ENV, str(empty))
+    return empty
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["users", "list"],
+        ["users", "reset", "someone"],
+        ["storage", "prune"],
+        ["worker", "run", "--once"],
+    ],
+    ids=lambda command: " ".join(command[:2]),
+)
+def test_a_command_that_only_uses_what_is_there_refuses_where_there_is_no_database(
+    empty_directory: Path, command: list[str]
+) -> None:
+    result = runner.invoke(app, command)
+
+    assert result.exit_code == 1
+    assert result.output.strip() == (
+        f"No GroundScribe database was found in {empty_directory}. "
+        "Pass --data-dir or set GROUNDSCRIBE_DATA_DIR."
+    )
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    _nothing_was_made(empty_directory)
+
+
+def test_a_database_without_a_schema_is_no_database_either(tmp_path: Path) -> None:
+    (tmp_path / "app.db").write_bytes(b"")
+
+    result = runner.invoke(app, ["users", "list"])
+
+    assert result.exit_code == 1
+    assert "No GroundScribe database was found" in result.output
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["users", "list"],
+        ["users", "reset", "someone"],
+        ["storage", "prune"],
+        ["worker", "run", "--once"],
+        ["db", "upgrade"],
+    ],
+    ids=lambda command: " ".join(command[:2]),
+)
+def test_every_command_that_opens_the_data_directory_takes_it_as_an_option(
+    empty_directory: Path, tmp_path: Path, command: list[str]
+) -> None:
+    named = tmp_path / "named"
+    named.mkdir()
+
+    result = runner.invoke(app, [*command, "--data-dir", str(named)])
+
+    if command[:2] == ["db", "upgrade"]:
+        assert result.exit_code == 0, result.output
+        assert (named / DATABASE_FILENAME).is_file()
+    else:
+        assert f"No GroundScribe database was found in {named}." in result.output
+    _nothing_was_made(empty_directory)
+
+
+def test_the_option_beats_the_environment_and_names_the_database_to_use(
+    empty_directory: Path, tmp_path: Path
+) -> None:
+    named = tmp_path / "named"
+
+    made = runner.invoke(app, ["db", "upgrade", "--data-dir", str(named)])
+    bootstrap.engine.cache_clear()
+    bootstrap.build_runtime.cache_clear()
+    listed = runner.invoke(app, ["users", "list", "--data-dir", str(named)])
+
+    assert (made.exit_code, listed.exit_code) == (0, 0)
+    assert listed.output == ""
+    _nothing_was_made(empty_directory)
+
+
+def test_db_upgrade_in_a_directory_nobody_can_write_to_says_so_in_a_sentence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse() -> Path:
+        raise DataDirectoryNotWritable("The data directory is not writable by this user.")
+
+    monkeypatch.setattr(main, "ensure_data_dir", refuse)
+
+    result = runner.invoke(app, ["db", "upgrade"])
+
+    assert result.exit_code == 1
+    assert result.output.strip() == "The data directory is not writable by this user."
 
 
 # ---------------------------------------------------------------- serve

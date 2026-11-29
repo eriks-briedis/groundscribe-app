@@ -90,6 +90,18 @@ def locate(document: Document, comments: Sequence[CommentView]) -> Plan:
     return Plan(_grouped(located), tuple(missing))
 
 
+def scope_of_comments(document: Document, comment_ids: Iterable[str]) -> Scope | None:
+    """The one scope that holds the comments' marks in ``document``, as :func:`locate` would give
+    a group of them; ``None`` if the document holds none of the marks of any one of them."""
+    position = {block.id: number for number, block in enumerate(blocks(document))}
+    pieces = extract_pieces(document, "comment")
+    found = [_scope_of(pieces.get(comment_id, ()), position) for comment_id in comment_ids]
+    scopes = [scope for scope in found if scope is not None]
+    if not scopes or len(scopes) != len(found):
+        return None
+    return reduce(union, scopes)
+
+
 def _scope_of(pieces: Iterable[Piece], position: dict[str, int]) -> Scope | None:
     """The scope of the marked pieces, or ``None`` if the document holds none of them."""
     marked = [(position[piece.block_id], piece) for piece in pieces if piece.block_id in position]
@@ -126,4 +138,4 @@ def _by_place(member: tuple[Scope, CommentView]) -> tuple[tuple[int, int], str]:
     return member[0].position, member[1].id
 
 
-__all__ = ["Group", "Plan", "Scope", "intersects", "locate", "union"]
+__all__ = ["Group", "Plan", "Scope", "intersects", "locate", "scope_of_comments", "union"]

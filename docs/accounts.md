@@ -180,19 +180,18 @@ the account's existing sessions. The old password keeps working until the link
 is used.
 
 **Point the command at the same data.** The commands read the database the
-application uses, and find it through the `GROUNDSCRIBE_DATA_DIR` environment
-variable or, without one, the default directory (`var/` in a checkout). If you
-started the server with `--data-dir`, which sets the directory for `serve` only,
-give the command the same directory:
+application uses. They find it through `--data-dir`, then the
+`GROUNDSCRIBE_DATA_DIR` environment variable, then the default directory
+(`var/` in a checkout). If you started the server with `--data-dir`, give the
+command the same directory:
 
 ```sh
-GROUNDSCRIBE_DATA_DIR=/path/to/data uv run groundscribe users reset admin
+uv run groundscribe users reset admin --data-dir /path/to/data
 ```
 
-Without it the command looks in the wrong place, finds no accounts and may
-create an empty database there. Settings that the application gets from its
-environment, such as `GROUNDSCRIBE_SESSION_MAX_DAYS` or a database URL, must be
-the same too.
+Pointed at a directory with no GroundScribe database, the command says so and
+changes nothing. Settings that the application gets from its environment, such
+as `GROUNDSCRIBE_SESSION_MAX_DAYS` or a database URL, must be the same too.
 
 ## How sign-in is protected
 

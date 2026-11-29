@@ -19,7 +19,7 @@ from groundscribe.checking.detection import (
     covered_ranges,
     detect_claims,
 )
-from groundscribe.checking.errors import UNEXPECTED, CheckStopped
+from groundscribe.checking.errors import CheckStopped
 from groundscribe.checking.request import CHECK_CLAIMS, CheckRequest
 from groundscribe.checking.retrieval import retrieve
 from groundscribe.checking.snapshot import Snapshot, take_snapshot
@@ -90,7 +90,7 @@ async def check_claims(context: JobContext, *, runtime: Runtime) -> JobOutcome:
             error_type=failure,
             exception=exc,
         )
-        raise CheckStopped(UNEXPECTED) from exc
+        raise CheckStopped.unexpected() from exc
     finally:
         if failure is None:
             recorder.finish_operation(operation)

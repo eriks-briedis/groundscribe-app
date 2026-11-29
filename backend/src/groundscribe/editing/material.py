@@ -6,10 +6,16 @@ sources. The article is sent whole when it fits; otherwise the outline of its
 headings goes with the blocks nearest the passage on either side. Source
 passages are the ones already linked to claims inside the passage, then the best
 word matches for the passage and the instructions, until the budget is full.
+
+What the article and the sources quote is defused (see
+:mod:`groundscribe.prompts.delimiters`) so that none of it passes for the
+prompt's own tags.
 """
 
 from __future__ import annotations
 
+import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import chain
@@ -18,34 +24,62 @@ from typing import Any
 from groundscribe.checking.limits import MAX_PASSAGE_CHARS
 from groundscribe.checking.snapshot import ClaimView, Segment
 from groundscribe.comments.limits import MAX_SUGGESTIONS_PER_GROUP
-from groundscribe.document import Document, Piece, extract_pieces
+from groundscribe.document import Document, Piece, extract_pieces, sibling_runs
 from groundscribe.document.markdown import (
     block_markdown,
     marked_markdown,
     range_markdown,
 )
 from groundscribe.document.text import block_text, text_block_nodes
-from groundscribe.document.utf16 import utf16_slice
+from groundscribe.document.utf16 import utf16_length, utf16_slice
+from groundscribe.editing.errors import INSTRUCTIONS_TOO_LONG, TOO_LONG
 from groundscribe.editing.limits import (
     MAX_ARTICLE_CHARS,
+    MAX_INSTRUCTIONS_CHARS,
     MAX_OUTLINE_CHARS,
     MAX_PASSAGE_CHARS_IN_ALL,
     MAX_PASSAGES,
     MAX_SCOPE_CHARS,
 )
 from groundscribe.editing.scopes import Group, Scope
+from groundscribe.prompts.delimiters import attribute, defuse
 from groundscribe.sources.search import Bm25Index, SegmentText
 
-#: What the passage is wrapped in, inside the article around it. ``<`` is always
-#: escaped in the Markdown of the article, so these cannot be the article's own.
+#: What the passage is wrapped in, inside the article around it. The article's own
+#: ``<passage>`` and ``</passage>`` are defused, whatever the Markdown does with ``<``.
 OPENING = "<passage>"
 CLOSING = "</passage>"
 
+#: The tags of the prompt that what the article and the sources quote could fake.
+PROMPT_TAGS = ("passage", "scope", "source")
+
 _Place = tuple[str, int, int]
 
+#: Spaces, which the web app keeps at the edge of a range. Other whitespace is the passage's.
+_SPACES_AT_START = re.compile(r" +")
+_SPACES_AT_END = re.compile(r" +\Z")
 
-class ScopeTooLong(Exception):
-    """The passage is too long to be rewritten in one answer."""
+
+class Unanswerable(Exception):
+    """The passage cannot be sent to the model; ``sentence`` is what the comments are told."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+
+
+class ScopeTooLong(Unanswerable):
+    """The passage, or the block that holds it, is too long to be rewritten in one answer."""
+
+    def __init__(self) -> None:
+        super().__init__(TOO_LONG)
+
+
+class InstructionsTooLong(Unanswerable):
+    """The comments of the group say more than one request can carry."""
+
+    def __init__(self) -> None:
+        super().__init__(INSTRUCTIONS_TOO_LONG)
 
 
 @dataclass(frozen=True)
@@ -62,13 +96,25 @@ class Shown:
 
 @dataclass(frozen=True)
 class Material:
-    #: ``range`` or ``blocks``, as the scope of the group.
+    #: ``range`` (inline Markdown inside one block), ``code`` (raw text inside a code block) or
+    #: ``blocks`` (whole blocks), as the scope of the group.
     kind: str
     instructions: tuple[str, ...]
-    #: The passage as Markdown: what a proposal for it replaces.
+    #: The passage as Markdown, or for code as raw text: what a proposal for it replaces.
     original: str
     #: The passage as plain text: what a proposal's target quotes.
     quote: str
+    #: The passage as the model is shown it. For a range that is ``original`` without the
+    #: spaces at either end, which the code keeps; otherwise it is ``original``.
+    passage: str
+    #: The spaces at the start and at the end of a range, which a replacement keeps.
+    lead: str
+    trail: str
+    #: Blocks that are not adjacent siblings (list items, a paragraph and a list): the
+    #: replacement must have one block for each.
+    in_place: bool
+    #: How many blocks the passage is; 0 for a range.
+    block_count: int
     #: The article around the passage, as Markdown, with the passage marked.
     article: str
     #: The headings of what the article leaves out; empty when all of it is shown.
@@ -81,8 +127,10 @@ class Material:
         """What the prompt is written from."""
         return {
             "kind": self.kind,
+            "in_place": self.in_place,
+            "block_count": self.block_count,
             "instructions": list(self.instructions),
-            "scope": self.original,
+            "scope": defuse(self.passage, *PROMPT_TAGS),
             "article": self.article,
             "outline": list(self.outline),
             "cut_before": self.cut_before,
@@ -90,9 +138,9 @@ class Material:
             "passages": [
                 {
                     "label": passage.label,
-                    "source": passage.source_name,
-                    "location": passage.location,
-                    "text": passage.text,
+                    "source": attribute(passage.source_name),
+                    "location": attribute(passage.location),
+                    "text": defuse(passage.text, *PROMPT_TAGS),
                     "cut": passage.cut,
                 }
                 for passage in self.passages
@@ -129,6 +177,8 @@ class Article:
 
     nodes: tuple[dict[str, Any], ...]
     position: dict[str, int]
+    #: Where each block's run of adjacent siblings starts, as :func:`sibling_runs` gives it.
+    runs: tuple[int, ...]
     claims: tuple[ClaimView, ...]
     claim_pieces: dict[str, list[Piece]]
     sources: Sources
@@ -141,6 +191,7 @@ class Article:
         return cls(
             nodes=nodes,
             position={node["attrs"]["id"]: number for number, node in enumerate(nodes)},
+            runs=tuple(sibling_runs(document)),
             claims=tuple(claims),
             claim_pieces=extract_pieces(document, "claim"),
             sources=Sources(segments),
@@ -153,45 +204,94 @@ class Article:
 def prepare(article: Article, group: Group) -> Material:
     """What the model is given for ``group``.
 
-    Raises :class:`ScopeTooLong` when the passage is longer than one answer can rewrite.
+    Raises :class:`Unanswerable`: :class:`ScopeTooLong` when the passage, or the block
+    that holds it, is longer than one answer can rewrite or be read with, and
+    :class:`InstructionsTooLong` when the comments say too much.
     """
     scope = group.scope
-    original, quote = _passage(article, scope)
-    if len(original) > MAX_SCOPE_CHARS:
-        raise ScopeTooLong()
     instructions = tuple(comment.body for comment in group.comments)
+    if sum(len(instruction) for instruction in instructions) > MAX_INSTRUCTIONS_CHARS:
+        raise InstructionsTooLong()
+    passage = passage_of(article, scope)
+    if len(passage.original) > MAX_SCOPE_CHARS:
+        raise ScopeTooLong()
     text, outline, cut_before, cut_after = _surroundings(article, scope)
     return Material(
-        kind="range" if scope.span is not None else "blocks",
+        kind=passage.kind,
         instructions=instructions,
-        original=original,
-        quote=quote,
+        original=passage.original,
+        quote=passage.quote,
+        passage=passage.shown,
+        lead=passage.lead,
+        trail=passage.trail,
+        in_place=passage.in_place,
+        block_count=0 if scope.span is not None else scope.last - scope.first + 1,
         article=text,
         outline=outline,
         cut_before=cut_before,
         cut_after=cut_after,
-        passages=_passages(article, group, f"{quote}\n{' '.join(instructions)}"),
+        passages=_passages(article, group, f"{passage.quote}\n{' '.join(instructions)}"),
     )
 
 
-def _passage(article: Article, scope: Scope) -> tuple[str, str]:
-    """The passage as Markdown and as plain text."""
+@dataclass(frozen=True)
+class Passage:
+    """A passage of the article, as the run reads and shows it."""
+
+    kind: str
+    original: str
+    quote: str
+    shown: str
+    lead: str = ""
+    trail: str = ""
+    in_place: bool = False
+
+
+def passage_of(article: Article, scope: Scope) -> Passage:
+    """The passage as Markdown, as plain text and as the model is shown it."""
     nodes = article.nodes[scope.first : scope.last + 1]
-    if scope.span is not None:
-        start, end = scope.span
-        return range_markdown(nodes[0], start, end), utf16_slice(block_text(nodes[0]), start, end)
-    markdown = [block_markdown(node) for node in nodes]
-    return "\n\n".join(text for text in markdown if text), "\n\n".join(
-        block_text(node) for node in nodes
-    )
+    if scope.span is None:
+        markdown = [block_markdown(node) for node in nodes]
+        original = "\n\n".join(text for text in markdown if text)
+        quote = "\n\n".join(block_text(node) for node in nodes)
+        in_place = article.runs[scope.first] != article.runs[scope.last]
+        return Passage("blocks", original, quote, original, in_place=in_place)
+    node = nodes[0]
+    start, end = scope.span
+    quote = utf16_slice(block_text(node), start, end)
+    if node["type"] == "codeBlock":
+        return Passage("code", quote, quote, quote)
+    lead, trail = _edges(quote)
+    core = range_markdown(node, start + utf16_length(lead), end - utf16_length(trail))
+    return Passage("range", range_markdown(node, start, end), quote, core, lead, trail)
+
+
+def _edges(text: str) -> tuple[str, str]:
+    """The spaces at the start and at the end of ``text``.
+
+    They are the writer's, and whatever the model writes goes between them: the
+    model is shown the passage without them and the code puts them back, as they
+    are, in the Markdown it stores.
+    """
+    if not text.strip():
+        return "", ""
+    lead = _SPACES_AT_START.match(text)
+    trail = _SPACES_AT_END.search(text)
+    return (lead.group() if lead else ""), (trail.group() if trail else "")
 
 
 def _surroundings(article: Article, scope: Scope) -> tuple[str, tuple[str, ...], bool, bool]:
     """The article around the passage as Markdown, the outline of what is left out, and whether
-    something is left out before and after."""
+    something is left out before and after.
+
+    Raises :class:`ScopeTooLong` when the blocks that hold the passage are more than the
+    article's room, which they are not given the room of the blocks around them.
+    """
     marked = _marked_blocks(article, scope)
     first, last = scope.first, scope.last
     used = sum(len(marked[number]) for number in range(first, last + 1))
+    if used > MAX_ARTICLE_CHARS:
+        raise ScopeTooLong()
     everything = sum(len(text) for text in marked)
     if everything <= MAX_ARTICLE_CHARS:
         first, last = 0, len(marked) - 1
@@ -203,16 +303,23 @@ def _surroundings(article: Article, scope: Scope) -> tuple[str, tuple[str, ...],
 
 
 def _marked_blocks(article: Article, scope: Scope) -> list[str]:
-    """The Markdown of every block, with the passage wrapped in its tags."""
-    marked = [block_markdown(node) for node in article.nodes]
+    """The Markdown of every block, defused, with the passage wrapped in its tags."""
+    marked = [defuse(block_markdown(node), *PROMPT_TAGS) for node in article.nodes]
     if scope.span is not None:
-        marked[scope.first] = marked_markdown(
-            article.nodes[scope.first], scope.span[0], scope.span[1], OPENING, CLOSING
-        )
+        marked[scope.first] = _marked_range(article.nodes[scope.first], scope.span)
         return marked
     marked[scope.first] = f"{OPENING}\n{marked[scope.first]}"
     marked[scope.last] = f"{marked[scope.last]}\n{CLOSING}"
     return marked
+
+
+def _marked_range(node: dict[str, Any], span: tuple[int, int]) -> str:
+    """The block with the range wrapped in the tags. They are written as a token nothing
+    else can contain, so that defusing the block does not touch them."""
+    token = uuid.uuid4().hex
+    opening, closing = f"{token}o", f"{token}c"
+    block = defuse(marked_markdown(node, span[0], span[1], opening, closing), *PROMPT_TAGS)
+    return block.replace(opening, OPENING).replace(closing, CLOSING)
 
 
 def _window(marked: list[str], first: int, last: int, used: int) -> tuple[int, int]:
@@ -309,10 +416,15 @@ def _where(piece: Piece, article: Article) -> tuple[int, int]:
 __all__ = [
     "CLOSING",
     "OPENING",
+    "PROMPT_TAGS",
     "Article",
+    "InstructionsTooLong",
     "Material",
+    "Passage",
     "ScopeTooLong",
     "Shown",
     "Sources",
+    "Unanswerable",
+    "passage_of",
     "prepare",
 ]

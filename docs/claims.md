@@ -1,15 +1,17 @@
 # Claims and evidence
 
-A **claim** is a factual sentence of an article that the writer, or later a
-model, has marked. Marking it adds a `claim` mark to the text in the document,
-carrying only an id. Everything else about the claim lives on the server in
+A **claim** is a factual sentence of an article that a check has found. The web
+app marks it: a `claim` mark is added to the text in the document, carrying only
+an id. The writer has no way to mark a sentence by hand; claims come from a check
+of scope `all`, which finds the article's new factual sentences, while the
+automatic `open` check only judges the claims that exist. Everything else about the claim lives on the server in
 rows keyed by that id: whether it is supported, which passages of which
 sources are linked to it, why, when it was last assessed, and what has
 happened to it since. The document never holds a state, so a check finishing
 does not change the article.
 
-Claims are created from the marks in the document, or proposed by a check;
-evidence can be linked by hand or by a check; a finding can be resolved; and
+Claims are proposed by a check and marked by the web app, and a mark in a saved
+document is what the server counts; evidence can be linked by hand or by a check; a finding can be resolved; and
 every state below is kept correct when the text or a source changes. A check by
 a model is [described below](#how-checking-works). The routes are in
 [api.md](api.md#claims); how the pieces fit is in
@@ -95,8 +97,8 @@ connection and no other, and it never blocks typing, saving or export.
 leaves alone what a check has already settled. A claim is judged when
 
 - it *needs rechecking*, or
-- it is *unchecked* and has never been assessed (a claim the writer marked, or one a
-  check found while there were no sources), or
+- it is *unchecked* and has never been assessed (a claim a check found while
+  there were no sources), or
 - it is *potentially unsupported*, or *unchecked* after a check read it as not a factual
   claim, **and** a source's text was read after that assessment (a new source can hold
   what was missing), or its words or its links are not what the assessment had.

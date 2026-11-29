@@ -33,7 +33,7 @@ from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 
-CONNECT_FIRST = {"detail": "Add a model connection in Settings first."}
+CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 NOTHING = {"detail": "There are no pending comments."}
 
 
@@ -361,12 +361,13 @@ def test_a_run_that_succeeded_reports_what_it_did(
         "status",
         "finished_at",
         "proposed",
+        "stale",
         "failed",
         "skipped",
         "error",
     }
     assert (last["job_id"], last["status"], last["error"]) == (asked, "succeeded", None)
-    assert (last["proposed"], last["failed"], last["skipped"]) == (3, 2, 1)
+    assert (last["proposed"], last["failed"], last["skipped"], last["stale"]) == (3, 2, 1, 4)
 
 
 def test_a_run_that_stopped_says_why_in_its_own_words(writer: Browser, runtime: Runtime) -> None:

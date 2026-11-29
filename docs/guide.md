@@ -172,7 +172,7 @@ The brief:
 | What should the article say? | The points to make, in any order. Rough notes are fine. | 8,000 characters |
 | Your own reactions and experiences | Your view, written as yours. The model does not present it as a finding of the sources. Optional. | 8,000 characters |
 | Intended reader | Optional. | 500 characters |
-| Approximate length | Short (about 600 words), medium (about 1,200) or long (about 2,000). | |
+| Approximate length | Short (400 to 600 words), medium (900 to 1,200) or long (1,500 to 2,000). The upper figure is a limit the model is told not to pass. | |
 | Voice guidance | How it should sound. Optional. | 2,000 characters |
 
 Beside the brief, **Sources to draw on** lists the sources that have been read,

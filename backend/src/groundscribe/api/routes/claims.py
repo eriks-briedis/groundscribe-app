@@ -89,8 +89,8 @@ def check_claims(
 ) -> CheckStarted:
     """Ask for a check of the article's claims against its sources, by the saved model.
 
-    Answers 202 with the job to follow. Refused with 409 when there is no saved
-    model connection and with 429 after six requests in a minute. A check still
+    Answers 202 with the job to follow. Refused with 409 (`field: connection`) when there is
+    no saved model connection and with 429 after six requests in a minute. A check still
     waiting is replaced by this request; one already running is not
     interrupted, and its job is the one returned. Nothing is sent to the model
     until the job runs, and saving and editing never wait for it.

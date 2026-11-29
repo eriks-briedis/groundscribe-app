@@ -8,17 +8,19 @@ when it is about one input, its name as ``field``.
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import ClassVar
 
 from groundscribe.accounts.errors import Conflict, InvalidInput, TooManyAttempts
 from groundscribe.comments.limits import MAX_COMMENTS_PER_RUN
-
-#: What the writer is told of a failure nobody foresaw. The log keeps what it was.
-UNEXPECTED = "The edits stopped because of an unexpected error. Try again."
+from groundscribe.jobs.stopped import JobStopped
 
 #: What a comment says when its run could not make an edit for it.
 MARK_MISSING = "The commented text is no longer in the article."
 NO_CHANGE = "The model proposed no change. Reword the comment and try again."
 TOO_LONG = "The commented text is too long to rewrite in one go. Comment on a shorter passage."
+INSTRUCTIONS_TOO_LONG = (
+    "The comments on this text say too much to answer together. Shorten or remove some of them."
+)
 UNUSABLE_ANSWER = "The model's answer could not be used. Try again."
 CUT_OFF_ANSWER = (
     "The model ran out of room before it finished this edit. "
@@ -27,13 +29,15 @@ CUT_OFF_ANSWER = (
 DECLINED = "The model declined to write this edit. Reword the comment and try again."
 
 
-class EditsStopped(Exception):
+def no_change(note: str | None) -> str:
+    """What a comment says when the model proposed no change: its own words if it gave any."""
+    return f"The model proposed no change: {note}" if note else NO_CHANGE
+
+
+class EditsStopped(JobStopped):
     """The run could not go on; the message is the sentence the writer is shown."""
 
-    @classmethod
-    def because(cls, reason: str) -> EditsStopped:
-        """The stop for a failure whose ``reason`` is already a sentence for the writer."""
-        return cls(f"The edits stopped: {reason if reason.endswith('.') else f'{reason}.'}")
+    subject: ClassVar[str] = "edits"
 
 
 class NothingToFix(InvalidInput):
@@ -76,10 +80,10 @@ class TooManyEditRequests(TooManyAttempts):
 __all__ = [
     "CUT_OFF_ANSWER",
     "DECLINED",
+    "INSTRUCTIONS_TOO_LONG",
     "MARK_MISSING",
     "NO_CHANGE",
     "TOO_LONG",
-    "UNEXPECTED",
     "UNUSABLE_ANSWER",
     "EditsRunning",
     "EditsStopped",
@@ -87,4 +91,5 @@ __all__ = [
     "NothingToFix",
     "TooManyEditRequests",
     "TooManyToFix",
+    "no_change",
 ]

@@ -21,6 +21,7 @@ from groundscribe.document.text import (
     blocks,
     empty_document,
     plain_text,
+    sibling_runs,
     title_of,
     word_count,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "extract_pieces",
     "parse",
     "plain_text",
+    "sibling_runs",
     "title_of",
     "validate",
     "word_count",

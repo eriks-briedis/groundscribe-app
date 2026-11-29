@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.accounts.sessions import session_is_live
 from groundscribe.api.deps import CurrentUser, IdentityDep, ReadSessionDep, RuntimeDep
+from groundscribe.api.job_failures import failure_for_the_writer
 from groundscribe.api.schemas import JobOut
 from groundscribe.jobs.events import DEFAULT_RECHECK_SECONDS, JobEventStream
 from groundscribe.jobs.models import Job
@@ -62,6 +63,7 @@ def stream_job_events(
             runtime.read_transaction,
             may_watch=lambda: session_is_live(runtime, identity.session_id),
             recheck_seconds=SESSION_RECHECK_SECONDS,
+            describe_failure=failure_for_the_writer,
         )
         async for event in stream.stream(job_id, after=last_event_id):
             yield event.encode()

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select, true
 from sqlalchemy.orm import Session
 
 from groundscribe.comments.enums import CommentStatus, ProposalStatus
@@ -24,7 +24,12 @@ from groundscribe.comments.errors import (
     NotAnId,
     TooManyComments,
 )
-from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_PROJECT, MAX_QUOTE_CHARS
+from groundscribe.comments.limits import (
+    MAX_BODY_CHARS,
+    MAX_COMMENTS_KEPT,
+    MAX_COMMENTS_PER_PROJECT,
+    MAX_QUOTE_CHARS,
+)
 from groundscribe.comments.models import Comment, EditProposalComment
 from groundscribe.comments.proposals import ProposalLedger
 from groundscribe.db import lock_row
@@ -80,12 +85,16 @@ class CommentLedger:
             self._reword(project, comment, words, now)
         return comment, False
 
-    def delete(self, project: Project, comment_id: str, now: datetime) -> None:
-        """Remove the comment. Proposals waiting that answered only it are rejected."""
-        comment = self.get(project, comment_id)
-        for proposal in self._proposals.of_comment(project, comment.id, [ProposalStatus.PENDING]):
-            if len(self._proposals.comments_of(proposal)) == 1:
-                self._proposals.reject(proposal, now)
+    def delete(self, project: Project, comment_id: str) -> None:
+        """Remove the comment, and the edits that answered only it, whatever became of them."""
+        self._remove(project, self.get(project, comment_id))
+
+    def _remove(self, project: Project, comment: Comment) -> None:
+        alone = [
+            proposal
+            for proposal in self._proposals.of_comment(project, comment.id, list(ProposalStatus))
+            if len(self._proposals.comments_of(proposal)) == 1
+        ]
         self._session.execute(
             delete(EditProposalComment).where(
                 EditProposalComment.project_id == project.id,
@@ -93,17 +102,15 @@ class CommentLedger:
             )
         )
         self._session.delete(comment)
+        for proposal in alone:
+            self._session.delete(proposal)
 
     def _make(
         self, project: Project, comment_id: str, body: str, quote: str, now: datetime
     ) -> Comment:
-        held = self._session.scalar(
-            select(func.count())
-            .select_from(Comment)
-            .where(Comment.project_id == project.id, Comment.detached_at.is_(None))
-        )
-        if (held or 0) >= MAX_COMMENTS_PER_PROJECT:
+        if self._count(project, Comment.detached_at.is_(None)) >= MAX_COMMENTS_PER_PROJECT:
             raise TooManyComments()
+        self._forget_removed_beyond_the_limit(project)
         comment = Comment(
             project_id=project.id,
             id=comment_id,
@@ -115,6 +122,30 @@ class CommentLedger:
         )
         self._session.add(comment)
         return comment
+
+    def _forget_removed_beyond_the_limit(self, project: Project) -> None:
+        """Make room for one more of the ``MAX_COMMENTS_KEPT`` comments a project keeps, by
+        forgetting the comments removed from the article longest ago. Rows that only grow
+        would otherwise be loaded by every save."""
+        excess = self._count(project, true()) - MAX_COMMENTS_KEPT + 1
+        if excess <= 0:
+            return
+        oldest = self._session.scalars(
+            select(Comment)
+            .where(Comment.project_id == project.id, Comment.detached_at.is_not(None))
+            .order_by(Comment.detached_at, Comment.created_at, Comment.id)
+            .limit(excess)
+        ).all()
+        for comment in oldest:
+            self._remove(project, comment)
+
+    def _count(self, project: Project, condition: ColumnElement[bool]) -> int:
+        held = self._session.scalar(
+            select(func.count())
+            .select_from(Comment)
+            .where(Comment.project_id == project.id, condition)
+        )
+        return held or 0
 
     def _reword(self, project: Project, comment: Comment, body: str, now: datetime) -> None:
         if comment.status is CommentStatus.APPLIED:

@@ -382,8 +382,8 @@ export interface paths {
          * Check Claims
          * @description Ask for a check of the article's claims against its sources, by the saved model.
          *
-         *     Answers 202 with the job to follow. Refused with 409 when there is no saved
-         *     model connection and with 429 after six requests in a minute. A check still
+         *     Answers 202 with the job to follow. Refused with 409 (`field: connection`) when there is
+         *     no saved model connection and with 429 after six requests in a minute. A check still
          *     waiting is replaced by this request; one already running is not
          *     interrupted, and its job is the one returned. Nothing is sent to the model
          *     until the job runs, and saving and editing never wait for it.
@@ -569,7 +569,7 @@ export interface paths {
          *
          *     Answers 202 with the job to follow. Refused with 422 when a named comment
          *     is not in the article or is not waiting for an edit (`comment_ids`), and when
-         *     there is none to fix; with 409 when there is no saved model connection and
+         *     there is none to fix; with 409 when there is no saved model connection (`field: connection`) and
          *     when a run is already waiting or running; and with 429 after six requests in
          *     a minute. Nothing is sent to the model until the job runs.
          */
@@ -609,8 +609,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Comment
-         * @description Remove the comment. The edits waiting for it alone are rejected; its mark stays in the
-         *     document until the editor removes it.
+         * @description Remove the comment, and the edits that answered only it, whatever became of them. Its mark
+         *     stays in the document until the editor removes it.
          */
         delete: operations["delete_comment"];
         options?: never;
@@ -665,8 +665,8 @@ export interface paths {
          * Start Draft
          * @description Ask for a first draft of the article, written by the saved model.
          *
-         *     Answers 202 with the job to follow. Refused with 409 when there is no saved
-         *     model connection, with 422 when the request says nothing and no source has
+         *     Answers 202 with the job to follow. Refused with 409 (`field: connection`) when there is
+         *     no saved model connection, with 422 when the request says nothing and no source has
          *     text (`pointers`) or names a source that is not the project's
          *     (`source_ids`), and with 429 after five requests in a minute. A draft
          *     already waiting or running is not replaced, and its job is the one
@@ -1680,6 +1680,8 @@ export interface components {
         EditTargetBlocks: {
             /** Block Ids */
             block_ids: string[];
+            /** In Place */
+            in_place: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1695,6 +1697,8 @@ export interface components {
         EditTargetRange: {
             /** Block Id */
             block_id: string;
+            /** Code */
+            code: boolean;
             /** End */
             end: number;
             /**
@@ -1957,6 +1961,8 @@ export interface components {
             proposed: number;
             /** Skipped */
             skipped: number;
+            /** Stale */
+            stale: number;
             /**
              * Status
              * @enum {string}

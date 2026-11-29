@@ -56,7 +56,7 @@ def fix_comments(
 
     Answers 202 with the job to follow. Refused with 422 when a named comment
     is not in the article or is not waiting for an edit (`comment_ids`), and when
-    there is none to fix; with 409 when there is no saved model connection and
+    there is none to fix; with 409 when there is no saved model connection (`field: connection`) and
     when a run is already waiting or running; and with 429 after six requests in
     a minute. Nothing is sent to the model until the job runs.
     """
@@ -115,14 +115,14 @@ def put_comment(
 
 @router.delete("/comments/{comment_id}", operation_id="delete_comment", status_code=204)
 def delete_comment(
-    project_id: str, comment_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+    project_id: str, comment_id: str, user: CurrentUser, session: SessionDep
 ) -> None:
-    """Remove the comment. The edits waiting for it alone are rejected; its mark stays in the
-    document until the editor removes it."""
+    """Remove the comment, and the edits that answered only it, whatever became of them. Its mark
+    stays in the document until the editor removes it."""
     project = owned_project(session, project_id, user)
     ledger = CommentLedger(session)
     ledger.lock(project)
-    ledger.delete(project, comment_id, runtime.clock())
+    ledger.delete(project, comment_id)
 
 
 @router.post("/proposals/decisions", operation_id="decide_proposals")

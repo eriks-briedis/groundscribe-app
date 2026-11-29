@@ -4,9 +4,11 @@ A run reads the article and the comments at one moment and writes minutes
 later. Every group is therefore written under the project's lock and only if
 what it rests on is still there: the comments as they were read (waiting, with
 the same words, their mark in the article), and the text at its place. A group
-whose comments changed is not recorded. A proposal for text that changed is
-recorded as out of date, never forced, and a suggestion for text that changed is
-dropped.
+whose comments changed is not recorded. A proposal is placed where the comments'
+marks are in the document as it is now, provided the text there is the text the
+model read, so words typed earlier in the same paragraph do not spoil it. A
+proposal for text that changed is recorded as out of date, never forced, and a
+suggestion for text that changed is dropped.
 """
 
 from __future__ import annotations
@@ -22,7 +24,6 @@ from sqlalchemy.orm import Session
 from groundscribe.comments.enums import CommentStatus, ProposalStatus
 from groundscribe.comments.ledger import CommentLedger
 from groundscribe.comments.models import (
-    BlocksTarget,
     Comment,
     EditProposal,
     EditProposalComment,
@@ -30,13 +31,13 @@ from groundscribe.comments.models import (
     Target,
 )
 from groundscribe.comments.proposals import ProposalLedger
-from groundscribe.document import blocks
+from groundscribe.document import Document, blocks
 from groundscribe.document.utf16 import utf16_length, utf16_slice
-from groundscribe.editing.errors import NO_CHANGE
-from groundscribe.editing.material import Material
-from groundscribe.editing.scopes import Group
+from groundscribe.editing.errors import no_change
+from groundscribe.editing.material import Article, Material, passage_of
+from groundscribe.editing.scopes import Group, scope_of_comments
 from groundscribe.editing.snapshot import CommentView, Snapshot
-from groundscribe.editing.verify import Verified
+from groundscribe.editing.verify import Verified, target_of
 from groundscribe.projects.models import Project
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.storage.blob_store import BlobStorage
@@ -116,22 +117,24 @@ class Recorder:
     ) -> EditProposal | None:
         """The proposal for the passage, or ``None`` and the comments told that nothing changes.
 
-        It is stored out of date when the text at its place is not the text the model read.
+        It is stored out of date when the text at the comments' marks is not the text the
+        model read; its target is then where the model read it.
         """
         if verified.replacement is None:
-            self._comments_become(comments, CommentStatus.PENDING, NO_CHANGE)
+            self._comments_become(comments, CommentStatus.PENDING, no_change(verified.note))
             return None
+        placed = texts.where_now(comments, material)
         proposal = self._add(
             project,
             comments,
             in_scope=True,
-            target=target,
+            target=target if placed is None else placed,
             original=material.original,
             replacement=verified.replacement,
             note=verified.note,
             figures=verified.unverified_figures,
         )
-        if texts.holds(target):
+        if placed is not None:
             self._comments_become(comments, CommentStatus.PROPOSED, None)
         else:
             self._proposals.mark_stale(proposal, self._now)
@@ -192,9 +195,12 @@ class Recorder:
         ]
 
     def _supersede(self, project: Project, comment: Comment) -> None:
-        """Reject the suggestions an earlier run left for the comment: this run answers it anew."""
-        for proposal in self._proposals.of_comment(project, comment.id, [ProposalStatus.PENDING]):
-            if not proposal.in_scope:
+        """Reject what an earlier run left for the comment that this run answers anew: its
+        suggestions that wait, and an edit of its own that went out of date."""
+        for proposal in self._proposals.of_comment(
+            project, comment.id, [ProposalStatus.PENDING, ProposalStatus.STALE]
+        ):
+            if proposal.status is ProposalStatus.STALE or not proposal.in_scope:
                 self._proposals.reject(proposal, self._now)
 
     def _add(
@@ -247,16 +253,33 @@ class _Texts:
 
     def __init__(self, session: Session, project: Project, blobs: BlobStorage) -> None:
         revisions = RevisionLog(session, blobs)
-        self._blocks = blocks(revisions.document(revisions.head(project)))
-        self._by_id = {block.id: block.text for block in self._blocks}
+        self._document: Document = revisions.document(revisions.head(project))
+        self._by_id = {block.id: block.text for block in blocks(self._document)}
 
-    def holds(self, target: Target) -> bool:
-        """Whether the text the target quotes is still where the target says."""
-        if target["kind"] == "range":
-            return self._range_holds(target)
-        return self._blocks_hold(target)
+    def where_now(self, comments: Sequence[Comment], material: Material) -> Target | None:
+        """Where the passage of the comments is in the article now, if its text is still the text
+        the model read; otherwise ``None``.
 
-    def _range_holds(self, target: RangeTarget) -> bool:
+        Read from the comments' marks, not from the offsets the run read, so text added
+        earlier in the same block moves the passage and does not spoil the edit.
+        """
+        scope = scope_of_comments(self._document, [comment.id for comment in comments])
+        if scope is None:
+            return None
+        article = Article.read(self._document, (), ())
+        now = passage_of(article, scope)
+        if (now.kind, now.quote, now.in_place) != (
+            material.kind,
+            material.quote,
+            material.in_place,
+        ):
+            return None
+        if scope.last - scope.first + 1 != max(material.block_count, 1):
+            return None
+        return target_of(article, scope, now.quote)
+
+    def holds(self, target: RangeTarget) -> bool:
+        """Whether the text a suggestion quotes is still where its target says."""
         text = self._by_id.get(target["block_id"])
         if text is None or target["end"] > utf16_length(text):
             return False
@@ -264,16 +287,6 @@ class _Texts:
             return utf16_slice(text, target["start"], target["end"]) == target["quote"]
         except ValueError:
             return False
-
-    def _blocks_hold(self, target: BlocksTarget) -> bool:
-        ids = target["block_ids"]
-        order = [block.id for block in self._blocks]
-        if ids[0] not in order:
-            return False
-        first = order.index(ids[0])
-        if order[first : first + len(ids)] != ids:
-            return False
-        return "\n\n".join(self._by_id[block_id] for block_id in ids) == target["quote"]
 
 
 __all__ = ["Outcome", "Recorder", "Result"]

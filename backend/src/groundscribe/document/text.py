@@ -62,6 +62,31 @@ def text_block_nodes(node: dict[str, Any], depth: int = -1) -> Iterator[tuple[di
         yield from text_block_nodes(child, depth + 1)
 
 
+def sibling_runs(document: Document) -> list[int]:
+    """For each text block of the document, in order, where its run of adjacent siblings starts.
+
+    Two text blocks are adjacent when they are consecutive children of one
+    container (two paragraphs of a list item, two blocks of the top level). The
+    answer is the position, among all text blocks, of the first block of the run
+    the block belongs to, so blocks ``first`` to ``last`` are adjacent siblings
+    exactly when ``runs[first] == runs[last]``.
+    """
+    runs: list[int] = []
+
+    def visit(container: dict[str, Any]) -> None:
+        after_a_block = False
+        for child in container.get("content", ()):
+            if child["type"] in TEXT_BLOCKS:
+                runs.append(runs[-1] if after_a_block else len(runs))
+                after_a_block = True
+            else:
+                after_a_block = False
+                visit(child)
+
+    visit(document)
+    return runs
+
+
 def blocks(document: Document) -> list[Block]:
     """The document's text blocks, in order."""
     return [
@@ -129,6 +154,7 @@ __all__ = [
     "inline_text",
     "new_block_id",
     "plain_text",
+    "sibling_runs",
     "text_block_nodes",
     "title_of",
     "word_count",

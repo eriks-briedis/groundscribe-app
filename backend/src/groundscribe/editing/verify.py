@@ -1,16 +1,21 @@
 """Checking what the model answered against the article it was asked about, and not believing it.
 
 The model returns a replacement, a note and suggestions for other places. The
-code decides what is kept: a replacement equal to the passage is no edit; a
-suggestion is kept only if its quote is found exactly once in the article outside
-every passage of the run, as plain text of one block, and changes something; and
-every figure of the replacement that neither the passage, the instructions nor the
-sources shown state is listed for the writer to look at. Nothing is repaired or
-guessed.
+code decides what is kept: a replacement equal to the passage is no edit (for
+text that is one block, or code, the same words; for blocks, the same blocks
+with the same words); a suggestion is kept only if its quote is found exactly
+once in the article outside every passage of the run, as plain text of one
+block that is not code, and changes something; and every figure of the
+replacement that neither the passage, the instructions nor the sources shown
+state is listed for the writer to look at, read as the writer will read it:
+character references decoded and emphasis marks left out. Nothing is repaired
+or guessed, but for the two things the code owns: the spaces at either end of a
+range stay as they were, and the tags the prompt defused are put back.
 """
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -19,15 +24,24 @@ from groundscribe.checking.numbers import missing_figures
 from groundscribe.claims.hashing import normalise
 from groundscribe.comments.limits import MAX_SUGGESTIONS_PER_GROUP
 from groundscribe.comments.models import BlocksTarget, RangeTarget, Target
-from groundscribe.document.markdown import is_inline, range_markdown
+from groundscribe.document.markdown import is_inline, range_markdown, split_blocks
 from groundscribe.document.text import block_text
 from groundscribe.document.utf16 import utf16_length, utf16_offset
-from groundscribe.editing.material import Article, Material
+from groundscribe.editing.material import PROMPT_TAGS, Article, Material
 from groundscribe.editing.proposer import BlocksEdit, Elsewhere
 from groundscribe.editing.scopes import Scope
+from groundscribe.prompts.delimiters import restore
 
-#: The address of a Markdown link, which is not prose and whose digits are not figures.
-_DESTINATION = re.compile(r"\]\([^)]*\)")
+#: What Markdown writes that is not what the writer reads, in the order it can be told apart
+#: from left to right: an escaped character is itself and starts nothing; the address of a link
+#: is not prose and its digits are not figures; a character reference is the character it names;
+#: and emphasis marks vanish, so that ``1**0**0`` reads as 100.
+_MARKUP = re.compile(
+    r"\\(?P<escaped>[!-/:-@\[-`{-~])"
+    r"|\]\((?:\\.|[^)\\])*\)"
+    r"|&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
+    r"|\*+|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])"
+)
 
 
 @dataclass(frozen=True)
@@ -56,17 +70,20 @@ class Verified:
 def target_of(article: Article, scope: Scope, quote: str) -> Target:
     """Where a proposal for the scope applies, as the web app anchors it."""
     if scope.span is not None:
+        node = article.nodes[scope.first]
         return RangeTarget(
             kind="range",
-            block_id=article.nodes[scope.first]["attrs"]["id"],
+            block_id=node["attrs"]["id"],
             start=scope.span[0],
             end=scope.span[1],
             quote=quote,
+            code=node["type"] == "codeBlock",
         )
     return BlocksTarget(
         kind="blocks",
         block_ids=[node["attrs"]["id"] for node in article.nodes[scope.first : scope.last + 1]],
         quote=quote,
+        in_place=article.runs[scope.first] != article.runs[scope.last],
     )
 
 
@@ -78,11 +95,10 @@ def verify(
     ``scopes`` are the passages of every group of the run: a suggestion may
     not touch any of them.
     """
-    replacement = _cleaned(answer.replacement)
-    changed = normalise(replacement) != normalise(material.original)
+    replacement = _replacement(answer.replacement, material)
     suggestions, dropped = _suggestions(answer.elsewhere, material, article, scopes)
     return Verified(
-        replacement=replacement if changed else None,
+        replacement=replacement if _changes(replacement, material) else None,
         note=answer.note or None,
         unverified_figures=tuple(_unverified(replacement, [material.original, *material.supplied])),
         suggestions=suggestions,
@@ -90,9 +106,42 @@ def verify(
     )
 
 
-def _cleaned(markdown: str) -> str:
-    """The Markdown with Windows line ends made plain and the blank lines around it removed."""
-    return markdown.replace("\r\n", "\n").strip("\n")
+def _replacement(markdown: str, material: Material) -> str:
+    """The model's replacement as it is stored.
+
+    Code is the text exactly. Otherwise the blank lines around it are removed, and for
+    a range the spaces at either end are the passage's own.
+    """
+    text = restore(markdown, *PROMPT_TAGS).replace("\r\n", "\n")
+    if material.kind == "code":
+        return text
+    text = text.strip("\n")
+    if material.kind != "range":
+        return text
+    core = text.strip()
+    return f"{material.lead}{core}{material.trail}" if core else ""
+
+
+def _changes(replacement: str, material: Material) -> bool:
+    """Whether the replacement says something other than the passage.
+
+    Code is compared exactly, as its spaces are its meaning. A range is compared by its words.
+    Blocks are compared block by block, so that splitting a paragraph in two or joining two
+    is a change.
+    """
+    if material.kind == "code":
+        return replacement != material.original
+    if material.kind == "range":
+        return normalise(_without_edges(replacement, material)) != normalise(material.passage)
+    return _block_words(replacement) != _block_words(material.original)
+
+
+def _without_edges(replacement: str, material: Material) -> str:
+    return replacement.removeprefix(material.lead).removesuffix(material.trail)
+
+
+def _block_words(markdown: str) -> list[str]:
+    return [normalise(block) for block in split_blocks(markdown)]
 
 
 def _unverified(replacement: str, references: Sequence[str]) -> list[str]:
@@ -101,7 +150,18 @@ def _unverified(replacement: str, references: Sequence[str]) -> list[str]:
 
 
 def _prose(markdown: str) -> str:
-    return _DESTINATION.sub("]", markdown)
+    """The text as the writer reads it, which is what has figures in it."""
+    return _MARKUP.sub(_read, markdown)
+
+
+def _read(found: re.Match[str]) -> str:
+    escaped = found.group("escaped")
+    if escaped is not None:
+        return escaped
+    markup = found.group()
+    if markup.startswith("]("):
+        return "]"
+    return html.unescape(markup) if markup.startswith("&") else ""
 
 
 def _suggestions(
@@ -129,7 +189,10 @@ def _suggestion(
     """The suggestion for the quote found at ``place``, or ``None`` if it is not one."""
     number, start, end = place
     node = article.nodes[number]
-    replacement = _cleaned(item.replacement)
+    if node["type"] == "codeBlock":
+        # A suggestion is inline Markdown, and code has none: a quote found in code is left alone.
+        return None
+    replacement = restore(item.replacement, *PROMPT_TAGS).replace("\r\n", "\n").strip("\n")
     original = range_markdown(node, start, end)
     if not is_inline(replacement) or normalise(replacement) == normalise(original):
         return None
@@ -140,6 +203,7 @@ def _suggestion(
             start=start,
             end=end,
             quote=item.quote.strip(),
+            code=False,
         ),
         original=original,
         replacement=replacement,

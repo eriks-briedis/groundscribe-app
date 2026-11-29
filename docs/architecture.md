@@ -25,17 +25,15 @@ which serves the web app and proxies `/api` to the API with the prefix removed.
 The API's own routes therefore have no `/api` prefix in either arrangement, and
 one build of the web app works in both.
 
-This page describes the code that exists today. Not all of it is reachable
-yet: accounts are complete from the browser to the database; projects,
-documents, version history, sources, claim records and model connections
-exist in the API, and their screens are being built; the job queue runs four
-kinds of job: reading a source's text, checking an article's claims, drafting an
-article and proposing edits for the writer's comments; the model clients and the
-provenance record exist and are tested, and claim checking, drafting and
-proposing edits are the features that call a model. Drafting and editing work at
-the API level; the web app inserts what drafting returns and applies an edit the
-writer accepts.
-Export is planned. The page grows as features are added.
+This page describes the code as it is. Accounts, projects and the editor, sources,
+claims and their checking, drafting, comments with proposed edits, version history
+and export are all reachable from the browser. The job queue runs four kinds of
+job: reading a source's text, checking an article's claims, drafting an article and
+proposing edits for the writer's comments. The three that call a model use the
+writer's saved connection and no other. Drafting returns Markdown and an accepted
+edit is a decision the browser reports: the server never changes the article, the
+web app does, and the ordinary save stores it. Export is made in the browser from
+the document and the claims it already has; the server has no export route.
 
 ## Backend packages
 
@@ -51,14 +49,14 @@ All under `backend/src/groundscribe/`.
 | `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for a block or part of one |
 | `projects` | Projects, their revisions, saving and restoring |
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
-| `jobs` | Durable job queue, worker loop, job event stream |
+| `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`) |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
 | `comments` | The writer's comments on selected text and the edits proposed for them: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
 | `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
-| `prompts` | Loader for versioned prompt templates |
+| `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
 | `provenance` | Record of each operation and every model call it made |
 | `privacy` | Encryption at rest for stored content and secrets |
 | `observability` | Structured, redacted logging |
@@ -66,7 +64,7 @@ All under `backend/src/groundscribe/`.
 | `app` | Wiring: builds the runtime the API and worker share; runs migrations |
 | `paths` | Where files are found: the data directory, and what ships with the code |
 | `prose` | What a sentence, a paragraph and a word are |
-| `cli` | The `groundscribe` command |
+| `cli` | The `groundscribe` command: `serve`, `worker run`, `db upgrade`, `users`, `storage prune`, `contracts export`; each one that opens the data directory takes `--data-dir`, and those that only use what is there refuse, with one sentence, where there is no database |
 
 ## Database
 
@@ -166,7 +164,9 @@ the backend tests and by a web test (`frontend/src/editor/fixtures.test.ts`).
 A project is one article and belongs to one user. Its document is kept as a
 line of revisions numbered from 1. Each revision points at a snapshot holding
 the document's canonical JSON, and records how it came about (`created`,
-`autosave`, `saved`, `restored`, later `model_draft` and `model_edit`), an
+`autosave`, `saved`, `restored`; the enum also holds `model_draft` and `model_edit`,
+which nothing writes: the web app saves a draft or an accepted edit as an ordinary
+save), an
 optional name and its word count. The project row points at its current
 revision, the *head*, and carries that document's hash as `document_etag`.
 
@@ -515,13 +515,20 @@ intersect. `material` renders the passage, the article around it and the source
 passages within the budgets. Each group is one call through
 `StructuredGenerator` under one provenance operation (`proposer`), with a schema
 that holds the replacement of a passage inside one block to inline Markdown, so
-that an answer that is not goes up the repair ladder. `verify` then decides what
-is kept. An answer the model cannot be held to (not JSON, not the schema, cut
+that an answer that is not goes up the repair ladder: inline Markdown for a passage
+inside one block, raw text for one inside a code block, and one Markdown block for
+each of the blocks that are not adjacent siblings (list items, a paragraph and a
+list), which `document.sibling_runs` tells apart. `verify` then decides what is
+kept. An answer the model cannot be held to (not JSON, not the schema, cut
 off, declined) fails its group alone; any other `GenerationFailed` is the
 endpoint's and stops the run. `apply` stores each group in its own transaction
 under the project's lock, and only if the comments are as they were read and the
-text is still at its place; otherwise the proposal is stored out of date, or the
-group is skipped. The provenance operation is closed in a `finally`, cancellation
+text is still there: it finds the passage again from the comments' marks in the
+head document, so text added earlier in the block moves the edit instead of
+spoiling it, and stores the offsets it finds. Otherwise the proposal is stored out
+of date, or the group is skipped. Whatever breaks anywhere in the run, the writer
+is told one sentence (`jobs.stopped`, `api.job_failures`), the same in the run's
+state and in the job's events; the log keeps the exception. The provenance operation is closed in a `finally`, cancellation
 included, as a check's is. No transaction is held across a model call.
 
 The last run for the web app is read from the project's `propose_edits` jobs,
@@ -745,6 +752,14 @@ command works from any directory, installed or not.
 `~/.local/share/groundscribe` for a package installed on its own. Each can
 still be set on its own.
 
+`serve`, `worker run`, `db upgrade`, `users list`, `users reset` and `storage
+prune` take `--data-dir`, which wins over `GROUNDSCRIBE_DATA_DIR`, which wins over
+the default. Only `serve` and `db upgrade` make a data directory and a database. The
+others use what is there, and where no database with its tables is, they print
+"No GroundScribe database was found in <directory>. Pass --data-dir or set
+GROUNDSCRIBE_DATA_DIR." and exit with status 1, instead of making an empty one in
+the wrong place.
+
 ## Web app
 
 `frontend/src/`:
@@ -753,7 +768,7 @@ still be set on its own.
 |---|---|
 | `api/` | The only place that talks to the network: one client, and typed functions per area |
 | `app/` | Router, route table and guards, session, header, page layouts, theme |
-| `screens/` | One folder per area (`auth/`, `settings/`, `admin/`, `projects/`, `editor/`, and `shared/` for what forms have in common), one file per screen |
+| `screens/` | One folder per area: `auth/`, `settings/`, `admin/`, `projects/`, `sources/`, `draft/` (the page that asks for a first draft), `editor/` (with the claims, comments and in-editor drafting panels), `versions/` (history and restore), `export/`, and `shared/` for what forms have in common; one file per screen |
 | `editor/` | The rich-text editor: its schema, annotations and anchors, commands, toolbar, and conversion to and from Markdown |
 | `dev/` | Pages served in development only: the gallery of primitives and an editor playground |
 | `ui/` | Form controls, dialog, banner, badges, tabs, table, icons |

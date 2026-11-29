@@ -12,6 +12,7 @@ from groundscribe.document.markdown import (
     is_inline,
     marked_markdown,
     range_markdown,
+    split_blocks,
 )
 
 BOLD = {"type": "bold"}
@@ -121,7 +122,7 @@ def test_a_range_is_the_markdown_of_only_the_text_between_the_offsets() -> None:
 
     assert range_markdown(node, 5, 14) == "**bold part**"
     assert range_markdown(node, 7, 11) == "**ld p**"
-    assert range_markdown(node, 0, 5) == "Lead&#x20;"
+    assert range_markdown(node, 0, 5) == "Lead "
     assert range_markdown(node, 3, 8) == "d **bol**"
 
 
@@ -199,7 +200,42 @@ def test_content_of_one_paragraph_is_inline(markdown: str) -> None:
         "---",
         "***",
         "   - indented item",
+        "Title\n==",
+        "Title\n===",
+        "Title\n--",
+        "Title\n- ",
+        "    code",
+        "\tcode",
     ],
 )
 def test_anything_that_opens_a_block_is_not_inline(markdown: str) -> None:
     assert not is_inline(markdown)
+
+
+@pytest.mark.parametrize(
+    ("markdown", "blocks"),
+    [
+        ("", []),
+        ("\n\n", []),
+        ("one", ["one"]),
+        ("one\ntwo", ["one\ntwo"]),
+        ("one\n\ntwo\n\n\n\nthree\n", ["one", "two", "three"]),
+        ("one\r\n\r\ntwo", ["one", "two"]),
+        ("a\n\n```py\nx = 1\n\ny = 2\n```\n\nb", ["a", "```py\nx = 1\n\ny = 2\n```", "b"]),
+        ("~~~\n\n~~~\n\nafter", ["~~~\n\n~~~", "after"]),
+    ],
+)
+def test_markdown_is_cut_into_blocks_at_blank_lines_outside_a_code_fence(
+    markdown: str, blocks: list[str]
+) -> None:
+    assert split_blocks(markdown) == blocks
+
+
+def test_a_range_keeps_the_spaces_at_its_ends_as_they_are() -> None:
+    node = paragraph(1, "The ", text("black cat ", BOLD), "sat. ")
+
+    assert range_markdown(node, 3, 14) == " **black cat&#x20;**"
+    assert range_markdown(node, 4, 14) == "**black cat&#x20;**"
+    assert range_markdown(node, 14, 19) == "sat. "
+    assert block_markdown(paragraph(1, " a ")) == "&#x20;a&#x20;"
+    assert range_markdown(paragraph(1, "a\u00a0b "), 0, 4) == "a&#xA0;b "

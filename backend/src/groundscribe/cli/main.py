@@ -9,6 +9,8 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from sqlalchemy import inspect
+from sqlalchemy.engine import make_url
 
 from groundscribe.accounts.directory import UserDirectory
 from groundscribe.accounts.errors import AccountError, NotFound
@@ -16,13 +18,26 @@ from groundscribe.accounts.first_run import setup_required
 from groundscribe.accounts.management import COMMAND_LINE, AccountManager
 from groundscribe.api.asgi import served_site
 from groundscribe.api.openapi import contract_app, contract_path, export_schema
-from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, blob_root, build_runtime
+from groundscribe.app.bootstrap import (
+    JOB_FAILURE_HOOKS,
+    JOB_HANDLERS,
+    blob_root,
+    build_runtime,
+    database_url,
+    engine,
+)
 from groundscribe.app.migrate import upgrade_database
 from groundscribe.config import load_env_file
 from groundscribe.jobs.settings import worker_jobs
 from groundscribe.jobs.worker import Worker
 from groundscribe.observability.logging import configure_logging
-from groundscribe.paths import DATA_DIR_ENV, DataDirectoryNotWritable, ensure_data_dir, web_root
+from groundscribe.paths import (
+    DATA_DIR_ENV,
+    DataDirectoryNotWritable,
+    data_dir,
+    ensure_data_dir,
+    web_root,
+)
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.prune import delete_unreferenced, unreferenced_blobs
 
@@ -39,6 +54,10 @@ BUILD_WEB_APP = (
     "Build it with: npm --prefix frontend ci && npm --prefix frontend run build"
 )
 FIRST_RUN = "No accounts exist yet: open the address above to create the administrator account."
+NO_DATABASE = (
+    "No GroundScribe database was found in {directory}. "
+    "Pass --data-dir or set GROUNDSCRIBE_DATA_DIR."
+)
 NO_CONTRACT_PATH = (
     "This is not a checkout, so there is no contracts/openapi.json to write. "
     "Say where to write the contract with --path."
@@ -59,6 +78,50 @@ app.add_typer(users_app, name="users")
 app.add_typer(storage_app, name="storage")
 
 
+#: The option every command that opens the data directory takes.
+DataDirOption = Annotated[
+    Path | None,
+    typer.Option(help="Where the database, stored content and keys are kept."),
+]
+
+
+def _choose_data_dir(directory: Path | None) -> None:
+    """Use ``directory`` when one was given, else the environment's, else the default.
+
+    Through the environment, so the migration and the runtime read one setting.
+    """
+    if directory is not None:
+        os.environ[DATA_DIR_ENV] = str(directory.resolve())
+
+
+def _make_data_dir(directory: Path | None) -> None:
+    """For a command that makes the installation: the data directory, created if need be."""
+    _choose_data_dir(directory)
+    try:
+        ensure_data_dir()
+    except DataDirectoryNotWritable as refusal:
+        typer.echo(str(refusal), err=True)
+        raise typer.Exit(code=1) from refusal
+
+
+def _use_existing_data(directory: Path | None) -> None:
+    """For a command that reads or changes what is there: refuse, with one sentence, where there
+    is no database with its schema, rather than make an empty one in the wrong place."""
+    _choose_data_dir(directory)
+    if not _has_schema():
+        typer.echo(NO_DATABASE.format(directory=data_dir()), err=True)
+        raise typer.Exit(code=1)
+
+
+def _has_schema() -> bool:
+    """Whether the configured database exists and has been migrated, without making it exist."""
+    url = make_url(database_url())
+    on_disk = url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:")
+    if on_disk and not Path(str(url.database)).is_file():
+        return False
+    return inspect(engine()).has_table("users")
+
+
 @app.callback()
 def main() -> None:
     """Load the machine's ``.env`` before any command reads its settings."""
@@ -69,24 +132,14 @@ def main() -> None:
 def serve(
     host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
-    data_dir: Annotated[
-        Path | None,
-        typer.Option(help="Where the database, stored content and keys are kept."),
-    ] = None,
+    data_dir: DataDirOption = None,
     no_worker: Annotated[
         bool,
         typer.Option("--no-worker", help="Run no jobs here; workers are run separately."),
     ] = False,
 ) -> None:
     """Migrate the database, then serve the API, the web app and the worker in one process."""
-    if data_dir is not None:
-        # Through the environment, so the migration and the runtime read one setting.
-        os.environ[DATA_DIR_ENV] = str(data_dir.resolve())
-    try:
-        ensure_data_dir()
-    except DataDirectoryNotWritable as refusal:
-        typer.echo(str(refusal), err=True)
-        raise typer.Exit(code=1) from refusal
+    _make_data_dir(data_dir)
     upgrade_database()
 
     config = uvicorn.Config(
@@ -124,8 +177,13 @@ def worker_run(
     poll_seconds: Annotated[
         float, typer.Option(help="How long to wait before looking for work again.")
     ] = 1.0,
+    data_dir: DataDirOption = None,
 ) -> None:
-    """Run queued jobs until stopped, recovering any a previous worker abandoned."""
+    """Run queued jobs until stopped, recovering any a previous worker abandoned.
+
+    The database is made by serving or by ``db upgrade``; a worker does not make one.
+    """
+    _use_existing_data(data_dir)
     configure_logging()
     worker = Worker(
         transaction=build_runtime().transaction,
@@ -158,14 +216,16 @@ def contracts_export(
 
 
 @db_app.command("upgrade")
-def db_upgrade() -> None:
-    """Migrate the configured database to the latest schema."""
+def db_upgrade(data_dir: DataDirOption = None) -> None:
+    """Migrate the configured database to the latest schema, making it if there is none."""
+    _make_data_dir(data_dir)
     upgrade_database()
 
 
 @users_app.command("list")
-def users_list() -> None:
+def users_list(data_dir: DataDirOption = None) -> None:
     """Print every account: sign-in name, role and status."""
+    _use_existing_data(data_dir)
     runtime = build_runtime()
     with runtime.read_transaction() as session:
         for user in UserDirectory(session, clock=runtime.clock).all():
@@ -175,12 +235,14 @@ def users_list() -> None:
 @users_app.command("reset")
 def users_reset(
     login: Annotated[str, typer.Argument(help="Sign-in name of the account to recover.")],
+    data_dir: DataDirOption = None,
 ) -> None:
     """Print a one-time link for setting a new password, and end the account's sessions.
 
     The way back in when no administrator can sign in. It needs a shell on the
     server, which is the proof of authority.
     """
+    _use_existing_data(data_dir)
     configure_logging()
     runtime = build_runtime()
     try:
@@ -207,6 +269,7 @@ def storage_prune(
     apply: Annotated[
         bool, typer.Option("--apply", help="Delete what is found. Without it, only report.")
     ] = False,
+    data_dir: DataDirOption = None,
 ) -> None:
     """Find stored files that nothing refers to any more, and with --apply delete them.
 
@@ -214,6 +277,7 @@ def storage_prune(
     written or used in the last hour are always kept, so this is safe to run
     while the application is running.
     """
+    _use_existing_data(data_dir)
     runtime = build_runtime()
     store = BlobStore(blob_root())
     with runtime.read_transaction() as session:

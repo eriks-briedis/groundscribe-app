@@ -16,9 +16,13 @@ from groundscribe.connections.targets import PreparedModel
 from groundscribe.drafting.brief import Brief
 from groundscribe.drafting.material import Material
 from groundscribe.llm.generation import strip_code_fence
+from groundscribe.prompts.delimiters import attribute, defuse, restore
 from groundscribe.provenance import models
 
 DRAFT_ARTICLE_TEMPLATE = "draft_article"
+
+#: The tags the prompt fences the writer's quoted sources and samples in.
+QUOTED_TAGS = ("source", "writing_sample")
 
 #: Introductions are at most this many lines.
 _MAX_PREFACE_LINES = 2
@@ -35,9 +39,15 @@ def prompt_variables(brief: Brief, material: Material) -> dict[str, Any]:
         "reader": brief.reader,
         "voice": brief.voice,
         "words": brief.length.words,
-        "sources": [{"name": item.name, "text": item.text} for item in material.sources],
+        "min_words": brief.length.min_words,
+        "sources": [
+            {"name": attribute(item.name), "text": defuse(item.text, "source", "writing_sample")}
+            for item in material.sources
+        ],
         "cut": material.cut,
-        "sample": material.sample,
+        "sample": None
+        if material.sample is None
+        else defuse(material.sample, "writing_sample", "source"),
     }
 
 
@@ -70,8 +80,10 @@ async def write_draft(
 
 def clean_draft(raw: str) -> str:
     """The answer without a code fence around all of it, without a line of
-    introduction before the title, and without runs of blank lines."""
+    introduction before the title, and without runs of blank lines. The tags the
+    prompt defused in what it quoted are put back, in case the model copied them."""
     text = _without_introduction(strip_code_fence(raw).replace("\r\n", "\n"))
+    text = restore(text, *QUOTED_TAGS)
     return _BLANK_RUNS.sub("\n\n", text).strip()
 
 

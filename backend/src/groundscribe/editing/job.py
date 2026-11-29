@@ -19,8 +19,8 @@ from groundscribe.app.runtime import Runtime
 from groundscribe.connections.errors import KeyUnreadable, NoModelConnection
 from groundscribe.connections.targets import PreparedModel
 from groundscribe.editing.apply import Outcome, Recorder, Result
-from groundscribe.editing.errors import MARK_MISSING, TOO_LONG, UNEXPECTED, EditsStopped
-from groundscribe.editing.material import Article, ScopeTooLong, prepare
+from groundscribe.editing.errors import MARK_MISSING, EditsStopped
+from groundscribe.editing.material import Article, Unanswerable, prepare
 from groundscribe.editing.proposer import UNUSABLE_ANSWERS, propose
 from groundscribe.editing.request import PROPOSE_EDITS, EditRequest
 from groundscribe.editing.scopes import Group, Scope, locate
@@ -73,9 +73,27 @@ async def propose_edits(context: JobContext, *, runtime: Runtime) -> JobOutcome:
     Raises :class:`~groundscribe.editing.errors.EditsStopped`, with a sentence
     for the writer, when the run cannot go on: the model endpoint fails (after the
     groups already answered were recorded), the connection is gone or unusable, or
-    something nobody foresaw broke.
+    something nobody foresaw broke. Nothing else leaves it, so no raw error reaches
+    the writer.
     """
     request = EditRequest.from_payload(context.job.payload)
+    try:
+        return await _run(context, runtime, request)
+    except (EditsStopped, asyncio.CancelledError):
+        raise
+    except Exception as exc:
+        # The writer is told to try again; the log keeps what it was.
+        job = context.job
+        _log.error(
+            "edits.failed_unexpectedly",
+            Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id),
+            error_type=type(exc).__name__,
+            exception=exc,
+        )
+        raise EditsStopped.unexpected() from exc
+
+
+async def _run(context: JobContext, runtime: Runtime, request: EditRequest) -> JobOutcome:
     try:
         snapshot = await asyncio.to_thread(_snapshot, runtime, context, request)
     except (NoModelConnection, KeyUnreadable) as refusal:
@@ -84,12 +102,12 @@ async def propose_edits(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         return JobOutcome(result={"discarded": True})
 
     plan = locate(snapshot.article.document, snapshot.comments)
-    tally = Tally(skipped=len(plan.missing))
+    tally = Tally()
     if plan.missing:
         with context.transaction() as session:
-            Recorder(
-                session, snapshot, job_id=context.job.id, blobs=runtime.blobs, now=runtime.clock()
-            ).fail(plan.missing, MARK_MISSING)
+            told = _recorder(context, runtime, snapshot, session).fail(plan.missing, MARK_MISSING)
+        tally.failed += told
+        tally.skipped += len(plan.missing) - told
     if not plan.groups:
         return _finished(context, tally)
     try:
@@ -124,17 +142,8 @@ async def propose_edits(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         failure = "Cancelled"
         raise
     except Exception as exc:
-        # The writer is told to try again; the log keeps what it was.
         failure = type(exc).__name__
-        _log.error(
-            "edits.failed_unexpectedly",
-            Correlation(
-                user_id=snapshot.user_id, project_id=snapshot.project_id, job_id=context.job.id
-            ),
-            error_type=failure,
-            exception=exc,
-        )
-        raise EditsStopped(UNEXPECTED) from exc
+        raise
     finally:
         if failure is None:
             recorder.finish_operation(operation)
@@ -153,6 +162,14 @@ def _finished(context: JobContext, tally: Tally) -> JobOutcome:
         )
     context.emit("edits.done", result)
     return JobOutcome(result=result)
+
+
+def _recorder(
+    context: JobContext, runtime: Runtime, snapshot: Snapshot, session: Session
+) -> Recorder:
+    return Recorder(
+        session, snapshot, job_id=context.job.id, blobs=runtime.blobs, now=runtime.clock()
+    )
 
 
 def _snapshot(runtime: Runtime, context: JobContext, request: EditRequest) -> Snapshot | None:
@@ -192,15 +209,15 @@ class _Run:
         """Ask the model about one group, verify the answer and record the outcome."""
         try:
             material = prepare(self.article, group)
-        except ScopeTooLong:
-            self.tally.failed += self.tell(group.comments, TOO_LONG)
+        except Unanswerable as refusal:
+            self.tell(group.comments, refusal.sentence)
             return
         try:
             answer = await propose(self.model, self.operation, material)
         except GenerationFailed as stopped:
             if stopped.error_type not in UNUSABLE_ANSWERS:
                 raise
-            self.tally.failed += self.tell(group.comments, UNUSABLE_ANSWERS[stopped.error_type])
+            self.tell(group.comments, UNUSABLE_ANSWERS[stopped.error_type])
             return
         verified = verify(answer, material, self.article, self.scopes)
         target = target_of(self.article, group.scope, material.quote)
@@ -217,21 +234,16 @@ class _Run:
                 },
             )
 
-    def tell(self, comments: Sequence[CommentView], sentence: str) -> int:
-        """Tell the comments why there is no edit for them; how many comments there are."""
-        if comments:
-            with self.context.transaction() as session:
-                self._recorder(session).fail(comments, sentence)
-        return len(comments)
+    def tell(self, comments: Sequence[CommentView], sentence: str) -> None:
+        """Tell the comments why there is no edit for them, and count those that were told as
+        failed and the others, which changed meanwhile, as skipped."""
+        with self.context.transaction() as session:
+            told = self._recorder(session).fail(comments, sentence)
+        self.tally.failed += told
+        self.tally.skipped += len(comments) - told
 
     def _recorder(self, session: Session) -> Recorder:
-        return Recorder(
-            session,
-            self.snapshot,
-            job_id=self.context.job.id,
-            blobs=self.runtime.blobs,
-            now=self.runtime.clock(),
-        )
+        return _recorder(self.context, self.runtime, self.snapshot, session)
 
 
 __all__ = ["PROPOSE_EDITS", "EditsStopped", "propose_edits"]
