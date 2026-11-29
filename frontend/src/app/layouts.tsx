@@ -147,7 +147,8 @@ export interface AuthLayoutProps {
 export function AuthLayout({ eyebrow, heading, lead, footer, width = 440, children }: AuthLayoutProps) {
   return (
     <div className="auth">
-      <section className="auth__brand">
+      {/* A banner, so that everything on the page is inside a landmark. */}
+      <header className="auth__brand">
         <div className="auth__orb" aria-hidden="true" />
         <div className="auth__marker" aria-hidden="true" />
         <div className="auth__rings" aria-hidden="true" />
@@ -157,11 +158,11 @@ export function AuthLayout({ eyebrow, heading, lead, footer, width = 440, childr
         </div>
         <div className="auth__pitch">
           {eyebrow ? <span className="auth__eyebrow">{eyebrow}</span> : null}
-          <h1 className="auth__heading">{heading}</h1>
+          <p className="auth__heading">{heading}</p>
           <p className="auth__lead">{lead}</p>
         </div>
         {footer ? <div className="auth__footer">{footer}</div> : null}
-      </section>
+      </header>
       <main id="main" className="auth__main">
         <div className="auth__form" style={{ maxWidth: width }}>
           {children}

@@ -51,13 +51,14 @@ export function CreateAccountForm({ onCreated }: { onCreated: (issued: IssuedLin
       noValidate
     >
       <h2 id="create-account-title">Create account</h2>
-      <TextField label="Display name" placeholder="Writer" {...form.field('display_name')} />
+      <TextField label="Display name" placeholder="Writer" required {...form.field('display_name')} />
       <TextField
         label="Sign-in name"
         placeholder="writer"
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
+        required
         {...form.field('login')}
       />
       <RadioGroup<Role>

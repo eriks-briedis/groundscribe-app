@@ -58,7 +58,8 @@ describe('the page', () => {
     expect(screen.getByText('Markdown, text, PDF, Word, CSV. Other types are stored and can be cited by hand.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose files' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Paste text' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    // Nothing is loading, and the live region that will say how a run of files came out has nothing to say yet.
+    await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());
     expect(screen.queryByRole('list', { name: 'Sources' })).not.toBeInTheDocument();
     expect(screen.queryByText(/No sources/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open editor' })).not.toBeInTheDocument();
@@ -251,6 +252,8 @@ describe('adding files', () => {
     const refused = rowOf('design-doc-v3.pdf');
     expect(within(refused).getByRole('alert')).toHaveTextContent('Files up to 25 MB can be added.');
     expect(await screen.findByRole('button', { name: 'eval-run-notes.md' })).toBeInTheDocument();
+    // Said once, when the whole run is over, and not for each file on its way.
+    expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('Added 1 file. 1 could not be added.');
   });
 
   it('sends a refused file again on request and removes it on request', async () => {
@@ -277,10 +280,14 @@ describe('adding files', () => {
     await openSources();
 
     const row = within(rowOf('design-doc-v3.pdf'));
-    expect(row.getByRole('status')).toHaveTextContent('Reading…');
+    const status = row.getByRole('status');
+    expect(status).toHaveTextContent('design-doc-v3.pdf: Reading…');
     stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true } });
 
     expect(await row.findByText('Ready, addressable by page')).toBeInTheDocument();
+    // The same live region, so that what it turned into is said, with the name of the file it is about.
+    expect(row.getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('design-doc-v3.pdf: Ready, addressable by page');
     expect(row.getByText('31 passages')).toBeInTheDocument();
     expect(stream.url()).toMatch(/\/jobs\/job-3\/events$/);
   });
@@ -433,6 +440,21 @@ describe('what can be done with a source', () => {
     expect(backend.commands.at(-1)).toMatchObject({ method: 'PATCH', body: { name: 'eval-notes.md' } });
   });
 
+  it('hands the focus back to the name of the source when its renaming is given up with Escape or done', async () => {
+    let current = NOTES;
+    sourcesBackend([NOTES], { '/projects/p-1/sources/s-1': (request: RecordedRequest) => (current = answer(request, current)) });
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Rename');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'eval-run-notes.md' })).toHaveFocus();
+
+    await chooseFromMenu('eval-run-notes.md', 'Rename');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name of eval-run-notes.md' }), '{Enter}');
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name of eval-run-notes.md' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'eval-run-notes.md' })).toHaveFocus();
+  });
+
   it('turns a source into the existing draft and back', async () => {
     let current = NOTES;
     const backend = sourcesBackend([NOTES], {
@@ -517,6 +539,28 @@ describe('what can be done with a source', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'eval-run-notes.md' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'retrieval-results.csv' })).toBeInTheDocument();
     expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1/sources/s-1' });
+  });
+
+  it('puts the focus on the heading of the page when the source that had it is removed, so that it is not lost', async () => {
+    sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': () => noContent() });
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove source' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'eval-run-notes.md' })).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Sources', level: 1 })).toHaveFocus();
+  });
+
+  it('gives the focus back to the menu button that opened the dialog when the removal is cancelled with Escape', async () => {
+    sourcesBackend([NOTES]);
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More actions for eval-run-notes.md' })).toHaveFocus();
   });
 
   it('keeps the source when the removal is cancelled', async () => {

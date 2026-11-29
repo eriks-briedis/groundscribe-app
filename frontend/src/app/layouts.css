@@ -266,7 +266,7 @@
   gap: 22px;
 }
 
-.auth__form h2 {
+.auth__form h1 {
   font-family: var(--font-brand);
   font-size: var(--text-2xl);
   font-weight: 600;

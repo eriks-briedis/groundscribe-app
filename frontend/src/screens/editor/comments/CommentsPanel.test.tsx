@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -300,7 +300,7 @@ describe('fixing comments', () => {
   it('sends the ticked comments with Fix selected, and every pending one with Fix all pending', async () => {
     const { backend } = await openWithComments({ article: commentedArticle({ first: true, second: true }), list: pair() });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 2' }));
-    expect(await panel().findByRole('button', { name: 'Fix selected (0)' })).toBeDisabled();
+    expect(await panel().findByRole('button', { name: 'Fix selected (0)' })).toHaveAttribute('aria-disabled', 'true');
     expect(panel().getByRole('button', { name: 'Fix all pending (2)' })).toBeEnabled();
 
     await userEvent.click(panel().getByRole('checkbox', { name: 'Select comment 2' }));
@@ -336,9 +336,12 @@ describe('fixing comments', () => {
 
     expect(await panel().findByText('Writing edits…')).toBeInTheDocument();
     act(() => stream.emit(editProgress(1, 3)));
-    expect(panel().getByRole('status')).toHaveTextContent('Writing edits… 1 of 3');
-    expect(panel().getByRole('button', { name: 'Fix all pending (2)' })).toBeDisabled();
-    expect(panel().getAllByRole('button', { name: 'Fix this' })[0]).toBeDisabled();
+    // The progress is for the eyes: the live region says "Writing edits…" once, not again with every group.
+    expect(panel().getByRole('status')).toHaveTextContent('Writing edits…');
+    expect(panel().getByRole('status')).not.toHaveTextContent('1 of 3');
+    expect(panel().getByText('1 of 3')).toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'Fix all pending (2)' })).toHaveAttribute('aria-disabled', 'true');
+    expect(panel().getAllByRole('button', { name: 'Fix this' })[0]).toHaveAttribute('aria-disabled', 'true');
     act(() => liveEditor().commands.insertContentAt(1, 'Still typing. '));
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveTextContent('Still typing.');
 
@@ -349,7 +352,7 @@ describe('fixing comments', () => {
     act(() => stream.emit({ event: 'job.status', data: { status: 'cancelled', terminal: true, error_message: null } }));
 
     await waitFor(() => expect(panel().queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument());
-    expect(panel().getByRole('button', { name: 'Fix all pending (2)' })).toBeEnabled();
+    expect(panel().getByRole('button', { name: 'Fix all pending (2)' })).not.toHaveAttribute('aria-disabled');
     expect(panel().getByText(/^Stopped\./)).toBeInTheDocument();
   });
 
@@ -445,5 +448,68 @@ describe('fixing comments', () => {
 
     expect(await panel().findByText('Applied')).toBeInTheDocument();
     expect(panel().queryByRole('button', { name: /^Fix all pending/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('from the keyboard', () => {
+  const open = async () => {
+    await openWithComments({ article: commentedArticle({ first: true }), list: commentList([comment({ id: 'm-1', body: 'Say what went wrong.' })]) });
+    await screen.findByRole('tab', { name: 'Comments · 1' });
+    return screen.getByRole('textbox', { name: 'Article' });
+  };
+
+  it('takes the keyboard to the card of the comment that Alt+Enter opens, in the Comments tab', async () => {
+    const content = await open();
+    act(() => liveEditor().commands.setTextSelection(3));
+
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+
+    expect(await screen.findByRole('tab', { name: /^Comments/, selected: true })).toBeInTheDocument();
+    await waitFor(() => expect(panel().getByRole('button', { name: /Say what went wrong\./ })).toHaveFocus());
+    expect(panel().getByRole('button', { name: /Say what went wrong\./ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('brings the keyboard back to the comment\'s text in the article with Escape', async () => {
+    const content = await open();
+    act(() => liveEditor().commands.setTextSelection(3));
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+    await waitFor(() => expect(panel().getByRole('button', { name: /Say what went wrong\./ })).toHaveFocus());
+    act(() => liveEditor().commands.setTextSelection(liveEditor().state.doc.content.size - 1));
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(content).toHaveFocus();
+    const { from } = liveEditor().state.selection;
+    expect(liveEditor().state.doc.textBetween(from, from + 'We moved the suite.'.length)).toBe('We moved the suite.');
+  });
+
+  it('does not take the keyboard to the card when the comment is opened with the pointer', async () => {
+    await open();
+
+    await userEvent.click(screen.getByText('We moved the suite.'));
+
+    expect(await panel().findByRole('button', { name: /Say what went wrong\./ })).not.toHaveFocus();
+  });
+
+  it('keeps Escape for the composer, which gives up the comment and leaves the keyboard in the article', async () => {
+    await openWithComments({ article: commentedArticle({}) });
+    await openComposer();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('textbox', { name: 'New comment on the selection' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveFocus();
+  });
+
+  it('keeps the focus on the button that started a run of edits, which only says it is unavailable while it runs', async () => {
+    await openWithComments({ article: commentedArticle({ first: true }), list: commentList([comment({ id: 'm-1' })]) });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
+    const fix = panel().getByRole('button', { name: 'Fix this' });
+    fix.focus();
+
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(fix).toHaveAttribute('aria-disabled', 'true'));
+    expect(fix).toHaveFocus();
   });
 });

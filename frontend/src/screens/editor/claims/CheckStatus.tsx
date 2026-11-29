@@ -12,8 +12,9 @@ function Progress({ claims }: { claims: ProjectClaimsState }) {
   const { progress } = claims.check;
   return (
     <p className="check-status__running check-status__line">
-      <Spinner label="Checking…" size={14} showLabel />
-      {progress ? <span className="muted">{`${progress.done} of ${progress.total}`}</span> : null}
+      <Spinner label="Checking…" size={14} showLabel live={false} />
+      {/* Seen, not announced: the region around says "Checking…" once, and then how the check ended. */}
+      {progress ? <span className="muted" aria-hidden="true">{`${progress.done} of ${progress.total}`}</span> : null}
     </p>
   );
 }
@@ -55,11 +56,21 @@ export function CheckStatus({ claims }: { claims: ProjectClaimsState }) {
   const waiting = useCountdown(claims.check.waitUntil);
   return (
     <section className="check-status" aria-label="Checking">
-      <Lines claims={claims} />
-      <Button size="md" disabled={claims.check.running || claims.connection !== 'present' || waiting > 0} onClick={() => void claims.checkNow()}>
+      {/* One region for the whole life of a check, so that what it ends in is announced as well as that it began. */}
+      <div className="check-status__lines" role="status">
+        <Lines claims={claims} />
+      </div>
+      {/* Waiting rather than disabled while a check runs, so the button that started it keeps the focus. */}
+      <Button
+        size="md"
+        disabled={claims.connection !== 'present'}
+        aria-disabled={claims.check.running || waiting > 0 || undefined}
+        onClick={() => void claims.checkNow()}
+      >
         Check now
       </Button>
-      {waiting > 0 ? <p className="muted check-status__line" role="status">{`Try again in ${waiting}s`}</p> : null}
+      {/* A timer, which a screen reader does not read out every second. */}
+      {waiting > 0 ? <p className="muted check-status__line" role="timer">{`Try again in ${waiting}s`}</p> : null}
     </section>
   );
 }

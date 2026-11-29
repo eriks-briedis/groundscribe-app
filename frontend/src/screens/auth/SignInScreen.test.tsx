@@ -28,6 +28,29 @@ describe('sign-in', () => {
     expect(screen.getByText(/This server sends no email\./)).toBeInTheDocument();
   });
 
+  it('marks both fields as required, and lets a password manager fill them', async () => {
+    backendFor(null);
+    openApp('/sign-in');
+
+    const name = await screen.findByLabelText('Sign-in name');
+    expect(name).toBeRequired();
+    expect(name).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Password')).toBeRequired();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+  });
+
+  it('ties the message about an empty field to the field and announces it', async () => {
+    backendFor(null);
+    openApp('/sign-in');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Sign in' }));
+
+    const name = screen.getByLabelText('Sign-in name');
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription('Enter your sign-in name.');
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain('Enter your sign-in name.');
+  });
+
   it('signs in on Enter and lands on Projects', async () => {
     const backend = backendFor(null, { '/auth/sign-in': () => WRITER });
     openApp('/sign-in');

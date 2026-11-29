@@ -26,7 +26,7 @@ export function DraftWriting({ draft }: { draft: ProjectDraft }) {
       <div className="draft-writing__head">
         <Spinner label="Writing the draft…" size={16} showLabel />
         <span className="muted">{`about ${draft.words} words so far`}</span>
-        <Button variant="secondary" size="sm" disabled={draft.stopping} onClick={() => void draft.stop()}>
+        <Button variant="secondary" size="sm" aria-disabled={draft.stopping || undefined} onClick={() => void draft.stop()}>
           Stop
         </Button>
       </div>

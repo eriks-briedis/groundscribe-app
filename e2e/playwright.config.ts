@@ -20,7 +20,11 @@ export default defineConfig({
     baseURL: WEB,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', testIgnore: /accessibility\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    // After the others: the first spec of a run sets the server up, and the accounts spec is that spec.
+    { name: 'accessibility', testMatch: /accessibility\.spec\.ts/, dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } },
+  ],
   webServer: {
     command: './start-stack.sh',
     // Through the web app's proxy, so both halves are known to be up.

@@ -11,13 +11,18 @@ import type { ProjectClaimsState } from './useProjectClaims';
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => vi.useRealTimers());
 
-function show(state: ProjectClaimsState) {
-  render(
+function Rail({ state }: { state: ProjectClaimsState }) {
+  return (
     <>
       <ClaimsRail claims={state} />
       <CheckStatus claims={state} />
-    </>,
+    </>
   );
+}
+
+function show(state: ProjectClaimsState) {
+  const { rerender } = render(<Rail state={state} />);
+  return { rerender: (next: ProjectClaimsState) => rerender(<Rail state={next} />) };
 }
 
 const MIXED = [
@@ -215,13 +220,24 @@ describe('the Check now button', () => {
     expect(state.checkNow).toHaveBeenCalledTimes(1);
   });
 
-  it.each<[string, Partial<ProjectClaimsState>]>([
-    ['a check is running', { check: { running: true, progress: null, last: null, error: null, waitUntil: null } }],
-    ['there is no model connection', { connection: 'none', canCheck: false }],
-  ])('is disabled when %s', (_, change) => {
-    show(claimsState(MIXED, change));
+  it('is disabled when there is no model connection', () => {
+    show(claimsState(MIXED, { connection: 'none', canCheck: false }));
 
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
+  it('keeps the focus on the button that started a check, which only says it is unavailable while the check runs', async () => {
+    const state = claimsState(MIXED);
+    const { rerender } = show(state);
+    const button = screen.getByRole('button', { name: 'Check now' });
+    button.focus();
+
+    rerender(claimsState(MIXED, { check: { running: true, progress: null, last: null, error: null, waitUntil: null } }));
+
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button);
+    expect(state.checkNow).not.toHaveBeenCalled();
   });
 
   it('is enabled with a model connection and no source, because the check still marks the article\'s claims', async () => {
@@ -237,14 +253,14 @@ describe('the Check now button', () => {
     const state = claimsState(MIXED, { check: { running: false, progress: null, last: null, error: null, waitUntil: Date.now() + 3000 } });
     show(state);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Try again in 3s');
-    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+    expect(screen.getByRole('timer')).toHaveTextContent('Try again in 3s');
+    expect(screen.getByRole('button', { name: 'Check now' })).toHaveAttribute('aria-disabled', 'true');
 
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    expect(screen.getByRole('status')).toHaveTextContent('Try again in 2s');
+    expect(screen.getByRole('timer')).toHaveTextContent('Try again in 2s');
 
     await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
     expect(screen.queryByText(/Try again in/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Check now' })).not.toHaveAttribute('aria-disabled');
   });
 });

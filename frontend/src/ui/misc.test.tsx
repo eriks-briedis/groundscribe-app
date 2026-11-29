@@ -69,6 +69,13 @@ describe('Spinner', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Extracting text');
   });
+
+  it('leaves the announcing to a live region around it when asked, so that it is said once', () => {
+    render(<Spinner label="Checking…" showLabel live={false} />);
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('Checking…')).toBeVisible();
+  });
 });
 
 describe('EmptyState', () => {
@@ -84,5 +91,13 @@ describe('EmptyState', () => {
     expect(screen.getByRole('heading', { name: 'No sources yet' })).toBeInTheDocument();
     expect(screen.getByText('Upload a file or paste text.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add a source' })).toBeInTheDocument();
+  });
+
+  it('is a second-level heading, and the first-level one of a page that has nothing else to say', () => {
+    const { rerender } = render(<EmptyState title="No sources yet" />);
+    expect(screen.getByRole('heading', { name: 'No sources yet', level: 2 })).toBeInTheDocument();
+
+    rerender(<EmptyState title="Page not found" headingLevel={1} />);
+    expect(screen.getByRole('heading', { name: 'Page not found', level: 1 })).toBeInTheDocument();
   });
 });

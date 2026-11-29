@@ -88,17 +88,20 @@ export function PasswordScreen() {
           label="Current password"
           autoComplete="current-password"
           autoFocus
+          required
           {...form.field('current_password')}
         />
         <PasswordField
           label="New password"
           autoComplete="new-password"
           hint="Use a long passphrase of at least 12 characters. Only a salted hash is stored."
+          required
           {...form.field('new_password')}
         />
         <PasswordField
           label="Repeat new password"
           autoComplete="new-password"
+          required
           {...form.field('repeat')}
         />
         <FormRefusal message={form.refusal} />

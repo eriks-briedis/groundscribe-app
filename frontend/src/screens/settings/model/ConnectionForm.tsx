@@ -107,6 +107,7 @@ export function ConnectionForm({ types, stored, onStored, onRemoved }: Connectio
           mono
           autoComplete="off"
           placeholder={apiType?.base_url_hint}
+          required
           hint={
             <>
               {BASE_URL_HELP[form.values.api_type]}{' '}
@@ -131,6 +132,7 @@ export function ConnectionForm({ types, stored, onStored, onRemoved }: Connectio
             mono
             autoComplete="off"
             placeholder="example-model"
+            required
             list={test.modelIds.length > 0 ? MODEL_LIST_ID : undefined}
             hint={modelHint(test.modelIds.length)}
             {...bind('model')}

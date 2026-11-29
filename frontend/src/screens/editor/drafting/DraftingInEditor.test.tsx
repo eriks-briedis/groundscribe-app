@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DraftState } from '@/api/draft';
 import type { OpenedDocument } from '@/api/projects';
+import { stubLayout } from '@/editor/testing';
 import { claimList } from '@/test/claims';
 import { connection } from '@/test/connections';
 import { fakeEventSource, noContent, type FakeStream, type RecordedRequest } from '@/test/backend';
@@ -17,6 +18,8 @@ const RUNNING = draftState({ running_job_id: 'job-1' });
 const EMPTY_PAGE: OpenedDocument = { ...OPENED, document: { type: 'doc', content: [{ type: 'paragraph', attrs: { id: 'p-1' } }] } };
 
 beforeEach(() => {
+  // Giving the focus to the editor scrolls to the caret, which needs a layout that jsdom does not have.
+  stubLayout();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
 });

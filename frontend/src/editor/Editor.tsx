@@ -17,6 +17,7 @@ import {
   appendDocument,
   applyClaims,
   focusAfterSelection,
+  focusAnnotation,
   getSelection,
   removeAnnotation,
   replaceAnchor,
@@ -71,6 +72,8 @@ export interface EditorHandle {
   replaceComment(commentId: string, markdown: string, scope: CommentScope, expected: string): ReplaceResult;
   /** False when the annotation is not in the document. */
   scrollToAnnotation(kind: AnnotationKind, id: string): boolean;
+  /** Puts the caret at the start of the annotation's text and focuses the editor. False when the annotation is not in the document. */
+  focusAnnotation(kind: AnnotationKind, id: string): boolean;
   /** False when the proposal is not drawn. */
   scrollToProposal(proposalId: string): boolean;
 }
@@ -96,6 +99,8 @@ export interface EditorProps {
   onProposalsUnplaced?: (proposalIds: string[]) => void;
   onClaimClick?: (claimId: string) => void;
   onCommentClick?: (commentId: string) => void;
+  /** Alt+Enter opened the card of the claim or comment at the caret; `onClaimClick` or `onCommentClick` was called for it first. */
+  onAnnotationOpen?: (kind: AnnotationKind, id: string) => void;
   /**
    * The author asked to comment on the selection (toolbar button or Mod-Alt-M).
    * Without it the editor offers neither; whether it is given is read once, when the editor is created.
@@ -116,6 +121,8 @@ function contentAttributes(ariaLabel: string, readOnly: boolean): Record<string,
     'aria-multiline': 'true',
     'aria-label': ariaLabel,
     'aria-readonly': String(readOnly),
+    // Step through the marked sentences and comments, and open the one at the caret.
+    'aria-keyshortcuts': 'F8 Shift+F8 Alt+Enter',
   };
 }
 
@@ -157,6 +164,7 @@ export function Editor(props: EditorProps) {
       initial: presentation,
       onClaimClick: (claimId) => latest.current.onClaimClick?.(claimId),
       onCommentClick: (commentId) => latest.current.onCommentClick?.(commentId),
+      onAnnotationOpen: (kind, id) => latest.current.onAnnotationOpen?.(kind, id),
       onRequestLink: () => setLinkOpen(true),
       onRequestComment: commentable ? () => latest.current.onRequestComment?.() : undefined,
       onProposalChoice: (proposalId, choice) => latest.current.onProposalChoice?.(proposalId, choice),
@@ -208,6 +216,7 @@ export function Editor(props: EditorProps) {
       replaceProposal: (edit) => replaceProposal(editor, edit),
       replaceComment: (commentId, markdown, scope, expected) => replaceComment(editor, commentId, markdown, scope, expected),
       scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
+      focusAnnotation: (kind, id) => focusAnnotation(editor, kind, id),
       scrollToProposal: (proposalId) => scrollToProposal(editor, proposalId),
     }),
     [editor],

@@ -183,6 +183,8 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
     try {
       await cancelDraft(projectId);
       release();
+      // The Stop button went with the panel it was in.
+      editor.current?.focus();
     } catch (failure) {
       setProblem(failure instanceof ApiError ? failure.detail : 'The draft could not be stopped. Try again.');
     } finally {
@@ -191,13 +193,17 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
   };
 
   const choose = (how: 'replaced' | 'added') => async () => {
-    if (notice?.kind === 'ready') await place(how, notice);
+    if (notice?.kind !== 'ready') return;
+    await place(how, notice);
+    // The buttons that were pressed went with the notice, and the text is there to be read and worked on.
+    editor.current?.focus();
   };
 
   const discard = () => {
     if (notice?.kind !== 'ready') return;
     rememberHandledDraft(projectId, notice.jobId);
     setNotice(null);
+    editor.current?.focus();
   };
 
   return {
@@ -213,6 +219,9 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
     replace: choose('replaced'),
     addBelow: choose('added'),
     discard,
-    dismiss: () => setNotice(null),
+    dismiss: () => {
+      setNotice(null);
+      editor.current?.focus();
+    },
   };
 }

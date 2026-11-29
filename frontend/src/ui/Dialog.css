@@ -21,6 +21,8 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--text);
+  /* A shadow does not show on a dark page, so the edge is drawn. */
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-dialog);
 }
 

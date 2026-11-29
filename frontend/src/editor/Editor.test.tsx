@@ -301,9 +301,9 @@ describe('<EditorToolbar>', () => {
     await userEvent.click(button('List'));
     expect(live.state.doc.child(1).type.name).toBe('bulletList');
     expect(button('List')).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(button('Numbered list'));
+    await userEvent.click(button('1. List (numbered)'));
     expect(live.state.doc.child(1).type.name).toBe('orderedList');
-    await userEvent.click(button('Numbered list'));
+    await userEvent.click(button('1. List (numbered)'));
     await userEvent.click(button('Quote'));
     expect(live.state.doc.child(1).type.name).toBe('blockquote');
   });

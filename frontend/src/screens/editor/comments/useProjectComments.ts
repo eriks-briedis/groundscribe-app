@@ -77,6 +77,13 @@ export interface ProjectComments {
   unplacedChanged: (proposalIds: readonly string[]) => void;
   /** The comment's text was clicked in the article. */
   commentClicked: (commentId: string) => void;
+  /** The writer opened the comment's card from the keyboard: its card takes the focus. */
+  commentOpened: (commentId: string) => void;
+  /** The card that is to take the focus once it is drawn, until it has. */
+  focusCardId: string | null;
+  cardFocused: () => void;
+  /** Escape in the panel: focus goes back to the article, to the selected comment's text when there is one. */
+  returnToArticle: () => void;
   /** The writer asked to comment on the selection. */
   requestComment: () => void;
 }
@@ -101,6 +108,7 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   const { list, failed, refresh, refreshSoon, adopt } = useCommentList(projectId);
   const [order, setOrder] = useState<readonly string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusCardId, setFocusCardId] = useState<string | null>(null);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const [unplaced, setUnplaced] = useState<readonly string[]>([]);
@@ -237,6 +245,13 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     commentClicked: (commentId) => {
       setSelectedId(commentId);
       showPanel();
+    },
+    commentOpened: setFocusCardId,
+    focusCardId,
+    cardFocused: () => setFocusCardId(null),
+    returnToArticle: () => {
+      const handle = editor.current;
+      if (!handle || !(selectedId !== null && handle.focusAnnotation('comment', selectedId))) handle?.focus();
     },
     requestComment,
   };

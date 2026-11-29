@@ -78,9 +78,8 @@ describe('signed out', () => {
     backendFor(null);
     openApp('/sign-in');
 
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      'Write freely. Inspect the evidence.',
-    );
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sign in');
+    expect(screen.getByRole('banner')).toHaveTextContent('Write freely. Inspect the evidence.');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 });
@@ -116,7 +115,8 @@ describe('signed in', () => {
     const backend = backendFor(WRITER);
     openApp('/admin/accounts');
 
-    expect(await heading('Page not found')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
     expect(backend.requests.map((request) => request.path)).toEqual(['/auth/status']);
   });
 
@@ -212,6 +212,8 @@ describe('starting', () => {
     openApp('/projects');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('GroundScribe could not start');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('GroundScribe could not start');
+    expect(screen.getByRole('main')).toBeInTheDocument();
 
     up = true;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -247,6 +249,9 @@ describe('an address or an answer the application did not expect', () => {
 
     const problem = await screen.findByRole('alert');
     expect(problem).toHaveTextContent('This page could not be shown');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('This page could not be shown');
+    expect(screen.getByRole('main')).toContainElement(problem);
+    expect(document.title).toBe('Something went wrong · GroundScribe');
     expect(screen.getByRole('button', { name: 'Reload the page' })).toBeInTheDocument();
 
     broken = false;

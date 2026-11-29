@@ -82,6 +82,42 @@ describe('Dialog', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('gives focus to the labelled region around the opener when the action it started has removed the opener', async () => {
+    function Replacing() {
+      const [done, setDone] = useState(false);
+      const [open, setOpen] = useState(false);
+      return (
+        <aside aria-label="Evidence">
+          {done ? <Button key="reopen">Reopen</Button> : <Button key="resolve" onClick={() => setOpen(true)}>Resolve</Button>}
+          <Dialog
+            open={open}
+            onClose={() => setOpen(false)}
+            title="Resolve"
+            footer={
+              <Button
+                onClick={() => {
+                  setDone(true);
+                  setOpen(false);
+                }}
+              >
+                Resolve finding
+              </Button>
+            }
+          >
+            <p>Why?</p>
+          </Dialog>
+        </aside>
+      );
+    }
+    render(<Replacing />);
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve finding' }));
+
+    expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Evidence' })).toHaveFocus();
+  });
+
   it('closes on a backdrop click but not on a click inside', async () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} />);

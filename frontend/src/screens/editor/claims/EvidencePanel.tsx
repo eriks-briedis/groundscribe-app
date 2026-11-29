@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import type { Claim } from '@/api/claims';
 import { IconButton } from '@/ui/IconButton';
@@ -11,16 +11,27 @@ interface EvidencePanelProps {
   claim: Claim;
   claims: ProjectClaimsState;
   onClose: () => void;
+  /** The claim was opened from the keyboard: the panel takes the focus, so that what it says is read and its buttons are next. */
+  takeFocus?: boolean;
+  /** The panel has taken the focus that was asked for. */
+  onFocused?: () => void;
 }
 
 /** The column beside the article for the selected claim; Escape closes it while focus is inside. */
-export function EvidencePanel({ projectId, claim, claims, onClose }: EvidencePanelProps) {
+export function EvidencePanel({ projectId, claim, claims, onClose, takeFocus = false, onFocused }: EvidencePanelProps) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    panel.current?.focus();
+    onFocused?.();
+  }, [takeFocus, onFocused]);
+
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key === 'Escape') onClose();
   };
 
   return (
-    <aside className="evidence-panel" aria-label="Evidence" onKeyDown={closeOnEscape}>
+    <aside ref={panel} className="evidence-panel" aria-label="Evidence" tabIndex={-1} onKeyDown={closeOnEscape}>
       <header className="evidence-panel__head">
         <h2>Evidence</h2>
         <IconButton icon="close" label="Close evidence" onClick={onClose} />

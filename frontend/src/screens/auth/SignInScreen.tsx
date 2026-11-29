@@ -104,7 +104,7 @@ export function SignInScreen() {
   return (
     <AuthLayout {...PRODUCT_PANEL} width={420}>
       <form ref={form.ref} className="auth-form" onSubmit={form.onSubmit} noValidate>
-        <h2>Sign in</h2>
+        <h1>Sign in</h1>
         {session.departure === 'lapsed' ? (
           <Banner tone="info">Your session ended. Sign in to carry on where you were.</Banner>
         ) : null}
@@ -116,9 +116,10 @@ export function SignInScreen() {
           autoCapitalize="none"
           spellCheck={false}
           autoFocus
+          required
           {...form.field('login')}
         />
-        <PasswordField label="Password" size="lg" {...form.field('password')} />
+        <PasswordField label="Password" size="lg" required {...form.field('password')} />
         {pause ? <PauseNotice pause={pause} onOver={() => setPause(null)} /> : null}
         <FormRefusal message={form.refusal} />
         <Button type="submit" variant="primary" size="xl" block disabled={form.sending}>

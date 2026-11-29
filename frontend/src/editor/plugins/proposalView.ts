@@ -65,6 +65,12 @@ function button(proposal: EditorProposal, choice: ProposalChoice, onChoice: Prop
   return pressed;
 }
 
+/** Said to a screen reader before the new text, which sits after the struck-through old text and would otherwise read on from it. */
+function replacementLabel(proposal: EditorProposal): HTMLElement {
+  const words = proposal.number === null ? 'Suggested replacement: ' : `Proposed replacement for comment ${proposal.number}: `;
+  return element('span', 'visually-hidden', words);
+}
+
 function controls(proposal: EditorProposal, onChoice: ProposalViewOptions['onProposalChoice']): HTMLElement {
   const group = element('span', 'proposal__controls');
   if (proposal.number === null) group.append(element('span', 'proposal__tag', 'Suggestion'));
@@ -82,6 +88,7 @@ function inlineWidget(proposal: EditorProposal, code: boolean, onChoice: Proposa
   widget.contentEditable = 'false';
   const added = code ? proposal.replacement : markdownInlineText(proposal.replacement);
   widget.append(
+    replacementLabel(proposal),
     added === '' ? element('ins', 'proposal__added proposal__added--none', 'Removed') : element('ins', code ? 'proposal__added proposal__added--code' : 'proposal__added', added),
     controls(proposal, onChoice),
   );
@@ -98,7 +105,7 @@ function blocksWidget(proposal: EditorProposal, onChoice: ProposalViewOptions['o
   const widget = element('div', 'proposal proposal--blocks');
   widget.setAttribute(PROPOSAL_DOM_ATTRIBUTE, proposal.id);
   widget.contentEditable = 'false';
-  const added = element('div', 'proposal__added proposal__added--blocks');
+  const added = element('ins', 'proposal__added proposal__added--blocks');
   const blocks: HTMLElement[] = [];
   schema.nodeFromJSON(markdownToDocument(proposal.replacement)).descendants((node) => {
     if (!node.isTextblock) return true;
@@ -107,7 +114,7 @@ function blocksWidget(proposal: EditorProposal, onChoice: ProposalViewOptions['o
   });
   const empty = blocks.every((block) => block.textContent === '');
   added.append(...(empty ? [element('p', 'proposal__block', 'Removed')] : blocks));
-  widget.append(added, controls(proposal, onChoice));
+  widget.append(replacementLabel(proposal), added, controls(proposal, onChoice));
   return widget;
 }
 
@@ -131,7 +138,8 @@ function drawRange(doc: ProseMirrorNode, proposal: EditorProposal & { target: { 
       key: `proposal:${proposal.id}:${proposal.number}:${proposal.replacement}`,
     }),
   ];
-  if (from < to) decorations.unshift(Decoration.inline(from, to, { class: 'proposal-removed', [PROPOSAL_DOM_ATTRIBUTE]: proposal.id }));
+  // A `del`, so that the text that would go is known to be deleted without seeing the strike-through.
+  if (from < to) decorations.unshift(Decoration.inline(from, to, { nodeName: 'del', class: 'proposal-removed', [PROPOSAL_DOM_ATTRIBUTE]: proposal.id }));
   return { decorations, placed: true };
 }
 
@@ -143,7 +151,8 @@ function drawBlocks(doc: ProseMirrorNode, proposal: EditorProposal & { target: {
   const decorations: Decoration[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true;
-    decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'proposal-removed proposal-removed--block', [PROPOSAL_DOM_ATTRIBUTE]: proposal.id }));
+    // The block equivalent of `del`, which cannot wrap a block.
+    decorations.push(Decoration.node(pos, pos + node.nodeSize, { role: 'deletion', class: 'proposal-removed proposal-removed--block', [PROPOSAL_DOM_ATTRIBUTE]: proposal.id }));
     return false;
   });
   decorations.push(

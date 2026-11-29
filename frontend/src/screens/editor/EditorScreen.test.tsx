@@ -52,6 +52,16 @@ describe('opening an article', () => {
     await waitFor(() => expect(document.title).toBe('Chunk overlap, a first look · GroundScribe'));
   });
 
+  it('has the article\'s name as the one heading of the page, outside the text box, and a region for the side panel', async () => {
+    articleBackend();
+    await openEditor();
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Chunk overlap, a first look' });
+    expect(screen.getByRole('main')).toContainElement(heading);
+    expect(screen.getByRole('textbox', { name: 'Article' })).not.toContainElement(heading);
+    expect(screen.getByRole('region', { name: 'Review' })).toContainElement(screen.getByRole('tablist', { name: 'Side panel' }));
+  });
+
   it('shows only what exists: the rails of an article with no claims and no sources, and no evidence', async () => {
     articleBackend(undefined, { '/projects/p-1/claims': claimList([]) });
     await openEditor();
@@ -65,7 +75,8 @@ describe('opening an article', () => {
     expect(within(rail).getByRole('button', { name: 'Check now' })).toBeDisabled();
     expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Evidence', 'Comments · 0']);
-    expect(screen.getByText('Select a claim in the article or in the list to see its evidence.')).toBeInTheDocument();
+    expect(screen.getByText(/^Select a claim in the article or in the list to see its evidence\./)).toBeInTheDocument();
+    expect(screen.getByText(/F8 moves to the next marked sentence or comment.*Alt\+Enter opens the one at the cursor/)).toBeInTheDocument();
   });
 
   it('remembers which project was opened last', async () => {
@@ -514,6 +525,48 @@ describe('the claims in the article', () => {
     );
   });
 
+  it('takes the keyboard into the Evidence panel when Alt+Enter opens a claim, and Escape closes it and brings the keyboard back to the claim', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+    const content = screen.getByRole('textbox', { name: 'Article' });
+    act(() => liveEditor().commands.setTextSelection(1));
+    fireEvent.keyDown(content, { key: 'F8' });
+    fireEvent.keyDown(content, { key: 'F8' });
+
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+
+    const panel = await screen.findByRole('complementary', { name: 'Evidence' });
+    await waitFor(() => expect(panel).toHaveFocus());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+    expect(content).toHaveFocus();
+    const { from } = liveEditor().state.selection;
+    expect(liveEditor().state.doc.textBetween(from, from + 'The reranker was off'.length)).toBe('The reranker was off');
+  });
+
+  it('brings the keyboard back to the article when the Close evidence button is pressed', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+    await userEvent.click(claimText('The reranker was off'));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Close evidence' }));
+
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveFocus();
+  });
+
+  it('leaves the keyboard in the article when a claim is opened with the pointer', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+
+    await userEvent.click(claimText('The reranker was off'));
+
+    expect(await screen.findByRole('complementary', { name: 'Evidence' })).not.toHaveFocus();
+  });
+
   it('shows the evidence in a dialog where the window is too narrow for a column', async () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })));
     claimsBackend({ current: claimList([PASSED, RERANKER]) });
@@ -550,6 +603,8 @@ describe('the claims in the article', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Not a factual claim' }));
 
     expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+    // The button that was pressed went with the panel: the keyboard goes on in the article.
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveFocus();
     expect(annotatedText(liveEditor()).join('')).toContain('The reranker was off.');
     expect(annotatedText(liveEditor()).join('')).not.toContain('{c-2}');
     await pause();

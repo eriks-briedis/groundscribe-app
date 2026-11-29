@@ -38,7 +38,7 @@ function DeadLink({ reason }: { reason: string }) {
   return (
     <div className="auth-form" role="alert">
       <div className="auth-intro">
-        <h2>This link does not work</h2>
+        <h1>This link does not work</h1>
         <p>{reason}</p>
         <p>
           Ask an administrator for a new link. Each link works once, and the server sends no
@@ -73,7 +73,7 @@ function ChoosePassword({ token, link }: { token: string; link: SetupLink }) {
   return (
     <form ref={form.ref} className="auth-form" onSubmit={form.onSubmit} noValidate>
       <div className="auth-intro">
-        <h2>{wording.title}</h2>
+        <h1>{wording.title}</h1>
         <p>
           This link is for <strong>{link.display_name}</strong>, sign-in name{' '}
           <span className="mono">{link.login}</span>. {wording.lead}
@@ -87,12 +87,14 @@ function ChoosePassword({ token, link }: { token: string; link: SetupLink }) {
         autoComplete="new-password"
         autoFocus
         hint="Use a long passphrase of at least 12 characters. Only a salted hash is stored."
+        required
         {...form.field('password')}
       />
       <PasswordField
         label="Repeat password"
         size="lg"
         autoComplete="new-password"
+        required
         {...form.field('repeat')}
       />
       <FormRefusal message={form.refusal} />

@@ -91,9 +91,9 @@ function EditForm({ card, comments, onDone }: CardProps & { onDone: () => void }
 
 interface ActProps {
   variant: 'primary' | 'secondary' | 'quiet';
-  /** Not available: another run is going, or there is no connection. */
+  /** Not available at all, because there is no connection. */
   unavailable?: boolean;
-  /** An action of the panel is under way: the button keeps the focus but does nothing. */
+  /** An action of the panel, or the run this button may have started, is under way: the button keeps the focus but does nothing. */
   waiting: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -113,7 +113,9 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   const { decisions, fixing } = comments;
   const waiting = comments.busy !== null;
   // Another run cannot start while one is going, and nothing is sent without a connection.
-  const cannotFix = fixing.running || comments.connection === 'none';
+  // A run that this very button started must not take the focus away from it.
+  const fixWaiting = waiting || fixing.running;
+  const noConnection = comments.connection === 'none';
 
   if (kind === 'proposed' && proposal) {
     return (
@@ -124,7 +126,7 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
         <Act variant="secondary" waiting={waiting} onClick={() => void decisions.reject([proposal])}>
           Reject
         </Act>
-        <Act variant="secondary" unavailable={cannotFix} waiting={waiting} onClick={() => void comments.retry(card)}>
+        <Act variant="secondary" unavailable={noConnection} waiting={fixWaiting} onClick={() => void comments.retry(card)}>
           Retry
         </Act>
       </>
@@ -140,7 +142,7 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   if ((kind === 'stale' || kind === 'unplaced') && proposal) {
     return (
       <>
-        <Act variant="primary" unavailable={cannotFix} waiting={waiting} onClick={() => void comments.retry(card)}>
+        <Act variant="primary" unavailable={noConnection} waiting={fixWaiting} onClick={() => void comments.retry(card)}>
           Fix again on the current text
         </Act>
         <Act variant="quiet" waiting={waiting} onClick={() => void decisions.reject([proposal])}>
@@ -165,7 +167,7 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   }
   return (
     <>
-      <Act variant="primary" unavailable={cannotFix} waiting={waiting} onClick={() => void fixing.start([comment.id])}>
+      <Act variant="primary" unavailable={noConnection} waiting={fixWaiting} onClick={() => void fixing.start([comment.id])}>
         {kind === 'failed' ? 'Try again' : 'Fix this'}
       </Act>
       <Act variant="quiet" waiting={waiting} onClick={onEdit}>
@@ -184,6 +186,8 @@ export function CommentCardView({ card, comments }: CardProps) {
   const [editing, setEditing] = useState(false);
   const selected = comments.selectedId === comment.id;
   const element = useRef<HTMLLIElement>(null);
+  const head = useRef<HTMLButtonElement>(null);
+  const { focusCardId, cardFocused } = comments;
   const status = STATUS[kind];
   const selectable = kind === 'pending' || kind === 'failed';
   const answers = proposal ? comments.cards.filter(({ comment: other }) => proposal.comment_ids.includes(other.id)).map((other) => other.number) : [];
@@ -192,6 +196,13 @@ export function CommentCardView({ card, comments }: CardProps) {
   useEffect(() => {
     if (selected) element.current?.scrollIntoView?.({ block: 'nearest' });
   }, [selected]);
+
+  // A comment opened from the keyboard in the article is where the keyboard goes next.
+  useEffect(() => {
+    if (focusCardId !== comment.id) return;
+    head.current?.focus();
+    cardFocused();
+  }, [focusCardId, comment.id, cardFocused]);
 
   return (
     <li ref={element} className={`comment-card comment-card--${kind}${selected ? ' comment-card--selected' : ''}`}>
@@ -205,7 +216,7 @@ export function CommentCardView({ card, comments }: CardProps) {
       ) : null}
       <div className="comment-card__content">
         <div className="comment-card__top">
-          <button type="button" className="comment-card__head" aria-pressed={selected} title="Show in the article" onClick={() => comments.showInArticle(card)}>
+          <button ref={head} type="button" className="comment-card__head" aria-pressed={selected} title="Show in the article" onClick={() => comments.showInArticle(card)}>
             <span className="comment-card__number">{number}</span>
             <span className="comment-card__text">{comment.body}</span>
           </button>

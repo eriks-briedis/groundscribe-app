@@ -25,12 +25,17 @@ interface SaveStatusProps {
 export function SaveStatus({ saving, unapplied = 0 }: SaveStatusProps) {
   // While the text is being saved or is saved, the browser's copy no longer matters.
   const unprotected = saving.backupFailed && saving.status !== 'saved' && saving.status !== 'saving';
+  const text =
+    saveStatusText(saving.status, saving.revision) +
+    (unapplied > 0 ? ` · ${unapplied} ${unapplied === 1 ? 'proposal' : 'proposals'} not yet applied` : '');
+  // Typing goes "unsaved", "saving", "saved" every few seconds. The first two are for the eyes: a screen
+  // reader hears where it ended up, and any problem, once.
+  const passing = saving.status === 'unsaved' || saving.status === 'saving';
   return (
     <>
       <span className="save-state">
         <span className="save-status" aria-live="polite">
-          {saveStatusText(saving.status, saving.revision)}
-          {unapplied > 0 ? ` · ${unapplied} ${unapplied === 1 ? 'proposal' : 'proposals'} not yet applied` : ''}
+          {passing ? <span aria-hidden="true">{text}</span> : text}
         </span>
         {unprotected ? (
           <span className="save-warning" role="alert">

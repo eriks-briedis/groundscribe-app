@@ -547,6 +547,8 @@ describe('selecting claims', () => {
 
     expect(editor.handle.removeAnnotation).toHaveBeenCalledWith('claim', 'c-1');
     expect(result.current.selectedId).toBeNull();
+    // The button that asked is gone with the panel, so the article is given the focus.
+    expect(editor.handle.focus).toHaveBeenCalled();
   });
 });
 

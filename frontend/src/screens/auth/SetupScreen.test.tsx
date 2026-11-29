@@ -27,6 +27,18 @@ describe('first-run setup', () => {
     expect(await screen.findByLabelText('Display name')).toHaveFocus();
   });
 
+  it('marks every field as required, and says what each one is for a password manager', async () => {
+    firstRunBackend();
+    openApp('/setup');
+
+    expect(await screen.findByLabelText('Display name')).toBeRequired();
+    expect(screen.getByLabelText('Sign-in name')).toBeRequired();
+    expect(screen.getByLabelText('Password')).toBeRequired();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByLabelText('Repeat password')).toBeRequired();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Create the administrator account');
+  });
+
   it('creates the administrator on Enter and lands on Projects, signed in', async () => {
     const backend = firstRunBackend({ '/setup/admin': () => ADMIN });
     openApp('/setup');

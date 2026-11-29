@@ -352,6 +352,20 @@ export function focusAfterSelection(editor: Editor): void {
   editor.commands.focus();
 }
 
+/** Puts the caret at the start of an annotation's text and focuses the editor. False when the annotation is not in the document. */
+export function focusAnnotation(editor: Editor, kind: AnnotationKind, id: string): boolean {
+  const attribute = ANNOTATION_ID_ATTRIBUTE[kind];
+  let start: number | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (start !== null) return false;
+    if (node.marks.some((mark) => mark.type.name === kind && mark.attrs[attribute] === id)) start = pos;
+    return start === null;
+  });
+  if (start === null) return false;
+  editor.chain().focus().setTextSelection(start).scrollIntoView().run();
+  return true;
+}
+
 export function scrollToAnnotation(editor: Editor, kind: AnnotationKind, id: string): boolean {
   const attribute = ANNOTATION_DOM_ATTRIBUTE[kind];
   const element = [...editor.view.dom.querySelectorAll(`[${attribute}]`)].find((candidate) => candidate.getAttribute(attribute) === id);

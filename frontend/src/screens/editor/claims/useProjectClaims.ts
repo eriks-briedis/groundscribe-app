@@ -182,6 +182,8 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
   const unmark = (claimId: string) => {
     editor.current?.removeAnnotation('claim', claimId);
     select(null);
+    // The panel with the button that was pressed is gone: the keyboard goes on in the article.
+    editor.current?.focus();
   };
 
   return {

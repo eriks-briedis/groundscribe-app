@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '@/api/projects';
 import type { Source } from '@/api/sources';
@@ -16,6 +16,7 @@ import { readSelection, selectedSource, selectionSearch } from './selection';
 import { SourceDropZone } from './SourceDropZone';
 import { SourceList } from './SourceList';
 import { SourceViewer } from './SourceViewer';
+import { describeBatch } from './uploadReport';
 import { useArticleFromDraft } from './useArticleFromDraft';
 import { useProjectSources } from './useProjectSources';
 
@@ -27,11 +28,27 @@ export function OpenedSources({ project }: { project: Project }) {
   const sources = useProjectSources(project.id);
   const draft = useArticleFromDraft(project.id);
   const [pasting, setPasting] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The list a source was removed from. The button that asked is gone with its row once the new list is drawn.
+  const [removedFrom, setRemovedFrom] = useState<Source[] | null>(null);
   const { pathname, search } = useRoute();
   const selection = readSelection(search);
   const selected = selectedSource(sources.sources, selection);
   const named = selected !== null && selected.id === selection.sourceId;
   usePageTitle(`${project.title} — sources`);
+
+  useEffect(() => {
+    if (removedFrom === null || sources.sources === removedFrom) return;
+    heading.current?.focus();
+    setRemovedFrom(null);
+  }, [removedFrom, sources.sources]);
+  const commands = {
+    ...sources,
+    remove: async (sourceId: string) => {
+      await sources.remove(sourceId);
+      setRemovedFrom(sources.sources);
+    },
+  };
 
   // Files dropped on the Projects screen were handed over with the project; sending them is this screen's job.
   const { add } = sources;
@@ -47,12 +64,18 @@ export function OpenedSources({ project }: { project: Project }) {
       <div className="sources-page">
         <div className="sources-main">
           <header className="screen-head">
-            <h1 className="page-title">Sources</h1>
+            <h1 ref={heading} tabIndex={-1} className="page-title">
+              Sources
+            </h1>
             <p className="screen-lead">
               Notes, documents, result files, or a draft you already wrote. Originals are kept unchanged and private to your account.
             </p>
           </header>
           <SourceDropZone variant="large" onFiles={sources.add} onPaste={() => setPasting(true)} />
+          {/* The rows show each file's state; this says how a run of files came out, once it is over. */}
+          <p role="status" className="visually-hidden">
+            {describeBatch(sources.batch, sources.uploads.filter((upload) => upload.error !== null).length)}
+          </p>
           {sources.error !== null ? (
             <Banner
               tone="error"
@@ -72,7 +95,7 @@ export function OpenedSources({ project }: { project: Project }) {
             projectId={project.id}
             sources={sources}
             selectedId={selected?.id ?? null}
-            commands={sources}
+            commands={commands}
             onSelect={select}
             onOpenAsArticle={(source) => void draft.start(source)}
           />

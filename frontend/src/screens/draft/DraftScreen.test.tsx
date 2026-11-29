@@ -378,13 +378,13 @@ describe('when the server will not take it', () => {
     await send();
 
     const button = await screen.findByRole('button', { name: 'Try again in 3s' });
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Too many drafts.')).toHaveAttribute('role', 'status');
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
     expect(screen.getByRole('button', { name: 'Try again in 2s' })).toBeInTheDocument();
     await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
     expect(generate()).toHaveTextContent('Generate draft');
-    expect(generate()).toBeEnabled();
+    expect(generate()).not.toHaveAttribute('aria-disabled', 'true');
     expect(posts(backend)).toHaveLength(1);
   });
 

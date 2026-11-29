@@ -96,6 +96,12 @@
   gap: 8px;
 }
 
+.check-status__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .check-status__running {
   display: flex;
   flex-wrap: wrap;

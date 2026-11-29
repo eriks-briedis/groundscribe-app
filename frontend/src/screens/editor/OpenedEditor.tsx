@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { openDocument, renameProject, type OpenedDocument, type StoredDocument } from '@/api/projects';
 import { WorkspaceLayout } from '@/app/layouts';
@@ -40,6 +40,9 @@ import './editor-screen.css';
 // The contract can only say "a JSON object" for a document; the editor types the same tree and checks it on load.
 const asDocument = (stored: StoredDocument) => stored as unknown as DocumentJSON;
 const asStored = (document: DocumentJSON) => document as unknown as StoredDocument;
+
+const EVIDENCE_HINT =
+  'Select a claim in the article or in the list to see its evidence. From the keyboard, F8 moves to the next marked sentence or comment, Shift+F8 to the one before, and Alt+Enter opens the one at the cursor.';
 
 /** Ctrl+S or Cmd+S: the browser's own save dialog is no use here. */
 function useSaveShortcut(saveNow: () => void) {
@@ -90,6 +93,20 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     showComments();
   };
   const comments = useProjectComments(project.id, { editor, saving, claims, showPanel });
+  const [evidenceTakesFocus, setEvidenceTakesFocus] = useState(false);
+  const stopTakingFocus = useCallback(() => setEvidenceTakesFocus(false), []);
+  // Closing the panel from the keyboard must not strand the focus on something that is gone: it goes back to the claim.
+  const closeEvidence = () => {
+    const id = selected?.id;
+    claims.select(null);
+    if (!(id !== undefined && editor.current?.focusAnnotation('claim', id))) editor.current?.focus();
+  };
+  // Alt+Enter in the article opens the card of the claim or comment at the caret, and the keyboard follows it there.
+  const openedByKeyboard = (kind: 'claim' | 'comment', id: string) => {
+    if (!wide) return;
+    if (kind === 'claim') setEvidenceTakesFocus(true);
+    else comments.commentOpened(id);
+  };
 
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
@@ -129,16 +146,25 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               commentCount={comments.cards.length}
               evidence={
                 selected ? (
-                  <EvidencePanel projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+                  <EvidencePanel
+                    projectId={project.id}
+                    claim={selected}
+                    claims={claims}
+                    onClose={closeEvidence}
+                    takeFocus={evidenceTakesFocus}
+                    onFocused={stopTakingFocus}
+                  />
                 ) : (
-                  <p className="muted side-panel__hint">Select a claim in the article or in the list to see its evidence.</p>
+                  <p className="muted side-panel__hint">{EVIDENCE_HINT}</p>
                 )
               }
-              comments={<CommentsPanel comments={comments} />}
+              comments={<CommentsPanel comments={comments} returnsToArticle />}
             />
           ) : null
         }
       >
+        {/* The page's heading is the article's name; the article's own headings are inside the text box. */}
+        <h1 className="visually-hidden">{saving.title}</h1>
         <RecoveredChanges
           candidate={recovery.candidate}
           older={recovery.older}
@@ -167,6 +193,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               comments={comments.forEditor.comments}
               selectedCommentId={comments.forEditor.selectedCommentId}
               onCommentClick={comments.commentClicked}
+              onAnnotationOpen={openedByKeyboard}
               onRequestComment={comments.requestComment}
               proposals={comments.forEditor.proposals}
               onProposalChoice={(proposalId, choice) => void comments.decisions.choose(proposalId, choice)}

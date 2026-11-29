@@ -18,13 +18,23 @@ function ReviewNote({ proposals }: { proposals: readonly EditProposalOut[] }) {
   return <p className="muted comments-panel__note">{`${proposals.length === 1 ? 'One edit was' : `${proposals.length} edits were`} ${source}. Nothing is in the article until you accept it.`}</p>;
 }
 
+interface CommentsPanelProps {
+  comments: ProjectComments;
+  /** Escape takes the focus back to the article. Left out where the panel is in a dialog, which closes on Escape itself. */
+  returnsToArticle?: boolean;
+}
+
 /** The comments of the article: the one being written, the ones made, what was proposed for them, and what to do with them all. */
-export function CommentsPanel({ comments }: { comments: ProjectComments }) {
+export function CommentsPanel({ comments, returnsToArticle = false }: CommentsPanelProps) {
   const { composer, cards, loaded, loadFailed } = comments;
   const empty = loaded && cards.length === 0 && composer.text === null && comments.outside.length === 0;
 
   return (
-    <section className="comments-panel" aria-label="Comments">
+    <section
+      className="comments-panel"
+      aria-label="Comments"
+      onKeyDown={returnsToArticle ? (event) => event.key === 'Escape' && !event.defaultPrevented && comments.returnToArticle() : undefined}
+    >
       <div className="comments-panel__body">
         {composer.text !== null ? <CommentComposer composer={composer} /> : null}
         <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} />

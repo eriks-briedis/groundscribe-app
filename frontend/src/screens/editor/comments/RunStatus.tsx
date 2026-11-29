@@ -16,7 +16,6 @@ interface RunStatusProps {
 export function RunStatus({ fixing, lastRun }: RunStatusProps) {
   const waiting = useCountdown(fixing.waitUntil);
   const { running, progress } = fixing;
-  const label = progress ? `Writing edits… ${progress.done} of ${progress.total}` : 'Writing edits…';
   const ended = !running && fixing.finished && lastRun !== null;
   // Only the list's sentence for a run that stopped: the stream's is whatever the job stored when it died.
   const problem = fixing.error ?? (ended ? lastRun.error : null);
@@ -25,7 +24,11 @@ export function RunStatus({ fixing, lastRun }: RunStatusProps) {
     <div className="comments-run">
       {running ? (
         <div className="comments-run__running">
-          <Spinner label={label} showLabel />
+          <span className="comments-run__progress">
+            <Spinner label="Writing edits…" showLabel />
+            {/* Outside the spinner's live region, which would say it again with every group of comments. */}
+            {progress ? <span className="muted">{`${progress.done} of ${progress.total}`}</span> : null}
+          </span>
           <Button size="sm" variant="secondary" aria-disabled={fixing.stopping || undefined} onClick={() => void fixing.stop()}>
             Stop
           </Button>
@@ -47,7 +50,7 @@ export function RunStatus({ fixing, lastRun }: RunStatusProps) {
         </p>
       ) : null}
       {waiting > 0 ? (
-        <p className="muted comments-run__line" role="status">
+        <p className="muted comments-run__line" role="timer">
           {`Try again in ${waiting}s`}
         </p>
       ) : null}

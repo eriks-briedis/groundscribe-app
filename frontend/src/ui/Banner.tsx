@@ -13,6 +13,19 @@ const TONE_ICON: Record<BannerTone, IconName> = {
   error: 'not-readable',
 };
 
+/**
+ * Dismissing removes the button that was pressed, and focus left on a removed button falls to the top of the page.
+ * The screen's main region takes it first, so that whatever `onDismiss` does with the focus has the last word.
+ */
+function dismiss(button: HTMLElement, onDismiss: () => void): void {
+  const main = button.closest<HTMLElement>('main');
+  if (main) {
+    if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+    main.focus();
+  }
+  onDismiss();
+}
+
 export interface BannerProps {
   tone?: BannerTone;
   /** A bold lead-in before the message. */
@@ -44,7 +57,7 @@ export function Banner({ tone = 'info', title, children, actions, onDismiss, cla
       </span>
       {actions ? <span className="banner__actions">{actions}</span> : null}
       {onDismiss ? (
-        <Button size="sm" onClick={onDismiss}>
+        <Button size="sm" onClick={(event) => dismiss(event.currentTarget, onDismiss)}>
           Dismiss
         </Button>
       ) : null}

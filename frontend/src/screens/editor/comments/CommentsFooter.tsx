@@ -40,14 +40,16 @@ function Review({ comments }: { comments: ProjectComments }) {
 function Fix({ comments }: { comments: ProjectComments }) {
   const { pendingIds, checked, fixing, connection } = comments;
   const selected = pendingIds.filter((id) => checked.has(id)).length;
-  const unavailable = fixing.running || connection === 'none';
+  const noConnection = connection === 'none';
+  // Waiting rather than disabled once a run has started, so the button that started it keeps the focus.
+  const waiting = fixing.running || undefined;
   return (
     <div className="comments-footer__group">
       <div className="comments-footer__buttons">
-        <Button variant="secondary" disabled={unavailable || selected === 0} onClick={() => void comments.fixSelected()}>
+        <Button variant="secondary" disabled={noConnection} aria-disabled={waiting ?? (selected === 0 || undefined)} onClick={() => void comments.fixSelected()}>
           {`Fix selected (${selected})`}
         </Button>
-        <Button variant="primary" disabled={unavailable} onClick={() => void fixing.start(null)}>
+        <Button variant="primary" disabled={noConnection} aria-disabled={waiting} onClick={() => void fixing.start(null)}>
           {`Fix all pending (${pendingIds.length})`}
         </Button>
       </div>

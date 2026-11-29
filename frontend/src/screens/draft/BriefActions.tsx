@@ -31,7 +31,7 @@ export function BriefActions({ projectId, sending, running, noConnection, wait }
         </p>
       ) : null}
       <div className="draft-actions">
-        <Button type="submit" variant="primary" size="xl" aria-disabled={sending} disabled={running || waiting > 0}>
+        <Button type="submit" variant="primary" size="xl" aria-disabled={sending || waiting > 0 || undefined} disabled={running}>
           {waiting > 0 ? `Try again in ${waiting}s` : 'Generate draft'}
         </Button>
         <Button href={buildPath('/projects/:projectId/editor', { projectId })} variant="secondary" size="xl">

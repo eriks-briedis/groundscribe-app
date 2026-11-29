@@ -24,6 +24,15 @@ describe('the password screen', () => {
     expect(screen.getByText(/They cannot read your password/)).toBeInTheDocument();
   });
 
+  it('marks all three fields as required', async () => {
+    backendFor(WRITER);
+    openApp('/settings/password');
+
+    expect(await screen.findByLabelText('Current password')).toBeRequired();
+    expect(screen.getByLabelText('New password')).toBeRequired();
+    expect(screen.getByLabelText('Repeat new password')).toBeRequired();
+  });
+
   it('changes the password on Enter, says what happened to the sessions and clears the form', async () => {
     const backend = backendFor(WRITER, { '/auth/password': () => noContent() });
     openApp('/settings/password');

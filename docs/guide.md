@@ -293,7 +293,9 @@ A check never blocks typing, saving or export.
 The counts for each state are listed in the left panel. Selecting a row jumps to
 the next claim in that state, in the order of the article. The state shows beside
 the sentence as an icon and a label as well as a colour. `F8` and `Shift+F8`
-move between claims and comments.
+move the cursor to the next or previous marked sentence or comment; `Alt+Enter`
+opens the evidence or comment card for the one at the cursor and moves the
+keyboard into it, and `Escape` brings it back to the article.
 
 States change by themselves only in the ways listed in
 [claims.md](claims.md#when-a-state-changes-by-itself). Editing the sentence, or

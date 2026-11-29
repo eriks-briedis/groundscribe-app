@@ -47,7 +47,7 @@ export function SetupScreen() {
     <AuthLayout {...FIRST_RUN_PANEL}>
       <form ref={form.ref} className="auth-form" onSubmit={form.onSubmit} noValidate>
         <div className="auth-intro">
-          <h2>Create the administrator account</h2>
+          <h1>Create the administrator account</h1>
           <p>
             Administrators manage accounts. They do not get access to other people&apos;s articles,
             sources or model keys.
@@ -59,6 +59,7 @@ export function SetupScreen() {
           placeholder="Admin"
           autoComplete="name"
           autoFocus
+          required
           {...form.field('display_name')}
         />
         <TextField
@@ -68,6 +69,7 @@ export function SetupScreen() {
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
+          required
           {...form.field('login')}
         />
         <PasswordField
@@ -75,12 +77,14 @@ export function SetupScreen() {
           size="lg"
           autoComplete="new-password"
           hint="Use a long passphrase of at least 12 characters. Only a salted hash is stored; the password never appears in logs."
+          required
           {...form.field('password')}
         />
         <PasswordField
           label="Repeat password"
           size="lg"
           autoComplete="new-password"
+          required
           {...form.field('repeat')}
         />
         <FormRefusal message={form.refusal} />

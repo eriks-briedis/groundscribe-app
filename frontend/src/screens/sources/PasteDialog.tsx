@@ -48,10 +48,11 @@ export function PasteDialog({ onPaste, onClose }: PasteDialogProps) {
       }
     >
       <form id={formId} ref={form.ref} className="paste-form" onSubmit={form.onSubmit} noValidate>
-        <TextField label="Name" {...form.field('name')} />
+        <TextField label="Name" required {...form.field('name')} />
         <TextArea
           label="Text"
           rows={12}
+          required
           name={textName}
           value={text}
           error={textError}

@@ -84,6 +84,7 @@
 
 /* The name is the control; its click area stretches over the whole row. */
 .source-row__select {
+  min-height: 24px;
   padding: 0;
   border: 0;
   background: transparent;

@@ -21,6 +21,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  min-height: 24px;
   color: var(--text);
   text-decoration: none;
 }
@@ -54,6 +55,9 @@
 }
 
 .app-header__quiet-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--text-muted);
   font-weight: 500;
 }

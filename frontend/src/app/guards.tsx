@@ -95,17 +95,21 @@ function Starting() {
 
 function Unavailable({ reason, onRetry }: { reason: string; onRetry: () => void }) {
   return (
-    <div className="guard-state" role="alert">
-      <EmptyState
-        title="GroundScribe could not start"
-        description={reason}
-        action={
-          <Button variant="outline" onClick={onRetry}>
-            Try again
-          </Button>
-        }
-      />
-    </div>
+    <main id="main" className="guard-state">
+      <PageTitle title="Could not start" />
+      <div role="alert">
+        <EmptyState
+          title="GroundScribe could not start"
+          headingLevel={1}
+          description={reason}
+          action={
+            <Button variant="outline" onClick={onRetry}>
+              Try again
+            </Button>
+          }
+        />
+      </div>
+    </main>
   );
 }
 

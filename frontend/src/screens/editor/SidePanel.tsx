@@ -15,7 +15,7 @@ interface SidePanelProps {
 /** The column beside the article: the evidence of the selected claim, and the comments. */
 export function SidePanel({ tab, onTab, commentCount, evidence, comments }: SidePanelProps) {
   return (
-    <div className="side-panel">
+    <section className="side-panel" aria-label="Review">
       <Tabs
         label="Side panel"
         value={tab}
@@ -25,6 +25,6 @@ export function SidePanel({ tab, onTab, commentCount, evidence, comments }: Side
           { id: 'comments', label: `Comments · ${commentCount}`, panel: comments },
         ]}
       />
-    </div>
+    </section>
   );
 }

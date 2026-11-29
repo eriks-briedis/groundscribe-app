@@ -48,6 +48,8 @@ describe('the frontend source', () => {
     const allowed = [
       resolve(SRC, 'styles', 'tokens.css'),
       resolve(SRC, 'architecture.test.ts'),
+      // It checks the brand colours by their values.
+      resolve(SRC, 'styles', 'tokens.test.ts'),
       // The browser draws a favicon outside the page, where no stylesheet and so no token reaches.
       // The next test holds its literals to the token values instead.
       FAVICON,

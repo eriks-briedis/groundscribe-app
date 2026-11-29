@@ -31,6 +31,11 @@ export interface AnnotationViewOptions {
   initial: AnnotationPresentation;
   onClaimClick: (claimId: string) => void;
   onCommentClick: (commentId: string) => void;
+  /**
+   * The author opened, from the keyboard, the card of the annotation at the caret. The click callback has been
+   * called for it already; this says it was asked for without a pointer, so that focus can follow it to the card.
+   */
+  onAnnotationOpen?: (kind: AnnotationKind, id: string) => void;
 }
 
 interface ViewState {
@@ -240,6 +245,7 @@ export const AnnotationView = Extension.create<AnnotationViewOptions>({
         const annotation = annotationAtCaret(this.editor.state);
         if (!annotation) return false;
         report(annotation);
+        this.options.onAnnotationOpen?.(annotation.kind, annotation.id);
         return true;
       },
     };

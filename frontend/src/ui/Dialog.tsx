@@ -5,7 +5,8 @@
  * - `role="dialog"` with `aria-modal` and a title it is labelled by, so it is
  *   announced as a dialog with a name;
  * - focus moves in when it opens, cannot Tab out while it is open, and goes
- *   back to where it was when it closes;
+ *   back to where it was when it closes, or to the labelled region that held
+ *   it when what opened the dialog has gone (a button that the action replaced);
  * - Escape and a click on the backdrop close it;
  * - the page behind does not scroll.
  *
@@ -32,6 +33,14 @@ const FOCUSABLE = [
   'textarea:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
+
+/** Where focus goes back to: the element it was on, or, if the action removed that, the nearest labelled region around it. */
+function returnFocus(previous: HTMLElement | null, region: HTMLElement | null): void {
+  const target = previous?.isConnected ? previous : region?.isConnected ? region : null;
+  if (!target) return;
+  if (target !== previous && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus();
+}
 
 function focusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
@@ -68,6 +77,7 @@ export function Dialog({
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const region = previous?.parentElement?.closest<HTMLElement>('[aria-label], [aria-labelledby], main') ?? null;
     const node = panel.current;
     const target = (node ? focusable(node)[0] : undefined) ?? node;
     target?.focus();
@@ -76,7 +86,7 @@ export function Dialog({
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = overflow;
-      previous?.focus();
+      returnFocus(previous, region);
     };
   }, [open]);
 

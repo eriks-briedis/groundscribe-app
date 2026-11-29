@@ -26,6 +26,15 @@ describe('a one-time link', () => {
     expect(screen.getByLabelText('Password')).toHaveFocus();
   });
 
+  it('marks both password fields as required, under the one heading of the page', async () => {
+    backendFor(null, { '/setup/tokens/tok-1': link('setup') });
+    openApp('/setup/tok-1');
+
+    expect(await screen.findByLabelText('Password')).toBeRequired();
+    expect(screen.getByLabelText('Repeat password')).toBeRequired();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
   it('says so when it resets a password instead', async () => {
     backendFor(null, { '/setup/tokens/tok-1': link('reset') });
     openApp('/setup/tok-1');

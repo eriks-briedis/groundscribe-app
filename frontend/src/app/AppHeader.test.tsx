@@ -106,13 +106,13 @@ describe('AuthLayout', () => {
   it('sets the form beside the brand panel', () => {
     render(
       <AuthLayout eyebrow="First run" heading="This server has no accounts yet." lead="Create one.">
-        <h2>Create the administrator account</h2>
+        <h1>Create the administrator account</h1>
       </AuthLayout>,
     );
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'This server has no accounts yet.',
-    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Create the administrator account');
+    expect(screen.getByText('This server has no accounts yet.')).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('This server has no accounts yet.');
     expect(screen.getByText('First run')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveTextContent('Create the administrator account');
   });

@@ -14,6 +14,7 @@ export function NotFoundScreen() {
       <PageTitle title="Page not found" />
       <EmptyState
         title="Page not found"
+        headingLevel={1}
         description="Nothing lives at this address."
         action={
           <Button href="/projects" variant="outline">

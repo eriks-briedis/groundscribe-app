@@ -118,7 +118,7 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
       <Toggle {...item('bulletList')} pressed={state.bulletList} onClick={() => editor.chain().focus().toggleBulletList().run()}>
         List
       </Toggle>
-      <Toggle {...item('orderedList')} pressed={state.orderedList} aria-label="Numbered list" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+      <Toggle {...item('orderedList')} pressed={state.orderedList} aria-label="1. List (numbered)" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
         1. List
       </Toggle>
       <Toggle {...item('blockquote')} pressed={state.blockquote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>

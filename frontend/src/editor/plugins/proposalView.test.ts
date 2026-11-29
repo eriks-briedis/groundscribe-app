@@ -48,6 +48,20 @@ describe('drawing a proposal on a range', () => {
     expect(drawn(editor).querySelector('ins.proposal__added')).toHaveTextContent('only 6 of 10 tests passed');
   });
 
+  it('marks the text that would go as deleted and the new text as inserted, for a screen reader that cannot see the strike-through', () => {
+    const editor = show([rangeProposal()]);
+
+    expect(drawn(editor).querySelector('del.proposal-removed')).toHaveTextContent('6 of 10 tests passed');
+    expect(drawn(editor).querySelector('ins.proposal__added')).not.toBeNull();
+    expect(drawn(editor).querySelector('.proposal .visually-hidden')).toHaveTextContent('Proposed replacement for comment 1:');
+  });
+
+  it('names a suggestion outside every comment as a suggestion', () => {
+    const editor = show([rangeProposal({ number: null })]);
+
+    expect(drawn(editor).querySelector('.proposal .visually-hidden')).toHaveTextContent('Suggested replacement:');
+  });
+
   it('gives it Accept and Reject buttons that name the comment', () => {
     const editor = show([rangeProposal()]);
 
@@ -236,6 +250,16 @@ describe('a proposal on blocks that are not neighbours', () => {
     editor.view.dispatch(presentProposals(editor.state.tr, [inPlace(true)]));
 
     expect(drawn(editor).querySelectorAll('.proposal-removed--block')).toHaveLength(2);
+  });
+
+  it('marks the blocks that would go as deleted and the new ones as inserted', () => {
+    const editor = createTestEditor(list());
+    editor.view.dispatch(presentProposals(editor.state.tr, [inPlace(true)]));
+
+    const removed = [...drawn(editor).querySelectorAll('.proposal-removed--block')];
+    expect(removed.map((block) => block.getAttribute('role'))).toEqual(['deletion', 'deletion']);
+    expect(drawn(editor).querySelector('ins.proposal__added--blocks')).toHaveTextContent('One.');
+    expect(drawn(editor).querySelector('.proposal .visually-hidden')).toHaveTextContent('Proposed replacement for comment');
   });
 
   it('is not drawn when it would have to take over the list', () => {

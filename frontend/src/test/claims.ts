@@ -113,6 +113,7 @@ export function fakeEditor(document: DocumentJSON, applied: Partial<ApplyClaimsR
     })),
     removeAnnotation: vi.fn(() => true),
     scrollToAnnotation: vi.fn(() => true),
+    focus: vi.fn(),
   };
   return { handle, ref: { current: handle as unknown as EditorHandle } };
 }

@@ -42,6 +42,28 @@ describe('SaveStatus', () => {
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(/^Saved, revision 5$/);
   });
 
+  it.each([
+    ['unsaved', 'Unsaved changes'],
+    ['saving', 'Saving…'],
+  ] as const)('keeps %s from being read out, since typing passes through it every few seconds', (status, text) => {
+    show(status);
+
+    expect(screen.getByText(text)).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it.each([
+    ['saved', 'Saved, revision 5'],
+    ['offline', 'Not saved. Retrying…'],
+    ['conflict', 'Not saved: changed elsewhere'],
+    ['invalid', 'Not saved'],
+    ['signed-out', 'Not saved: you were signed out'],
+  ] as const)('lets a screen reader hear where saving ended up and what went wrong: %s', (status, text) => {
+    show(status);
+
+    expect(screen.getByText(text)).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByText(text).closest('[aria-live="polite"]')).not.toBeNull();
+  });
+
   it.each(['unsaved', 'offline', 'conflict', 'invalid', 'signed-out'] as const)(
     'warns that there is no safety copy while the text is %s and the browser refused one',
     (status) => {

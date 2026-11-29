@@ -48,6 +48,7 @@ function mount({ state = NO_DRAFT, article = EMPTY_PAGE, claims = {}, cancel = (
     getDocument: vi.fn(() => article),
     setDocument: vi.fn(() => void calls.push('replace')),
     appendDocument: vi.fn(() => void calls.push('append')),
+    focus: vi.fn(),
   };
   const saving = fakeSaving({ saveNow: vi.fn(() => void calls.push('checkpoint')) });
   const claimState = claimsState([], { checkNow: vi.fn(() => Promise.resolve()), ...claims });
@@ -243,6 +244,8 @@ describe('a draft that is done, in an article with text', () => {
     expect(result.current.notice).toMatchObject({ kind: 'placed', how: 'replaced', words: 42 });
     expect(handledDraft('p-1')).toBe('job-1');
     expect(claims.checkNow).toHaveBeenCalledTimes(1);
+    // The buttons that were pressed went with the notice, so the keyboard goes on in the article.
+    expect(handle.focus).toHaveBeenCalled();
   });
 
   it('adds the draft below the writer\'s own text', async () => {
@@ -255,6 +258,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(calls).toEqual(['append', 'checkpoint']);
     expect(result.current.notice).toMatchObject({ kind: 'placed', how: 'added' });
     expect(handledDraft('p-1')).toBe('job-1');
+    expect(handle.focus).toHaveBeenCalled();
   });
 
   it('is thrown away on request, and nothing is inserted or checked', async () => {
@@ -267,6 +271,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(handle.appendDocument).not.toHaveBeenCalled();
     expect(claims.checkNow).not.toHaveBeenCalled();
     expect(handledDraft('p-1')).toBe('job-1');
+    expect(handle.focus).toHaveBeenCalled();
   });
 
   it('is not put in twice by two clicks', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import type { Source } from '@/api/sources';
@@ -28,7 +28,15 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
   const [removing, setRemoving] = useState(false);
   const [usingAsDraft, setUsingAsDraft] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const nameButton = useRef<HTMLButtonElement>(null);
+  const wasRenaming = useRef(false);
   const { revision, name } = source;
+
+  // The field that had focus is gone: hand it back to the name it renamed.
+  useEffect(() => {
+    if (wasRenaming.current && !renaming) nameButton.current?.focus();
+    wasRenaming.current = renaming;
+  }, [renaming]);
   const isDraft = source.role === 'draft';
 
   /** The action's own refusal is said under the row it belongs to. */
@@ -53,13 +61,13 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
             onClose={() => setRenaming(false)}
           />
         ) : (
-          <button type="button" className="source-row__name source-row__select" aria-current={selected || undefined} onClick={() => onSelect(source)}>
+          <button ref={nameButton} type="button" className="source-row__name source-row__select" aria-current={selected || undefined} onClick={() => onSelect(source)}>
             {name}
           </button>
         )}
         <span className="source-row__role">{isDraft ? 'Existing draft. Not used as evidence.' : 'Source'}</span>
       </div>
-      <SourceStatus revision={revision} />
+      <SourceStatus revision={revision} name={name} />
       <SourceActions
         projectId={projectId}
         source={source}
