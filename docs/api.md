@@ -142,13 +142,25 @@ saving a document that marks a sentence; there is no route to create one.
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/claims` | `{counts, claims}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted |
+| `GET /projects/{project_id}/claims` | `{counts, claims, pending, check}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted. `pending` holds the claims a check found that were never marked in the document (each has a `pending_anchor`), oldest first: the web app marks each one and saves. `check` is `{running_job_id, last}`: the id of a check that is waiting or running, or null, and `last`, the newest check that ended, `{finished_at, revision_ordinal, checked, proposed, discarded, error}` (`error` is the sentence it stopped with, else null; `revision_ordinal` is null when it stopped or had no sources), or null |
+| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made |
+| `DELETE /projects/{project_id}/claims/{claim_id}` | Discards a claim a check found that was never marked in the document (one in `pending`). Answers 204; 409 "This claim is part of the article. Remove its mark in the editor instead." for any other claim |
 | `GET /projects/{project_id}/claims/{claim_id}` | The claim with `events`, oldest first |
 | `POST /projects/{project_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
 | `DELETE /projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}` | Removes a link; answers the claim |
 | `POST /projects/{project_id}/claims/{claim_id}/resolve` | Keeps the sentence as written: `{reason, note?}`; answers the claim |
 | `POST /projects/{project_id}/claims/{claim_id}/reopen` | Opens a resolved claim again; answers the claim |
 | `GET /projects/{project_id}/claims/{claim_id}/candidates?q=&limit=` | Where evidence may be: `{hits, unreadable}` |
+
+A check's job is of kind `check_claims`, with the payload `{scope, claim_ids}`.
+Its events are `claims.progress` `{done, total}` after each group of claims
+judged, and `claims.checked` with the result, which is `{checked, proposed,
+discarded, unjudged, rejected_detections, capped, revision_ordinal, note}`
+(`note` is null), or `{checked: 0, proposed: 0, discarded: 0, note:
+"no_sources"}` when no source has text to check against. A check that stops on
+an error fails the job, and its `error_message` is a sentence for the writer
+beginning "The check stopped: ". How a check works is in
+[claims.md](claims.md#how-checking-works).
 
 A claim is `{id, text, state, kind, origin, reason, attached, pending_anchor,
 checked_at, checked_revision_ordinal, checked_by, resolution, evidence,

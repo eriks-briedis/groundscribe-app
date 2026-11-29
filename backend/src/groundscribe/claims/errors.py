@@ -6,7 +6,9 @@ when it is about one input, its name as ``field``.
 
 from __future__ import annotations
 
-from groundscribe.accounts.errors import Conflict, NotFound
+from datetime import timedelta
+
+from groundscribe.accounts.errors import Conflict, NotFound, TooManyAttempts
 from groundscribe.claims.limits import MAX_EVIDENCE_PER_CLAIM
 
 
@@ -51,12 +53,33 @@ class NotResolved(Conflict):
         super().__init__("This claim has not been resolved, so there is nothing to reopen.")
 
 
+class NotPending(Conflict):
+    """Only a proposal that is not in the article yet can be discarded."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This claim is part of the article. Remove its mark in the editor instead."
+        )
+
+
+class TooManyChecks(TooManyAttempts):
+    """Too many checks of one article in the last minute. The API answers 429."""
+
+    def __init__(self, retry_after: timedelta) -> None:
+        super().__init__(
+            retry_after,
+            message="Too many checks in a short time. Wait a moment and try again.",
+        )
+
+
 __all__ = [
     "EvidenceLimitReached",
     "NoSuchClaim",
     "NoSuchEvidence",
     "NotEvidence",
+    "NotPending",
     "NotResolvable",
     "NotResolved",
     "RevisionReplaced",
+    "TooManyChecks",
 ]

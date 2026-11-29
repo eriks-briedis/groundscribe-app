@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -27,13 +28,17 @@ import groundscribe.projects.models
 import groundscribe.provenance.models
 import groundscribe.sources.models  # noqa: F401
 from account_helpers import WRITER_TWO_PASSWORD, Browser, SteppedClock, enrol, make_runtime
+from checking_helpers import serve
 from connection_helpers import Clients
 from groundscribe.api.access import require_session
 from groundscribe.api.app import create_app
 from groundscribe.api.routes.connections import get_client_builder
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import Base, TransactionFactory, create_engine
+from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.observability.logging import LOGGER_ROOT
+from groundscribe.paths import prompts_root
+from groundscribe.prompts import PromptStore
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
 from job_helpers import transactions
@@ -149,6 +154,20 @@ def clock() -> SteppedClock:
 def runtime(file_engine: Engine, tmp_path: Path, clock: SteppedClock) -> Runtime:
     """A runtime on the test's database, with a clock the test moves."""
     return make_runtime(file_engine, tmp_path, clock=clock)
+
+
+@pytest.fixture
+def check_runtime(runtime: Runtime) -> Runtime:
+    """The runtime with the application's own prompt templates, which a check renders."""
+    return replace(runtime, prompts=PromptStore(prompts_root()))
+
+
+@pytest.fixture
+def model(monkeypatch: pytest.MonkeyPatch) -> FakeLLMClient:
+    """A scripted model: every saved connection is called through this client, and no endpoint."""
+    client = FakeLLMClient()
+    serve(monkeypatch, client)
+    return client
 
 
 @pytest.fixture

@@ -24,14 +24,16 @@ guarantee that it is true.
 >   and Markdown export.
 > - **Sources**, at the API level: upload, text extraction and search. Their
 >   screen is being built.
-> - **Claim records**, at the API level: marked sentences become claims with
->   linked evidence, states and a history, kept right as text and sources
->   change; checking them with a model is not built yet.
+> - **Claim records and claim checking**, at the API level: marked sentences
+>   become claims with linked evidence, states and a history, kept right as text
+>   and sources change, and a background check finds factual assertions and
+>   judges each against the sources with the writer's own model. Its editor
+>   integration is being built.
 > - **Model clients and the connection test** exist in the code, but a model
 >   cannot be configured from the application yet.
 >
 > Planned, and not usable yet: configuring a model, drafting with a model,
-> claim checking against sources and comments for the model. The full list is
+> claim checking in the editor and comments for the model. The full list is
 > in [`app-description.md`](app-description.md); this file is updated as each
 > feature lands.
 >

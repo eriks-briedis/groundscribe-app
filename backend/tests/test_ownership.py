@@ -46,6 +46,7 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         queue.claim(worker_id="w1")
         queue.complete(job.id, worker_id="w1", result={"checked": 2})
     (own_session,) = writer.get("/auth/sessions").json()
+    saved(writer)
     project = create_project(writer, title="The writer's article", document=article())
     notes = uploaded(writer, project["id"], "eval-run-notes.md", b"6 of 10 tests passed.")
     read_sources(runtime)

@@ -19,6 +19,8 @@ from groundscribe.accounts.context import utc_now
 from groundscribe.accounts.passwords import Passwords
 from groundscribe.accounts.settings import AccountSettings
 from groundscribe.app.runtime import Runtime
+from groundscribe.checking.job import check_claims
+from groundscribe.checking.request import CHECK_CLAIMS
 from groundscribe.claims.staleness import EvidenceWatcher
 from groundscribe.db import create_engine
 from groundscribe.jobs.worker import FailureHook, JobContext, JobHandler, JobOutcome
@@ -145,11 +147,19 @@ async def _extract_source(context: JobContext) -> JobOutcome:
     )
 
 
+async def _check_claims(context: JobContext) -> JobOutcome:
+    """Checking claims, against this process's storage and the owner's saved connection."""
+    return await check_claims(context, runtime=build_runtime())
+
+
 #: Every kind of job this application can run, by name.
 #:
 #: The one place a handler is registered: a kind that is enqueued but missing
 #: here fails loudly when a worker claims it.
-JOB_HANDLERS: dict[str, JobHandler] = {EXTRACT_SOURCE: _extract_source}
+JOB_HANDLERS: dict[str, JobHandler] = {
+    EXTRACT_SOURCE: _extract_source,
+    CHECK_CLAIMS: _check_claims,
+}
 
 #: What to do when a job of a kind has failed for good, by name.
 JOB_FAILURE_HOOKS: dict[str, FailureHook] = {EXTRACT_SOURCE: fail_extraction}

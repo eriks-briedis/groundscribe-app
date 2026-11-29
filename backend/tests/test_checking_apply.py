@@ -1,0 +1,549 @@
+"""Writing results: nothing that changed while the check ran is overwritten."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+
+from account_helpers import START, Browser
+from checking_helpers import (
+    PASSED,
+    RERANKER_LINE,
+    add_source,
+    replace_source,
+    started,
+)
+from claim_helpers import CLAIM, Article, article, passage
+from document_helpers import block_id, claimed, doc, paragraph
+from groundscribe.app.runtime import Runtime
+from groundscribe.checking.apply import Tally, apply_judgements
+from groundscribe.checking.detection import Proposal
+from groundscribe.checking.retrieval import Subject
+from groundscribe.checking.snapshot import Snapshot, take_snapshot
+from groundscribe.checking.verdicts import NOT_FACTUAL, Judgement, Link
+from groundscribe.claims.enums import CheckOutcome, ClaimKind, EvidenceStance
+from groundscribe.claims.models import Claim
+from groundscribe.document import Document
+from groundscribe.document.utf16 import utf16_length, utf16_offset
+from groundscribe.llm.fake import FakeLLMClient
+from project_helpers import open_document
+from source_helpers import source
+
+BLOCK_TEXT = f"We reran the suite and {PASSED} at night."
+
+
+def _snapshot(run: Article) -> Snapshot:
+    user = run.browser.user()
+    assert user is not None
+    with run.runtime.read_transaction() as session:
+        taken = take_snapshot(session, run.runtime, user_id=user["id"], project_id=run.id)
+    assert taken is not None
+    return taken
+
+
+def _apply(
+    run: Article, snapshot: Snapshot, *judgements: Judgement, now: datetime = START
+) -> Tally:
+    with run.runtime.transaction() as session:
+        return apply_judgements(session, snapshot, judgements, blobs=run.runtime.blobs, now=now)
+
+
+def _claim_subject(snapshot: Snapshot, claim_id: str = CLAIM) -> Subject:
+    (view,) = [view for view in snapshot.claims if view.id == claim_id]
+    return Subject(view.text, view, None, ())
+
+
+def _supports(
+    subject: Subject, snapshot: Snapshot, ordinal: int = 0, quote: str = PASSED
+) -> Judgement:
+    (segment,) = [
+        s for s in snapshot.segments if (s.source_name, s.ordinal) == ("eval-run-notes.md", ordinal)
+    ]
+    return Judgement(
+        subject,
+        CheckOutcome.EVIDENCE_LINKED,
+        "The source reports the same count.",
+        ClaimKind.FACTUAL,
+        "Checked: supported by eval-run-notes.md, line 1.",
+        Link(segment, quote, EvidenceStance.SUPPORTS),
+    )
+
+
+def _unsupported(subject: Subject) -> Judgement:
+    return Judgement(
+        subject,
+        CheckOutcome.UNSUPPORTED,
+        "The sources give no such figure.",
+        ClaimKind.FACTUAL,
+        "Checked: not supported by the supplied sources.",
+    )
+
+
+def _proposal(text: str = BLOCK_TEXT, number: int = 2, quote: str = PASSED) -> Proposal:
+    start = utf16_offset(text, text.index(quote))
+    return Proposal(block_id(number), start, start + utf16_length(quote), quote, text)
+
+
+def _proposed(proposal: Proposal, snapshot: Snapshot) -> Judgement:
+    return _supports(Subject(proposal.quote, None, proposal, ()), snapshot)
+
+
+def _claims(run: Article) -> list[Claim]:
+    with run.runtime.read_transaction() as session:
+        return list(session.scalars(select(Claim).where(Claim.project_id == run.id)))
+
+
+# ---------------------------------------------------------------- the claims of the article
+
+
+async def test_a_result_for_a_sentence_that_was_changed_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    run.save(article("9 of 10 tests passed"), checkpoint=True)
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(discarded=1)
+    found = run.claim()
+    assert (found["state"], found["checked_at"], found["evidence"]) == ("unchecked", None, [])
+    assert [kind for kind, _ in run.history()] == ["created", "edited"]
+
+
+async def test_a_result_for_a_claim_whose_mark_was_removed_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    run.save(doc(paragraph(2, "The mark is gone.")), checkpoint=True)
+
+    tally = _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert tally == Tally(discarded=1)
+    assert run.claims("detached")["claims"][0]["checked_at"] is None
+
+
+async def test_a_result_for_a_deleted_project_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    assert writer.delete(f"/projects/{run.id}").status_code == 204
+
+    assert _apply(run, snapshot, _unsupported(_claim_subject(snapshot))) == Tally(discarded=1)
+
+
+async def test_an_assessment_is_recorded_at_the_revision_read_by_the_model_in_the_history(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(checked=1)
+    found = run.claim()
+    assert (found["state"], found["checked_revision_ordinal"], found["checked_by"]) == (
+        "evidence_linked",
+        1,
+        "example-model via My endpoint",
+    )
+    events = run.claim()["events"]
+    assert [(e["kind"], e["actor"]) for e in events] == [
+        ("created", "author"),
+        ("checked", "model"),
+        ("evidence_attached", "model"),
+    ]
+    assert events[-1]["summary"] == "A check linked eval-run-notes.md, line 1."
+
+
+async def test_a_recheck_replaces_the_models_link_and_keeps_the_writers_own(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    found = source(writer, run.id, notes["id"])
+    assert run.attach(CLAIM, **passage(found, 1, note="Where the failures are")).status_code == 201
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
+    _apply(run, snapshot, _supports(subject, snapshot, ordinal=0))
+
+    _apply(run, snapshot, _supports(subject, snapshot, ordinal=2, quote=RERANKER_LINE))
+
+    links = [(e["segment_ordinal"], e["attached_by"], e["stance"]) for e in run.claim()["evidence"]]
+    assert sorted(links) == [(1, "author", "cited"), (2, "model", "supports")]
+    assert (
+        "evidence_removed",
+        "A check removed the link to eval-run-notes.md, line 1.",
+    ) in run.history()
+
+
+async def test_a_recheck_that_finds_the_same_passage_keeps_its_link_and_adds_nothing_to_the_history(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
+    _apply(run, snapshot, _supports(subject, snapshot))
+    (first,) = run.claim()["evidence"]
+
+    _apply(run, snapshot, _supports(subject, snapshot, quote="6 of 10"))
+
+    (again,) = run.claim()["evidence"]
+    assert (again["id"], again["quote"]) == (first["id"], "6 of 10")
+    assert [kind for kind, _ in run.history()] == [
+        "created",
+        "checked",
+        "evidence_attached",
+        "checked",
+    ]
+
+
+async def test_a_recheck_that_finds_no_support_removes_the_models_link(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
+    _apply(run, snapshot, _supports(subject, snapshot))
+
+    _apply(run, snapshot, _unsupported(subject))
+
+    found = run.claim()
+    assert (found["state"], found["evidence"]) == ("unsupported", [])
+
+
+async def test_a_result_resting_on_a_passage_of_a_source_replaced_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    await replace_source(run, source(writer, run.id, notes["id"]), b"Nothing of the sort.\n")
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(discarded=1)
+    assert (run.claim()["checked_at"], run.claim()["evidence"]) == (None, [])
+
+
+async def test_a_result_resting_on_a_source_that_became_a_draft_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    assert (
+        writer.patch(
+            f"/projects/{run.id}/sources/{notes['id']}", json={"role": "draft"}
+        ).status_code
+        == 200
+    )
+
+    assert _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot)) == Tally(
+        discarded=1
+    )
+
+
+async def test_a_result_for_a_claim_whose_links_the_writer_filled_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    many = await add_source(
+        run, "runs.md", "\n\n".join(f"Run {n}: {PASSED}." for n in range(10)).encode()
+    )
+    for ordinal in range(10):
+        assert run.attach(CLAIM, **passage(many, ordinal)).status_code == 201
+    snapshot = _snapshot(run)
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(discarded=1)
+    assert len(run.claim()["evidence"]) == 10
+
+
+async def test_a_resolved_claim_gets_the_assessment_and_stays_resolved(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    assert run.resolve(CLAIM, reason="source_wrong").status_code == 200
+
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    found = run.claim()
+    assert (found["state"], found["resolution"]["reason"]) == ("resolved", "source_wrong")
+    assert found["checked_by"] == "example-model via My endpoint"
+
+
+async def test_text_that_is_not_a_factual_claim_is_left_unchecked_and_kept_apart_from_findings(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    opinion = Judgement(
+        _claim_subject(snapshot),
+        CheckOutcome.UNCHECKED,
+        NOT_FACTUAL,
+        ClaimKind.OPINION,
+        "Checked: read as opinion or interpretation.",
+    )
+
+    _apply(run, snapshot, opinion)
+
+    found = run.claim()
+    assert (found["state"], found["kind"], found["reason"]) == ("unchecked", "opinion", NOT_FACTUAL)
+
+
+# ---------------------------------------------------------------- claims the check found
+
+
+def _sentence_article() -> Document:
+    return doc(
+        paragraph(2, BLOCK_TEXT),
+        paragraph(3, "The reranker was on for this run, so we kept it."),
+        paragraph(4, "Latency stayed under 200 ms at the 95th percentile."),
+    )
+
+
+async def test_a_claim_the_check_found_is_made_with_its_assessment_and_waits_to_be_marked(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    proposal = _proposal()
+
+    tally = _apply(run, snapshot, _proposed(proposal, snapshot))
+
+    assert tally == Tally(checked=1, proposed=1)
+    listed = run.claims()
+    assert listed["claims"] == []
+    assert listed["counts"]["evidence_linked"] == 0
+    (found,) = listed["pending"]
+    assert (found["text"], found["state"], found["origin"], found["attached"]) == (
+        PASSED,
+        "evidence_linked",
+        "model_check",
+        False,
+    )
+    assert found["pending_anchor"] == {
+        "block_id": block_id(2),
+        "start": proposal.start,
+        "end": proposal.end,
+        "quote": PASSED,
+    }
+    assert [(e["segment_ordinal"], e["attached_by"]) for e in found["evidence"]] == [(0, "model")]
+    assert [(e["kind"], e["actor"]) for e in run.claim(found["id"])["events"]] == [
+        ("created", "model"),
+        ("checked", "model"),
+        ("evidence_attached", "model"),
+    ]
+    assert run.claim(found["id"])["events"][0]["summary"] == (
+        "Found by a check as a factual statement."
+    )
+
+
+async def test_a_claim_the_check_found_in_a_paragraph_that_changed_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    proposal = _proposal()
+    run.save(
+        doc(
+            paragraph(2, BLOCK_TEXT + " Then it got worse."),
+            paragraph(3, "The reranker was on for this run, so we kept it."),
+        ),
+        checkpoint=True,
+    )
+
+    tally = _apply(run, snapshot, _proposed(proposal, snapshot))
+
+    assert tally == Tally(discarded=1)
+    assert _claims(run) == []
+
+
+async def test_a_claim_the_check_found_where_the_writer_has_marked_a_claim_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    proposal = _proposal()
+    run.save(
+        doc(claimed(2, CLAIM, PASSED, before="We reran the suite and ", after=" at night.")),
+        checkpoint=True,
+    )
+
+    tally = _apply(run, snapshot, _proposed(proposal, snapshot))
+
+    assert tally == Tally(discarded=1)
+    assert [claim.id for claim in _claims(run)] == [CLAIM]
+
+
+async def test_a_claim_the_check_found_over_a_passage_that_is_gone_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    await replace_source(run, source(writer, run.id, notes["id"]), b"Nothing of the sort.\n")
+
+    assert _apply(run, snapshot, _proposed(_proposal(), snapshot)) == Tally(discarded=1)
+    assert _claims(run) == []
+
+
+async def test_text_that_turns_out_not_to_be_a_claim_is_never_made_one(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    opinion = Judgement(
+        Subject(PASSED, None, _proposal(), ()),
+        CheckOutcome.UNCHECKED,
+        NOT_FACTUAL,
+        ClaimKind.INTERPRETATION,
+        "Checked: read as opinion or interpretation.",
+    )
+
+    tally = _apply(run, snapshot, opinion)
+
+    assert tally == Tally(dropped=1)
+    assert _claims(run) == []
+
+
+async def test_a_claim_found_with_no_passage_to_rest_on_is_made_unsupported(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    proposal = _proposal(quote=PASSED)
+    judgement = _unsupported(Subject(PASSED, None, proposal, ()))
+
+    assert _apply(run, snapshot, judgement) == Tally(checked=1, proposed=1)
+    (found,) = run.claims()["pending"]
+    assert (found["state"], found["evidence"]) == ("unsupported", [])
+
+
+async def test_proposals_that_were_never_marked_are_removed_when_stale_or_when_their_text_changed(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    reranker = "The reranker was on for this run"
+    latency = "Latency stayed under 200 ms"
+    old = _proposed(_proposal(), snapshot)
+    changed = _proposed(
+        _proposal("The reranker was on for this run, so we kept it.", 3, reranker), snapshot
+    )
+    _apply(run, snapshot, old, now=START)
+    _apply(run, snapshot, changed, now=START + timedelta(minutes=30))
+    assert [claim["text"] for claim in run.claims()["pending"]] == [PASSED, reranker]
+    run.save(
+        doc(
+            paragraph(2, BLOCK_TEXT),
+            paragraph(3, "We dropped the reranker after all."),
+            paragraph(4, "Latency stayed under 200 ms at the 95th percentile."),
+        ),
+        checkpoint=True,
+    )
+    fresh = _proposed(
+        _proposal("Latency stayed under 200 ms at the 95th percentile.", 4, latency), snapshot
+    )
+
+    tally = _apply(run, snapshot, fresh, now=START + timedelta(minutes=31))
+
+    assert tally == Tally(checked=1, proposed=1)
+    assert [claim["text"] for claim in run.claims()["pending"]] == [latency]
+    assert [claim.text for claim in _claims(run)] == [latency]
+
+
+async def test_a_proposal_that_is_not_yet_thirty_minutes_old_is_kept(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    first = _proposed(_proposal(), snapshot)
+    second = _proposed(
+        _proposal("Latency stayed under 200 ms at the 95th percentile.", 4, "Latency stayed"),
+        snapshot,
+    )
+    _apply(run, snapshot, first, now=START)
+
+    _apply(run, snapshot, second, now=START + timedelta(minutes=29))
+
+    assert [claim["text"] for claim in run.claims()["pending"]] == [PASSED, "Latency stayed"]
+
+
+async def test_nothing_waiting_to_be_marked_is_proposed_again_while_it_waits(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _proposed(_proposal(), snapshot))
+
+    tally = _apply(
+        run, snapshot, _proposed(_proposal(), snapshot), now=START + timedelta(minutes=1)
+    )
+
+    assert tally == Tally(discarded=1)
+    assert len(run.claims()["pending"]) == 1
+
+
+async def test_a_claim_the_writer_placed_stops_being_a_proposal_when_the_article_is_saved(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, _sentence_article())
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _proposed(_proposal(), snapshot))
+    (pending,) = run.claims()["pending"]
+
+    run.save(
+        doc(
+            claimed(2, pending["id"], PASSED, before="We reran the suite and ", after=" at night."),
+            paragraph(3, "The reranker was on for this run, so we kept it."),
+            paragraph(4, "Latency stayed under 200 ms at the 95th percentile."),
+        ),
+        checkpoint=True,
+    )
+
+    listed = run.claims()
+    assert listed["pending"] == []
+    (placed,) = listed["claims"]
+    assert (placed["id"], placed["attached"], placed["pending_anchor"], placed["state"]) == (
+        pending["id"],
+        True,
+        None,
+        "evidence_linked",
+    )
+    assert open_document(writer, run.id)["revision"]["ordinal"] == 2
+
+
+def test_tallies_add_up() -> None:
+    total = Tally(checked=1, proposed=1)
+
+    total.add(Tally(checked=2, discarded=1, dropped=3))
+
+    assert total == Tally(checked=3, proposed=1, discarded=1, dropped=3)
+
+
+async def test_nothing_judged_changes_nothing(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+
+    assert _apply(run, _snapshot(run)) == Tally()
+
+
+async def test_a_result_resting_on_a_source_deleted_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    assert writer.delete(f"/projects/{run.id}/sources/{notes['id']}").status_code == 204
+
+    assert _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot)) == Tally(
+        discarded=1
+    )

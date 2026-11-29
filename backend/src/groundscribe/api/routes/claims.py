@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query, Response
 
 from groundscribe.api.claim_access import (
     author_stamp,
+    check_status_out,
     claim_detail,
     claims_out,
     counts_out,
@@ -21,6 +22,8 @@ from groundscribe.api.claim_access import (
 )
 from groundscribe.api.claim_schemas import (
     AttachEvidenceRequest,
+    CheckClaimsRequest,
+    CheckStarted,
     ClaimDetail,
     ClaimList,
     ClaimOut,
@@ -32,9 +35,12 @@ from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, Sessi
 from groundscribe.api.project_access import owned_project
 from groundscribe.api.source_access import search_hit, source_library
 from groundscribe.api.source_schemas import SourceRef
+from groundscribe.checking.request import CheckRequest, enqueue_check
 from groundscribe.claims import resolution
+from groundscribe.claims.errors import NotPending
 from groundscribe.claims.evidence import EvidenceLinks
 from groundscribe.claims.ledger import ClaimLedger
+from groundscribe.connections.store import ConnectionStore
 from groundscribe.sources.enums import RevisionStatus, SourceRole
 from groundscribe.sources.search import search
 
@@ -57,12 +63,60 @@ def list_claims(
 
     ``counts`` tallies those claims by state. With ``include=detached`` the
     claims whose mark has left the document are listed too, flagged by
-    ``attached``; they are not counted.
+    ``attached``; they are not counted. ``pending`` holds the claims a check
+    found that are not marked yet, and ``check`` says whether a check is
+    waiting or running and how the last one ended.
     """
     project = owned_project(session, project_id, user)
-    claims = ClaimLedger(session).listing(project)
+    ledger = ClaimLedger(session)
+    claims = ledger.listing(project)
     shown = claims if include == "detached" else [claim for claim in claims if claim.attached]
-    return ClaimList(counts=counts_out(claims), claims=claims_out(session, project, shown))
+    return ClaimList(
+        counts=counts_out(claims),
+        claims=claims_out(session, project, shown),
+        pending=claims_out(session, project, ledger.pending(project)),
+        check=check_status_out(session, project),
+    )
+
+
+@router.post("/check", operation_id="check_claims", status_code=202)
+def check_claims(
+    project_id: str,
+    body: CheckClaimsRequest,
+    user: CurrentUser,
+    session: SessionDep,
+    runtime: RuntimeDep,
+) -> CheckStarted:
+    """Ask for a check of the article's claims against its sources, by the saved model.
+
+    Answers 202 with the job to follow. Refused with 409 when there is no saved
+    model connection and with 429 after six requests in a minute. A check still
+    waiting is replaced by this request; one already running is not
+    interrupted, and its job is the one returned. Nothing is sent to the model
+    until the job runs, and saving and editing never wait for it.
+    """
+    project = owned_project(session, project_id, user)
+    request = CheckRequest.of(body.scope, body.claim_ids)
+    ConnectionStore(session, secrets=runtime.secrets, clock=runtime.clock).required(user.id)
+    job = enqueue_check(session, project, request, clock=runtime.clock)
+    return CheckStarted(job_id=job.id)
+
+
+@router.delete("/{claim_id}", operation_id="discard_claim", status_code=204)
+def discard_claim(
+    project_id: str, claim_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+) -> None:
+    """Delete a claim a check found that the web app could not mark in the article.
+
+    Refused with 409 for any claim that is, or was, part of the article.
+    """
+    project = owned_project(session, project_id, user)
+    ledger = ClaimLedger(session)
+    ledger.lock(project)
+    claim = ledger.get(project, claim_id)
+    if not ledger.is_pending(claim):
+        raise NotPending()
+    ledger.discard(claim)
 
 
 @router.get("/{claim_id}", operation_id="get_claim")

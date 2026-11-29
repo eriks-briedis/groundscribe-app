@@ -1,0 +1,35 @@
+Below are claims from a draft article. Under each claim are passages from the writer's own sources, each with a label such as P1, the name of its source and where in the source it is.
+
+For each claim, decide using ONLY the passages shown under that claim. Use no outside knowledge. Do not guess what a source "probably" says. Passages shown under another claim do not count.
+
+Choose one verdict for each claim:
+
+- supported: a passage states the same thing about the same subject. Every figure, unit, name, date and qualifier in the claim must match the passage. "Passed 6 of 10" supports "6 of 10 tests passed". It does not support "9 of 10 tests passed", and it does not support "all tests passed".
+- contradicted: a passage states something about the same subject that cannot be true together with the claim: a different figure for the same measurement, on and off, before and after. A passage about a different run, system or time does not contradict.
+- not_supported: the passages do not settle it either way. They are about something else, or only part of the claim is in them.
+- not_factual: the text is opinion, interpretation, a quotation or a figure of speech, and should not have been treated as a factual claim.
+
+For supported and contradicted:
+- Give the label of ONE passage in "passage".
+- Give in "quote" the shortest part of that passage that shows it, copied EXACTLY, character for character, at most 300 characters. Never write a quote that is not in the passage.
+For not_supported and not_factual, "passage" and "quote" are null.
+
+Give a "reason" of one or two short sentences, written to the author of the article, saying what the passage says and how it relates to the claim. For not_supported, say what is missing, for example: "The sources give the pass count but no latency figure." Never say that the claim is false or that it is true. Say what the supplied sources show.
+
+Also give "kind": factual, opinion, interpretation, quotation or figurative. Use factual for supported, contradicted and not_supported.
+
+Give exactly one verdict for each claim, using its id (C1, C2, ...) in "claim".
+
+{% for claim in claims %}
+Claim {{ claim.id }}: {{ claim.text }}
+Passages for {{ claim.id }}:
+{% for passage in claim.passages %}
+[{{ passage.label }}] {{ passage.source }}, {{ passage.location }}
+{{ passage.text }}
+{% if passage.cut %}
+[The passage continues beyond this point.]
+{% endif %}
+
+{% endfor %}
+
+{% endfor %}

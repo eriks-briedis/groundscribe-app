@@ -1,0 +1,22 @@
+# Finds the factual assertions of an article, so each can be checked against
+# the writer's sources.
+#
+# The model is asked to copy, not to rewrite: the code looks every passage up
+# in the block it names and drops what it cannot find exactly and once.
+template_id: detect_claims
+description: >
+  Lists the passages of numbered text blocks that are factual assertions,
+  each copied exactly from one block.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You mark the factual assertions in a draft article. You copy words exactly
+      as written and never invent or reword anything.
+    required_variables:
+      - blocks
+    output_schema_version: 1
+    notes: >
+      Opinion, interpretation, quotation and figurative language are excluded
+      on purpose, and "when unsure, leave it out" favours missing a claim over
+      flagging a sentence that is the author's own voice.

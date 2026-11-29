@@ -126,6 +126,8 @@ def test_a_mark_whose_id_is_not_of_the_shape_the_editor_hands_out_is_inert(
             0,
         ),
         "claims": [],
+        "pending": [],
+        "check": {"running_job_id": None, "last": None},
     }
 
 

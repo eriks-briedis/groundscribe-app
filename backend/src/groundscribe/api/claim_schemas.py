@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from groundscribe.api.source_schemas import Locator, SearchHit, SourceRef, Text
+from groundscribe.checking.request import CheckScope
 from groundscribe.claims.enums import (
     ClaimKind,
     ClaimOrigin,
@@ -112,9 +113,48 @@ class ClaimDetail(ClaimOut):
     events: list[ClaimEventOut]
 
 
+class LastCheck(BaseModel):
+    """The newest check of the article that has ended."""
+
+    finished_at: datetime
+    #: The article revision it read; ``null`` when it stopped on an error or had no sources.
+    revision_ordinal: int | None
+    checked: int
+    proposed: int
+    discarded: int
+    #: Why it stopped, as a sentence for the writer; ``null`` when it finished.
+    error: str | None
+
+
+class ClaimCheckState(BaseModel):
+    """Where checking the article stands."""
+
+    #: A check that is waiting or running.
+    running_job_id: str | None
+    last: LastCheck | None
+
+
 class ClaimList(BaseModel):
     counts: ClaimCounts
     claims: list[ClaimOut]
+    #: Claims a check found that are not marked in the article yet, oldest first. The
+    #: web app marks each at its ``pending_anchor`` and saves.
+    pending: list[ClaimOut]
+    check: ClaimCheckState
+
+
+class CheckClaimsRequest(BaseModel):
+    """What a check covers: ``all`` the article, the ``open`` claims, or the named ``claims``."""
+
+    scope: CheckScope
+    #: Required, 1 to 200 ids, for ``claims``; must be absent or ``null`` otherwise.
+    claim_ids: list[Text] | None = None
+
+
+class CheckStarted(BaseModel):
+    """The job to follow, at ``GET /jobs/{job_id}/events``."""
+
+    job_id: str
 
 
 class AttachEvidenceRequest(BaseModel):
@@ -149,6 +189,9 @@ class EvidenceCandidates(BaseModel):
 
 __all__ = [
     "AttachEvidenceRequest",
+    "CheckClaimsRequest",
+    "CheckStarted",
+    "ClaimCheckState",
     "ClaimCounts",
     "ClaimDetail",
     "ClaimEventOut",
@@ -156,6 +199,7 @@ __all__ = [
     "ClaimOut",
     "EvidenceCandidates",
     "EvidenceOut",
+    "LastCheck",
     "PendingAnchor",
     "Resolution",
     "ResolveClaimRequest",

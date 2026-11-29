@@ -42,7 +42,12 @@ def test_a_project_with_no_claims_lists_none_and_counts_every_state_as_zero(
     response = writer.get(f"/projects/{project['id']}/claims")
 
     assert response.status_code == 200
-    assert response.json() == {"counts": dict.fromkeys(STATES, 0), "claims": []}
+    assert response.json() == {
+        "counts": dict.fromkeys(STATES, 0),
+        "claims": [],
+        "pending": [],
+        "check": {"running_job_id": None, "last": None},
+    }
 
 
 def test_the_list_counts_the_attached_claims_by_state(writer: Browser, runtime: Runtime) -> None:

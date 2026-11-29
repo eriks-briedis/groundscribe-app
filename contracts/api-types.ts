@@ -356,11 +356,39 @@ export interface paths {
          *
          *     ``counts`` tallies those claims by state. With ``include=detached`` the
          *     claims whose mark has left the document are listed too, flagged by
-         *     ``attached``; they are not counted.
+         *     ``attached``; they are not counted. ``pending`` holds the claims a check
+         *     found that are not marked yet, and ``check`` says whether a check is
+         *     waiting or running and how the last one ended.
          */
         get: operations["list_claims"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/claims/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Claims
+         * @description Ask for a check of the article's claims against its sources, by the saved model.
+         *
+         *     Answers 202 with the job to follow. Refused with 409 when there is no saved
+         *     model connection and with 429 after six requests in a minute. A check still
+         *     waiting is replaced by this request; one already running is not
+         *     interrupted, and its job is the one returned. Nothing is sent to the model
+         *     until the job runs, and saving and editing never wait for it.
+         */
+        post: operations["check_claims"];
         delete?: never;
         options?: never;
         head?: never;
@@ -381,7 +409,13 @@ export interface paths {
         get: operations["get_claim"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Discard Claim
+         * @description Delete a claim a check found that the web app could not mark in the article.
+         *
+         *     Refused with 409 for any claim that is, or was, part of the article.
+         */
+        delete: operations["discard_claim"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1055,6 +1089,15 @@ export interface components {
             new_password: string;
         };
         /**
+         * CheckClaimsRequest
+         * @description What a check covers: ``all`` the article, the ``open`` claims, or the named ``claims``.
+         */
+        CheckClaimsRequest: {
+            /** Claim Ids */
+            claim_ids?: string[] | null;
+            scope: components["schemas"]["CheckScope"];
+        };
+        /**
          * CheckName
          * @description The rows of a report, in the order they are shown.
          * @enum {string}
@@ -1075,6 +1118,19 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
+         * CheckScope
+         * @enum {string}
+         */
+        CheckScope: "all" | "open" | "claims";
+        /**
+         * CheckStarted
+         * @description The job to follow, at ``GET /jobs/{job_id}/events``.
+         */
+        CheckStarted: {
+            /** Job Id */
+            job_id: string;
+        };
+        /**
          * CheckStatus
          * @description How one check ended.
          *
@@ -1086,6 +1142,15 @@ export interface components {
          * @enum {string}
          */
         CheckStatus: "works" | "not_available" | "failed" | "skipped" | "inconclusive";
+        /**
+         * ClaimCheckState
+         * @description Where checking the article stands.
+         */
+        ClaimCheckState: {
+            last: components["schemas"]["LastCheck"] | null;
+            /** Running Job Id */
+            running_job_id: string | null;
+        };
         /**
          * ClaimCounts
          * @description How many attached claims are in each state.
@@ -1159,9 +1224,12 @@ export interface components {
         ClaimKind: "factual" | "opinion" | "interpretation" | "quotation" | "figurative" | "unknown";
         /** ClaimList */
         ClaimList: {
+            check: components["schemas"]["ClaimCheckState"];
             /** Claims */
             claims: components["schemas"]["ClaimOut"][];
             counts: components["schemas"]["ClaimCounts"];
+            /** Pending */
+            pending: components["schemas"]["ClaimOut"][];
         };
         /**
          * ClaimOrigin
@@ -1494,6 +1562,27 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "pending" | "running" | "succeeded" | "failed" | "cancelled" | "superseded";
+        /**
+         * LastCheck
+         * @description The newest check of the article that has ended.
+         */
+        LastCheck: {
+            /** Checked */
+            checked: number;
+            /** Discarded */
+            discarded: number;
+            /** Error */
+            error: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Proposed */
+            proposed: number;
+            /** Revision Ordinal */
+            revision_ordinal: number | null;
+        };
         /**
          * LineLocator
          * @description A passage of a text file: its first and last line, counted from 1.
@@ -3088,6 +3177,59 @@ export interface operations {
             };
         };
     };
+    check_claims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckClaimsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckStarted"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     get_claim: {
         parameters: {
             query?: never;
@@ -3108,6 +3250,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClaimDetail"];
                 };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    discard_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                claim_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request is not valid. */
             422: {

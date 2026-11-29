@@ -252,6 +252,34 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "CheckClaimsRequest": {
+        "description": "What a check covers: ``all`` the article, the ``open`` claims, or the named ``claims``.",
+        "properties": {
+          "claim_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Ids"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CheckScope"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "CheckClaimsRequest",
+        "type": "object"
+      },
       "CheckName": {
         "description": "The rows of a report, in the order they are shown.",
         "enum": [
@@ -303,6 +331,29 @@
         "title": "CheckOut",
         "type": "object"
       },
+      "CheckScope": {
+        "enum": [
+          "all",
+          "open",
+          "claims"
+        ],
+        "title": "CheckScope",
+        "type": "string"
+      },
+      "CheckStarted": {
+        "description": "The job to follow, at ``GET /jobs/{job_id}/events``.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "CheckStarted",
+        "type": "object"
+      },
       "CheckStatus": {
         "description": "How one check ended.\n\n``NOT_AVAILABLE`` is an ordinary answer for an optional capability, not a\nfault. ``SKIPPED`` means the check was not attempted because an earlier one\nit depends on did not pass. ``INCONCLUSIVE`` means the endpoint did not\nanswer, twice: nothing is known about the capability, and testing again may\nfind out.",
         "enum": [
@@ -314,6 +365,38 @@
         ],
         "title": "CheckStatus",
         "type": "string"
+      },
+      "ClaimCheckState": {
+        "description": "Where checking the article stands.",
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Job Id"
+          }
+        },
+        "required": [
+          "running_job_id",
+          "last"
+        ],
+        "title": "ClaimCheckState",
+        "type": "object"
       },
       "ClaimCounts": {
         "description": "How many attached claims are in each state.",
@@ -541,6 +624,9 @@
       },
       "ClaimList": {
         "properties": {
+          "check": {
+            "$ref": "#/components/schemas/ClaimCheckState"
+          },
           "claims": {
             "items": {
               "$ref": "#/components/schemas/ClaimOut"
@@ -550,11 +636,20 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ClaimCounts"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimOut"
+            },
+            "title": "Pending",
+            "type": "array"
           }
         },
         "required": [
           "counts",
-          "claims"
+          "claims",
+          "pending",
+          "check"
         ],
         "title": "ClaimList",
         "type": "object"
@@ -1451,6 +1546,60 @@
         ],
         "title": "JobStatus",
         "type": "string"
+      },
+      "LastCheck": {
+        "description": "The newest check of the article that has ended.",
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "discarded": {
+            "title": "Discarded",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "integer"
+          },
+          "revision_ordinal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Ordinal"
+          }
+        },
+        "required": [
+          "finished_at",
+          "revision_ordinal",
+          "checked",
+          "proposed",
+          "discarded",
+          "error"
+        ],
+        "title": "LastCheck",
+        "type": "object"
       },
       "LineLocator": {
         "additionalProperties": false,
@@ -4036,7 +4185,7 @@
     },
     "/projects/{project_id}/claims": {
       "get": {
-        "description": "The claims marked in the current document, oldest first.\n\n``counts`` tallies those claims by state. With ``include=detached`` the\nclaims whose mark has left the document are listed too, flagged by\n``attached``; they are not counted.",
+        "description": "The claims marked in the current document, oldest first.\n\n``counts`` tallies those claims by state. With ``include=detached`` the\nclaims whose mark has left the document are listed too, flagged by\n``attached``; they are not counted. ``pending`` holds the claims a check\nfound that are not marked yet, and ``check`` says whether a check is\nwaiting or running and how the last one ended.",
         "operationId": "list_claims",
         "parameters": [
           {
@@ -4114,7 +4263,143 @@
         ]
       }
     },
+    "/projects/{project_id}/claims/check": {
+      "post": {
+        "description": "Ask for a check of the article's claims against its sources, by the saved model.\n\nAnswers 202 with the job to follow. Refused with 409 when there is no saved\nmodel connection and with 429 after six requests in a minute. A check still\nwaiting is replaced by this request; one already running is not\ninterrupted, and its job is the one returned. Nothing is sent to the model\nuntil the job runs, and saving and editing never wait for it.",
+        "operationId": "check_claims",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckClaimsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Check Claims",
+        "tags": [
+          "claims"
+        ]
+      }
+    },
     "/projects/{project_id}/claims/{claim_id}": {
+      "delete": {
+        "description": "Delete a claim a check found that the web app could not mark in the article.\n\nRefused with 409 for any claim that is, or was, part of the article.",
+        "operationId": "discard_claim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Discard Claim",
+        "tags": [
+          "claims"
+        ]
+      },
       "get": {
         "description": "The claim with its history, oldest event first.",
         "operationId": "get_claim",

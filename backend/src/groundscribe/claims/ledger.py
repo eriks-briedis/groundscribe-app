@@ -1,14 +1,15 @@
 """Reading the claim records, and the operations a checking step writes to them with.
 
-Bound to a session; never commits. A step that checks claims with a model (none
-exists yet) records its results through :meth:`ClaimLedger.create_pending` and
-:meth:`ClaimLedger.record_check`, which keep the rule that a result for words
-that have since changed is never recorded.
+Bound to a session; never commits. A check by a model (see
+:mod:`groundscribe.checking`) records its results through
+:meth:`ClaimLedger.create_pending` and :meth:`ClaimLedger.record_check`, which
+keep the rule that a result for words that have since changed is never recorded.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -81,6 +82,11 @@ class ClaimLedger:
         """
         self._session.refresh(project, with_for_update=True)
 
+    @staticmethod
+    def is_pending(claim: Claim) -> bool:
+        """A proposal: found by a check, and not marked in the article yet."""
+        return not claim.attached and claim.pending_anchor is not None
+
     def head_ordinal(self, project: Project) -> int:
         """The number of the project's current revision: what an event is stamped with."""
         return self._session.execute(
@@ -102,6 +108,36 @@ class ClaimLedger:
                 .order_by(Claim.created_at, Claim.id)
             )
         )
+
+    def pending(self, project: Project) -> list[Claim]:
+        """The project's proposals that are not marked in the article yet, oldest first."""
+        return [claim for claim in self.listing(project) if self.is_pending(claim)]
+
+    def discard(self, claim: Claim) -> None:
+        """Delete a claim with its links and history. For a proposal nobody placed."""
+        self._session.delete(claim)
+
+    def discard_stale_pending(
+        self, project: Project, *, created_before: datetime, block_texts: Mapping[str, str]
+    ) -> int:
+        """Delete proposals that were never placed and can no longer be.
+
+        A proposal is stale when it was made before ``created_before``, or when
+        the block it names no longer holds its quote. ``block_texts`` is the
+        plain text of each block of the current document, by block id. Returns
+        how many were deleted.
+        """
+        stale = [
+            claim
+            for claim in self.pending(project)
+            if claim.created_at < created_before
+            or claim.pending_anchor is None
+            or claim.pending_anchor["quote"]
+            not in block_texts.get(claim.pending_anchor["block_id"], "")
+        ]
+        for claim in stale:
+            self.discard(claim)
+        return len(stale)
 
     def evidence(self, *conditions: ColumnElement[bool]) -> dict[str, list[EvidenceView]]:
         """The links of the claims chosen by ``conditions``, by claim id, in one query."""

@@ -61,10 +61,10 @@ def test_every_claim_route_is_behind_the_access_check(app: FastAPI, browser: Bro
         for method, path in sorted(claim_operations)
     ]
 
-    assert len(claim_operations) == 7
+    assert len(claim_operations) == 9
     assert [(answer.status_code, answer.json()) for answer in answers] == [
         (401, {"detail": UNAUTHENTICATED})
-    ] * 7
+    ] * 9
 
 
 def test_the_public_operations_are_exactly_the_allow_list(app: FastAPI) -> None:

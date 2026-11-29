@@ -1,0 +1,23 @@
+# Judges claims of an article against passages of the writer's sources.
+#
+# The prompt asks for a verdict, the label of one passage and an exact quote.
+# The code verifies the label, the quote and the figures; this text only has to
+# make the model say what the passages show and nothing more.
+template_id: check_claims
+description: >
+  For each numbered claim, decides from the passages shown for it alone whether
+  they support it, contradict it, do not settle it, or whether it is not a
+  factual claim.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You help a writer inspect their own article. You say what the passages
+      shown for each claim state, never whether the claim is true or false.
+    required_variables:
+      - claims
+    output_schema_version: 1
+    notes: >
+      A finding means "not supported by the supplied sources", never "false".
+      Outside knowledge is forbidden because the writer is checking against
+      their own material, and an answer from memory would look like evidence.

@@ -8,10 +8,10 @@ sources are linked to it, why, when it was last assessed, and what has
 happened to it since. The document never holds a state, so a check finishing
 does not change the article.
 
-**Checking by a model is a separate step and is not built yet.** What exists
-is the record: claims are created from the marks in the document, evidence can
-be linked by hand, a finding can be resolved, and every state below is kept
-correct when the text or a source changes. The routes are in
+Claims are created from the marks in the document, or proposed by a check;
+evidence can be linked by hand or by a check; a finding can be resolved; and
+every state below is kept correct when the text or a source changes. A check by
+a model is [described below](#how-checking-works). The routes are in
 [api.md](api.md#claims); how the pieces fit is in
 [architecture.md](architecture.md#claims).
 
@@ -63,6 +63,127 @@ What the writer does:
 | Resolve | An open claim becomes *resolved*, with one of four reasons (the source is wrong or out of date; there is evidence that cannot be added as a source; it is the writer's interpretation; something else, which needs a note) and an optional note |
 | Reopen | A resolved claim becomes *needs rechecking* |
 
+## How checking works
+
+A check is a background job that the writer asks for (`POST
+/projects/{project_id}/claims/check`) or that the web app asks for after a
+pause. It never runs by itself: a source being added or changed only leaves
+claims waiting for a check. It uses the writer's saved model connection and no
+other, and it never blocks typing, saving or export.
+
+**What a check covers** depends on its scope:
+
+| Scope | Finds new claims | Judges |
+|---|---|---|
+| `all` | Yes, in the whole article | Every claim in the article except resolved ones |
+| `open` | No | Claims that are unchecked, need rechecking or are potentially unsupported, so that a newly added source can help |
+| `claims` | No | Exactly the claims named. A resolved claim is judged only when it is named, and stays resolved: the assessment is kept beside the writer's decision |
+
+**Two steps.**
+
+1. *Finding assertions* (scope `all`). The model is given the article's text
+   blocks, minus code and minus text that a claim already covers, and is asked
+   to copy out the passages that are factual assertions: measurements, counts,
+   dates, results, what something did or contained. It is told to leave out
+   opinion, interpretation, recommendations, questions, figurative language,
+   headings and quotations, and to leave something out when it is unsure.
+2. *Judging each claim.* For every claim, and for every assertion found, the
+   check collects candidate passages: the passages already linked to it that are
+   still as they were, and the five best word matches in the writer's sources, at
+   most eight in all. A claim that no passage mentions is not sent to the model;
+   it is potentially unsupported, with the reason "No passage in the supplied
+   sources mentions this." The others are sent to the model in groups with their
+   passages.
+
+**What the model is asked, and what it is not.** For each claim it chooses one of
+four verdicts, using only the passages shown for that claim: *supported* (a
+passage states the same thing about the same subject, with every figure, unit,
+name, date and qualifier matching), *contradicted* (a passage states something
+about the same subject that cannot be true together with the claim),
+*not supported* (the passages do not settle it) and *not a factual claim*. For
+the first two it names one passage and copies the words of it that show why. It
+writes one or two sentences to the author. It is not asked whether the claim is
+true, it is told to use no outside knowledge, and it is told never to say a
+claim is false: a finding says what the supplied sources show.
+
+**Safeguards in code.** Nothing the model says is recorded unless it holds up.
+
+- *Exact quotes only.* A passage found in the article must occur in the
+  paragraph it names, exactly and once, and must not overlap an existing claim
+  or another finding. A quotation from a source must be in the passage it is
+  attributed to (after whitespace is collapsed). A link is only made when both
+  hold; otherwise the claim is potentially unsupported with the reason "The model
+  pointed to a passage that could not be verified, so no link was made."
+- *The figure cross-check.* Every figure in a claim judged *supported* must
+  appear, as a number, in the passage quoted: `6` equals `6.0`, `1,200` equals
+  `1200`. Otherwise the claim is potentially unsupported with the reason "The
+  linked passage does not contain the figure 9." Only digits count; number words
+  are not figures, and neither is a digit inside a word such as `Q3` or `v2`.
+- *The text-hash guard.* A check reads the article at one revision and writes
+  minutes later. Each result is written only if the sentence still has the words
+  it was judged for. A sentence the writer changed meanwhile keeps its state; its
+  result is discarded and counted. The same holds for a claim whose mark was
+  removed meanwhile.
+- *Proposals are discarded when their paragraph changed.* A claim the check
+  found is created, with its assessment, only if its paragraph is still exactly
+  as it was read, nothing now covers its words, and the source passage it rests
+  on still exists in the source's current revision.
+- *What the model never decides.* It does not choose which claims exist in the
+  database, which passages are candidates, or what is linked.
+
+A claim the check found is *proposed*: it exists on the server with a place
+(`pending_anchor`), and is not part of the article until the web app marks the
+sentence and saves. A proposal that is not placed within 30 minutes, or whose
+paragraph no longer holds its words, is removed the next time a check proposes
+something. A proposal can also be discarded by hand.
+
+**What is sent to the model endpoint.** To find assertions: the text blocks of
+the article, in groups of at most 12 blocks or 6,000 characters. To judge: each
+claim's text with up to 8 passages of the writer's sources (each cut to its first
+2,000 characters), in groups of at most 6 claims or 12,000 characters of
+passages. Nothing else of the article, no claim of another article, no source
+that is a draft, no file that could not be read as text, and nothing from any
+other user. Each call is recorded under one operation of kind `check_claims`,
+without the connection's key.
+
+**Limits.**
+
+| What | Limit |
+|---|---|
+| Blocks per finding call; characters per finding call | 12; 6,000 |
+| Fewest words in a block that is sent; in a passage found | 4; 3 |
+| New claims found by one check | 60 (the result says `capped: true` if there may be more) |
+| Candidate passages per claim | 5 by word match, 8 in all |
+| Claims per judging call; characters of passages | 6; 12,000 (one passage: 2,000) |
+| A proposal waits to be placed | 30 minutes |
+| Check requests per article | 6 a minute |
+| Claims named in one request | 200 |
+
+**When something goes wrong.** If the endpoint fails (an error, a refusal, an
+answer that stays invalid after repair, a timeout), the check stops, says why in
+one sentence ("The check stopped: ..."), and does not guess. What earlier groups
+of claims had already recorded stays; nothing further is applied. The same
+sentence is given when the connection was removed after the check was asked
+for. A cancelled job stops after the group in hand. A check that had to
+discard a result because the text changed still ends normally and does not run
+again by itself; the web app asks again after the next pause.
+
+**Limits of checking.** A check is an aid to inspection, not a guarantee.
+
+- It sees only the sources the writer supplied. "Not supported" means those
+  sources do not settle it, not that the sentence is false.
+- Passages are found by words. A passage that says the same thing in different
+  words may never be shown to the model, and the claim then reads as unsupported.
+- Figures are matched as digits. "A third" and "33%" are different to the check,
+  and so are "1.5 million" and "1,500,000".
+- A model can be wrong in either direction: it can miss a mismatch that the
+  figures do not show, call an unrelated passage support, or flag a sentence
+  that is fine. The quotation and figure checks catch some mistakes, not all.
+- A link shows where to look. It does not certify the claim, and the check does
+  not read the whole source, only the passages found for the claim.
+- Only the article's text blocks are read, and a claim split by formatting is
+  covered by its first unbroken piece.
+
 ## What never happens
 
 - **Saving never dismisses a finding.** A save reconciles the claims with the
@@ -75,6 +196,8 @@ What the writer does:
 - **An old result never overwrites newer text.** A check records its outcome
   against the hash of the words it read; if the words have changed since, the
   result is refused and nothing is written.
+- **A model is never reached except through the writer's saved connection**, and
+  never falls back to another.
 - **Another article's claims are not reachable.** A mark whose id belongs to a
   claim of another article is ignored, whoever owns it.
 
@@ -114,11 +237,11 @@ The code is in `backend/src/groundscribe/claims/`:
 | `staleness` | `EvidenceWatcher`: links and claims reacting to a source being read again, deleted or made a draft |
 | `evidence`, `resolution` | Linking and unlinking, resolving and reopening |
 | `history` | Writing a claim's events |
-| `ledger` | Reading the records, and the operations a checking step uses: `create_pending` and `record_check` |
+| `ledger` | Reading the records, and the operations a checking step uses: `create_pending`, `record_check`, and removing proposals that were never placed |
 
-When a model-driven check is added it records its work through
-`ClaimLedger.record_check(claim, text_hash=..., ...)`, which refuses a result
-for words that have changed, and `ClaimLedger.create_pending` for a claim it
-found that is not marked yet; it links passages it found through
-`EvidenceLinks.link` with `attached_by=model`. It enqueues its own job: nothing
-in this package does.
+The model-driven check is in `backend/src/groundscribe/checking/` and records
+its work through `ClaimLedger.record_check(claim, text_hash=..., ...)`, which
+refuses a result for words that have changed, and `ClaimLedger.create_pending`
+for a claim it found that is not marked yet; it links passages through
+`EvidenceLinks.link` with `attached_by=model`. Nothing in the `claims` package
+calls a model or enqueues a job.

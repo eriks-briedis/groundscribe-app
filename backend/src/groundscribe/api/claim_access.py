@@ -12,25 +12,32 @@ from collections.abc import Sequence
 from datetime import datetime
 from functools import partial
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.api.claim_schemas import (
+    ClaimCheckState,
     ClaimCounts,
     ClaimDetail,
     ClaimEventOut,
     ClaimOut,
     EvidenceOut,
+    LastCheck,
     PendingAnchor,
     Resolution,
 )
 from groundscribe.api.source_access import segment_out
 from groundscribe.api.source_schemas import SourceRef
 from groundscribe.app.runtime import Runtime
+from groundscribe.checking.request import CHECK_CLAIMS, check_key
 from groundscribe.claims.enums import ClaimState, EventActor
 from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.ledger import ClaimLedger, EvidenceView
 from groundscribe.claims.models import Claim
 from groundscribe.claims.sync import reconcile
+from groundscribe.jobs.enums import JobStatus
+from groundscribe.jobs.models import Job
+from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
 from groundscribe.projects.saving import Reconcile
 
@@ -107,6 +114,34 @@ def claims_out(session: Session, project: Project, claims: Sequence[Claim]) -> l
     return [claim_out(claim, evidence.get(claim.id, [])) for claim in claims]
 
 
+def check_status_out(session: Session, project: Project) -> ClaimCheckState:
+    """The check that is waiting or running, and how the last one that ended went."""
+    live = JobQueue(session).active(check_key(project.id))
+    ended = session.scalars(
+        select(Job)
+        .where(
+            Job.kind == CHECK_CLAIMS,
+            Job.project_id == project.id,
+            Job.status.in_((JobStatus.SUCCEEDED, JobStatus.FAILED)),
+        )
+        .order_by(Job.completed_at.desc(), Job.id)
+        .limit(1)
+    ).first()
+    return ClaimCheckState(
+        running_job_id=None if live is None else live.id,
+        last=None
+        if ended is None
+        else LastCheck(
+            finished_at=ended.completed_at or ended.created_at,
+            revision_ordinal=ended.result.get("revision_ordinal"),
+            checked=ended.result.get("checked", 0),
+            proposed=ended.result.get("proposed", 0),
+            discarded=ended.result.get("discarded", 0),
+            error=ended.error_message if ended.status is JobStatus.FAILED else None,
+        ),
+    )
+
+
 def single_claim_out(session: Session, claim: Claim) -> ClaimOut:
     evidence = ClaimLedger(session).evidence(Claim.id == claim.id)
     return claim_out(claim, evidence.get(claim.id, []))
@@ -132,6 +167,7 @@ def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
 
 __all__ = [
     "author_stamp",
+    "check_status_out",
     "claim_detail",
     "claim_out",
     "claim_reconciler",

@@ -1,0 +1,30 @@
+Below are blocks of a draft article. Each block starts with its id in square brackets, followed by its text.
+
+Your task: list the passages that are FACTUAL ASSERTIONS. A factual assertion is a statement about the world that a reader could verify against a document, such as a measurement, a count, a date, a result, a named event, what something did or contained, or a comparison with figures.
+
+Do NOT list:
+- The author's opinions, judgements, feelings and interpretations. "I read that as a decent first result" is not a factual assertion. "That is the only kind our users struggle with" is interpretation unless it states a measured fact.
+- Recommendations and advice.
+- Questions.
+- Figurative language.
+- Headings, and statements about what the article itself will do ("This post covers three failures").
+- Direct quotations of someone's words. The quotation itself is not the author's claim.
+
+When you are not sure that something is factual, leave it out. An empty list is a correct answer.
+
+How to write each passage:
+- Copy it EXACTLY, character for character, from ONE block. Do not paraphrase, correct, translate or tidy it. Keep its punctuation, capitals and numbers as they are.
+- Take the shortest span that carries the whole assertion. That is usually one clause or one sentence, without leading connectives such as "For comparison," or "However," and without the final full stop.
+- One assertion per passage. A sentence with two independent facts gives two passages.
+- Never merge text from two blocks.
+- The passage must occur only once in its block. If the same words appear twice, extend the span until it is unique.
+
+For each passage give the id of its block and the exact quote.
+
+Blocks:
+
+{% for block in blocks %}
+[{{ block.id }}]
+{{ block.text }}
+
+{% endfor %}

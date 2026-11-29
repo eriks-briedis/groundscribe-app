@@ -28,10 +28,11 @@ one build of the web app works in both.
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
 documents, version history, sources, claim records and model connections
-exist in the API, and their screens are being built; the job queue runs one
-kind of job, reading a source's text; the model clients and the provenance
-record exist and are tested, but no feature calls a model yet. Drafting, claim
-checking and export are planned. The page grows as features are added.
+exist in the API, and their screens are being built; the job queue runs two
+kinds of job, reading a source's text and checking an article's claims; the
+model clients and the provenance record exist and are tested, and claim
+checking is the one feature that calls a model. Drafting and export are
+planned. The page grows as features are added.
 
 ## Backend packages
 
@@ -48,6 +49,7 @@ All under `backend/src/groundscribe/`.
 | `projects` | Projects, their revisions, saving and restoring |
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
 | `jobs` | Durable job queue, worker loop, job event stream |
+| `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `llm` | Model client protocol, clients per API dialect, structured generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates |
@@ -57,7 +59,7 @@ All under `backend/src/groundscribe/`.
 | `api` | HTTP application, dependencies, contract export |
 | `app` | Wiring: builds the runtime the API and worker share; runs migrations |
 | `paths` | Where files are found: the data directory, and what ships with the code |
-| `prose` | What a sentence, a paragraph and a word are, for the claim checking that is planned |
+| `prose` | What a sentence, a paragraph and a word are |
 | `cli` | The `groundscribe` command |
 
 ## Database
@@ -392,9 +394,29 @@ connections matter here.
   project's row lock before they read the claim, so they cannot interleave
   with a save.
 
-Nothing in the package calls a model or enqueues a job. A later checking step
-records its results through `ClaimLedger.record_check`, which is guarded by the
-hash of the words that were checked.
+Nothing in the package calls a model or enqueues a job. The checking job
+(`checking`, below) records its results through `ClaimLedger.record_check`,
+which is guarded by the hash of the words that were checked.
+
+### Checking
+
+`checking` is the one place claims and a model meet. `POST .../claims/check`
+refuses without a saved connection and enqueues a `check_claims` job with the
+key `check:<project_id>` and `supersede=True`: a waiting check is replaced by
+the newer request, and one already running is returned as it is. The handler
+(`checking.job`) only orchestrates. It reads the article, its claims, their
+links, the sources' passages and the owner's prepared model (`prepare_model`) in
+one short transaction (`snapshot`), and then holds no transaction while a model
+is called. Detection (`detection`) and judging (`verdicts`) call the model
+through `StructuredGenerator` under one provenance operation; retrieval
+(`retrieval`) ranks passages with `sources.search.rank` and calls nothing.
+Results are written one group at a time (`apply`), each in its own transaction
+under the project lock and each guarded by the hash of the words it judged, so
+a check that fails or is cancelled keeps what it had written, and a result for
+text that changed meanwhile is discarded and counted. No transaction is held
+across a model call, and a model failure fails the job with a sentence for the
+writer. Check status for the web app is read from the project's `check_claims`
+jobs, so no table was added.
 
 ## Jobs
 
@@ -478,9 +500,9 @@ to six tests a minute and one at a time; `connections.store` attaches a test
 result to saved settings only when their fingerprint (API type, base URL,
 model, a digest of the key) matches, so changed settings clear earlier
 findings. `connections.targets.prepare_model` builds the `ModelTarget` and a
-generator whose recorder redacts the key; it is the entry point drafting, edits
-and claim checking will use, and nothing calls it yet. Saving never contacts
-the endpoint.
+generator whose recorder redacts the key; it is the entry point every
+feature that calls a model uses: claim checking does, and drafting and edits
+will. Saving never contacts the endpoint.
 
 ## Provenance
 
