@@ -103,12 +103,38 @@ describe('the projects screen', () => {
     expect(screen.getByText(/Starting a project needs no model\./)).toBeInTheDocument();
   });
 
-  it('shows nothing about findings, which do not exist yet, and no sources for a project without any', async () => {
+  it('shows no sources and no findings for a project that has neither', async () => {
     projectsBackend([NOTES]);
     openApp('/projects');
 
     const notes = await row('Notes on a failed retrieval eval');
     expect(notes).not.toHaveTextContent(/source|contradicted|unsupported|recheck/i);
+  });
+
+  it('shows the open findings of a project, each with its icon and its words, and leaves out the ones that are zero', async () => {
+    projectsBackend([
+      project({ ...NOTES, source_count: 5, findings: { contradicted: 1, unsupported: 2, needs_rechecking: 3 } }),
+      project({ ...OVERLAP, findings: { contradicted: 0, unsupported: 1, needs_rechecking: 0 } }),
+    ]);
+    openApp('/projects');
+
+    const notes = await row('Notes on a failed retrieval eval');
+    expect(within(notes).getByText('1 contradicted')).toBeInTheDocument();
+    expect(within(notes).getByText('2 unsupported')).toBeInTheDocument();
+    expect(within(notes).getByText('3 to recheck')).toBeInTheDocument();
+    expect(notes.querySelectorAll('.badge svg').length).toBe(3);
+    const overlap = await row('Chunk overlap, a first look');
+    expect(overlap).toHaveTextContent('1 unsupported');
+    expect(overlap).not.toHaveTextContent(/contradicted|recheck/);
+  });
+
+  it('does not say there are no findings for a project with sources and none open', async () => {
+    projectsBackend([project({ ...NOTES, source_count: 3 })]);
+    openApp('/projects');
+
+    const notes = await row('Notes on a failed retrieval eval');
+    expect(notes).toHaveTextContent('3 sources');
+    expect(notes).not.toHaveTextContent(/findings|contradicted|unsupported|recheck/i);
   });
 
   it('invites a first project when there are none', async () => {

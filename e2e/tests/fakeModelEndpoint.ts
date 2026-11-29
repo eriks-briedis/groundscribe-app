@@ -2,6 +2,10 @@
  * A tiny OpenAI-compatible endpoint for the specs that test a model
  * connection: Chat Completions (plain, under a JSON schema, and streamed) and
  * a model list. It answers from fixed text, so a test never needs a real model.
+ *
+ * In scripted mode it also plays the part of a model for a claim check: it
+ * finds "6 of 10 tests passed" in the article's blocks, and judges a claim
+ * that says 6 of 10 as supported and one that says 9 of 10 as contradicted.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
@@ -21,8 +25,11 @@ interface Schema {
 interface ChatRequest {
   model?: string;
   stream?: boolean;
+  messages?: { content?: string | { text?: string }[] }[];
   response_format?: { json_schema?: { schema?: Schema } };
 }
+
+const SENTENCE = '6 of 10 tests passed';
 
 /** A property that points at a definition (an enum, usually) is read from the definition. */
 function resolved(property: SchemaProperty, schema: Schema): SchemaProperty {
@@ -65,11 +72,49 @@ function streamText(response: ServerResponse, model: string, text: string): void
   response.end('data: [DONE]\n\n');
 }
 
-async function chatCompletion(request: IncomingMessage, response: ServerResponse): Promise<void> {
+/** Everything the writer's side said, as one text. */
+function promptOf(body: ChatRequest): string {
+  return (body.messages ?? [])
+    .map(({ content }) => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('')))
+    .join('\n');
+}
+
+/** The claim-finding call: the id of the block whose text holds the sentence, read from the prompt's `[id]` lines. */
+function detectedClaims(prompt: string): string {
+  const block = prompt
+    .split('\n\n')
+    .map((part) => /^\[([^\]\n]+)\]\n([\s\S]*)$/.exec(part.trim()))
+    .find((found) => found?.[2]?.includes(SENTENCE));
+  return JSON.stringify({ claims: block?.[1] ? [{ block_id: block[1], quote: SENTENCE }] : [] });
+}
+
+/** The judging call: one verdict for each claim, from the first passage shown under it. */
+function judgedClaims(prompt: string): string {
+  const verdicts = [...prompt.matchAll(/Claim (C\d+): ([^\n]*)\n([\s\S]*?)(?=\nClaim C\d+: |$)/g)].map(([, id, claim, passages]) => {
+    const label = /\[(P\d+)\]/.exec(passages ?? '')?.[1] ?? null;
+    const says = (claim ?? '').includes('9 of 10') ? 'contradicted' : (claim ?? '').includes('6 of 10') ? 'supported' : null;
+    if (says === null || label === null) {
+      return { claim: id, verdict: 'not_supported', passage: null, quote: null, reason: 'The sources do not say.', kind: 'factual' };
+    }
+    return { claim: id, verdict: says, passage: label, quote: SENTENCE, reason: `The passage reports ${SENTENCE}.`, kind: 'factual' };
+  });
+  return JSON.stringify({ verdicts });
+}
+
+/** What a scripted model answers, or `null` for a call that is not part of a check. */
+function scriptedAnswer(body: ChatRequest): string | null {
+  const prompt = promptOf(body);
+  const properties = body.response_format?.json_schema?.schema?.properties ?? {};
+  if (properties.verdicts?.type === 'array' || prompt.includes('Choose one verdict')) return judgedClaims(prompt);
+  if (prompt.includes('FACTUAL ASSERTIONS') || properties.claims?.type === 'array') return detectedClaims(prompt);
+  return null;
+}
+
+async function chatCompletion(request: IncomingMessage, response: ServerResponse, scripted: boolean): Promise<void> {
   const body = JSON.parse(await readBody(request)) as ChatRequest;
   const model = body.model ?? MODEL_IDS[0] ?? '';
   const schema = body.response_format?.json_schema?.schema;
-  const text = schema ? answerToSchema(schema) : 'A short reply.';
+  const text = (scripted ? scriptedAnswer(body) : null) ?? (schema ? answerToSchema(schema) : 'A short reply.');
   if (body.stream) {
     streamText(response, model, text);
     return;
@@ -83,10 +128,10 @@ async function chatCompletion(request: IncomingMessage, response: ServerResponse
   });
 }
 
-export function startFakeModelEndpoint(port: number): Promise<Server> {
+export function startFakeModelEndpoint(port: number, { scripted = false }: { scripted?: boolean } = {}): Promise<Server> {
   const server = createServer((request, response) => {
     if (request.method === 'POST' && request.url === '/v1/chat/completions') {
-      void chatCompletion(request, response);
+      void chatCompletion(request, response, scripted);
     } else if (request.method === 'GET' && request.url === '/v1/models') {
       sendJson(response, { data: MODEL_IDS.map((id) => ({ id })) });
     } else {

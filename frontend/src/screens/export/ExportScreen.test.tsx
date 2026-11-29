@@ -6,6 +6,7 @@ import type { OpenedDocument, StoredDocument } from '@/api/projects';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal } from '@/test/backend';
 import { plantBackup } from '@/test/backups';
+import { claim, claimList, evidence } from '@/test/claims';
 import { article, project, revision } from '@/test/projects';
 
 const TITLE = 'Notes on a failed retrieval eval';
@@ -30,8 +31,8 @@ function opened(document: StoredDocument = WITH_TODO, title = TITLE): OpenedDocu
   return { project: project({ id: 'p-1', title }), document, etag: 'etag-7', revision: revision(7) };
 }
 
-async function openExport(served: OpenedDocument = opened()) {
-  backendFor(WRITER, { '/projects/p-1/document': served });
+async function openExport(served: OpenedDocument = opened(), extra: Parameters<typeof backendFor>[1] = {}) {
+  backendFor(WRITER, { '/projects/p-1/document': served, ...extra });
   openApp('/projects/p-1/export');
   await screen.findByRole('heading', { name: 'Export' });
 }
@@ -120,8 +121,113 @@ describe('the page', () => {
     expect(todo).toBeChecked();
     expect(todo).toHaveAccessibleDescription('Lines that start with TODO: stay in the file.');
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Evidence annotations|Pending comments|Open items/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pending comments|Open items/)).not.toBeInTheDocument();
+  });
+
+  it('offers to leave the evidence annotations out, which it does unless asked', async () => {
+    await openExport();
+
+    const group = screen.getByRole('group', { name: 'Evidence annotations' });
+    const leaveOut = within(group).getByRole('radio', { name: 'Leave out' });
+    expect(leaveOut).toBeChecked();
+    expect(leaveOut).toHaveAccessibleDescription('Clean prose only. Highlights and source links stay in GroundScribe.');
+    expect(within(group).getByRole('radio', { name: 'Add as footnotes' })).toHaveAccessibleDescription(
+      'Each linked claim gets a footnote with the source file and location.',
+    );
+  });
+});
+
+const CLAIMED: StoredDocument = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { id: 'h-1', level: 1 }, content: [{ type: 'text', text: TITLE }] },
+    {
+      type: 'paragraph',
+      attrs: { id: 'p-1' },
+      content: [
+        { type: 'text', text: '6 of 10 tests passed', marks: [{ type: 'claim', attrs: { claimId: 'c-1' } }] },
+        { type: 'text', text: ', and ' },
+        { type: 'text', text: 'the reranker was off', marks: [{ type: 'claim', attrs: { claimId: 'c-2' } }] },
+        { type: 'text', text: '.' },
+      ],
+    },
+  ],
+};
+
+const LINKED = claim({ id: 'c-1', state: 'evidence_linked', evidence: [evidence({ source_revision_ordinal: 3, locator: { line_start: 14, line_end: 14 } })] });
+const FOUND_WRONG = claim({ id: 'c-2', state: 'contradicted', evidence: [evidence({ stance: 'contradicts' })] });
+
+describe('evidence annotations', () => {
+  const claims = { '/projects/p-1/claims': claimList([LINKED, FOUND_WRONG]) };
+
+  it('adds a footnote for each linked claim, with the source file, its revision and the place, when asked', async () => {
+    await openExport(opened(CLAIMED), claims);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+
+    await waitFor(() => expect(preview()).toHaveTextContent('6 of 10 tests passed[^1]'));
+    expect(preview()).toHaveTextContent('[^1]: eval-run-notes.md, revision 3, line 14');
+    expect(preview()).not.toHaveTextContent('[^2]');
+  });
+
+  it('writes clean prose until footnotes are asked for, and again when they are not', async () => {
+    await openExport(opened(CLAIMED), claims);
+    await waitFor(() => expect(preview()).toHaveTextContent('6 of 10 tests passed, and the reranker was off.'));
+    expect(preview()).not.toHaveTextContent('[^1]');
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Leave out' }));
+
+    expect(preview()).not.toHaveTextContent('[^1]');
+  });
+
+  it('still exports when the claims cannot be read, without footnotes', async () => {
+    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => refusal(500, 'Broken.') });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+
+    expect(preview()).toHaveTextContent('6 of 10 tests passed, and the reranker was off.');
+    expect(screen.getByRole('button', { name: 'Download .md' })).toBeEnabled();
+  });
+});
+
+describe('the open items', () => {
+  const withFindings = (findings: { contradicted: number; unsupported: number; needs_rechecking: number }) => {
+    const served = opened();
+    return { ...served, project: { ...served.project, findings } };
+  };
+
+  it('lists what is open in the revision, says it does not block export, and leads to the editor', async () => {
+    await openExport(withFindings({ contradicted: 1, unsupported: 2, needs_rechecking: 3 }));
+
+    const box = screen.getByRole('region', { name: 'Open items in this revision' });
+    expect(within(box).getByText('For your information. Export is not blocked.')).toBeInTheDocument();
+    expect(within(box).getByText('1 contradicted.')).toBeInTheDocument();
+    expect(within(box).getByText('2 not supported by the supplied sources.')).toBeInTheDocument();
+    expect(within(box).getByText('3 need rechecking.')).toBeInTheDocument();
+    expect(box.querySelectorAll('svg')).toHaveLength(3);
+    expect(within(box).getByRole('link', { name: 'Review in the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+  });
+
+  it('says "needs" for one claim and leaves out the kinds that are zero', async () => {
+    await openExport(withFindings({ contradicted: 0, unsupported: 0, needs_rechecking: 1 }));
+
+    const box = screen.getByRole('region', { name: 'Open items in this revision' });
+    expect(within(box).getByText('1 needs rechecking.')).toBeInTheDocument();
+    expect(within(box).queryByText(/contradicted|not supported/)).not.toBeInTheDocument();
+  });
+
+  it('is not shown when nothing is open', async () => {
+    await openExport();
+
+    expect(screen.queryByText('Open items in this revision')).not.toBeInTheDocument();
+  });
+
+  it('never disables Download or Copy', async () => {
+    await openExport(withFindings({ contradicted: 4, unsupported: 4, needs_rechecking: 4 }));
+
+    expect(screen.getByRole('button', { name: 'Download .md' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Copy Markdown' })).toBeEnabled();
   });
 });
 

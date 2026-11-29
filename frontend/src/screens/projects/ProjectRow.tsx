@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import type { Project } from '@/api/projects';
 import { Link, buildPath } from '@/app/router';
+import { ClaimBadge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 
 import { InlineRename } from '../shared/InlineRename';
@@ -13,6 +14,18 @@ function words(count: number): string {
 
 function sources(count: number): string {
   return count === 1 ? '1 source' : `${count} sources`;
+}
+
+/** What the writer may still want to deal with, each with its state's icon. Nothing at all is said when there is none: the article may simply not have been checked. */
+function Findings({ findings }: { findings: Project['findings'] }) {
+  if (findings.contradicted + findings.unsupported + findings.needs_rechecking === 0) return null;
+  return (
+    <span className="project-row__findings">
+      {findings.contradicted > 0 ? <ClaimBadge state="contradicted">{findings.contradicted} contradicted</ClaimBadge> : null}
+      {findings.unsupported > 0 ? <ClaimBadge state="unsupported">{findings.unsupported} unsupported</ClaimBadge> : null}
+      {findings.needs_rechecking > 0 ? <ClaimBadge state="recheck">{findings.needs_rechecking} to recheck</ClaimBadge> : null}
+    </span>
+  );
 }
 
 interface ProjectRowProps {
@@ -53,6 +66,7 @@ export function ProjectRow({ project, onRename, onDelete }: ProjectRowProps) {
               {project.source_count > 0 ? `${sources(project.source_count)} · ` : null}revision {project.revision_ordinal} · {words(project.word_count)} · edited{' '}
               <RelativeTime at={project.updated_at} />
             </span>
+            <Findings findings={project.findings} />
           </>
         )}
       </div>

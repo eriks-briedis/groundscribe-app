@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { linePassage } from '@/test/sources';
 
-import { formatSize, isFixedWidth, locatorLabel, passageCount, readyText } from './describe';
+import { formatSize, isFixedWidth, locatorInWords, locatorLabel, passageCount, readyText } from './describe';
 
 describe('sizes', () => {
   it.each([
@@ -47,6 +47,25 @@ describe('the location of a passage', () => {
 
   it('calls the first row of a table the header', () => {
     expect(locatorLabel({ row: 0, columns: ['suite', 'passed'] })).toBe('header');
+  });
+});
+
+describe('the location of a passage in words', () => {
+  it('names one line and a range of lines', () => {
+    expect(locatorInWords({ line_start: 14, line_end: 14 })).toBe('line 14');
+    expect(locatorInWords({ line_start: 12, line_end: 14 })).toBe('lines 12–14');
+  });
+
+  it('names a page, a paragraph of a page, a paragraph and a row', () => {
+    expect(locatorInWords({ page: 3 })).toBe('page 3');
+    expect(locatorInWords({ page: 3, paragraph: 2 })).toBe('page 3, paragraph 2');
+    expect(locatorInWords({ paragraph: 7 })).toBe('paragraph 7');
+    expect(locatorInWords({ row: 5, columns: [] })).toBe('row 5');
+    expect(locatorInWords({ row: 0, columns: [] })).toBe('header row');
+  });
+
+  it('calls a link without a locator the whole file', () => {
+    expect(locatorInWords(null)).toBe('whole file');
   });
 });
 

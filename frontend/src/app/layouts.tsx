@@ -55,11 +55,13 @@ export function PageLayout({ width = 1160, children, ...header }: PageLayoutProp
 export interface WorkspaceLayoutProps extends Pick<AppHeaderProps, 'project' | 'actions'> {
   /** The column on the left of the work; it is left out when the window is narrow. */
   rail: ReactNode;
+  /** A column on the right of the work, for what is open beside it. It is left out when there is none. */
+  detail?: ReactNode;
   children: ReactNode;
 }
 
 /** The project header above the rail and the work, which fill the window and scroll on their own. */
-export function WorkspaceLayout({ rail, children, ...header }: WorkspaceLayoutProps) {
+export function WorkspaceLayout({ rail, detail, children, ...header }: WorkspaceLayoutProps) {
   return (
     <div className="page page--workspace">
       <SessionHeader {...header} />
@@ -69,6 +71,7 @@ export function WorkspaceLayout({ rail, children, ...header }: WorkspaceLayoutPr
         <main id="main" className="workspace__main">
           {children}
         </main>
+        {detail}
       </div>
     </div>
   );

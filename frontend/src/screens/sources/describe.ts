@@ -40,6 +40,19 @@ export function locatorLabel(locator: Segment['locator']): string {
   return `¶ ${locator.paragraph}`;
 }
 
+/** Where a passage is, in words for a sentence: `line 14`, `lines 12–14`, `page 3`, `paragraph 7`, `row 5`. A link to a whole file has no locator. */
+export function locatorInWords(locator: Segment['locator'] | null): string {
+  if (locator === null) return 'whole file';
+  if ('line_start' in locator) {
+    return locator.line_start === locator.line_end
+      ? `line ${locator.line_start}`
+      : `lines ${locator.line_start}–${locator.line_end}`;
+  }
+  if ('row' in locator) return locator.row === 0 ? 'header row' : `row ${locator.row}`;
+  if ('page' in locator) return locator.paragraph ? `page ${locator.page}, paragraph ${locator.paragraph}` : `page ${locator.page}`;
+  return `paragraph ${locator.paragraph}`;
+}
+
 /** Lines of a file and rows of a table are shown as they were written; prose is shown as prose. */
 export function isFixedWidth(segment: Segment): boolean {
   return segment.kind === 'code' || segment.kind === 'row' || 'line_start' in segment.locator;

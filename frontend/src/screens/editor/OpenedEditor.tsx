@@ -8,17 +8,23 @@ import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type
 import { SourceDropZone } from '../sources/SourceDropZone';
 import { useProjectSources } from '../sources/useProjectSources';
 
+import { EvidenceDialog } from './claims/EvidenceDialog';
+import { EvidencePanel } from './claims/EvidencePanel';
+import { StaleCheckBanner } from './claims/StaleCheckBanner';
+import { useProjectClaims } from './claims/useProjectClaims';
+import { useWideWindow } from './claims/useWideWindow';
 import { savedCopyOf } from './documentSaver';
 import { EditorActions } from './EditorActions';
+import { EditorRail } from './EditorRail';
 import { rememberProject } from './lastProject';
 import type { Recovery } from './openForEditing';
 import { ProjectTitle } from './ProjectTitle';
 import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
-import { SourcesRail } from './SourcesRail';
 import { useDocumentSaving } from './useDocumentSaving';
 import { useRecoveredChanges } from './useRecoveredChanges';
 
+import './claims/claims.css';
 import './editor-screen.css';
 
 // The contract can only say "a JSON object" for a document; the editor types the same tree and checks it on load.
@@ -61,6 +67,9 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   // The server decides the title, and says it with every answer.
   usePageTitle(saving.title);
   const sources = useProjectSources(project.id);
+  const claims = useProjectClaims(project.id, { editor, saving, sources: sources.sources });
+  const wide = useWideWindow();
+  const { selected } = claims;
 
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
@@ -89,7 +98,12 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             onRedo={() => editor.current?.redo()}
           />
         }
-        rail={<SourcesRail projectId={project.id} sources={sources} />}
+        rail={<EditorRail projectId={project.id} claims={claims} sources={sources} />}
+        detail={
+          wide && selected ? (
+            <EvidencePanel projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+          ) : null
+        }
       >
         <RecoveredChanges
           candidate={recovery.candidate}
@@ -99,6 +113,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           onDeleteCopy={deleteCopy}
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
+        {claims.notice ? <StaleCheckBanner notice={claims.notice} onDismiss={claims.dismissNotice} /> : null}
         <EditorErrorBoundary document={asDocument(shown)}>
           <Editor
             ref={editor}
@@ -106,8 +121,14 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             initialDocument={asDocument(shown)}
             onChange={(document) => saving.change(asStored(document))}
             onHistoryChange={setHistory}
+            claimStates={claims.claimStates}
+            selectedClaimId={claims.selectedId}
+            onClaimClick={claims.select}
           />
         </EditorErrorBoundary>
+        {!wide && selected ? (
+          <EvidenceDialog projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+        ) : null}
       </WorkspaceLayout>
     </SourceDropZone>
   );

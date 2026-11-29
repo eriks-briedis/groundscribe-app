@@ -1,0 +1,364 @@
+/* The factual claims in the left rail ------------------------------- */
+
+.claims-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.claims-rail > * {
+  padding: 0 8px;
+}
+
+.claim-counts {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+}
+
+.claim-counts__row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--row-color);
+  font-weight: 500;
+  text-align: left;
+}
+
+.claim-counts__row--evidence_linked {
+  --row-color: var(--claim-evidence);
+  --row-tint: var(--claim-evidence-tint);
+}
+
+.claim-counts__row--needs_rechecking {
+  --row-color: var(--claim-recheck);
+  --row-tint: var(--claim-recheck-tint);
+}
+
+.claim-counts__row--unsupported {
+  --row-color: var(--claim-unsupported);
+  --row-tint: var(--claim-unsupported-tint);
+}
+
+.claim-counts__row--contradicted {
+  --row-color: var(--claim-contradicted);
+  --row-tint: var(--claim-contradicted-tint);
+}
+
+.claim-counts__row--unchecked,
+.claim-counts__row--resolved {
+  --row-color: var(--claim-unchecked);
+  --row-tint: var(--claim-unchecked-tint);
+}
+
+.claim-counts__row:hover:not(:disabled) {
+  background: var(--surface-subtle);
+}
+
+.claim-counts__row[aria-current='true'] {
+  background: var(--row-tint);
+  font-weight: 600;
+}
+
+.claim-counts__row:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.claim-counts__label {
+  flex: 1;
+}
+
+.claims-rail__note,
+.check-status__line {
+  font-size: var(--text-sm);
+}
+
+.claims-rail__note {
+  color: var(--text-muted);
+}
+
+/* Where checking stands, at the bottom of the rail ------------------ */
+
+.check-status {
+  margin-top: auto;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-status__running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The evidence column ------------------------------------------------ */
+
+.evidence-panel {
+  flex: 0 0 348px;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+
+.evidence-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 8px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.evidence-panel__head h2 {
+  font-size: var(--text-base);
+}
+
+.evidence-content {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dialog .evidence-content {
+  padding: 0;
+}
+
+.claim-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.claim-summary .badge {
+  align-self: flex-start;
+}
+
+.claim-summary__text {
+  font-family: var(--font-prose);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.evidence-cards {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: none;
+}
+
+.evidence-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.evidence-card__head {
+  padding: 10px 14px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.evidence-card__body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evidence-card__text {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.evidence-card__quote {
+  background: var(--claim-evidence-tint);
+  color: inherit;
+  font-weight: 600;
+}
+
+.evidence-card--contradicts .evidence-card__quote {
+  background: var(--claim-contradicted-tint);
+}
+
+.evidence-card--cited .evidence-card__quote {
+  background: var(--claim-unchecked-tint);
+}
+
+.evidence-card__stance,
+.evidence-card__stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.evidence-card__stance--supports {
+  color: var(--claim-evidence);
+}
+
+.evidence-card__stance--contradicts {
+  color: var(--claim-contradicted);
+}
+
+.evidence-card__stance--cited {
+  color: var(--claim-unchecked);
+}
+
+.evidence-card__stale {
+  color: var(--claim-recheck);
+}
+
+.evidence-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.evidence-card__foot a {
+  font-weight: 600;
+}
+
+.claim-facts {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 8px 12px;
+}
+
+.claim-facts dt {
+  color: var(--text-muted);
+}
+
+.claim-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.claim-actions__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.claim-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.claim-history ol {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.claim-history li {
+  display: flex;
+  gap: 12px;
+}
+
+.claim-history__revision {
+  flex: 0 0 52px;
+  color: var(--text-muted);
+}
+
+/* After a check that overlapped edits -------------------------------- */
+
+.stale-check {
+  margin: 12px 20px;
+}
+
+/* The two dialogs ----------------------------------------------------- */
+
+.attach,
+.resolve {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.claim-quote {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-lg);
+}
+
+.claim-quote .badge {
+  font-weight: 600;
+}
+
+.claim-quote__text {
+  font-family: var(--font-prose);
+  font-size: var(--text-md);
+}
+
+.attach__search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.attach__search .field {
+  flex: 1 1 300px;
+}
+
+.passage-choice__where {
+  font-weight: 600;
+}
+
+.passage-choice__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.resolve__effects {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

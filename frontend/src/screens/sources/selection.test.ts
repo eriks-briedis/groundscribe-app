@@ -14,9 +14,10 @@ describe('the selection in the address', () => {
     expect(readSelection('?source=s-1&rev=two&at=-1')).toEqual({ sourceId: 's-1', revision: null, at: null });
   });
 
-  it('writes a source, and a source at a revision', () => {
+  it('writes a source, a source at a revision, and a passage of it', () => {
     expect(selectionSearch('s-1')).toBe('?source=s-1');
     expect(selectionSearch('s-1', 2)).toBe('?source=s-1&rev=2');
+    expect(selectionSearch('s-1', 2, 0)).toBe('?source=s-1&rev=2&at=0');
   });
 });
 

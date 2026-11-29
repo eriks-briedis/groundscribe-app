@@ -6,12 +6,16 @@ import { buildPath, usePageTitle } from '@/app/router';
 import { EditorErrorBoundary, documentToMarkdown, type DocumentJSON } from '@/editor';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
+import { RadioGroup, type RadioOption } from '@/ui/Radio';
 
 import { UnsavedChangesNotice } from '../shared/UnsavedChangesNotice';
 
 import { ExportActions } from './ExportActions';
 import { exportFileName } from './exportFileName';
 import { ExportPreview } from './ExportPreview';
+import { footnotesFor } from './footnotes';
+import { OpenItems } from './OpenItems';
+import { useExportClaims } from './useExportClaims';
 
 import '../shared/screen.css';
 import './export.css';
@@ -19,14 +23,27 @@ import './export.css';
 // The contract can only say "a JSON object" for a document; the editor types the same tree and checks it on load.
 const asDocument = (stored: StoredDocument) => stored as unknown as DocumentJSON;
 
+type Annotations = 'leave-out' | 'footnotes';
+
+const ANNOTATIONS: readonly RadioOption<Annotations>[] = [
+  { value: 'leave-out', label: 'Leave out', description: 'Clean prose only. Highlights and source links stay in GroundScribe.' },
+  { value: 'footnotes', label: 'Add as footnotes', description: 'Each linked claim gets a footnote with the source file and location.' },
+];
+
 function ExportBody({ opened }: { opened: OpenedDocument }) {
   const { project, revision } = opened;
   const [includeTodos, setIncludeTodos] = useState(true);
+  const [annotations, setAnnotations] = useState<Annotations>('leave-out');
+  const claims = useExportClaims(project.id);
   const preview = useRef<HTMLPreElement>(null);
   const fileName = exportFileName(project.title);
   const markdown = useMemo(
-    () => documentToMarkdown(asDocument(opened.document), { includeTodos }),
-    [opened.document, includeTodos],
+    () =>
+      documentToMarkdown(asDocument(opened.document), {
+        includeTodos,
+        ...(annotations === 'footnotes' ? { footnotes: footnotesFor(claims) } : {}),
+      }),
+    [opened.document, includeTodos, annotations, claims],
   );
 
   return (
@@ -38,6 +55,9 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
             Markdown, from revision {revision.ordinal}. No model call, no score and no approval step.
           </p>
         </header>
+        <div className="card export__fieldset">
+          <RadioGroup legend="Evidence annotations" options={ANNOTATIONS} value={annotations} onChange={setAnnotations} />
+        </div>
         <fieldset className="card export__fieldset">
           <legend>Also include</legend>
           <Checkbox
@@ -47,6 +67,7 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
             onChange={(event) => setIncludeTodos(event.target.checked)}
           />
         </fieldset>
+        <OpenItems projectId={project.id} findings={project.findings} />
         <p className="muted">
           Markdown cannot keep empty lines between paragraphs or a line break at the very end of a paragraph; they are
           left out.

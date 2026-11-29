@@ -18,9 +18,10 @@ export function readSelection(search: string): Selection {
 }
 
 /** The address for a source, and for one of its revisions or passages. */
-export function selectionSearch(sourceId: string, revision?: number): string {
+export function selectionSearch(sourceId: string, revision?: number, at?: number): string {
   const params = new URLSearchParams({ source: sourceId });
   if (revision !== undefined) params.set('rev', String(revision));
+  if (at !== undefined) params.set('at', String(at));
   return `?${params.toString()}`;
 }
 

@@ -2,14 +2,18 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import { annotatedText, stubLayout } from '@/editor/testing';
 import { WRITER, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
+import { claim, claimList, detail, evidence } from '@/test/claims';
+import { connection } from '@/test/connections';
 import {
   OPENED,
   articleBackend,
   conflictAnswer,
   documentReads,
+  liveEditor,
   openEditor,
   pause,
   savedAs,
@@ -19,6 +23,7 @@ import {
   type Save,
 } from '@/test/editorScreen';
 import { REFUSED_LINK, article, revision } from '@/test/projects';
+import { source } from '@/test/sources';
 
 import { AUTOSAVE_DELAY_MS } from './documentSaver';
 
@@ -47,16 +52,19 @@ describe('opening an article', () => {
     await waitFor(() => expect(document.title).toBe('Chunk overlap, a first look · GroundScribe'));
   });
 
-  it('shows only what exists: a Sources rail with nothing in it, and no evidence controls', async () => {
-    articleBackend();
+  it('shows only what exists: the rails of an article with no claims and no sources, and no evidence panel', async () => {
+    articleBackend(undefined, { '/projects/p-1/claims': claimList([]) });
     await openEditor();
 
     const rail = screen.getByRole('complementary');
+    expect(within(rail).getByRole('heading', { name: 'Factual claims' })).toBeInTheDocument();
+    expect(await within(rail).findByText('No factual claims marked yet.')).toBeInTheDocument();
     expect(within(rail).getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
     expect(await within(rail).findByText('No sources yet. Drop files anywhere on this page.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument();
+    expect(within(rail).getByText('Add sources to check claims against.')).toBeInTheDocument();
+    expect(within(rail).getByRole('button', { name: 'Check now' })).toBeDisabled();
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Contradicted|Evidence-linked/)).not.toBeInTheDocument();
   });
 
   it('remembers which project was opened last', async () => {
@@ -399,5 +407,200 @@ describe('leaving the page', () => {
 
     await waitFor(() => expect(saves(backend)).toHaveLength(1));
     expect(window.location.pathname).toBe('/projects/p-1/versions');
+  });
+});
+
+const MARKED: StoredDocument = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { id: 'h-1', level: 1 }, content: [{ type: 'text', text: 'Chunk overlap' }] },
+    {
+      type: 'paragraph',
+      attrs: { id: 'p-1' },
+      content: [
+        { type: 'text', text: 'We moved the suite. ' },
+        { type: 'text', text: '6 of 10 tests passed', marks: [{ type: 'claim', attrs: { claimId: 'c-1' } }] },
+        { type: 'text', text: '. ' },
+        { type: 'text', text: 'The reranker was off', marks: [{ type: 'claim', attrs: { claimId: 'c-2' } }] },
+        { type: 'text', text: '.' },
+      ],
+    },
+  ],
+};
+
+const WITH_CLAIMS: OpenedDocument = { ...OPENED, document: MARKED };
+
+const PASSED = claim({ id: 'c-1', text: '6 of 10 tests passed', state: 'evidence_linked', evidence: [evidence()] });
+const RERANKER = claim({ id: 'c-2', text: 'The reranker was off', state: 'contradicted', reason: 'The source says it was on.' });
+
+/** An article with two marked claims, a connection and a source that was read, and a list the test can change. */
+function claimsBackend(list: { current: ReturnType<typeof claimList> }, save?: Save, extra: Record<string, unknown> = {}) {
+  return articleBackend(save, {
+    '/projects/p-1/claims': () => list.current,
+    '/projects/p-1/claims/c-1': () => detail(PASSED),
+    '/projects/p-1/claims/c-2': () => detail(RERANKER),
+    '/settings/model-connection': { connection: connection() },
+    '/projects/p-1/sources': [source()],
+    ...extra,
+  }, WITH_CLAIMS);
+}
+
+const claimText = (text: string) => within(screen.getByRole('textbox', { name: 'Article' })).getByText(text);
+
+describe('the claims in the article', () => {
+  beforeEach(() => stubLayout());
+
+  it('draws each claim in the state the server gave it, and again when the list changes after a save', async () => {
+    const list = { current: claimList([PASSED, RERANKER]) };
+    claimsBackend(list);
+    await openEditor();
+
+    await waitFor(() => expect(claimText('6 of 10 tests passed')).toHaveClass('claim--evidence'));
+    expect(claimText('The reranker was off')).toHaveClass('claim--contradicted');
+
+    list.current = claimList([{ ...PASSED, state: 'needs_rechecking' }, RERANKER]);
+    typeText('Notes. ');
+    await pause();
+    await pause(400);
+
+    await waitFor(() => expect(claimText('6 of 10 tests passed')).toHaveClass('claim--recheck'));
+  });
+
+  it('opens the evidence panel for a claim that is clicked, with the caret where the click was', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+
+    await userEvent.click(claimText('The reranker was off'));
+
+    const panel = await screen.findByRole('complementary', { name: 'Evidence' });
+    expect(within(panel).getByText('The source says it was on.')).toBeInTheDocument();
+    expect(within(panel).getByText('Contradicted')).toBeInTheDocument();
+    expect(claimText('The reranker was off')).toHaveClass('claim--selected');
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveFocus();
+  });
+
+  it('shows a panel for another claim when it is clicked, and none when the panel is closed', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+
+    await userEvent.click(claimText('6 of 10 tests passed'));
+    const panel = await screen.findByRole('complementary', { name: 'Evidence' });
+    expect(within(panel).getByText('eval-run-notes.md · revision 1 · line 3')).toBeInTheDocument();
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close evidence' }));
+
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+    expect(claimText('6 of 10 tests passed')).not.toHaveClass('claim--selected');
+  });
+
+  it('opens the claim at the caret with Alt+Enter, and steps to the next one with F8, for the keyboard', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+    const content = screen.getByRole('textbox', { name: 'Article' });
+
+    act(() => liveEditor().commands.setTextSelection(1));
+    fireEvent.keyDown(content, { key: 'F8' });
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+    expect(within(await screen.findByRole('complementary', { name: 'Evidence' })).getByText('6 of 10 tests passed', { selector: '.claim-summary__text' })).toBeInTheDocument();
+
+    fireEvent.keyDown(content, { key: 'F8' });
+    fireEvent.keyDown(content, { key: 'Enter', altKey: true });
+    await waitFor(() =>
+      expect(within(screen.getByRole('complementary', { name: 'Evidence' })).getByText('The reranker was off', { selector: '.claim-summary__text' })).toBeInTheDocument(),
+    );
+  });
+
+  it('shows the evidence in a dialog where the window is too narrow for a column', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })));
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+
+    await userEvent.click(claimText('The reranker was off'));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Evidence' });
+    expect(within(dialog).getByText('The source says it was on.')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('goes to the next claim in a state when its row in the rail is pressed', async () => {
+    claimsBackend({ current: claimList([PASSED, RERANKER]) });
+    await openEditor();
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Contradicted/ }));
+
+    const panel = await screen.findByRole('complementary', { name: 'Evidence' });
+    expect(within(panel).getByText('The reranker was off')).toBeInTheDocument();
+  });
+
+  it('takes the mark out with "Not a factual claim", and the next save has no such mark', async () => {
+    const list = { current: claimList([PASSED, RERANKER]) };
+    const backend = claimsBackend(list);
+    await openEditor();
+    await waitFor(() => expect(claimText('The reranker was off')).toHaveClass('claim--contradicted'));
+    await userEvent.click(claimText('The reranker was off'));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Not a factual claim' }));
+
+    expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
+    expect(annotatedText(liveEditor()).join('')).toContain('The reranker was off.');
+    expect(annotatedText(liveEditor()).join('')).not.toContain('{c-2}');
+    await pause();
+    await waitFor(() => expect(saves(backend)).toHaveLength(1));
+    const saved = JSON.stringify((saves(backend)[0]?.body as { document: unknown }).document);
+    expect(saved).not.toContain('c-2');
+    expect(saved).toContain('c-1');
+  });
+
+  it('marks a sentence a check proposed, without the writer doing anything, and saves it with the next autosave', async () => {
+    const proposed = claim({
+      id: 'c-9',
+      text: 'We moved the suite',
+      attached: false,
+      origin: 'model_check',
+      pending_anchor: { block_id: 'p-1', start: 0, end: 18, quote: 'We moved the suite' },
+    });
+    const backend = claimsBackend({ current: claimList([PASSED, RERANKER], { pending: [proposed] }) });
+    await openEditor();
+
+    await waitFor(() => expect(annotatedText(liveEditor()).join('')).toContain('We moved the suite{c-9}'));
+    expect(screen.getByRole('textbox', { name: 'Article' })).not.toHaveFocus();
+    await pause();
+
+    await waitFor(() => expect(saves(backend)).toHaveLength(1));
+    expect(JSON.stringify((saves(backend)[0]?.body as { document: unknown }).document)).toContain('c-9');
+  });
+
+  it('keeps typing and saving when the claims cannot be read', async () => {
+    const backend = claimsBackend({ current: claimList([]) }, undefined, { '/projects/p-1/claims': () => refusal(500, 'Broken.') });
+    await openEditor();
+
+    typeText('Notes. ');
+    await pause();
+
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
+    expect(saves(backend)).toHaveLength(1);
+  });
+
+  it('sends the newest text before it asks for a check', async () => {
+    const backend = claimsBackend({ current: claimList([PASSED, RERANKER]) }, undefined, {
+      '/projects/p-1/claims/check': () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 }),
+    });
+    await openEditor();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled());
+
+    typeText('Notes. ');
+    await userEvent.click(screen.getByRole('button', { name: 'Check now' }));
+
+    await waitFor(() => expect(backend.commands.map((command) => `${command.method} ${command.path}`)).toEqual([
+      'PUT /projects/p-1/document',
+      'POST /projects/p-1/claims/check',
+    ]));
   });
 });
