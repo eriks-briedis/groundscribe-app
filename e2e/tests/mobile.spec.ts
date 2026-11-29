@@ -118,6 +118,21 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
       await expect(more(page)).toBeFocused();
     });
 
+    await test.step('Read on the Sources page brings the text, which sits under the list, into view', async () => {
+      await choose(page, 'Sources');
+      const viewer = page.getByRole('complementary', { name: 'Text of the selected source' });
+      await expect(viewer).not.toBeInViewport();
+      await page.getByRole('button', { name: 'Read eval-run-notes.md' }).tap();
+      await expect(viewer).toBeInViewport();
+      await expect(viewer).toBeFocused();
+
+      await viewer.getByRole('button', { name: 'Back to the list' }).tap();
+      await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeInViewport();
+      await expectNoSidewaysScroll(page);
+      await choose(page, 'Editor');
+      await expect(article(page)).toBeVisible();
+    });
+
     await test.step('the article is written in the editor, under the toolbar that scrolls sideways', async () => {
       await expect(page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Undo' })).toBeVisible();
       await article(page).click();

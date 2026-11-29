@@ -158,6 +158,16 @@
   flex: 1 1 480px;
   min-width: 0;
   overflow: hidden;
+  scroll-margin-top: 12px;
+}
+
+.viewer:focus {
+  outline: none;
+}
+
+.viewer__back {
+  align-self: flex-start;
+  margin: -4px 0 4px -8px;
 }
 
 .viewer__head {

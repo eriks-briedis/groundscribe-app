@@ -23,12 +23,23 @@ import { useProjectSources } from './useProjectSources';
 import '../shared/screen.css';
 import './sources.css';
 
+/** Whether too little of an element is on screen to notice that it changed. */
+function isOutOfSight(element: HTMLElement): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  return bottom <= 0 || top >= window.innerHeight * 0.6;
+}
+
 /** The sources of a project that has been opened: add them, see how reading them went, and read what was read. */
 export function OpenedSources({ project }: { project: Project }) {
   const sources = useProjectSources(project.id);
   const draft = useArticleFromDraft(project.id);
   const [pasting, setPasting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewer = useRef<HTMLElement>(null);
+  // Counts the times a source was asked for by name, so asking for the one already shown brings it into view too.
+  const [asked, setAsked] = useState(0);
+  // True once the viewer was found under the list instead of beside it: then it offers the way back.
+  const [below, setBelow] = useState(false);
   // The list a source was removed from. The button that asked is gone with its row once the new list is drawn.
   const [removedFrom, setRemovedFrom] = useState<Source[] | null>(null);
   const { pathname, search } = useRoute();
@@ -54,7 +65,24 @@ export function OpenedSources({ project }: { project: Project }) {
   const { add } = sources;
   useEffect(() => add(take(project.id)), [project.id, add]);
 
-  const select = (source: Source) => navigate(`${pathname}${selectionSearch(source.id)}`, { replace: true });
+  const select = (source: Source) => {
+    navigate(`${pathname}${selectionSearch(source.id)}`, { replace: true });
+    setAsked((count) => count + 1);
+  };
+  // On a narrow window the viewer sits under the list, out of sight: the text asked for is brought to the reader.
+  useEffect(() => {
+    const element = viewer.current;
+    if (asked === 0 || element === null) return;
+    const hidden = isOutOfSight(element);
+    setBelow(hidden);
+    if (!hidden) return;
+    element.scrollIntoView({ block: 'start' });
+    element.focus({ preventScroll: true });
+  }, [asked]);
+  const backToList = () => {
+    heading.current?.scrollIntoView({ block: 'start' });
+    heading.current?.focus({ preventScroll: true });
+  };
   const selectRevision = (ordinal: number) => {
     if (selected) navigate(`${pathname}${selectionSearch(selected.id, ordinal)}`, { replace: true });
   };
@@ -110,6 +138,8 @@ export function OpenedSources({ project }: { project: Project }) {
         </div>
         {selected ? (
           <SourceViewer
+            ref={viewer}
+            onBack={below ? backToList : null}
             projectId={project.id}
             source={selected}
             revision={named ? selection.revision : null}

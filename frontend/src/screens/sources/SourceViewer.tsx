@@ -1,3 +1,5 @@
+import type { Ref } from 'react';
+
 import { getSource, listSourceChanges, type Source, type SourceRevision } from '@/api/sources';
 import { useResource } from '@/app/resource';
 import { Banner } from '@/ui/Banner';
@@ -16,6 +18,9 @@ interface SourceViewerProps {
   /** A passage to mark and scroll to. */
   at: number | null;
   onSelectRevision: (ordinal: number) => void;
+  /** Given when the viewer sits under the list: goes back up to it. */
+  onBack?: (() => void) | null;
+  ref?: Ref<HTMLElement>;
 }
 
 function replaced(times: number): string {
@@ -87,7 +92,7 @@ function Body({ projectId, source, revision, at }: { projectId: string; source: 
 }
 
 /** The text of the selected source, as it was read: every passage with where it came from. */
-export function SourceViewer({ projectId, source, revision, at, onSelectRevision }: SourceViewerProps) {
+export function SourceViewer({ projectId, source, revision, at, onSelectRevision, onBack = null, ref }: SourceViewerProps) {
   // The detail is fetched again when the file is replaced or its reading ends, so the list of revisions is never behind.
   const detail = useResource(
     () => getSource(projectId, source.id),
@@ -101,8 +106,13 @@ export function SourceViewer({ projectId, source, revision, at, onSelectRevision
   const shown = revisions.find((entry) => entry.ordinal === ordinal);
 
   return (
-    <aside className="viewer card" aria-label="Text of the selected source">
+    <aside ref={ref} tabIndex={-1} className="viewer card" aria-label="Text of the selected source">
       <div className="viewer__head">
+        {onBack ? (
+          <Button className="viewer__back" variant="quiet" size="sm" onClick={onBack}>
+            Back to the list
+          </Button>
+        ) : null}
         <span className="viewer__name">{source.name}</span>
         <span className="viewer__meta">
           Original text, revision {ordinal}.

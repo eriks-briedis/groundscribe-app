@@ -507,6 +507,37 @@ describe('what can be done with a source', () => {
     expect(address()).toBe('/projects/p-1/sources?source=s-2');
   });
 
+  it('brings the text to the reader, with a way back, when the viewer sits out of sight under the list', async () => {
+    sourcesBackend([NOTES, RESULTS]);
+    await openSources();
+    const viewer = await screen.findByRole('complementary', { name: 'Text of the selected source' });
+    vi.spyOn(viewer, 'getBoundingClientRect').mockReturnValue({ top: 2000, bottom: 2600 } as DOMRect);
+    const scrolled = vi.fn();
+    viewer.scrollIntoView = scrolled;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Read retrieval-results.csv' }));
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+    expect(viewer).toHaveFocus();
+    const heading = screen.getByRole('heading', { name: 'Sources' });
+    heading.scrollIntoView = vi.fn();
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    expect(heading).toHaveFocus();
+  });
+
+  it('leaves the page where it is when the viewer is beside the list', async () => {
+    sourcesBackend([NOTES, RESULTS]);
+    await openSources();
+    const read = await screen.findByRole('button', { name: 'Read retrieval-results.csv' });
+    const viewer = screen.getByRole('complementary', { name: 'Text of the selected source' });
+    vi.spyOn(viewer, 'getBoundingClientRect').mockReturnValue({ top: 120, bottom: 700 } as DOMRect);
+
+    await userEvent.click(read);
+
+    expect(read).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull();
+  });
+
   it('replaces a file from the menu through the same file picker', async () => {
     const backend = sourcesBackend([NOTES], {
       '/projects/p-1/sources/s-1/revisions': () => created({ ...NOTES, revision: sourceRevision({ ordinal: 2, status: 'processing', job_id: 'job-9', extracted_at: null }) }),
