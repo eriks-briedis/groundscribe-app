@@ -206,7 +206,7 @@ describe('evidence annotations', () => {
   });
 
   it('disables footnotes while the claims load, and offers them once they have', async () => {
-    let answer: (list: ReturnType<typeof claimList>) => void = () => undefined;
+    let answer: ((list: ReturnType<typeof claimList>) => void) | null = null;
     await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => new Promise((resolve) => (answer = resolve)) });
 
     const footnotes = screen.getByRole('radio', { name: 'Add as footnotes' });
@@ -215,7 +215,9 @@ describe('evidence annotations', () => {
     expect(screen.getByRole('button', { name: 'Download .md' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Copy Markdown' })).toBeEnabled();
 
-    await act(async () => answer(claimList([LINKED])));
+    // The claims may be asked for a moment after the screen is drawn: answering before that would answer nothing.
+    await waitFor(() => expect(answer).not.toBeNull());
+    await act(async () => answer?.(claimList([LINKED])));
 
     await waitFor(() => expect(footnotes).toBeEnabled());
     expect(footnotes).toHaveAccessibleDescription('Each linked claim gets a footnote with the source file and location.');
