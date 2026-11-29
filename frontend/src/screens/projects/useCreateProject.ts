@@ -4,9 +4,15 @@ import { ApiError } from '@/api/client';
 import { createProject } from '@/api/projects';
 import { buildPath, navigate } from '@/app/router';
 
+import { stash } from '../sources/pendingUploads';
+
+import { titleFromFile } from './titleFromFile';
+
 export interface ProjectCreation {
   /** Starts an empty project and opens it. A second call while one is running does nothing. */
   create: () => Promise<void>;
+  /** Starts a project named after the first file, and opens its Sources screen, which sends the files. */
+  createFromFiles: (files: readonly File[]) => Promise<void>;
   busy: boolean;
   /** Why no project was made, until the next attempt. */
   problem: string | null;
@@ -19,14 +25,21 @@ export function useCreateProject(): ProjectCreation {
   // State lags a render behind a click; the ref is what stops a double click.
   const running = useRef(false);
 
-  const create = async () => {
+  const begin = async (files: readonly File[]) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setProblem(null);
     try {
-      const created = await createProject({});
-      navigate(buildPath('/projects/:projectId/editor', { projectId: created.id }));
+      const title = titleFromFile(files[0]?.name ?? '');
+      const created = await createProject(title ? { title } : {});
+      if (files.length === 0) {
+        navigate(buildPath('/projects/:projectId/editor', { projectId: created.id }));
+      } else {
+        // The files cannot travel in the address; the screen that opens takes them from here.
+        stash(created.id, files);
+        navigate(buildPath('/projects/:projectId/sources', { projectId: created.id }));
+      }
     } catch (failure) {
       setProblem(failure instanceof ApiError ? failure.detail : String(failure));
       running.current = false;
@@ -34,5 +47,10 @@ export function useCreateProject(): ProjectCreation {
     }
   };
 
-  return { create, busy, problem };
+  return {
+    create: () => begin([]),
+    createFromFiles: (files) => (files.length > 0 ? begin(files) : Promise.resolve()),
+    busy,
+    problem,
+  };
 }

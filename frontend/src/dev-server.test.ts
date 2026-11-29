@@ -40,4 +40,13 @@ describe('the dev server', () => {
     const config = loaded.default as { server?: { allowedHosts?: unknown } };
     expect(config.server?.allowedHosts).toBeUndefined();
   });
+
+  it('accepts the host names listed in ALLOWED_HOSTS', async () => {
+    vi.stubEnv('ALLOWED_HOSTS', 'desk.local, desk.example.ts.net');
+    vi.resetModules();
+    const loaded = await import('../vite.config');
+    const config = loaded.default as { server?: { allowedHosts?: unknown } };
+    expect(config.server?.allowedHosts).toEqual(['desk.local', 'desk.example.ts.net']);
+    vi.unstubAllEnvs();
+  });
 });

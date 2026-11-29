@@ -52,6 +52,65 @@
   padding: 0 8px;
 }
 
+.sources-rail__list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.sources-rail__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.sources-rail__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.sources-rail__name:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.sources-rail__failure {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 6px;
+  font-family: var(--font-ui);
+}
+
+.sources-rail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sources-rail__report {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Narrow window: the rail is gone, so the header carries the way to add sources. */
+.button.editor-actions__add-sources {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .button.editor-actions__add-sources {
+    display: inline-flex;
+  }
+}
+
 .save-problem {
   margin: 12px 20px;
 }

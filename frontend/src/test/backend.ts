@@ -5,6 +5,8 @@
  * the URL is built, the body serialised, the response parsed. Every request is
  * recorded, because much of what a test asserts is what the app asked for.
  */
+import { File as PlatformFile } from 'node:buffer';
+
 import { vi } from 'vitest';
 
 export interface RecordedRequest {
@@ -20,6 +22,52 @@ export interface FakeBackend {
   commands: RecordedRequest[];
 }
 
+/** A file in a multipart body, as far as a test needs to tell which one was sent. */
+export interface SentFile {
+  name: string;
+  type: string;
+}
+
+/** The platform's own class: the global one is jsdom's, which `Request` does not know how to encode. */
+const PlatformFormData = (
+  await new Response('', { headers: { 'content-type': 'application/x-www-form-urlencoded' } }).formData()
+).constructor as typeof FormData;
+
+/**
+ * A `FormData` that `Request` can encode. Files are kept by name and type, not
+ * by content: jsdom's `File` is not one the platform reads either.
+ */
+class EncodableFormData extends PlatformFormData {
+  override append(name: string, value: string | Blob, fileName?: string): void {
+    if (typeof value === 'string') {
+      super.append(name, value);
+      return;
+    }
+    const named = fileName ?? (value instanceof File ? value.name : 'blob');
+    super.append(name, new PlatformFile([named], named, { type: value.type }) as unknown as Blob);
+  }
+}
+
+/** The JSON a request carried, or for a multipart one its fields, with each file as a {@link SentFile}. */
+async function bodyOf(sent: Request | null, init?: RequestInit): Promise<unknown> {
+  if (sent?.headers.get('content-type')?.startsWith('multipart/form-data')) {
+    const fields: Record<string, string | SentFile> = {};
+    // The platform's parser checks for the platform's `File`, not the one jsdom put in its place.
+    const jsdomFile = globalThis.File;
+    globalThis.File = PlatformFile as unknown as typeof File;
+    const parsed = await sent.clone().formData().finally(() => {
+      globalThis.File = jsdomFile;
+    });
+    for (const [name, value] of parsed) {
+      fields[name] = typeof value === 'string' ? value : { name: value.name, type: value.type };
+    }
+    return fields;
+  }
+  const text = sent ? await sent.clone().text() : undefined;
+  const raw = text || (init?.body ? String(init.body) : '');
+  return raw ? JSON.parse(raw) : undefined;
+}
+
 type Route = unknown | ((request: RecordedRequest) => unknown);
 
 /**
@@ -29,6 +77,7 @@ type Route = unknown | ((request: RecordedRequest) => unknown);
 export function fakeBackend(routes: Record<string, Route>): FakeBackend {
   const backend: FakeBackend = { requests: [], commands: [] };
 
+  vi.stubGlobal('FormData', EncodableFormData);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -37,13 +86,11 @@ export function fakeBackend(routes: Record<string, Route>): FakeBackend {
       const url = new URL(sent ? sent.url : String(input), 'http://localhost');
       const path = url.pathname.replace(/^\/api/, '');
       const method = (sent?.method ?? init?.method ?? 'GET').toUpperCase();
-      const sentBody = sent ? await sent.clone().text() : undefined;
-      const rawBody = sentBody || (init?.body ? String(init.body) : '');
       const request: RecordedRequest = {
         method,
         path,
         query: url.searchParams,
-        body: rawBody ? JSON.parse(rawBody) : undefined,
+        body: await bodyOf(sent, init),
       };
       backend.requests.push(request);
       if (method !== 'GET') backend.commands.push(request);

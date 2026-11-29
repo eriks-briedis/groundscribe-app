@@ -11,6 +11,10 @@ scripts/dev.sh                # migrate, then run API, worker and web app
 `scripts/dev.sh` stops everything on Ctrl-C. `API_PORT`, `WEB_PORT` and `HOST`
 change where it listens.
 
+To open the development server from another device, listen on every interface
+with `HOST=0.0.0.0`. The dev server answers to IP addresses as it is; to open it
+by a host name as well, list the names: `ALLOWED_HOSTS=desk.local scripts/dev.sh`.
+
 To run the parts separately:
 
 ```sh

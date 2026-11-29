@@ -1,0 +1,262 @@
+/* The Sources screen: the list beside the text of the selected source. */
+.sources-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+.sources-main {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sources-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding-top: 4px;
+}
+
+.sources-next > span {
+  flex: 1 1 260px;
+}
+
+/* The list -------------------------------------------------------------- */
+
+.source-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.source-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.source-row:first-child {
+  border-top: 0;
+}
+
+.source-row--selected {
+  background: var(--bg);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.source-row__about {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.source-row__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The name is the control; its click area stretches over the whole row. */
+.source-row__select {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.source-row__select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.source-row__role {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.source-row__actions {
+  position: relative;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.source-row__about .inline-rename {
+  position: relative;
+}
+
+.source-row__note,
+.source-row__problem {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.source-row__problem {
+  color: var(--danger);
+}
+
+.source-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 320px;
+}
+
+.source-status__line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.source-status__line--strong {
+  font-weight: 600;
+}
+
+.source-status__detail {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* The text beside it ----------------------------------------------------- */
+
+.viewer {
+  flex: 1 1 480px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.viewer__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.viewer__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.viewer__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.viewer__revision {
+  min-width: 170px;
+}
+
+.viewer__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.viewer__body > :not(.passages) {
+  margin: 0 20px;
+}
+
+.viewer__note {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.viewer__more {
+  display: flex;
+}
+
+.viewer__foot {
+  margin: 0;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.passages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.passage {
+  display: flex;
+  gap: 16px;
+  padding: 2px 20px;
+}
+
+.passage__where {
+  flex: 0 0 56px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.9;
+  color: var(--text-muted);
+}
+
+.passage__text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-prose);
+  line-height: var(--leading-prose);
+}
+
+.passage__text--fixed {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.9;
+}
+
+.passage__text--heading {
+  font-weight: 600;
+}
+
+/* New or changed since the revision before: the version diff's own marking. */
+.passage--changed {
+  background: var(--insert-bg);
+  box-shadow: inset 3px 0 0 var(--insert-line);
+}
+
+.passage--current {
+  background: var(--selection);
+}
+
+@media (max-width: 640px) {
+  .sources-page {
+    gap: 20px;
+  }
+}

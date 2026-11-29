@@ -53,7 +53,7 @@ describe('opening an article', () => {
 
     const rail = screen.getByRole('complementary');
     expect(within(rail).getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
-    expect(rail).toHaveTextContent('No sources yet.');
+    expect(await within(rail).findByText('No sources yet. Drop files anywhere on this page.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Check now' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByText(/Contradicted|Evidence-linked/)).not.toBeInTheDocument();

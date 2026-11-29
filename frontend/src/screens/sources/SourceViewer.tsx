@@ -1,0 +1,130 @@
+import { getSource, listSourceChanges, type Source, type SourceRevision } from '@/api/sources';
+import { useResource } from '@/app/resource';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Select } from '@/ui/Select';
+import { Spinner } from '@/ui/Spinner';
+
+import { PassageList } from './PassageList';
+import { usePassages } from './usePassages';
+
+interface SourceViewerProps {
+  projectId: string;
+  source: Source;
+  /** The revision to show; the current one when not given. */
+  revision: number | null;
+  /** A passage to mark and scroll to. */
+  at: number | null;
+  onSelectRevision: (ordinal: number) => void;
+}
+
+function replaced(times: number): string {
+  return `Replaced ${times === 1 ? 'once' : `${times} times`} since upload; earlier revisions are kept.`;
+}
+
+function ChangeNote({ count }: { count: number }) {
+  if (count === 0) return null;
+  return <p className="viewer__note">{count === 1 ? '1 passage changed in this revision.' : `${count} passages changed in this revision.`}</p>;
+}
+
+/** The text of a ready revision, with the passages that changed since the revision before it marked. */
+function ReadText({ projectId, source, revision, at }: { projectId: string; source: Source; revision: number; at: number | null }) {
+  const passages = usePassages(projectId, source.id, revision, at);
+  // A revision with nothing before it, or a comparison the server cannot make, simply has nothing to mark.
+  const changes = useResource(
+    () => (revision > 1 ? listSourceChanges(projectId, source.id, revision) : Promise.resolve(null)),
+    [projectId, source.id, revision],
+  );
+  const added = changes.data?.added ?? [];
+
+  return (
+    <>
+      <ChangeNote count={added.length} />
+      {passages.error !== null ? (
+        <Banner
+          tone="error"
+          title="The text could not be loaded."
+          actions={
+            <Button variant="secondary" onClick={passages.reload}>
+              Try again
+            </Button>
+          }
+        >
+          {passages.error}
+        </Banner>
+      ) : null}
+      <PassageList segments={passages.segments} changed={new Set(added)} current={at} />
+      {passages.loading ? <Spinner label="Loading the text" showLabel /> : null}
+      {passages.more ? (
+        <div className="viewer__more">
+          <Button variant="secondary" onClick={passages.more}>
+            Show more
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Body({ projectId, source, revision, at }: { projectId: string; source: Source; revision: SourceRevision; at: number | null }) {
+  if (revision.status === 'processing') return <Spinner label="Reading this file…" showLabel />;
+  if (revision.status !== 'ready') {
+    return (
+      <div className="viewer__note">
+        {revision.status_detail ? <p>{revision.status_detail}</p> : null}
+        <p>The original is kept. You can download it.</p>
+      </div>
+    );
+  }
+  return <ReadText projectId={projectId} source={source} revision={revision.ordinal} at={at} />;
+}
+
+/** The text of the selected source, as it was read: every passage with where it came from. */
+export function SourceViewer({ projectId, source, revision, at, onSelectRevision }: SourceViewerProps) {
+  // The detail is fetched again when the file is replaced or its reading ends, so the list of revisions is never behind.
+  const detail = useResource(
+    () => getSource(projectId, source.id),
+    [projectId, source.id, source.revision.ordinal, source.revision.status],
+  );
+  // The list's own copy of the current revision is newer than a detail that is still being fetched again.
+  const revisions = (detail.data?.revisions ?? [source.revision]).map((entry) =>
+    entry.ordinal === source.revision.ordinal ? source.revision : entry,
+  );
+  const ordinal = revision ?? source.revision.ordinal;
+  const shown = revisions.find((entry) => entry.ordinal === ordinal);
+
+  return (
+    <aside className="viewer card" aria-label="Text of the selected source">
+      <div className="viewer__head">
+        <span className="viewer__name">{source.name}</span>
+        <span className="viewer__meta">
+          Original text, revision {ordinal}.
+          {revisions.length > 1 ? (
+            <Select
+              className="viewer__revision"
+              size="md"
+              label={<span className="visually-hidden">Revision</span>}
+              value={String(ordinal)}
+              onChange={(event) => onSelectRevision(Number(event.target.value))}
+              options={revisions.map((entry) => ({
+                value: String(entry.ordinal),
+                label: `Revision ${entry.ordinal}${entry.ordinal === source.revision.ordinal ? ' (current)' : ''}`,
+              }))}
+            />
+          ) : null}
+        </span>
+        {revisions.length > 1 ? <span className="viewer__meta">{replaced(revisions.length - 1)}</span> : null}
+      </div>
+      <div className="viewer__body">
+        {shown ? (
+          <Body key={`${source.id}-${ordinal}`} projectId={projectId} source={source} revision={shown} at={at} />
+        ) : detail.loading ? (
+          <Spinner label="Loading the revision" showLabel />
+        ) : (
+          <p className="viewer__note">This revision could not be found.</p>
+        )}
+      </div>
+      <p className="viewer__foot">Every passage keeps its location: file, revision, and line, page or cell.</p>
+    </aside>
+  );
+}

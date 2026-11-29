@@ -1,0 +1,65 @@
+/* The large target on the Sources screen. */
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+  padding: 26px 24px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.drop-zone--over {
+  border-color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.drop-zone__text {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drop-zone__text strong {
+  font-size: var(--text-md);
+}
+
+.drop-zone__actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* Over the whole window while files are dragged; the pointer passes through to what is underneath. */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(560px, 100%);
+  padding: 56px 32px;
+  border: 2px dashed var(--primary);
+  border-radius: var(--radius-lg);
+  background: var(--primary-tint);
+  color: var(--primary);
+  font-size: var(--text-lg);
+}
+
+.paste-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

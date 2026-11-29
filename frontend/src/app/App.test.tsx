@@ -92,15 +92,11 @@ describe('signed in', () => {
     expect(address()).toBe('/projects');
   });
 
-  it.each([
-    ['/projects/p1/sources', 'Sources'],
-    ['/projects/p1/brief', 'Draft brief'],
-    ['/settings/model', 'Model connection'],
-  ])('keeps %s as the %s placeholder', async (path, name) => {
+  it('keeps /projects/p1/brief as the Draft brief placeholder', async () => {
     backendFor(WRITER);
-    openApp(path);
+    openApp('/projects/p1/brief');
 
-    expect(await heading(name)).toBeInTheDocument();
+    expect(await heading('Draft brief')).toBeInTheDocument();
     expect(screen.getByText('This screen is not built yet.')).toBeInTheDocument();
   });
 
@@ -150,10 +146,10 @@ describe('signed in', () => {
 
   it('shows the project navigation inside a project', async () => {
     backendFor(WRITER);
-    openApp('/projects/p1/sources');
+    openApp('/projects/p1/brief');
 
     expect(await screen.findByRole('navigation', { name: 'Project' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p1/sources');
   });
 });
 
@@ -290,8 +286,7 @@ describe('moving between screens', () => {
     expect(document.body).toHaveFocus();
 
     await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
-    expect(await heading('Model connection')).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveFocus();
+    expect(await heading('Model connection')).toHaveFocus();
 
     await userEvent.click(screen.getByRole('link', { name: 'Active sessions' }));
     expect(await heading('Active sessions')).toHaveFocus();

@@ -49,6 +49,7 @@ export function articleBackend(
 ) {
   return backendFor(user, {
     '/projects/p-1/document': (request: RecordedRequest) => (request.method === 'GET' ? served : save(request)),
+    '/projects/p-1/sources': [],
     ...extra,
   });
 }

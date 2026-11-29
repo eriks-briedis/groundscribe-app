@@ -34,6 +34,10 @@ uv run groundscribe db upgrade
 uv run uvicorn groundscribe.api.asgi:served_app --factory --host "$HOST" --port "$API_PORT" &
 pids+=($!)
 
+# Background jobs, such as reading an uploaded source, need the worker.
+uv run groundscribe worker run &
+pids+=($!)
+
 # Vite itself rather than `npm run dev`: stopping npm would leave Vite running.
 (cd frontend && exec node node_modules/vite/bin/vite.js) &
 pids+=($!)

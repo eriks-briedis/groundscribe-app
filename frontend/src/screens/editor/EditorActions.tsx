@@ -1,4 +1,5 @@
 import { buildPath } from '@/app/router';
+import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 
 import { LeavingLink } from './LeavingLink';
@@ -21,6 +22,10 @@ export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onR
       <SaveStatus saving={saving} />
       <IconButton icon="undo" label="Undo" disabled={!canUndo} onClick={onUndo} />
       <IconButton icon="redo" label="Redo" disabled={!canRedo} onClick={onRedo} />
+      {/* The rail that holds this is hidden in a narrow window; this is how sources are added there. */}
+      <Button href={buildPath('/projects/:projectId/sources', { projectId })} variant="quiet" className="editor-actions__add-sources">
+        Add sources
+      </Button>
       <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
         Versions
       </LeavingLink>

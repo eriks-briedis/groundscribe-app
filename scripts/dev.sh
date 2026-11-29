@@ -4,7 +4,8 @@
 #
 #   scripts/dev.sh            API on 127.0.0.1:8000, web on 127.0.0.1:5173
 #   API_PORT=8010 WEB_PORT=5183 scripts/dev.sh
-#   HOST=0.0.0.0 scripts/dev.sh   reachable from other machines
+#   HOST=0.0.0.0 scripts/dev.sh   reachable from other machines by IP address
+#   HOST=0.0.0.0 ALLOWED_HOSTS=desk.local scripts/dev.sh   and by that name
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

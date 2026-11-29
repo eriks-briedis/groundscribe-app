@@ -16,14 +16,16 @@ import { EditorScreen } from '@/screens/editor/EditorScreen';
 import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
+import { ModelConnectionScreen } from '@/screens/settings/model/ModelConnectionScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
+import { SourcesScreen } from '@/screens/sources/SourcesScreen';
 import { VersionsScreen } from '@/screens/versions/VersionsScreen';
 import { EmptyState } from '@/ui/EmptyState';
 import { Spinner } from '@/ui/Spinner';
 
 import { Guard, type Audience } from './guards';
-import { PageLayout, SettingsLayout } from './layouts';
+import { PageLayout } from './layouts';
 import { NotFoundScreen } from './NotFound';
 import { PageTitle, type Route, type RouteParams } from './router';
 
@@ -34,15 +36,6 @@ function guarded(audience: Audience, screen: ReactNode): ReactNode {
 
 function Placeholder({ screen }: { screen: string }) {
   return <EmptyState title={screen} description="This screen is not built yet." />;
-}
-
-function settingsScreen(screen: string) {
-  return guarded(
-    'user',
-    <SettingsLayout>
-      <Placeholder screen={screen} />
-    </SettingsLayout>,
-  );
 }
 
 function projectScreen(screen: string) {
@@ -100,7 +93,12 @@ export const routes: readonly Route[] = [
   { path: '/sign-in', name: 'sign-in', title: 'Sign in', render: () => guarded('guest', <SignInScreen />) },
 
   { path: '/projects', name: 'projects', title: 'Projects', render: () => guarded('user', <ProjectsScreen />) },
-  { path: '/projects/:projectId/sources', name: 'sources', title: 'Sources', render: projectScreen('Sources') },
+  {
+    path: '/projects/:projectId/sources',
+    name: 'sources',
+    title: 'Sources',
+    render: ({ projectId }) => guarded('user', <SourcesScreen key={projectId} projectId={projectId ?? ''} />),
+  },
   { path: '/projects/:projectId/brief', name: 'brief', title: 'Draft brief', render: projectScreen('Draft brief') },
   {
     path: '/projects/:projectId/editor',
@@ -121,7 +119,7 @@ export const routes: readonly Route[] = [
     render: ({ projectId }) => guarded('user', <ExportScreen key={projectId} projectId={projectId ?? ''} />),
   },
 
-  { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => settingsScreen('Model connection') },
+  { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => guarded('user', <ModelConnectionScreen />) },
   { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },
   { path: '/settings/sessions', name: 'sessions', title: 'Active sessions', render: () => guarded('user', <SessionsScreen />) },
 

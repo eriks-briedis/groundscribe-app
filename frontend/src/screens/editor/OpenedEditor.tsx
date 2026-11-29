@@ -5,6 +5,9 @@ import { WorkspaceLayout } from '@/app/layouts';
 import { usePageTitle } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
 
+import { SourceDropZone } from '../sources/SourceDropZone';
+import { useProjectSources } from '../sources/useProjectSources';
+
 import { savedCopyOf } from './documentSaver';
 import { EditorActions } from './EditorActions';
 import { rememberProject } from './lastProject';
@@ -57,6 +60,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
 
   // The server decides the title, and says it with every answer.
   usePageTitle(saving.title);
+  const sources = useProjectSources(project.id);
 
   useEffect(() => rememberProject(project.id), [project.id]);
   useSaveShortcut(saving.saveNow);
@@ -72,37 +76,39 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   };
 
   return (
-    <WorkspaceLayout
-      project={{ id: project.id, title: <ProjectTitle title={saving.title} onRename={rename} /> }}
-      actions={
-        <EditorActions
-          projectId={project.id}
-          saving={saving}
-          canUndo={history.canUndo}
-          canRedo={history.canRedo}
-          onUndo={() => editor.current?.undo()}
-          onRedo={() => editor.current?.redo()}
+    <SourceDropZone variant="page" overlayText="Drop to add as sources" onFiles={sources.add}>
+      <WorkspaceLayout
+        project={{ id: project.id, title: <ProjectTitle title={saving.title} onRename={rename} /> }}
+        actions={
+          <EditorActions
+            projectId={project.id}
+            saving={saving}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            onUndo={() => editor.current?.undo()}
+            onRedo={() => editor.current?.redo()}
+          />
+        }
+        rail={<SourcesRail projectId={project.id} sources={sources} />}
+      >
+        <RecoveredChanges
+          candidate={recovery.candidate}
+          older={recovery.older}
+          onOpen={openCopy}
+          onDiscard={discard}
+          onDeleteCopy={deleteCopy}
         />
-      }
-      rail={<SourcesRail />}
-    >
-      <RecoveredChanges
-        candidate={recovery.candidate}
-        older={recovery.older}
-        onOpen={openCopy}
-        onDiscard={discard}
-        onDeleteCopy={deleteCopy}
-      />
-      <SaveProblems saving={saving} onLoadNewer={loadNewer} />
-      <EditorErrorBoundary document={asDocument(shown)}>
-        <Editor
-          ref={editor}
-          ariaLabel="Article"
-          initialDocument={asDocument(shown)}
-          onChange={(document) => saving.change(asStored(document))}
-          onHistoryChange={setHistory}
-        />
-      </EditorErrorBoundary>
-    </WorkspaceLayout>
+        <SaveProblems saving={saving} onLoadNewer={loadNewer} />
+        <EditorErrorBoundary document={asDocument(shown)}>
+          <Editor
+            ref={editor}
+            ariaLabel="Article"
+            initialDocument={asDocument(shown)}
+            onChange={(document) => saving.change(asStored(document))}
+            onHistoryChange={setHistory}
+          />
+        </EditorErrorBoundary>
+      </WorkspaceLayout>
+    </SourceDropZone>
   );
 }

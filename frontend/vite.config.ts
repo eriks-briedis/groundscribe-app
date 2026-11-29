@@ -14,6 +14,13 @@ const host = process.env.HOST || '127.0.0.1';
 // The port the API was started on; the two must be moved together.
 const apiPort = process.env.API_PORT || '8000';
 const webPort = Number(process.env.WEB_PORT || 5173);
+// Vite answers only to IP addresses and localhost unless told which host
+// names to accept: a comma-separated list, for opening the dev server by name
+// from another device.
+const allowedHosts = (process.env.ALLOWED_HOSTS || '')
+  .split(',')
+  .map((name) => name.trim())
+  .filter(Boolean);
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -26,6 +33,7 @@ export default defineConfig({
     host,
     port: webPort,
     strictPort: true,
+    ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,

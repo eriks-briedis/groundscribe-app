@@ -8,6 +8,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { SourceDropZone } from '../sources/SourceDropZone';
 
 import { ProjectRow } from './ProjectRow';
 import { useCreateProject, type ProjectCreation } from './useCreateProject';
@@ -50,49 +51,51 @@ export function ProjectsScreen() {
   };
 
   return (
-    <PageLayout>
-      <div className="projects-head">
-        <header className="screen-head">
-          <h1 ref={heading} tabIndex={-1} className="page-title">
-            Projects
-          </h1>
-          <p className="screen-lead">
-            One article per project, with its sources, versions and findings. Private to your account.
-          </p>
-        </header>
-        <NewProjectButton creation={creation} />
-      </div>
-      {creation.problem ? <Banner tone="error">{creation.problem}</Banner> : null}
-      <Loaded resource={projects}>
-        {(list) =>
-          list.length === 0 ? (
-            <EmptyState
-              title="No projects yet"
-              description="Start with an empty page. You can bring sources and a draft later."
-              action={<NewProjectButton creation={creation} />}
-            />
-          ) : (
-            <ul className="project-list" aria-label="Projects">
-              {list.map((project) => (
-                <ProjectRow key={project.id} project={project} onRename={rename} onDelete={setPending} />
-              ))}
-            </ul>
-          )
-        }
-      </Loaded>
-      <p className="muted">
-        Starting a project needs no model. Bring sources, paste a draft, or begin with an empty page.
-      </p>
-      {pending ? (
-        <ConfirmDialog
-          title="Delete this project?"
-          consequence="The article and all of its versions are deleted. This cannot be undone."
-          confirmLabel="Delete project"
-          danger
-          onConfirm={() => remove(pending)}
-          onClose={() => setPending(null)}
-        />
-      ) : null}
-    </PageLayout>
+    <SourceDropZone variant="page" overlayText="Drop to start a project with these files" onFiles={creation.createFromFiles}>
+      <PageLayout>
+        <div className="projects-head">
+          <header className="screen-head">
+            <h1 ref={heading} tabIndex={-1} className="page-title">
+              Projects
+            </h1>
+            <p className="screen-lead">
+              One article per project, with its sources, versions and findings. Private to your account.
+            </p>
+          </header>
+          <NewProjectButton creation={creation} />
+        </div>
+        {creation.problem ? <Banner tone="error">{creation.problem}</Banner> : null}
+        <Loaded resource={projects}>
+          {(list) =>
+            list.length === 0 ? (
+              <EmptyState
+                title="No projects yet"
+                description="Start with an empty page. You can bring sources and a draft later."
+                action={<NewProjectButton creation={creation} />}
+              />
+            ) : (
+              <ul className="project-list" aria-label="Projects">
+                {list.map((project) => (
+                  <ProjectRow key={project.id} project={project} onRename={rename} onDelete={setPending} />
+                ))}
+              </ul>
+            )
+          }
+        </Loaded>
+        <p className="muted">
+          Starting a project needs no model. Bring sources, paste a draft, or begin with an empty page.
+        </p>
+        {pending ? (
+          <ConfirmDialog
+            title="Delete this project?"
+            consequence="The article and all of its versions are deleted. This cannot be undone."
+            confirmLabel="Delete project"
+            danger
+            onConfirm={() => remove(pending)}
+            onClose={() => setPending(null)}
+          />
+        ) : null}
+      </PageLayout>
+    </SourceDropZone>
   );
 }
