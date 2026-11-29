@@ -7,11 +7,11 @@ services:
     image: groundscribe
     restart: unless-stopped
     ports:
-      # Reachable from this machine only. To expose it to other machines, drop
-      # the address ("8000:8000"), ideally behind a reverse proxy that adds
-      # HTTPS: see "Behind HTTPS" in docs/installation.md first.
+      # Reachable from this machine only by default. GROUNDSCRIBE_BIND=0.0.0.0
+      # opens it to other devices on your network or tailnet: read "From
+      # other devices" in docs/installation.md first.
       # GROUNDSCRIBE_PORT picks another port on the host if 8000 is taken.
-      - "127.0.0.1:${GROUNDSCRIBE_PORT:-8000}:8000"
+      - "${GROUNDSCRIBE_BIND:-127.0.0.1}:${GROUNDSCRIBE_PORT:-8000}:8000"
     volumes:
       # The database, stored content and encryption keys. Back up all of it.
       - groundscribe-data:/data

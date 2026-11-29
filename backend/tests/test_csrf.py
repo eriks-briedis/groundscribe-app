@@ -112,6 +112,27 @@ def test_a_write_from_the_applications_own_origin_is_accepted(admin: Browser) ->
     assert admin.post("/auth/sign-out", headers={"Origin": "http://TestServer"}).status_code == 204
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "192.168.1.20:8000",
+        "writer-desk.local:8000",
+        "100.64.0.7:8000",
+        "writer-desk.example-tailnet.ts.net:8000",
+        "[fd7a:115c:a1e0::7]:8000",
+    ],
+)
+def test_a_write_is_accepted_under_whatever_address_the_browser_used(
+    admin: Browser, address: str
+) -> None:
+    """A local-network or tailnet address needs no configuration to work."""
+    response = admin.post(
+        "/auth/sign-out", headers={"Host": address, "Origin": f"http://{address}"}
+    )
+
+    assert response.status_code == 204
+
+
 def test_a_forwarded_host_is_the_origin_only_behind_a_trusted_proxy(
     admin: Browser, runtime: Runtime
 ) -> None:

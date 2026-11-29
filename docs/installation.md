@@ -36,7 +36,7 @@ another port, set `GROUNDSCRIBE_PORT`:
 GROUNDSCRIBE_PORT=8080 docker compose up -d
 ```
 
-To reach it from other machines, read [section 5](#5-behind-https) first.
+To reach it from other devices, read [section 5](#5-from-other-devices-local-network-and-tailscale).
 
 ## 2. Without Docker
 
@@ -57,7 +57,7 @@ Open <http://127.0.0.1:8000> and create the administrator account.
 | `--host` | `127.0.0.1` | Address to listen on. `0.0.0.0` listens on every interface. |
 | `--port` | `8000` | Port to listen on. |
 | `--data-dir` | `var/` in the checkout | Where everything is stored. Installed as a package rather than run from a checkout, the default is `~/.local/share/groundscribe`. |
-| `--no-worker` | off | Run no background jobs in this process (see [section 7](#7-separate-api-and-worker-processes)). |
+| `--no-worker` | off | Run no background jobs in this process (see [section 8](#8-separate-api-and-worker-processes)). |
 
 If the web app has not been built, `serve` says so and serves the API only.
 
@@ -167,7 +167,53 @@ uv run groundscribe serve
 There is no automatic downgrade. To go back to an older version, restore the
 backup taken before the upgrade.
 
-## 5. Behind HTTPS
+## 5. From other devices: local network and Tailscale
+
+By default GroundScribe listens only on the machine it runs on. To open it from
+a phone, a tablet or another computer, make it listen on every interface:
+
+```sh
+# Docker Compose
+GROUNDSCRIBE_BIND=0.0.0.0 docker compose up -d
+
+# Without Docker
+uv run groundscribe serve --host 0.0.0.0
+```
+
+Then open it by the server's address and port 8000:
+
+| Network | Address to open |
+|---|---|
+| Local network | `http://<the server's IP address>:8000`, or `http://<hostname>.local:8000` where the network resolves such names |
+| Tailscale | `http://<tailscale IP>:8000`, or `http://<machine>.<tailnet>.ts.net:8000` with MagicDNS |
+
+Nothing else needs to be configured: sign-in and saving work under any of these
+addresses, and each browser keeps its own session.
+
+Things to know before you do this:
+
+- **This is plain HTTP.** On a local network, anyone on that network who can
+  watch traffic can read passwords and articles. Tailscale encrypts traffic
+  between devices, so the same address over a tailnet is not exposed that way.
+  For a network you do not fully trust, put GroundScribe behind HTTPS (next
+  section). With Tailscale, `tailscale serve` can do that for you: it gives the
+  machine an `https://<machine>.<tailnet>.ts.net` address and forwards to port
+  8000; set `GROUNDSCRIBE_TRUST_PROXY=1` and `GROUNDSCRIBE_SECURE_COOKIES=1`
+  when you use it.
+- **Every device that can reach the port can reach the sign-in page.** Accounts
+  are the protection: use long passwords, and create the administrator account
+  before opening the port.
+- **Copy buttons need HTTPS.** Browsers allow programmatic copying only on
+  `https://` or `localhost`. Over plain HTTP the app selects the text and asks
+  you to press the copy shortcut.
+- **Firewalls.** The server's firewall must allow the port. To allow it only
+  over Tailscale, listen on the Tailscale address instead of every interface:
+  `--host <tailscale IP>` or `GROUNDSCRIBE_BIND=<tailscale IP>`.
+- **Sign-in throttling by address** is coarse in Docker without a reverse
+  proxy: every visitor appears to come from the same address. See
+  [accounts](accounts.md).
+
+## 6. Behind HTTPS
 
 Use HTTPS for anything but local use. Put a reverse proxy in front that
 terminates HTTPS and forwards to GroundScribe, and tell GroundScribe about it
@@ -286,7 +332,7 @@ in front for anything reachable from an untrusted network, and rate-limit
 [accounts.md](accounts.md#running-behind-a-reverse-proxy) explains what the two
 settings change.
 
-## 6. PostgreSQL
+## 7. PostgreSQL
 
 SQLite is the default and suits a single machine. To use PostgreSQL, point
 `GROUNDSCRIBE_DATABASE_URL` at it. The schema is created and migrated on start.
@@ -322,7 +368,7 @@ the URL means something else.
 
 Data is not moved from SQLite to PostgreSQL; choose before you start writing.
 
-## 7. Separate API and worker processes
+## 8. Separate API and worker processes
 
 One process is enough for most installations. To run background jobs in their
 own processes, start the server without a worker and start workers separately,
@@ -383,7 +429,7 @@ start it after the database:
 Any other setting you gave the application (`GROUNDSCRIBE_ENCRYPT_BLOBS`, keys
 supplied through the environment) belongs on the worker as well.
 
-## 8. Settings
+## 9. Settings
 
 All optional. In a checkout they can also go in a `.env` file at its root (see
 [`.env.example`](../.env.example)); a real environment variable wins over the
@@ -393,13 +439,13 @@ file.
 |---|---|---|
 | `GROUNDSCRIBE_DATA_DIR` | `var/` in a checkout, `/data` in the container, `~/.local/share/groundscribe` for an installed package | The directory the database, stored content and keys live under. Same as `--data-dir`. |
 | `GROUNDSCRIBE_DATABASE_URL` | SQLite file `groundscribe.db` in the data directory | The database, as an SQLAlchemy URL. |
-| `GROUNDSCRIBE_DATABASE_PASSWORD` | unset | The database password, given apart from the URL so that it needs no escaping ([section 6](#6-postgresql)). Ignored for SQLite. |
+| `GROUNDSCRIBE_DATABASE_PASSWORD` | unset | The database password, given apart from the URL so that it needs no escaping ([section 7](#7-postgresql)). Ignored for SQLite. |
 | `GROUNDSCRIBE_BLOB_ROOT` | `blobs/` in the data directory | Where stored content is written. |
 | `GROUNDSCRIBE_KEY_ROOT` | `keys/` in the data directory | Where encryption keys are kept. |
 | `GROUNDSCRIBE_SECRETS_KEY` | read from the key root | The key for stored secrets, supplied directly, in the format described in [section 3](#3-where-data-lives-backup-and-restore). Several, comma-separated, rotate: the first encrypts, all decrypt. |
 | `GROUNDSCRIBE_BLOBS_KEY` | read from the key root | The key for stored content, supplied directly. Same rotation rule. |
 | `GROUNDSCRIBE_ENCRYPT_BLOBS` | unset | Set to any value to encrypt stored content at rest. Turn it on before the first write: content stored unencrypted cannot be read once it is on. |
-| `GROUNDSCRIBE_TRUST_PROXY` | unset | Set to any value to believe `X-Forwarded-Proto`, `-Host` and `-For` ([section 5](#5-behind-https)). |
+| `GROUNDSCRIBE_TRUST_PROXY` | unset | Set to any value to believe `X-Forwarded-Proto`, `-Host` and `-For` ([section 6](#6-behind-https)). |
 | `GROUNDSCRIBE_SECURE_COOKIES` | unset | Set to any value when the site is reached over HTTPS only but the proxy cannot say so: cookies are marked `Secure`, and requests are accepted only from the `https://` origin. |
 | `GROUNDSCRIBE_SESSION_IDLE_DAYS` | `14` | A session unused for this many days ends. |
 | `GROUNDSCRIBE_SESSION_MAX_DAYS` | `90` | A session ends this many days after sign-in, used or not. |
@@ -413,12 +459,13 @@ Read by the Compose files only:
 | Variable | Default | Meaning |
 |---|---|---|
 | `GROUNDSCRIBE_PORT` | `8000` | The port published on the host. |
+| `GROUNDSCRIBE_BIND` | `127.0.0.1` | The host address the port is published on. `0.0.0.0` opens it to other devices ([section 5](#5-from-other-devices-local-network-and-tailscale)). |
 | `POSTGRES_PASSWORD` | none; required | The database password, with `compose.postgres.yaml`. |
 
 No model is configured here, and none will be: model connections are planned
 as something each user adds for themselves in the application.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 **The port is in use.** `serve` exits with "address already in use", or
 `docker compose up` with "port is already allocated". Choose another:
@@ -437,7 +484,7 @@ again.
 
 **Every change is refused with "The request came from another origin".** A
 proxy is rewriting `Host`, or terminates HTTPS without the application being
-told. See [section 5](#5-behind-https).
+told. See [section 6](#6-behind-https).
 
 **No administrator can sign in.** Use the recovery command described in
 [accounts.md](accounts.md#recovery-when-no-administrator-can-sign-in). It
