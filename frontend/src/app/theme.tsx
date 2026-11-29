@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { Icon, type IconName } from '@/ui/Icon';
+import { Icon } from '@/ui/Icon';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -74,31 +74,42 @@ function useTheme(): ThemeState {
   return useContext(ThemeContext);
 }
 
-const OPTIONS: readonly { theme: Theme; icon: IconName; label: string }[] = [
-  { theme: 'system', icon: 'screen', label: 'Follow the system theme' },
-  { theme: 'light', icon: 'sun', label: 'Light theme' },
-  { theme: 'dark', icon: 'moon', label: 'Dark theme' },
-];
+const SYSTEM_DARK = '(prefers-color-scheme: dark)';
 
-/** Three icons, the chosen one marked: following the system stays one click away. */
+/** Whether the operating system asks for dark, kept current while it is the one deciding. */
+function useSystemDark(): boolean {
+  const [dark, setDark] = useState(() => globalThis.matchMedia?.(SYSTEM_DARK).matches ?? false);
+
+  useEffect(() => {
+    const query = globalThis.matchMedia?.(SYSTEM_DARK);
+    if (!query) return;
+    const update = () => setDark(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
+  return dark;
+}
+
+/**
+ * One button. Until it is pressed the page follows the system; each press
+ * switches to the other of light and dark. The icon is the theme in use.
+ */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
+  const systemDark = useSystemDark();
+  const dark = theme === 'system' ? systemDark : theme === 'dark';
+  const label = dark ? 'Switch to the light theme' : 'Switch to the dark theme';
 
   return (
-    <div className="theme-toggle" role="group" aria-label="Colour theme">
-      {OPTIONS.map((option) => (
-        <button
-          key={option.theme}
-          type="button"
-          className="theme-toggle__option"
-          aria-pressed={theme === option.theme}
-          aria-label={option.label}
-          title={option.label}
-          onClick={() => setTheme(option.theme)}
-        >
-          <Icon name={option.icon} size={14} />
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      className="theme-toggle"
+      aria-label={label}
+      title={label}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+    >
+      <Icon name={dark ? 'moon' : 'sun'} size={16} />
+    </button>
   );
 }

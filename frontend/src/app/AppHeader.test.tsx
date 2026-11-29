@@ -69,7 +69,7 @@ describe('AppHeader', () => {
   it('always carries the theme control', () => {
     render(<AppHeader />);
 
-    expect(screen.getByRole('group', { name: 'Colour theme' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Switch to the (light|dark) theme$/ })).toBeInTheDocument();
   });
 });
 

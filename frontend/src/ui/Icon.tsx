@@ -1,7 +1,7 @@
 /**
  * Every icon in the application, inline.
  *
- * The paths are the ones drawn in the mock-ups (the last eight are additions in
+ * The paths are the ones drawn in the mock-ups (the last seven are additions in
  * the same 24-unit, round-capped line style, for controls the mock-ups do not
  * draw). Icons take `currentColor`, so the surrounding text colour decides how
  * they look and no colour is written here.
@@ -163,14 +163,6 @@ const GLYPHS = {
   },
   moon: {
     body: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />,
-  },
-  screen: {
-    body: (
-      <>
-        <rect x="3" y="4.5" width="18" height="12" rx="1.5" />
-        <path d="M9 20h6M12 16.5V20" />
-      </>
-    ),
   },
 } satisfies Record<string, Glyph>;
 
