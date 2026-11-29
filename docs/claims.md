@@ -44,9 +44,20 @@ each leaves a line in its history.
 | A source is replaced and a linked passage is no longer there as it was | Evidence-linked, contradicted | Needs rechecking | "The source passage changed after this was last checked." |
 | The same | Resolved | Needs rechecking, and the resolution is cleared | the same |
 | A source is replaced and the linked passage is there unchanged, even if it moved | Any | Unchanged; the link follows the passage | |
-| A source is deleted, or becomes a draft | Evidence-linked, contradicted, resolved | Needs rechecking (a resolution is cleared) | "The linked source is no longer available." |
+| A later revision has the passage again, unchanged (the original file put back after a wrong one) | Needs rechecking, only because that passage was gone, with nothing else done to the claim since, and every link live again | What the last check found (evidence-linked or contradicted) | what that check said |
+| The same, but the claim was edited, checked, resolved or linked since, or another link is still stale, or it was resolved before the passage went | Needs rechecking | Unchanged, until a check | |
+| A source is deleted | Evidence-linked, contradicted, resolved | Needs rechecking (a resolution is cleared) | "The linked source is no longer available." |
+| A source becomes a draft | Evidence-linked, contradicted | Needs rechecking | the same |
+| A source becomes a draft | Resolved | Unchanged: the resolution stays, and the history notes it | |
+| A draft becomes a source again | Needs rechecking, only because it became a draft, under the same conditions as for a passage that comes back | What the last check found | what that check said |
 | The mark leaves the document | Any | Unchanged, but no longer counted: the claim is *detached* | |
 | The mark comes back (undo, or restoring a version) | Any | As it was, with the same rule for changed words | |
+
+A link that went stale is looked for again, by the hash of its passage, each time
+the source gets a revision that has been read and each time a draft becomes a
+source again. A draft that is replaced keeps its links stale: it is not evidence.
+When a claim cannot be put back safely, it stays "needs rechecking" and the next
+check clears it. Nothing here asks a model.
 
 "The words" are compared after Unicode normalisation, with every run of
 whitespace read as one space and the ends trimmed. Case and punctuation count:
@@ -66,18 +77,43 @@ What the writer does:
 ## How checking works
 
 A check is a background job that the writer asks for (`POST
-/projects/{project_id}/claims/check`) or that the web app asks for after a
-pause. It never runs by itself: a source being added or changed only leaves
-claims waiting for a check. It uses the writer's saved model connection and no
-other, and it never blocks typing, saving or export.
+/projects/{project_id}/claims/check`) or that the web app asks for by itself: it
+runs an `open` check after a pause in writing, and another after a check that had to
+discard results. The server never starts one on its own, and a source being added or
+changed only leaves claims waiting for a check. A check uses the writer's saved model
+connection and no other, and it never blocks typing, saving or export.
 
 **What a check covers** depends on its scope:
 
 | Scope | Finds new claims | Judges |
 |---|---|---|
 | `all` | Yes, in the whole article | Every claim in the article except resolved ones |
-| `open` | No | Claims that are unchecked, need rechecking or are potentially unsupported, so that a newly added source can help |
+| `open` | No | Only the claims whose answer may have changed, see below |
 | `claims` | No | Exactly the claims named. A resolved claim is judged only when it is named, and stays resolved: the assessment is kept beside the writer's decision |
+
+**What `open` judges.** The web app asks for it after every pause in writing, so it
+leaves alone what a check has already settled. A claim is judged when
+
+- it *needs rechecking*, or
+- it is *unchecked* and has never been assessed (a claim the writer marked, or one a
+  check found while there were no sources), or
+- it is *potentially unsupported*, or *unchecked* after a check read it as not a factual
+  claim, **and** a source's text was read after that assessment (a new source can hold
+  what was missing), or its words or its links are not what the assessment had.
+
+It does not judge a claim that is evidence-linked, contradicted or resolved, nor a
+claim a check already found unsupported when nothing has changed since. A claim is
+dated by the moment its check read the article and the sources, not the moment the
+result was written, so a source that became ready while a check was running is one
+that check did not see.
+
+**With no source text.** An article can be drafted before it has sources. A check of
+scope `all` then still finds the assertions and creates each as an *unchecked* claim
+with the reason "No sources yet. Add a source to check this.", with no assessment and
+no evidence. Its result says `note: "no_sources"` and counts them as `proposed`. A
+check of scope `open` or `claims` has nothing to judge against, calls no model and says
+only `note: "no_sources"`. When a source is read later, an `open` check judges those
+claims, because they were never assessed.
 
 **Two steps.**
 
@@ -86,7 +122,10 @@ other, and it never blocks typing, saving or export.
    to copy out the passages that are factual assertions: measurements, counts,
    dates, results, what something did or contained. It is told to leave out
    opinion, interpretation, recommendations, questions, figurative language,
-   headings and quotations, and to leave something out when it is unsure.
+   headings and quotations, and to leave something out when it is unsure. A sentence
+   the writer took out of the article (a claim whose mark was removed, which is how
+   "Not a factual claim" works) is not proposed again as long as its words are the
+   same; it is counted among the rejected detections.
 2. *Judging each claim.* For every claim, and for every assertion found, the
    check collects candidate passages: the passages already linked to it that are
    still as they were, and the five best word matches in the writer's sources, at
@@ -124,6 +163,10 @@ claim is false: a finding says what the supplied sources show.
   it was judged for. A sentence the writer changed meanwhile keeps its state; its
   result is discarded and counted. The same holds for a claim whose mark was
   removed meanwhile.
+- *The links guard.* A result is also written only if the claim has the very links it
+  had when the check read it. Attaching or removing evidence while the model was
+  working, or a link going stale, is something the model never saw, so its result is
+  discarded and counted instead of replacing "needs rechecking".
 - *Proposals are discarded when their paragraph changed.* A claim the check
   found is created, with its assessment, only if its paragraph is still exactly
   as it was read, nothing now covers its words, and the source passage it rests
@@ -164,9 +207,15 @@ answer that stays invalid after repair, a timeout), the check stops, says why in
 one sentence ("The check stopped: ..."), and does not guess. What earlier groups
 of claims had already recorded stays; nothing further is applied. The same
 sentence is given when the connection was removed after the check was asked
-for. A cancelled job stops after the group in hand. A check that had to
-discard a result because the text changed still ends normally and does not run
-again by itself; the web app asks again after the next pause.
+for, and when its saved key can no longer be read on this server ("The saved key can no
+longer be read on this server. Enter the key again in Settings."). A prompt that fills
+the model's context window fails the check with "The prompt did not fit the model's
+context window." Anything unforeseen, a database error included, ends the check with
+"The check stopped because of an unexpected error. Try again."; the log keeps what it
+was and the writer is not shown it. A cancelled job stops after the group in hand. A
+check that had to discard a result because the text or the links changed still ends
+normally and does not run again by itself; the web app asks for an `open` check again
+when it sees that a check discarded results, and after the next pause in writing.
 
 **Limits of checking.** A check is an aid to inspection, not a guarantee.
 
@@ -183,6 +232,16 @@ again by itself; the web app asks again after the next pause.
   not read the whole source, only the passages found for the claim.
 - Only the article's text blocks are read, and a claim split by formatting is
   covered by its first unbroken piece.
+
+**The writer's own links.** A passage the writer linked stays theirs: its `attached_by`
+is `author` and a check never removes it. When a check's verdict rests on that very
+passage, the link also says what the check found: its `stance` becomes `supports` or
+`contradicts` and its `quote` the words the check verified, so the claim's only card
+reads "Linked by you. Supports." instead of an unchecked citation. The writer's own quote
+(none, if they gave none) is kept. When a later check's verdict rests on another passage,
+or on none, the link goes back to stance `cited` with the quote it had, and the history
+says so. A verdict that rests on a passage the claim is already linked to is recorded even
+when the writer holds the most links a claim may have.
 
 ## What never happens
 
@@ -234,7 +293,7 @@ The code is in `backend/src/groundscribe/claims/`:
 | `enums`, `models`, `errors`, `limits` | The vocabulary, the three tables (`claims`, `claim_evidence`, `claim_events`), the refusals |
 | `hashing` | `claim_hash`: what makes two wordings the same |
 | `sync` | `reconcile`: the claims of a project made to agree with a saved document, in the save's transaction |
-| `staleness` | `EvidenceWatcher`: links and claims reacting to a source being read again, deleted or made a draft |
+| `staleness` | `EvidenceWatcher`: links and claims reacting to a source being read again, deleted, made a draft or made a source again |
 | `evidence`, `resolution` | Linking and unlinking, resolving and reopening |
 | `history` | Writing a claim's events |
 | `ledger` | Reading the records, and the operations a checking step uses: `create_pending`, `record_check`, and removing proposals that were never placed |

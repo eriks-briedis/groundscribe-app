@@ -131,7 +131,8 @@ async def test_a_truncated_answer_is_never_repaired(harness: Harness) -> None:
         await _generate(harness)
 
     assert raised.value.error_type == "truncated"
-    assert "output budget" in raised.value.reason
+    assert "ran out of room to answer" in raised.value.reason
+    assert "Settings, Model connection" in raised.value.reason
     assert len(harness.client.received_requests) == 1
 
 
@@ -227,7 +228,7 @@ async def test_a_refused_schema_is_never_resent(harness: Harness) -> None:
         await _generate(harness)
 
     assert raised.value.error_type == "provider_error"
-    assert "structured-output mode" in raised.value.reason
+    assert "Settings, Model connection" in raised.value.reason
     assert len(harness.client.received_requests) == 1
 
 

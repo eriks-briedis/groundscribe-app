@@ -12,6 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Path, Query, Response, UploadFile
 
+from groundscribe.accounts.errors import InvalidInput
 from groundscribe.api.body_limit import BodyRule
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
 from groundscribe.api.project_access import owned_project
@@ -223,17 +224,25 @@ def list_segments(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     around: Annotated[int | None, Query(ge=0)] = None,
+    before: Annotated[int | None, Query(ge=0)] = None,
 ) -> SegmentPage:
     """A page of the revision's segments in order.
 
     With ``around`` (a segment's ordinal) the page is centred on that segment
-    and ``offset`` is ignored.
+    and ``offset`` is ignored. With ``before`` (a segment's ordinal) the page is
+    the ``limit`` segments just before it, in ascending order, for reading
+    backwards. ``before`` is refused with ``around`` or a non-zero ``offset``.
     """
+    if before is not None and (around is not None or offset):
+        raise InvalidInput(
+            "Ask for the segments before one, around one, or from an offset, not more than one.",
+            field="before",
+        )
     library = source_library(session, runtime)
     source = library.get(owned_project(session, project_id, user), source_id)
     revision = library.revision(source, ordinal)
     segments = source_reader(session, runtime).segments(
-        revision, offset=offset, limit=limit, around=around
+        revision, offset=offset, limit=limit, around=around, before=before
     )
     return SegmentPage(
         total=revision.segment_count, segments=[segment_out(segment) for segment in segments]

@@ -20,6 +20,7 @@ from groundscribe.llm.endpoint import (
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
     LLMAuthenticationError,
+    LLMContextOverflow,
     LLMError,
     LLMInvalidRequestError,
     LLMModelNotFoundError,
@@ -50,6 +51,7 @@ __all__ = [
     "EndpointValidationError",
     "LLMAuthenticationError",
     "LLMClient",
+    "LLMContextOverflow",
     "LLMError",
     "LLMInvalidRequestError",
     "LLMModelNotFoundError",

@@ -37,24 +37,27 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum, auto
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
+    LLMAuthenticationError,
     LLMError,
+    LLMInvalidRequestError,
     LLMNetworkError,
+    LLMNotFoundError,
     LLMProviderError,
     LLMRateLimitError,
     LLMSchemaRejected,
     LLMTimeoutError,
 )
-from groundscribe.llm.protocol import LLMRequest, LLMResponse, RuntimeConfig
+from groundscribe.llm.protocol import LLMClient, LLMRequest, LLMResponse, RuntimeConfig
 from groundscribe.llm.target import ModelTarget
 from groundscribe.prompts import PromptStore, RenderedPrompt
 from groundscribe.provenance import models
@@ -84,6 +87,28 @@ class GenerationFailed(Exception):
         self.error_type = error_type
         self.reason = reason
         self.attempts = attempts
+
+
+class GenerationCancelled(Exception):
+    """The caller asked to stop while a streamed answer was arriving.
+
+    ``text`` is what had arrived by then. The call is recorded as cancelled, with
+    that text, before this is raised.
+    """
+
+    def __init__(self, text: str) -> None:
+        super().__init__("the generation was cancelled while its answer was arriving")
+        self.text = text
+
+
+class _StreamBroken(LLMError):
+    """A stream failed after some of its text had been delivered.
+
+    Not retryable: sending the request again would deliver that text a second
+    time to whoever is watching the first.
+    """
+
+    retryable: ClassVar[bool] = False
 
 
 class RepairRung(StrEnum):
@@ -166,6 +191,17 @@ class TextResult:
     @property
     def usage(self) -> TokenUsage:
         return _total_usage(self.attempts)
+
+
+@dataclass
+class _Streamed:
+    """The text a streamed call has delivered so far."""
+
+    pieces: list[str] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return "".join(self.pieces)
 
 
 @dataclass(frozen=True)
@@ -330,6 +366,8 @@ class StructuredGenerator:
         variables: dict[str, Any],
         template_version: str | None = None,
         call_key: str | None = None,
+        on_text: Callable[[str], None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
     ) -> TextResult:
         """Ask ``target`` for prose, recorded the way a structured call is.
 
@@ -338,13 +376,31 @@ class StructuredGenerator:
         or an empty one raises :class:`GenerationFailed`. An empty answer is a
         failure rather than a result because nothing downstream can use it, and
         accepting it would put a blank where a person asked for a draft.
+
+        With ``on_text`` the answer is streamed and each piece of text is passed
+        to it as it arrives; the result, the record and the failures are those
+        of the call without it. A stream the endpoint refuses before any text
+        came (it does not stream, or rejects the request) is asked for once more
+        without streaming, and the whole text is then passed to ``on_text`` in
+        one piece. A stream that fails after text came is a failure: asking
+        again would show that text twice.
+
+        ``cancelled`` is asked between the pieces of a stream. When it says
+        true the stream is closed, the call is recorded as cancelled and
+        :class:`GenerationCancelled` is raised. It has no effect without
+        ``on_text``.
         """
         call = _Call(operation, target, call_key or template_id)
         runtime = target.runtime_config(structured_output_mode=StructuredOutputMode.NONE)
         rendered = self._prompts.render(template_id, variables, version=template_version)
         request = rendered.to_effective_request(provider_config=runtime.as_provider_config())
 
-        response, started_at = await self._send(call, request, runtime)
+        if on_text is None:
+            response, started_at = await self._send(call, request, runtime)
+        else:
+            response, started_at = await self._send_streamed(
+                call, request, runtime, on_text, cancelled
+            )
         await self._refuse_if_refused(call, request, response, started_at)
         text = response.raw_text
         if response.truncated:
@@ -386,7 +442,11 @@ class StructuredGenerator:
     # ------------------------------------------------------------------
 
     async def _send(
-        self, call: _Call, request: EffectiveRequest, runtime: RuntimeConfig
+        self,
+        call: _Call,
+        request: EffectiveRequest,
+        runtime: RuntimeConfig,
+        exchange: Callable[[LLMRequest], Awaitable[LLMResponse]] | None = None,
     ) -> tuple[LLMResponse, datetime]:
         """Send one request, retrying transport failures, and return the answer.
 
@@ -405,13 +465,25 @@ class StructuredGenerator:
           default). The request was sent, so the provider may have run the
           whole generation and billed for it; each retry can pay for the same
           work again, and a model too slow for the timeout stays too slow.
+
+        ``exchange`` is how one request is made; the client's ``complete`` unless
+        a caller reads the answer some other way.
         """
+        exchange = exchange or call.target.client.complete
         while True:
             started_at = self._recorder.clock()
             try:
-                response = await call.target.client.complete(
-                    self._llm_request(call, request, runtime)
+                response = await exchange(self._llm_request(call, request, runtime))
+            except GenerationCancelled as stopped:
+                await self._record(
+                    call,
+                    request,
+                    InvocationOutcome.CANCELLED,
+                    stopped.text,
+                    _CANCELLED_MESSAGE,
+                    started_at=started_at,
                 )
+                raise
             except LLMError as exc:
                 transport = _classify_transport(exc)
                 invocation = await self._record(
@@ -443,6 +515,36 @@ class StructuredGenerator:
                 call.parent, call.retry_type = invocation, transport.retry_type
                 continue
             return response, started_at
+
+    async def _send_streamed(
+        self,
+        call: _Call,
+        request: EffectiveRequest,
+        runtime: RuntimeConfig,
+        on_text: Callable[[str], None],
+        cancelled: Callable[[], bool] | None,
+    ) -> tuple[LLMResponse, datetime]:
+        """:meth:`_send` with the answer read as a stream and handed on as it arrives.
+
+        Failures before any text came are retried as :meth:`_send` retries them.
+        An endpoint that refuses to stream gets the request once more without
+        it, recorded as a retry of the refused stream.
+        """
+        streamed = _Streamed()
+
+        async def read(sent: LLMRequest) -> LLMResponse:
+            return await _read_stream(call.target.client, sent, streamed, on_text, cancelled)
+
+        try:
+            return await self._send(call, request, runtime, read)
+        except GenerationFailed as failure:
+            if streamed.pieces or not _streaming_refused(failure.__cause__):
+                raise
+        call.parent, call.retry_type = call.attempts[-1], RetryType.PROVIDER_ERROR
+        response, started_at = await self._send(call, request, runtime)
+        if response.raw_text:
+            on_text(response.raw_text)
+        return response, started_at
 
     async def _wait(self, seconds: float) -> None:
         """Pause before re-sending.
@@ -639,6 +741,58 @@ def append_schema_instructions(prompt: str, instructions: str) -> str:
     return f"{prompt.rstrip()}\n\n{instructions}"
 
 
+async def _read_stream(
+    client: LLMClient,
+    request: LLMRequest,
+    streamed: _Streamed,
+    on_text: Callable[[str], None],
+    cancelled: Callable[[], bool] | None,
+) -> LLMResponse:
+    """One streamed request, read to its end and put back together as a response.
+
+    Each piece of text goes to ``on_text`` and to ``streamed``. What the last
+    chunk carries (usage, stop reason, refusal) is what a plain call reports.
+    """
+    usage = TokenUsage()
+    stop_reason: str | None = None
+    refusal: str | None = None
+    chunks = client.stream(request)
+    try:
+        async for chunk in chunks:
+            if cancelled is not None and cancelled():
+                raise GenerationCancelled(streamed.text)
+            if chunk.text:
+                streamed.pieces.append(chunk.text)
+                on_text(chunk.text)
+            if chunk.usage is not None:
+                usage = chunk.usage
+            stop_reason = chunk.stop_reason or stop_reason
+            refusal = chunk.refusal or refusal
+    except LLMError as exc:
+        if not streamed.pieces:
+            raise
+        raise _StreamBroken(
+            f"the stream broke after {len(streamed.text)} characters had arrived: {exc}"
+        ) from exc
+    finally:
+        if isinstance(chunks, AsyncGenerator):
+            await chunks.aclose()
+    return LLMResponse(text=streamed.text, usage=usage, stop_reason=stop_reason, refusal=refusal)
+
+
+def _streaming_refused(exc: BaseException | None) -> bool:
+    """Whether the endpoint turned the streamed request down, so a plain one may be accepted.
+
+    A refused request (400, 422, 405 and their kin) says nothing about the
+    plain form of it. A rejected key, an unknown model and a wrong address are
+    refused whichever way the request is made, so asking again would only
+    repeat the refusal.
+    """
+    return isinstance(exc, LLMInvalidRequestError) and not isinstance(
+        exc, LLMAuthenticationError | LLMNotFoundError
+    )
+
+
 def _classify_transport(exc: LLMError) -> _Transport:
     """Map a provider-neutral failure onto the record vocabulary."""
     for error_type, transport in _TRANSPORT_CLASSES:
@@ -647,23 +801,27 @@ def _classify_transport(exc: LLMError) -> _Transport:
     return _Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.PROVIDER_ERROR)
 
 
-#: What a person is told when an answer did not fit in its budget.
+#: What a person is told when an answer did not fit in the room the model had to answer.
 #:
-#: It names the setting because that is the whole fix, and because the message it
-#: replaces — "response is not valid JSON: unterminated string" — sends a reader
-#: to the prompt, the schema and the model before they think to look at a number.
+#: It names what they can do, and only that: the message it replaces, "response is not
+#: valid JSON: unterminated string", sends a reader to the prompt, the schema and the
+#: model before they think the answer simply ran out of room.
 _TRUNCATED_MESSAGE = (
-    "the model stopped because it reached the output budget for this call, so the "
-    "answer is cut off and cannot be used. Raise the maximum output tokens for "
-    "this model connection, or give the call less to produce."
+    "the model ran out of room to answer, so the answer is cut off and cannot be used. "
+    "Try again, or shorten the article or the sources. If it keeps happening, choose a "
+    "model that can write longer answers under Settings, Model connection."
 )
+
+
+#: Recorded on a call that was stopped on purpose while its answer was arriving.
+_CANCELLED_MESSAGE = "the call was cancelled by its caller while the answer was arriving"
 
 
 #: What a person is told when a call for prose came back with none.
 _EMPTY_MESSAGE = (
-    "the model returned an empty answer. If it is a reasoning model it may have "
-    "spent the whole output budget before writing anything; raise the maximum "
-    "output tokens for this model connection, or try again."
+    "the model returned an empty answer. A model that thinks before it answers may have "
+    "used all its room before writing anything. Try again, or choose another model under "
+    "Settings, Model connection."
 )
 
 
@@ -671,8 +829,8 @@ def _schema_reason(exc: LLMSchemaRejected) -> str:
     """The provider's complaint, with what to do about it attached."""
     return (
         f"{exc}. The endpoint refused the schema itself, so no model read the prompt and "
-        "retrying cannot help. Use a structured-output mode this endpoint supports "
-        "(JSON mode or prompted) for this model connection."
+        "trying again will not help. Check the endpoint and the model under Settings, "
+        "Model connection, and run the connection test."
     )
 
 
@@ -770,6 +928,7 @@ def format_validation_errors(exc: ValidationError) -> list[str]:
 
 __all__ = [
     "PROMPTED_TEMPLATE_ID",
+    "GenerationCancelled",
     "GenerationFailed",
     "GenerationResult",
     "RepairPolicy",

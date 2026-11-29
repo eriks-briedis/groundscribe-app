@@ -306,6 +306,61 @@ def test_a_page_can_be_centred_on_one_segment(writer: Browser, runtime: Runtime)
     assert [s["ordinal"] for s in end["segments"]] == [21, 22, 23, 24]
 
 
+def test_the_page_before_a_segment_is_the_segments_just_ahead_of_it_in_order(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", _numbered_notes(25))
+    read_sources(runtime)
+
+    middle = segments(writer, project["id"], added["id"], before=12, limit=5)
+    near_the_start = segments(writer, project["id"], added["id"], before=3, limit=5)
+    at_the_start = segments(writer, project["id"], added["id"], before=0, limit=5)
+    past_the_end = segments(writer, project["id"], added["id"], before=99, limit=3)
+
+    assert [s["ordinal"] for s in middle["segments"]] == [7, 8, 9, 10, 11]
+    assert [s["ordinal"] for s in near_the_start["segments"]] == [0, 1, 2]
+    assert at_the_start == {"total": 25, "segments": []}
+    assert [s["ordinal"] for s in past_the_end["segments"]] == [22, 23, 24]
+    assert set(middle["segments"][0]) == set(
+        segments(writer, project["id"], added["id"])["segments"][0]
+    )
+
+
+def test_reading_backwards_page_by_page_meets_every_segment_once(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", _numbered_notes(25))
+    read_sources(runtime)
+    seen: list[int] = []
+
+    before = 25
+    while True:
+        page = segments(writer, project["id"], added["id"], before=before, limit=10)["segments"]
+        if not page:
+            break
+        seen = [s["ordinal"] for s in page] + seen
+        before = page[0]["ordinal"]
+
+    assert seen == list(range(25))
+
+
+@pytest.mark.parametrize("other", ["around=4", "offset=2"])
+def test_before_cannot_be_combined_with_another_way_of_choosing_a_page(
+    writer: Browser, other: str
+) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", b"x")
+
+    response = writer.get(
+        f"/projects/{project['id']}/sources/{added['id']}/revisions/1/segments?before=5&{other}"
+    )
+
+    assert response.status_code == 422
+    assert response.json()["field"] == "before"
+
+
 def test_the_default_page_holds_two_hundred_segments(writer: Browser, runtime: Runtime) -> None:
     project = create_project(writer)
     added = uploaded(writer, project["id"], "eval-run-notes.md", _numbered_notes(250))
@@ -314,7 +369,9 @@ def test_the_default_page_holds_two_hundred_segments(writer: Browser, runtime: R
     assert len(segments(writer, project["id"], added["id"])["segments"]) == 200
 
 
-@pytest.mark.parametrize("query", ["limit=0", "limit=1001", "offset=-1", "around=-1", "limit=x"])
+@pytest.mark.parametrize(
+    "query", ["limit=0", "limit=1001", "offset=-1", "around=-1", "before=-1", "limit=x"]
+)
 def test_a_page_outside_the_bounds_is_refused(writer: Browser, query: str) -> None:
     project = create_project(writer)
     added = uploaded(writer, project["id"], "eval-run-notes.md", b"x")

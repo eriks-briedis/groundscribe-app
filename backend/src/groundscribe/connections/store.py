@@ -15,7 +15,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
-from groundscribe.connections.errors import NoModelConnection, NothingToKeep, TooManyTests
+from groundscribe.connections.errors import (
+    KeyUnreadable,
+    NoModelConnection,
+    NothingToKeep,
+    TooManyTests,
+)
 from groundscribe.connections.fingerprint import fingerprint
 from groundscribe.connections.models import ConnectionTest, ModelConnection
 from groundscribe.connections.settings_form import Endpoint
@@ -67,10 +72,17 @@ class ConnectionStore:
         return connection
 
     def key_of(self, connection: ModelConnection) -> str:
-        """The stored key, decrypted; ``""`` for a connection that has none."""
+        """The stored key, decrypted; ``""`` for a connection that has none.
+
+        Raises :class:`~groundscribe.connections.errors.KeyUnreadable` for one
+        this installation can no longer decrypt.
+        """
         if connection.api_key_encrypted is None:
             return ""
-        return self._secrets.decrypt(connection.api_key_encrypted)
+        try:
+            return self._secrets.decrypt(connection.api_key_encrypted)
+        except MissingKey:
+            raise KeyUnreadable() from None
 
     def endpoint_of(self, connection: ModelConnection) -> Endpoint:
         return Endpoint(
@@ -155,7 +167,7 @@ class ConnectionStore:
     def _unchanged(self, connection: ModelConnection, wanted: str) -> bool:
         try:
             return fingerprint(self.endpoint_of(connection)) == wanted
-        except MissingKey:
+        except KeyUnreadable:
             # A key this installation can no longer read is being replaced, which
             # is how a person gets out of that state; nothing is known to match.
             return False

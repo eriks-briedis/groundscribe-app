@@ -8,9 +8,10 @@ from typing import Any
 import httpx
 import pytest
 
-from groundscribe.llm.adapters.ollama import DEFAULT_KEEP_ALIVE, OllamaClient
+from groundscribe.llm.adapters.ollama import DEFAULT_KEEP_ALIVE, DEFAULT_NUM_CTX, OllamaClient
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
+    LLMContextOverflow,
     LLMNetworkError,
     LLMProviderError,
     LLMRateLimitError,
@@ -92,7 +93,7 @@ async def test_the_address_given_is_the_one_called() -> None:
     assert "authorization" not in handler.requests[0].headers
 
 
-def test_a_bare_request_sends_no_options() -> None:
+def test_a_bare_request_sends_the_default_context_window_and_no_other_option() -> None:
     client = _client(Recorder(httpx.Response(200, json=ANSWER)))
 
     payload = client.build_payload(LLMRequest(call_key="call", prompt="hello"))
@@ -102,7 +103,22 @@ def test_a_bare_request_sends_no_options() -> None:
         "messages": [{"role": "user", "content": "hello"}],
         "stream": False,
         "keep_alive": DEFAULT_KEEP_ALIVE,
+        "options": {"num_ctx": DEFAULT_NUM_CTX},
     }
+
+
+def test_the_default_context_window_is_sixteen_thousand_tokens() -> None:
+    assert DEFAULT_NUM_CTX == 16384
+
+
+def test_a_target_with_no_context_window_gets_the_default_and_one_that_names_one_keeps_it() -> None:
+    client = _client(Recorder(httpx.Response(200, json=ANSWER)))
+
+    unnamed = client.build_payload(_request(runtime=_runtime(temperature=0.2)))
+    named = client.build_payload(_request(runtime=_runtime(context_window=8192)))
+
+    assert unnamed["options"] == {"temperature": 0.2, "num_ctx": DEFAULT_NUM_CTX}
+    assert named["options"] == {"num_ctx": 8192}
 
 
 def test_only_the_settings_the_request_names_are_sent() -> None:
@@ -257,6 +273,50 @@ async def test_a_failed_stream_is_typed_like_any_other_failure() -> None:
 
     with pytest.raises(LLMProviderError):
         _ = [chunk async for chunk in _client(handler).stream(_request())]
+
+
+# ---------------------------------------------------------------- a prompt that did not fit
+
+
+@pytest.mark.parametrize("filled", [DEFAULT_NUM_CTX, DEFAULT_NUM_CTX + 500])
+async def test_an_answer_to_a_prompt_that_filled_the_window_is_refused_and_not_retried(
+    filled: int,
+) -> None:
+    handler = Recorder(httpx.Response(200, json=ANSWER | {"prompt_eval_count": filled}))
+
+    with pytest.raises(LLMContextOverflow) as raised:
+        await _client(handler).complete(_request(runtime=_runtime()))
+
+    assert str(raised.value) == "The prompt did not fit the model's context window."
+    assert raised.value.retryable is False
+    assert handler.body["options"]["num_ctx"] == DEFAULT_NUM_CTX
+
+
+async def test_a_prompt_that_stays_under_the_window_is_answered() -> None:
+    handler = Recorder(
+        httpx.Response(200, json=ANSWER | {"prompt_eval_count": DEFAULT_NUM_CTX - 1})
+    )
+
+    answer = await _client(handler).complete(_request(runtime=_runtime()))
+
+    assert answer.text == '{"ok": true}'
+
+
+async def test_the_window_a_target_names_is_the_one_a_prompt_is_judged_against() -> None:
+    handler = Recorder(httpx.Response(200, json=ANSWER | {"prompt_eval_count": 8192}))
+
+    with pytest.raises(LLMContextOverflow):
+        await _client(handler).complete(_request(runtime=_runtime(context_window=8192)))
+
+
+async def test_a_stream_whose_prompt_filled_the_window_fails_when_it_reports_it() -> None:
+    streamed = _ndjson(
+        {"message": {"content": "Hel"}},
+        {"done": True, "prompt_eval_count": DEFAULT_NUM_CTX, "eval_count": 2},
+    )
+
+    with pytest.raises(LLMContextOverflow):
+        _ = [chunk async for chunk in _client(streamed).stream(_request(runtime=_runtime()))]
 
 
 # ---------------------------------------------------------------- how a stream ends

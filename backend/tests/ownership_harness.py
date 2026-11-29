@@ -47,6 +47,9 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/projects/{project_id}/claims/{claim_id}/reopen"),
     ("DELETE", "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}"),
     ("DELETE", "/projects/{project_id}/claims/{claim_id}"),
+    ("POST", "/projects/{project_id}/draft"),
+    ("GET", "/projects/{project_id}/draft"),
+    ("DELETE", "/projects/{project_id}/draft"),
     ("PATCH", "/projects/{project_id}/sources/{source_id}"),
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
@@ -96,6 +99,7 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     },
     ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"): {"reason": "source_wrong"},
     ("POST", "/projects/{project_id}/claims/check"): {"scope": "all"},
+    ("POST", "/projects/{project_id}/draft"): {"pointers": "Drafted by whoever asked."},
 }
 
 #: Fields of a body that name a row, and which identifier fills them in.
@@ -123,6 +127,7 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
     # The source is read, so there is nothing to retry: refused, but found.
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"): 409,
     ("POST", "/projects/{project_id}/claims/check"): 202,
+    ("POST", "/projects/{project_id}/draft"): 202,
     # Its claim is in the article, so it is not a proposal to discard: refused, but found.
     ("DELETE", "/projects/{project_id}/claims/{claim_id}"): 409,
 }

@@ -5,14 +5,19 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
+from sqlalchemy import select
 
 from account_helpers import Browser
+from groundscribe.app.runtime import Runtime
+from groundscribe.connections.models import ModelConnection
 from groundscribe.llm.endpoint import EndpointPolicy
 from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.protocol import LLMClient
+from groundscribe.privacy.encryption import KeyFileStore, SecretBox
 
 KEY = "sk-test-0123456789abcdef"
 BASE_URL = "https://api.example.com/v1"
@@ -146,9 +151,26 @@ def connection(browser: Browser) -> dict[str, Any] | None:
     return found
 
 
+def lose_the_keys(runtime: Runtime, directory: Path) -> None:
+    """Leave the saved key encrypted with keys this installation does not hold.
+
+    What a lost or replaced keys directory does to every key already saved.
+    """
+    other = SecretBox(KeyFileStore(directory / "other-keys", name="secrets"))
+    with runtime.transaction() as session:
+        row = session.scalars(select(ModelConnection)).one()
+        row.api_key_encrypted = other.encrypt(KEY)
+
+
+KEY_UNREADABLE = (
+    "The saved key can no longer be read on this server. Enter the key again in Settings."
+)
+
+
 __all__ = [
     "BASE_URL",
     "KEY",
+    "KEY_UNREADABLE",
     "MODEL",
     "VALID",
     "Built",
@@ -156,6 +178,7 @@ __all__ = [
     "Handler",
     "connection",
     "form",
+    "lose_the_keys",
     "never_built",
     "not_an_answer",
     "probe_body",

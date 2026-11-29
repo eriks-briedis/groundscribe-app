@@ -25,6 +25,15 @@ class NothingToKeep(Conflict):
         super().__init__("There is no saved connection to keep the API key of. Enter the key.")
 
 
+class KeyUnreadable(Conflict):
+    """A key is saved and this server cannot read it: the keys it was encrypted with are gone."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The saved key can no longer be read on this server. Enter the key again in Settings."
+        )
+
+
 class AlreadyTesting(Conflict):
     """A test for this user is still running."""
 
@@ -42,4 +51,10 @@ class TooManyTests(TooManyAttempts):
         )
 
 
-__all__ = ["AlreadyTesting", "NoModelConnection", "NothingToKeep", "TooManyTests"]
+__all__ = [
+    "AlreadyTesting",
+    "KeyUnreadable",
+    "NoModelConnection",
+    "NothingToKeep",
+    "TooManyTests",
+]

@@ -19,6 +19,13 @@ MAX_CSV_ROWS = 20_000
 
 MAX_PDF_PAGES = 2_000
 
+#: Passages one revision may hold. Past it the file is refused, not cut: a
+#: revision this finely divided is not one a person can cite from.
+MAX_SEGMENTS = 50_000
+
+#: How long reading one file may take, in seconds.
+READ_TIME_LIMIT_SECONDS = 120
+
 #: What a Word file may unpack to. A document is XML, which compresses well, so
 #: the ratio is generous; past it the file is more likely a decompression bomb.
 MAX_DOCX_UNPACKED_BYTES = 100 * 1024 * 1024

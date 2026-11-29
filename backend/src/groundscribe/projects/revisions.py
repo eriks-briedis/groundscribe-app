@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.errors import InvalidInput, NotFound
+from groundscribe.db import lock_row
 from groundscribe.document import Document, parse
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.domain.models import ArtifactSnapshot
@@ -55,7 +56,7 @@ class RevisionLog:
         SQLite needs no row lock: a writing transaction there already holds the
         database's.
         """
-        self._session.refresh(project, with_for_update=True)
+        lock_row(self._session, project)
 
     def name(self, project: Project, ordinal: int, name: str | None) -> Revision:
         """Give revision ``ordinal`` a name, or clear it with ``None``.

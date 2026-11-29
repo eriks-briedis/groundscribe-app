@@ -29,12 +29,17 @@ guarantee that it is true.
 >   and sources change, and a background check finds factual assertions and
 >   judges each against the sources with the writer's own model. Its editor
 >   integration is being built.
+> - **Drafting from pointers**, at the API level: the writer's pointers, notes,
+>   reader and voice, with their sources when there are any, become a first
+>   draft in Markdown written by the writer's own model and streamed as it is
+>   written. The server never changes the article: the web app inserts the
+>   Markdown into the editor, and its screen is being built.
 > - **Model clients and the connection test** exist in the code, but a model
 >   cannot be configured from the application yet.
 >
-> Planned, and not usable yet: configuring a model, drafting with a model,
-> claim checking in the editor and comments for the model. The full list is
-> in [`app-description.md`](app-description.md); this file is updated as each
+> Planned, and not usable yet: configuring a model, claim checking in the
+> editor and comments for the model. The full list is in
+> [`app-description.md`](app-description.md); this file is updated as each
 > feature lands.
 >
 > A licence has not been chosen yet.
@@ -97,6 +102,7 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 - [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
 - [Sources](docs/sources.md): what can be added, how it is read, and the limits.
 - [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
+- [Drafting](docs/drafting.md): what a first draft is made from, what is sent to the model, the limits.
 - [Model connections](docs/models.md): the model layer and the connection test.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.

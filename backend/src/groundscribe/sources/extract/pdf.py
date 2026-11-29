@@ -8,6 +8,7 @@ from pypdf import PasswordType, PdfReader
 
 from groundscribe.sources.enums import LocatorKind, SegmentKind
 from groundscribe.sources.errors import Unreadable
+from groundscribe.sources.extract.deadline import Deadline
 from groundscribe.sources.extract.result import ExtractedSegment, Extraction
 from groundscribe.sources.limits import MAX_PDF_PAGES
 from groundscribe.sources.segmenting import paragraph_spans
@@ -20,8 +21,13 @@ _SIGNATURE = b"%PDF-"
 _PAGE_SEPARATOR = "\n\n"
 
 
-def extract_pdf(data: bytes, *, max_pages: int = MAX_PDF_PAGES) -> Extraction:
-    """Pages joined by a blank line; a passage is a page and a paragraph on it."""
+def extract_pdf(
+    data: bytes, *, max_pages: int = MAX_PDF_PAGES, deadline: Deadline | None = None
+) -> Extraction:
+    """Pages joined by a blank line; a passage is a page and a paragraph on it.
+
+    Asks ``deadline``, if there is one, before each page.
+    """
     if not data.startswith(_SIGNATURE):
         raise Unreadable(NOT_A_PDF)
     reader = PdfReader(io.BytesIO(data))
@@ -31,6 +37,8 @@ def extract_pdf(data: bytes, *, max_pages: int = MAX_PDF_PAGES) -> Extraction:
     text = ""
     segments: list[ExtractedSegment] = []
     for number, page in enumerate(reader.pages[:max_pages], start=1):
+        if deadline is not None:
+            deadline.check()
         page_text = _clean(page.extract_text()).strip()
         if not page_text:
             continue

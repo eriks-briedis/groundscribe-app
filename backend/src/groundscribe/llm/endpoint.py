@@ -168,8 +168,9 @@ def check_endpoint_allowed(
     :attr:`EndpointPolicy.PUBLIC` the host is resolved and **every** address it
     answers to has to be public: loopback, private, link-local, unique-local,
     unspecified, shared (carrier-grade) and every other range that is not
-    globally reachable are refused, for IPv4 and IPv6, and so is an IPv4 address
-    written as an IPv4-mapped IPv6 one.
+    globally reachable are refused, for IPv4 and IPv6. An IPv6 address that
+    carries an IPv4 one (IPv4-mapped, IPv4-compatible, NAT64, 6to4, Teredo) is
+    judged as that IPv4 address.
 
     The limit of this check: the client resolves the name again when it
     connects, so a host whose answer changes between the two (a DNS rebinding
@@ -197,15 +198,52 @@ def check_endpoint_allowed(
         )
 
 
+#: Ranges an IPv6 address is read through, to the IPv4 address it carries.
+_IPV4_COMPATIBLE: Final = ipaddress.IPv6Network("::/96")
+_NAT64: Final = ipaddress.IPv6Network("64:ff9b::/96")
+
+#: Refused outright: a translator for the local network, which carries no
+#: address of the public internet; the deprecated site-local range; and the
+#: deprecated anycast address of 6to4 relays, which hands traffic to whoever
+#: announces it.
+_NAT64_LOCAL: Final = ipaddress.IPv6Network("64:ff9b:1::/48")
+_SITE_LOCAL: Final = ipaddress.IPv6Network("fec0::/10")
+_6TO4_RELAYS: Final = ipaddress.IPv4Network("192.88.99.0/24")
+
+
 def _is_public(address: str) -> bool:
-    """Whether ``address`` is reachable from anywhere on the internet."""
+    """Whether ``address`` is reachable from anywhere on the internet.
+
+    An IPv6 address that only carries an IPv4 one (IPv4-mapped, IPv4-compatible,
+    NAT64, 6to4, Teredo) is judged as the IPv4 address it carries: wrapping
+    ``127.0.0.1`` in one of them does not make it public.
+    """
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_global and not ip.is_multicast
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip in _NAT64_LOCAL or ip in _SITE_LOCAL:
+            return False
+        embedded = _embedded_ipv4(ip)
+        if embedded is None:
+            return ip.is_global and not ip.is_multicast
+        ip = embedded
+    return ip.is_global and not ip.is_multicast and ip not in _6TO4_RELAYS
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address ``ip`` carries, or ``None`` if it is an ordinary IPv6 one."""
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip.sixtofour is not None:
+        return ip.sixtofour
+    if ip.teredo is not None:
+        # The client's own address; the other half is the Teredo server's.
+        return ip.teredo[1]
+    if ip in _IPV4_COMPATIBLE or ip in _NAT64:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
 
 
 def validate_api_key(api_key: str | None) -> str:

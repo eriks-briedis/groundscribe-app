@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
+import itertools
+import random
+import re
+
 import pytest
 
+from groundscribe.sources import formats
 from groundscribe.sources.enums import LocatorKind, SegmentKind
 from groundscribe.sources.errors import Unreadable
+from groundscribe.sources.extract.deadline import TOO_SLOW, Deadline
 from groundscribe.sources.extract.result import Extraction, within
 from groundscribe.sources.extract.text import NOT_TEXT, extract_text, read_text
-from groundscribe.sources.formats import EMPTY, UNSUPPORTED, Format, extract, kind_of
+from groundscribe.sources.formats import (
+    EMPTY,
+    TOO_MANY_SEGMENTS,
+    UNSUPPORTED,
+    Format,
+    extract,
+    kind_of,
+)
+from groundscribe.sources.segmenting import _fence_ends, _Line
 from source_helpers import assert_located
 
 NOTES = (
@@ -250,3 +264,84 @@ def test_the_limit_on_extracted_text_applies_to_every_format(
 
     assert [s.text for s in extraction.segments] == ["first"]
     assert extraction.note is not None
+
+
+# ---------------------------------------------------------------- reading time and size
+
+
+def _fence_end_by_scanning(lines: list[str], index: int) -> int | None:
+    """What the fence opened by line ``index`` ends at, found the slow way, line by line."""
+    opening = re.match(r"^ {0,3}(`{3,}|~{3,})", lines[index])
+    if opening is None:
+        return None
+    marker = opening.group(1)
+    closing = re.compile(rf" {{0,3}}{re.escape(marker[0])}{{{len(marker)},}}\s*")
+    return next(
+        (later for later in range(index + 1, len(lines)) if closing.fullmatch(lines[later])), None
+    )
+
+
+def test_every_fence_is_paired_with_the_line_that_closes_it_as_a_line_by_line_scan_would() -> None:
+    pieces = ["```", "````", "~~~", "~~~~", "```a", "   ```", "    ```", "text", "", "``` ", "``"]
+    rng = random.Random(7)
+    for _ in range(300):
+        lines = [rng.choice(pieces) for _ in range(rng.randint(1, 14))]
+        found = _fence_ends([_Line(0, line) for line in lines])
+
+        assert found == {
+            index: end
+            for index in range(len(lines))
+            if (end := _fence_end_by_scanning(lines, index)) is not None
+        }, lines
+
+
+def test_many_lines_that_open_a_fence_nothing_closes_are_read_in_linear_time() -> None:
+    lines = 50_000
+    deadline = Deadline(20)
+
+    extraction = extract_text(b"```a\n" * lines, markdown=True, deadline=deadline)
+
+    # Quadratic reading took minutes; linear reading takes a fraction of a second.
+    deadline.check()
+    assert len(extraction.segments) == 1
+    assert extraction.segments[0].locator == {"line_start": 1, "line_end": lines}
+
+
+def test_many_openers_waiting_on_longer_markers_are_settled_once_each() -> None:
+    lines = 50_000
+    text = "````a\n```\n" * lines + "````\n"
+    deadline = Deadline(20)
+
+    extraction = extract_text(text.encode(), markdown=True, deadline=deadline)
+
+    deadline.check()
+    assert [s.kind for s in extraction.segments] == [SegmentKind.CODE]
+
+
+def test_reading_stops_between_blocks_when_the_time_is_up() -> None:
+    seconds = itertools.count()
+    deadline = Deadline(5, clock=lambda: float(next(seconds)))
+
+    with pytest.raises(Unreadable, match=TOO_SLOW):
+        extract_text(b"block\n\n" * 20, markdown=False, deadline=deadline)
+
+
+def test_a_file_that_runs_out_of_time_is_unreadable_not_failed() -> None:
+    with pytest.raises(Unreadable, match=TOO_SLOW):
+        extract("notes.md", b"one\n\ntwo\n", deadline=Deadline(-1))
+
+
+def test_a_file_with_more_passages_than_the_limit_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(formats, "MAX_SEGMENTS", 3)
+
+    assert len(extract("notes.md", b"a\n\nb\n\nc\n").segments) == 3
+    with pytest.raises(Unreadable, match=r"too many rows or paragraphs"):
+        extract("notes.md", b"a\n\nb\n\nc\n\nd\n")
+
+
+def test_the_sentence_for_too_many_passages_names_the_limit() -> None:
+    assert TOO_MANY_SEGMENTS == (
+        "The file has too many rows or paragraphs to be used as a source (more than 50,000)."
+    )

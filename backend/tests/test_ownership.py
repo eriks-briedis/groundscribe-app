@@ -81,6 +81,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     _assert_project_untouched(writer, writers_rows["project_id"])
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
+    _assert_draft_untouched(writer, writers_rows["project_id"])
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -92,6 +93,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     _assert_project_untouched(writer, writers_rows["project_id"])
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
+    _assert_draft_untouched(writer, writers_rows["project_id"])
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -120,6 +122,14 @@ def _assert_claim_untouched(writer: Browser, rows: dict[str, str]) -> None:
         [rows["evidence_id"]],
     )
     assert [event["kind"] for event in found["events"]] == ["created", "evidence_attached"]
+
+
+def _assert_draft_untouched(writer: Browser, project_id: str) -> None:
+    """Neither asked for nor stopped by the walk."""
+    assert writer.get(f"/projects/{project_id}/draft").json() == {
+        "running_job_id": None,
+        "last": None,
+    }
 
 
 def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(

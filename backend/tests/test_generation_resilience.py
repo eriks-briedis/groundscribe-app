@@ -23,6 +23,7 @@ from groundscribe.llm.endpoint import (
 )
 from groundscribe.llm.errors import (
     LLMAuthenticationError,
+    LLMContextOverflow,
     LLMError,
     LLMInvalidRequestError,
     LLMModelNotFoundError,
@@ -108,6 +109,7 @@ async def _text(harness: Harness) -> Any:
         LLMModelNotFoundError("no such model", status_code=404),
         LLMInvalidRequestError("unprocessable", status_code=422),
         LLMSchemaRejected("bad schema", status_code=400),
+        LLMContextOverflow(),
     ],
 )
 async def test_a_refused_request_is_recorded_once_and_never_resent(
@@ -124,6 +126,17 @@ async def test_a_refused_request_is_recorded_once_and_never_resent(
     assert waits.seconds == []
     assert raised.value.error_type == "provider_error"
     assert [call.outcome for call in harness.invocations()] == [InvocationOutcome.PROVIDER_ERROR]
+
+
+async def test_a_prompt_that_did_not_fit_fails_with_the_sentence_the_writer_is_shown(
+    transaction: TransactionFactory, tmp_path: Path
+) -> None:
+    harness = _harness(transaction, tmp_path, FailingClient(LLMContextOverflow()), Waits())
+
+    with pytest.raises(GenerationFailed) as raised:
+        await _generate(harness)
+
+    assert raised.value.reason == "The prompt did not fit the model's context window."
 
 
 @pytest.mark.parametrize(

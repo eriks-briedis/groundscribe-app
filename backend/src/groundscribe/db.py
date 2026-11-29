@@ -232,6 +232,22 @@ def serialise(session: Session, name: str) -> None:
         session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:name))"), {"name": name})
 
 
+def lock_row(session: Session, row: Base) -> None:
+    """Take the row's lock, to serialise whoever else takes it, and read the row again.
+
+    For a row that is only locked to make work on it run one at a time, never to
+    protect its key. PostgreSQL then takes ``FOR NO KEY UPDATE``, which leaves
+    rows that point at this one free to be written: a plain ``FOR UPDATE`` on a
+    source and one on its project, taken in opposite orders by a replacement and
+    by a check that writes a link, would each wait for the other's row (every
+    row written with a foreign key takes a share of the row it points at).
+
+    SQLite needs no row lock: a writing transaction there already holds the
+    database's one write lock.
+    """
+    session.refresh(row, with_for_update={"key_share": True})
+
+
 def is_unique_violation(error: IntegrityError) -> bool:
     """Whether ``error`` is a unique constraint refusing a second row.
 

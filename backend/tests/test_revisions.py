@@ -419,7 +419,11 @@ def _project_with_young_autosave(runtime: Runtime) -> tuple[str, str]:
 
 
 def test_naming_takes_the_project_lock_before_it_reads_the_revision(runtime: Runtime) -> None:
-    """On PostgreSQL the lock is what keeps a save from replacing a head while it is named."""
+    """On PostgreSQL the lock is what keeps a save from replacing a head while it is named.
+
+    It is the weak kind (``FOR NO KEY UPDATE``): it serialises, and leaves rows that point
+    at the project free to be written.
+    """
     project_id, _ = _project_with_young_autosave(runtime)
     seen: list[str] = []
 
@@ -429,7 +433,7 @@ def test_naming_takes_the_project_lock_before_it_reads_the_revision(runtime: Run
                 state.statement.compile(dialect=make_url("postgresql+psycopg://").get_dialect()())
             )
             seen.append(
-                "lock" if "FOR UPDATE" in sql else "revisions" if "revisions" in sql else ""
+                "lock" if "FOR NO KEY UPDATE" in sql else "revisions" if "revisions" in sql else ""
             )
 
     with runtime.transaction() as session:

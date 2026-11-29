@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
 from groundscribe.accounts.errors import InvalidInput, NotFound
-from groundscribe.db import serialise
+from groundscribe.db import lock_row, serialise
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.jobs.queue import JobQueue
@@ -149,10 +149,13 @@ class SourceLibrary:
         if name is not None:
             source.name = naming.title(name)
         if role is not None:
-            demoted = source.role is SourceRole.SOURCE and role is SourceRole.DRAFT
+            was = source.role
             source.role = role
-            if demoted and self._watcher is not None:
-                self._watcher.became_draft(self._session, source)
+            if self._watcher is not None and was is not role:
+                if role is SourceRole.DRAFT:
+                    self._watcher.became_draft(self._session, source)
+                else:
+                    self._watcher.became_source(self._session, source)
         source.updated_at = self._clock()
 
     def replace(
@@ -163,7 +166,7 @@ class SourceLibrary:
         The earlier revisions stay, and so do their text and segments.
         """
         # Two replacements at once would both take the next number.
-        self._session.refresh(source, with_for_update=True)
+        lock_row(self._session, source)
         now = self._clock()
         if name is not None:
             source.name = naming.title(name)

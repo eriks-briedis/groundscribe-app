@@ -453,6 +453,7 @@ file.
 | `GROUNDSCRIBE_WEB_ROOT` | the build in the image, or `frontend/dist` in a checkout | The directory of the built web app. |
 | `GROUNDSCRIBE_PROMPTS_ROOT` | the templates shipped with the application | Where prompt templates are read from. |
 | `GROUNDSCRIBE_MODEL_ENDPOINTS` | `any` | Where a model connection may point. `any` allows every address, local and private ones included, because a model on the same machine or network is common. `public` refuses an address that is loopback, private, link-local, unique-local or otherwise not on the public internet, after resolving its host name. See [models.md](models.md#where-an-endpoint-may-be). |
+| `GROUNDSCRIBE_WORKER_JOBS` | `4` | How many background jobs one worker runs at once, in the server's own worker and in each `groundscribe worker run`. A check spends most of its time waiting on a model, so one long check does not hold up another writer's sources and checks. A whole number of at least 1; `1` runs jobs one at a time. |
 
 Read by the Compose files only:
 

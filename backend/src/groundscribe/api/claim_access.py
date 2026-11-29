@@ -29,6 +29,7 @@ from groundscribe.api.claim_schemas import (
 from groundscribe.api.source_access import segment_out
 from groundscribe.api.source_schemas import SourceRef
 from groundscribe.app.runtime import Runtime
+from groundscribe.checking.errors import UNEXPECTED, CheckStopped
 from groundscribe.checking.request import CHECK_CLAIMS, check_key
 from groundscribe.claims.enums import ClaimState, EventActor
 from groundscribe.claims.history import History, Stamp
@@ -137,9 +138,21 @@ def check_status_out(session: Session, project: Project) -> ClaimCheckState:
             checked=ended.result.get("checked", 0),
             proposed=ended.result.get("proposed", 0),
             discarded=ended.result.get("discarded", 0),
-            error=ended.error_message if ended.status is JobStatus.FAILED else None,
+            error=_error_for_the_writer(ended),
         ),
     )
+
+
+def _error_for_the_writer(job: Job) -> str | None:
+    """Why a failed check stopped, in a sentence a writer can use; ``None`` if it did not fail.
+
+    A check says why it stopped in its own words. Whatever else ended the job
+    (a worker that vanished, a fault in the job itself) is kept in the job and
+    the log, and the writer is told to try again.
+    """
+    if job.status is not JobStatus.FAILED:
+        return None
+    return job.error_message if job.error_type == CheckStopped.__name__ else UNEXPECTED
 
 
 def single_claim_out(session: Session, claim: Claim) -> ClaimOut:

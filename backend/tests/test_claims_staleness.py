@@ -355,19 +355,243 @@ def test_making_the_source_a_draft_keeps_its_links_as_stale_ones(
     assert "is now a draft" in started.history()[-1][1]
 
 
-def test_making_a_draft_a_source_again_does_not_bring_the_old_judgement_back(
+def test_making_a_draft_a_source_again_brings_the_links_and_the_judgement_back(
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
     url = f"/projects/{started.id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
-    events = started.history()
+
+    writer.patch(url, json={"role": "source"})
+
+    found = started.claim()
+    assert (found["state"], found["reason"]) == (
+        "evidence_linked",
+        "The passage gives the same count.",
+    )
+    assert [link["stale"] for link in found["evidence"]] == [False]
+    assert started.history()[-1] == (
+        "source_changed",
+        "eval-run-notes.md is a source again, so the linked passage counts as evidence.",
+    )
+
+
+def test_a_contradicted_claim_is_contradicted_again_when_its_draft_is_a_source_again(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.check(CheckOutcome.CONTRADICTED, reason="The passage gives another count.")
+    url = f"/projects/{started.id}/sources/{notes['id']}"
+    writer.patch(url, json={"role": "draft"})
+
+    writer.patch(url, json={"role": "source"})
+
+    assert (started.state(), started.claim()["reason"]) == (
+        "contradicted",
+        "The passage gives another count.",
+    )
+
+
+def test_a_resolution_outlasts_a_round_trip_through_draft(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.check(CheckOutcome.CONTRADICTED)
+    assert started.resolve(reason="source_wrong", note="Typo in the notes.").status_code == 200
+    url = f"/projects/{started.id}/sources/{notes['id']}"
+
+    writer.patch(url, json={"role": "draft"})
+    during = started.claim()
+    writer.patch(url, json={"role": "source"})
+
+    assert (during["state"], during["resolution"]["reason"]) == ("resolved", "source_wrong")
+    assert [link["stale"] for link in during["evidence"]] == [True]
+    found = started.claim()
+    assert (found["state"], found["resolution"]["note"]) == ("resolved", "Typo in the notes.")
+    assert [link["stale"] for link in found["evidence"]] == [False]
+
+
+def test_a_claim_changed_while_its_source_was_a_draft_waits_for_a_check_when_it_is_back(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    url = f"/projects/{started.id}/sources/{notes['id']}"
+    writer.patch(url, json={"role": "draft"})
+    started.save(article("9 of 10 tests passed"))
 
     writer.patch(url, json={"role": "source"})
 
     assert started.state() == "needs_rechecking"
-    assert started.history() == events
+    assert [link["stale"] for link in started.claim()["evidence"]] == [False]
+
+
+def test_a_draft_that_was_replaced_stays_a_draft_and_its_links_stay_stale(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    url = f"/projects/{started.id}/sources/{notes['id']}"
+    writer.patch(url, json={"role": "draft"})
+
+    started.replace_source(notes, NOTES.encode())
+
     assert [link["stale"] for link in started.claim()["evidence"]] == [True]
+    assert started.state() == "needs_rechecking"
+
+
+def test_a_draft_that_was_replaced_with_other_text_brings_no_link_back_as_a_source(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    url = f"/projects/{started.id}/sources/{notes['id']}"
+    writer.patch(url, json={"role": "draft"})
+    started.replace_source(notes, NINE)
+
+    writer.patch(url, json={"role": "source"})
+
+    assert [link["stale"] for link in started.claim()["evidence"]] == [True]
+    assert started.state() == "needs_rechecking"
+
+
+# ---------------------------------------------------------------- a passage that comes back
+
+
+def test_the_original_file_put_back_after_a_wrong_one_brings_the_link_and_the_claim_back(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.replace_source(notes, NINE)
+    assert started.state() == "needs_rechecking"
+
+    started.replace_source(notes, NOTES.encode())
+
+    found = started.claim()
+    assert (found["state"], found["reason"]) == (
+        "evidence_linked",
+        "The passage gives the same count.",
+    )
+    assert [(link["stale"], link["source_revision_ordinal"]) for link in found["evidence"]] == [
+        (False, 3)
+    ]
+    assert started.history()[-1] == (
+        "source_changed",
+        "eval-run-notes.md was replaced and the linked passage is there again.",
+    )
+    assert _links(runtime) == [(3, 1, False)]
+
+
+def test_a_passage_that_comes_back_in_another_place_is_found_there(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.replace_source(notes, NINE)
+
+    started.replace_source(notes, MOVED)
+
+    assert _links(runtime) == [(3, 2, False)]
+    assert started.state() == "evidence_linked"
+
+
+def test_a_contradicted_claim_is_contradicted_again_when_its_passage_comes_back(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.check(CheckOutcome.CONTRADICTED, reason="The passage gives another count.")
+    started.replace_source(notes, NINE)
+
+    started.replace_source(notes, NOTES.encode())
+
+    assert (started.state(), started.claim()["reason"]) == (
+        "contradicted",
+        "The passage gives another count.",
+    )
+
+
+def test_a_claim_whose_words_changed_meanwhile_still_waits_for_a_check(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.replace_source(notes, NINE)
+    started.save(article("9 of 10 tests passed"))
+
+    started.replace_source(notes, NOTES.encode())
+
+    assert started.state() == "needs_rechecking"
+    assert [link["stale"] for link in started.claim()["evidence"]] == [False]
+
+
+def test_a_claim_edited_and_edited_back_meanwhile_still_waits_for_a_check_when_its_passage_returns(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.replace_source(notes, NINE)
+    started.save(article("9 of 10 tests passed"))
+    started.save(article())
+
+    started.replace_source(notes, NOTES.encode())
+
+    assert started.state() == "needs_rechecking"
+
+
+def test_a_claim_checked_again_while_its_passage_was_gone_keeps_that_check(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.replace_source(notes, NINE)
+    started.check(CheckOutcome.UNSUPPORTED, reason="The sources give no such figure.")
+
+    started.replace_source(notes, NOTES.encode())
+
+    assert (started.state(), started.claim()["reason"]) == (
+        "unsupported",
+        "The sources give no such figure.",
+    )
+
+
+def test_a_resolution_cleared_by_a_replaced_source_does_not_come_back_with_the_passage(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    started.check(CheckOutcome.CONTRADICTED)
+    assert started.resolve(reason="source_wrong").status_code == 200
+    started.replace_source(notes, NINE)
+
+    started.replace_source(notes, NOTES.encode())
+
+    found = started.claim()
+    assert (found["state"], found["resolution"]) == ("needs_rechecking", None)
+    assert [link["stale"] for link in found["evidence"]] == [False]
+
+
+def test_a_claim_with_a_link_still_stale_waits_until_every_link_is_back(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started, notes = _linked(writer, runtime)
+    results = started.add_source("retrieval-results.csv", b"suite,passed\nv2,6\n")
+    started.attach(**passage(results, 1))
+    started.check(CheckOutcome.EVIDENCE_LINKED, reason="The passage gives the same count.")
+    started.replace_source(notes, NINE)
+    started.replace_source(results, b"suite,passed\nv2,9\n", name="retrieval-results.csv")
+
+    started.replace_source(notes, NOTES.encode())
+    assert started.state() == "needs_rechecking"
+
+    started.replace_source(results, b"suite,passed\nv2,6\n", name="retrieval-results.csv")
+    assert started.state() == "evidence_linked"
+
+
+def test_a_link_to_a_whole_file_never_comes_back(writer: Browser, runtime: Runtime) -> None:
+    started = Article(writer, runtime, two_claims())
+    scan = started.add_source("scan.png", b"\x89PNG")
+    started.attach(**scan_link(scan))
+    started.replace_source(scan, b"\x89PNG2", name="scan.png")
+
+    started.replace_source(scan, b"\x89PNG", name="scan.png")
+
+    assert [link["stale"] for link in started.claim()["evidence"]] == [True]
+
+
+def scan_link(found: dict[str, Any]) -> dict[str, Any]:
+    return passage(found, None, note="A photo of the whiteboard")
 
 
 def test_renaming_a_source_or_keeping_its_role_changes_no_claim(

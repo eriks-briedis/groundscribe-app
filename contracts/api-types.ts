@@ -557,6 +557,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Draft
+         * @description The draft that is waiting or running, and the last one that ended.
+         *
+         *     That is the newest draft that succeeded or failed; one that was cancelled or
+         *     replaced does not count.
+         */
+        get: operations["get_draft"];
+        put?: never;
+        /**
+         * Start Draft
+         * @description Ask for a first draft of the article, written by the saved model.
+         *
+         *     Answers 202 with the job to follow. Refused with 409 when there is no saved
+         *     model connection, with 422 when the request says nothing and no source has
+         *     text (`pointers`) or names a source that is not the project's
+         *     (`source_ids`), and with 429 after five requests in a minute. A draft
+         *     already waiting or running is not replaced, and its job is the one
+         *     returned. Nothing is sent to the model until the job runs.
+         */
+        post: operations["start_draft"];
+        /**
+         * Cancel Draft
+         * @description Stop the draft that is waiting or running. Answers 204 when there is none, too.
+         */
+        delete: operations["cancel_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/revisions": {
         parameters: {
             query?: never;
@@ -835,7 +873,9 @@ export interface paths {
          * @description A page of the revision's segments in order.
          *
          *     With ``around`` (a segment's ordinal) the page is centred on that segment
-         *     and ``offset`` is ignored.
+         *     and ``offset`` is ignored. With ``before`` (a segment's ordinal) the page is
+         *     the ``limit`` segments just before it, in ascending order, for reading
+         *     backwards. ``before`` is refused with ``around`` or a non-zero ``offset``.
          */
         get: operations["list_segments"];
         put?: never;
@@ -1391,6 +1431,46 @@ export interface components {
             words_removed: number;
         };
         /**
+         * DraftLength
+         * @enum {string}
+         */
+        DraftLength: "short" | "medium" | "long";
+        /**
+         * DraftRequest
+         * @description What the writer asks of a draft. Every part is optional.
+         */
+        DraftRequest: {
+            /** @default medium */
+            length: components["schemas"]["DraftLength"];
+            /** Notes */
+            notes?: string | null;
+            /** Pointers */
+            pointers?: string | null;
+            /** Reader */
+            reader?: string | null;
+            /** Source Ids */
+            source_ids?: string[] | null;
+            /** Voice */
+            voice?: string | null;
+        };
+        /**
+         * DraftStarted
+         * @description The job to follow, at ``GET /jobs/{job_id}/events``.
+         */
+        DraftStarted: {
+            /** Job Id */
+            job_id: string;
+        };
+        /**
+         * DraftState
+         * @description Where drafting the article stands.
+         */
+        DraftState: {
+            last: components["schemas"]["LastDraft"] | null;
+            /** Running Job Id */
+            running_job_id: string | null;
+        };
+        /**
          * EventActor
          * @description Who or what caused an event.
          * @enum {string}
@@ -1582,6 +1662,30 @@ export interface components {
             proposed: number;
             /** Revision Ordinal */
             revision_ordinal: number | null;
+        };
+        /**
+         * LastDraft
+         * @description The newest draft of the article that has ended, written or failed.
+         */
+        LastDraft: {
+            brief: components["schemas"]["DraftRequest"];
+            /** Error */
+            error: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /** Job Id */
+            job_id: string;
+            /** Markdown */
+            markdown: string | null;
+            /** Sources Cut */
+            sources_cut: boolean;
+            /** Sources Used */
+            sources_used: number;
+            /** Words */
+            words: number;
         };
         /**
          * LineLocator
@@ -3710,6 +3814,155 @@ export interface operations {
             };
         };
     };
+    get_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftState"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    start_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftStarted"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    cancel_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     list_revisions: {
         parameters: {
             query?: never;
@@ -4549,6 +4802,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 around?: number | null;
+                before?: number | null;
             };
             header?: never;
             path: {

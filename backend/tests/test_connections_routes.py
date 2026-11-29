@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,10 +12,12 @@ from account_helpers import Browser, SteppedClock
 from connection_helpers import (
     BASE_URL,
     KEY,
+    KEY_UNREADABLE,
     MODEL,
     Clients,
     connection,
     form,
+    lose_the_keys,
     probed,
     save,
     saved,
@@ -213,6 +216,30 @@ def test_keeping_a_key_that_was_never_saved_is_refused_with_409(writer: Browser)
     assert response.status_code == 409
     assert "no saved connection" in response.json()["detail"]
     assert connection(writer) is None
+
+
+def test_keeping_a_key_this_server_can_no_longer_read_is_refused_with_409_and_a_sentence(
+    writer: Browser, runtime: Runtime, tmp_path: Path
+) -> None:
+    saved(writer)
+    lose_the_keys(runtime, tmp_path)
+
+    response = save(writer, api_key=None, keep_api_key=True, name="Renamed")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": KEY_UNREADABLE}
+    assert (connection(writer) or {})["name"] == "My endpoint"
+
+
+def test_a_key_this_server_can_no_longer_read_is_replaced_by_entering_it_again(
+    writer: Browser, runtime: Runtime, tmp_path: Path
+) -> None:
+    saved(writer)
+    lose_the_keys(runtime, tmp_path)
+
+    saved(writer, api_key="sk-test-replacement", keep_api_key=True)
+
+    assert _stored_key(runtime) == "sk-test-replacement"
 
 
 def test_a_connection_can_be_saved_without_any_key(writer: Browser) -> None:

@@ -32,6 +32,9 @@ class Recording:
     def became_draft(self, session: Session, source: Source) -> None:
         self.told.append(("draft", source.name))
 
+    def became_source(self, session: Session, source: Source) -> None:
+        self.told.append(("source", source.name))
+
 
 def test_a_revision_that_was_read_or_has_no_text_is_announced_as_the_reading_ends(
     writer: Browser, runtime: Runtime
@@ -62,7 +65,7 @@ def test_a_revision_whose_reader_broke_is_not_announced(
     assert watcher.told == []
 
 
-def test_a_source_that_is_deleted_or_made_a_draft_is_announced_by_the_library(
+def test_a_source_that_is_deleted_or_changes_its_role_is_announced_by_the_library(
     writer: Browser, runtime: Runtime
 ) -> None:
     project_id = create_project(writer)["id"]
@@ -80,7 +83,11 @@ def test_a_source_that_is_deleted_or_made_a_draft_is_announced_by_the_library(
         library.update(notes, name=None, role=SourceRole.SOURCE)
         library.delete(project, library.get(project, gone["id"]))
 
-    assert watcher.told == [("draft", "run-notes.md"), ("removed", "retrieval-results.csv")]
+    assert watcher.told == [
+        ("draft", "run-notes.md"),
+        ("source", "run-notes.md"),
+        ("removed", "retrieval-results.csv"),
+    ]
 
 
 def test_without_a_watcher_a_source_changes_as_it_always_did(

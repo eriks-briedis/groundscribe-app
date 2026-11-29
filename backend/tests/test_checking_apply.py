@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 
@@ -169,6 +170,8 @@ async def test_a_recheck_replaces_the_models_link_and_keeps_the_writers_own(
     snapshot = _snapshot(run)
     subject = _claim_subject(snapshot)
     _apply(run, snapshot, _supports(subject, snapshot, ordinal=0))
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
 
     _apply(run, snapshot, _supports(subject, snapshot, ordinal=2, quote=RERANKER_LINE))
 
@@ -188,6 +191,8 @@ async def test_a_recheck_that_finds_the_same_passage_keeps_its_link_and_adds_not
     subject = _claim_subject(snapshot)
     _apply(run, snapshot, _supports(subject, snapshot))
     (first,) = run.claim()["evidence"]
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
 
     _apply(run, snapshot, _supports(subject, snapshot, quote="6 of 10"))
 
@@ -208,6 +213,8 @@ async def test_a_recheck_that_finds_no_support_removes_the_models_link(
     snapshot = _snapshot(run)
     subject = _claim_subject(snapshot)
     _apply(run, snapshot, _supports(subject, snapshot))
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
 
     _apply(run, snapshot, _unsupported(subject))
 
@@ -547,3 +554,235 @@ async def test_a_result_resting_on_a_source_deleted_meanwhile_is_discarded(
     assert _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot)) == Tally(
         discarded=1
     )
+
+
+# ------------------------------------------------------- links the writer changed meanwhile
+
+
+async def test_a_result_for_a_claim_the_writer_linked_a_passage_to_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    found = _only_source(writer, run)
+    assert run.attach(CLAIM, **passage(found, 2)).status_code == 201
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(discarded=1)
+    now = run.claim()
+    assert (now["state"], now["checked_at"]) == ("needs_rechecking", None)
+    assert [(e["attached_by"], e["stance"]) for e in now["evidence"]] == [("author", "cited")]
+
+
+async def test_a_result_for_a_claim_the_writer_took_a_link_off_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    found = _only_source(writer, run)
+    assert run.attach(CLAIM, **passage(found, 2)).status_code == 201
+    (link,) = run.claim()["evidence"]
+    snapshot = _snapshot(run)
+    assert writer.delete(run.url(CLAIM, "evidence", link["id"])).status_code == 200
+
+    tally = _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert tally == Tally(discarded=1)
+    assert run.claim()["checked_at"] is None
+
+
+async def test_a_result_for_a_claim_whose_link_went_stale_meanwhile_is_discarded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    found = _only_source(writer, run)
+    assert run.attach(CLAIM, **passage(found, 2)).status_code == 201
+    snapshot = _snapshot(run)
+    await replace_source(run, found, b"Nothing of the sort.\n")
+
+    tally = _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert tally == Tally(discarded=1)
+    assert run.state() == "needs_rechecking"
+
+
+async def test_a_result_for_a_claim_whose_links_are_as_they_were_read_is_recorded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 2)).status_code == 201
+    snapshot = _snapshot(run)
+
+    tally = _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert tally == Tally(checked=1)
+    assert run.state() == "unsupported"
+
+
+def _only_source(writer: Browser, run: Article) -> dict[str, Any]:
+    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    return source(writer, run.id, notes["id"])
+
+
+# ------------------------------------------------- a verdict that rests on the writer's link
+
+
+def _links(run: Article) -> list[tuple[int | None, str, str, str | None]]:
+    return [
+        (e["segment_ordinal"], e["attached_by"], e["stance"], e["quote"])
+        for e in run.claim()["evidence"]
+    ]
+
+
+async def test_a_verdict_resting_on_the_writers_link_shows_on_that_link_and_adds_none(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 0)).status_code == 201
+    snapshot = _snapshot(run)
+
+    tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert tally == Tally(checked=1)
+    assert run.state() == "evidence_linked"
+    assert _links(run) == [(0, "author", "supports", PASSED)]
+    assert run.history()[-1] == (
+        "checked",
+        "A check read your link to eval-run-notes.md, line 1 as supporting the sentence.",
+    )
+
+
+async def test_a_verdict_that_contradicts_resting_on_the_writers_link_says_so_on_it(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 0)).status_code == 201
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
+    (segment,) = [s for s in snapshot.segments if s.ordinal == 0]
+    contradicted = Judgement(
+        subject,
+        CheckOutcome.CONTRADICTED,
+        "The source reports a different count.",
+        ClaimKind.FACTUAL,
+        "Checked: contradicted by eval-run-notes.md, line 1.",
+        Link(segment, PASSED, EvidenceStance.CONTRADICTS),
+    )
+
+    _apply(run, snapshot, contradicted)
+
+    assert run.state() == "contradicted"
+    assert _links(run) == [(0, "author", "contradicts", PASSED)]
+    assert run.history()[-1][1] == (
+        "A check read your link to eval-run-notes.md, line 1 as disagreeing with the sentence."
+    )
+
+
+async def test_the_writers_link_is_a_citation_with_their_quote_again_when_no_check_rests_on_it(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    found = _only_source(writer, run)
+    assert run.attach(CLAIM, **passage(found, 0, quote="6 of 10")).status_code == 201
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+    assert _links(run) == [(0, "author", "supports", PASSED)]
+    snapshot = _snapshot(run)
+
+    _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert run.state() == "unsupported"
+    assert _links(run) == [(0, "author", "cited", "6 of 10")]
+    assert run.history()[-1][1] == (
+        "A check no longer rests on your link to eval-run-notes.md, line 1, "
+        "so it is a citation again."
+    )
+
+
+async def test_a_link_the_writer_gave_no_quote_goes_back_to_none(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 0)).status_code == 201
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+    snapshot = _snapshot(run)
+
+    _apply(run, snapshot, _unsupported(_claim_subject(snapshot)))
+
+    assert _links(run) == [(0, "author", "cited", None)]
+
+
+async def test_a_verdict_resting_on_another_passage_leaves_the_writers_link_a_citation(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 1, quote="Q3")).status_code == 201
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot, ordinal=1, quote="Q3"))
+    assert _links(run) == [(1, "author", "supports", "Q3")]
+    snapshot = _snapshot(run)
+
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot, ordinal=0))
+
+    assert sorted(_links(run)) == [(0, "model", "supports", PASSED), (1, "author", "cited", "Q3")]
+
+
+async def test_rechecking_on_the_same_writers_link_changes_nothing_and_adds_no_history(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 0)).status_code == 201
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+    before = run.history()
+    snapshot = _snapshot(run)
+
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+
+    assert run.history()[: len(before)] == before
+    assert [kind for kind, _ in run.history()[len(before) :]] == ["checked"]
+    assert _links(run) == [(0, "author", "supports", PASSED)]
+
+
+async def test_the_writer_can_still_remove_a_link_a_check_rests_on(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    assert run.attach(CLAIM, **passage(_only_source(writer, run), 0)).status_code == 201
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
+    (link,) = run.claim()["evidence"]
+
+    assert writer.delete(run.url(CLAIM, "evidence", link["id"])).status_code == 200
+
+    assert (run.state(), _links(run)) == ("needs_rechecking", [])
+
+
+async def test_a_verdict_resting_on_one_of_ten_links_the_writer_holds_is_recorded(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    many = await add_source(
+        run, "runs.md", "\n\n".join(f"Run {n}: {PASSED}." for n in range(10)).encode()
+    )
+    for ordinal in range(10):
+        assert run.attach(CLAIM, **passage(many, ordinal)).status_code == 201
+    snapshot = _snapshot(run)
+    subject = _claim_subject(snapshot)
+    (segment,) = [s for s in snapshot.segments if (s.source_name, s.ordinal) == ("runs.md", 3)]
+    on_a_held_link = Judgement(
+        subject,
+        CheckOutcome.EVIDENCE_LINKED,
+        "The source reports the same count.",
+        ClaimKind.FACTUAL,
+        "Checked: supported by runs.md, paragraph 4.",
+        Link(segment, PASSED, EvidenceStance.SUPPORTS),
+    )
+
+    tally = _apply(run, snapshot, on_a_held_link)
+
+    assert tally == Tally(checked=1)
+    assert run.state() == "evidence_linked"
+    assert len(run.claim()["evidence"]) == 10
+    assert (3, "author", "supports", PASSED) in _links(run)

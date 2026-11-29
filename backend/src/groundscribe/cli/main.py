@@ -19,6 +19,7 @@ from groundscribe.api.openapi import contract_app, contract_path, export_schema
 from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, blob_root, build_runtime
 from groundscribe.app.migrate import upgrade_database
 from groundscribe.config import load_env_file
+from groundscribe.jobs.settings import worker_jobs
 from groundscribe.jobs.worker import Worker
 from groundscribe.observability.logging import configure_logging
 from groundscribe.paths import DATA_DIR_ENV, DataDirectoryNotWritable, ensure_data_dir, web_root
@@ -131,6 +132,7 @@ def worker_run(
         handlers=JOB_HANDLERS,
         on_failed=JOB_FAILURE_HOOKS,
         worker_id=worker_id,
+        concurrency=worker_jobs(),
     )
     if once:
         reclaimed = worker.recover()

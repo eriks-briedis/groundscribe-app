@@ -33,14 +33,14 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`) |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`) |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
 | 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
-| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, and more than five drafts for one article in a minute |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -113,7 +113,7 @@ they hold is in [sources.md](sources.md).
 | `DELETE /projects/{project_id}/sources/{source_id}` | Deletes it with its revisions and segments |
 | `POST /projects/{project_id}/sources/{source_id}/revisions` | Replaces the file: `multipart/form-data` with `file` and optionally `name`. Adds a revision and makes it current; the earlier ones stay |
 | `POST /projects/{project_id}/sources/{source_id}/retry` | Reads the current revision again; 409 unless it is `unreadable` or `failed`, or says `processing` though its job is gone or finished |
-| `GET .../{source_id}/revisions/{ordinal}/segments?offset=&limit=&around=` | `{total, segments}`; `limit` 200 by default, at most 1000; `around` (a segment's ordinal) centres the page on it |
+| `GET .../{source_id}/revisions/{ordinal}/segments?offset=&limit=&around=&before=` | `{total, segments}`, in ascending order; `limit` 200 by default, at most 1000; `around` (a segment's ordinal) centres the page on it; `before` (a segment's ordinal) gives the `limit` segments just before it, for reading backwards: take the first ordinal of the page as the next `before`, and an empty page is the start. `before` with `around` or a non-zero `offset` is 422 (`field: "before"`) |
 | `GET .../{source_id}/revisions/{ordinal}/changes` | `{previous_ordinal, added, removed_count}`: the segments of this revision that the one before has no match for, and how many of the older revision's have none here; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/text` | `{text, locator_kind, char_count}`: the whole extracted text, which the segments' offsets point into; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/original` | The stored file, byte for byte, as an attachment (`application/octet-stream`, never shown inline) |
@@ -143,7 +143,7 @@ saving a document that marks a sentence; there is no route to create one.
 | Route | Does |
 |---|---|
 | `GET /projects/{project_id}/claims` | `{counts, claims, pending, check}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted. `pending` holds the claims a check found that were never marked in the document (each has a `pending_anchor`), oldest first: the web app marks each one and saves. `check` is `{running_job_id, last}`: the id of a check that is waiting or running, or null, and `last`, the newest check that ended, `{finished_at, revision_ordinal, checked, proposed, discarded, error}` (`error` is the sentence it stopped with, else null; `revision_ordinal` is null when it stopped or had no sources), or null |
-| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made |
+| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection, and only then; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made, also when two requests arrive at the same moment (the project's row lock makes the second wait and then see the first). With no source text a check of scope `all` still finds the assertions, as unchecked claims, and the job's result says `note: "no_sources"`; the other scopes call no model |
 | `DELETE /projects/{project_id}/claims/{claim_id}` | Discards a claim a check found that was never marked in the document (one in `pending`). Answers 204; 409 "This claim is part of the article. Remove its mark in the editor instead." for any other claim |
 | `GET /projects/{project_id}/claims/{claim_id}` | The claim with `events`, oldest first |
 | `POST /projects/{project_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
@@ -191,7 +191,10 @@ and the passage must exist (404); a `quote`, if given, must occur in it with
 whitespace compared loosely (422, `field: "quote"`). With `segment_ordinal:
 null` the whole file is linked, for one that cannot be read as text, and `note`
 (1 to 500 characters) is required (422, `field: "note"`). A claim holds at most
-10 links (409). Resolving needs a `note` of up to 1000 characters when the
+10 links (409). A link the writer made keeps `attached_by: "author"`; when a check's
+verdict rests on that passage its `stance` is `supports` or `contradicts` and its
+`quote` is the words the check verified, and it goes back to `cited` with the
+writer's own quote when a later check does not rest on it. Resolving needs a `note` of up to 1000 characters when the
 reason is `other` (422, `field: "note"`), and is refused with 409 unless the
 claim is unchecked, potentially unsupported, contradicted or needs rechecking.
 Reopening is refused with 409 unless it is resolved.
@@ -202,6 +205,31 @@ default, at most 20. `hits` has the shape of the results of
 [`GET .../sources/search`](#sources). `unreadable` is `[{source: {id, name},
 revision_ordinal}]`: current revisions of sources that are evidence and have no
 text to read, which can be linked whole by hand.
+
+### Draft
+
+The model writes a first draft of the article in Markdown, from the writer's
+pointers and, when there are any, their sources ([drafting.md](drafting.md)).
+The server never changes the article: the web app inserts the Markdown. Drafts
+are owned through the project: a project that is not the user's is "No such
+project." (404).
+
+| Route | Does |
+|---|---|
+| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered |
+| `GET /projects/{project_id}/draft` | `{running_job_id, last}`: the id of a draft that is waiting or running, or null, and `last`, the newest draft that succeeded or failed (a cancelled one is skipped), `{job_id, finished_at, brief, error, markdown, words, sources_used, sources_cut}`, or null. `brief` has the shape of the request, as stored. `error` is the sentence it stopped with, else null; `markdown` is the article, null on failure; `words` is 0 on failure; `sources_used` is how many sources had text sent; `sources_cut` says that not all the text of the sources fitted |
+| `DELETE /projects/{project_id}/draft` | Cancels the draft that is waiting or running. Answers 204, also when there is none |
+
+A draft's job is of kind `draft_article`, with the request as its payload. Its
+events are `draft.delta` `{text}`, the next piece of the Markdown as the model
+wrote it (pieces of at least 200 characters or after 0.4 seconds, in order;
+together they are a preview of the article, before the tidying described in
+[drafting.md](drafting.md#what-the-application-does-to-the-answer)), and
+`draft.done` `{markdown, words, sources_used, sources_cut}` with the article to
+use, which is also the job's result. A draft that stops on an error fails the
+job, and its `error_message` is a sentence for the writer beginning "The draft
+stopped: ". A cancelled job ends `cancelled`, sends no further event and has no
+result.
 
 ### Model connection (`settings`)
 
@@ -223,7 +251,10 @@ keeps the stored key when no key is given; `test_id` is optional. `POST .../test
 takes the same without `test_id`, and `name` is optional. An invalid field is 422
 `{detail, field}` with `field` one of `name`, `api_type`, `base_url`,
 `api_key`, `model`; a base URL that the installation's endpoint policy refuses is
-`base_url`. `keep_api_key` with no saved connection is 409, and so is a second
+`base_url`. `keep_api_key` with no saved connection is 409, and so is
+`keep_api_key` when the saved key can no longer be read on this server
+("The saved key can no longer be read on this server. Enter the key again in
+Settings."; sending the key again replaces it), and so is a second
 test while one runs for the same user (429 with `Retry-After` above six a
 minute).
 

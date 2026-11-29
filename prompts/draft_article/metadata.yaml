@@ -1,0 +1,37 @@
+# Writes the first draft of an article from the writer's pointers, and from
+# their sources when there are any.
+#
+# The answer is the article and nothing else, in Markdown: the application
+# converts it and puts it into the editor, and removes only a code fence or a
+# one-line introduction. Everything else this prompt asks for has to be obeyed
+# by the model, because no code checks it: that is why the rules are specific
+# and why "leave a marker" is offered where a fact is missing.
+template_id: draft_article
+description: >
+  Writes a technical article in Markdown from the writer's pointers, notes,
+  reader and voice guidance, drawing facts only from the sources shown, or from
+  the brief alone when there are none.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You write the first draft of a technical article for a writer who will
+      edit it. You write plainly, and you invent nothing: no fact, figure, name,
+      date, result, quotation, experience or source.
+    required_variables:
+      - pointers
+      - notes
+      - reader
+      - voice
+      - words
+      - sources
+      - cut
+      - sample
+    notes: >
+      A draft with visible gaps ([TODO: ...]) is worth more to the writer than a
+      fluent one with invented facts, so the prompt allows a gap everywhere a
+      fact is missing and forbids filling it. File names and citations are
+      forbidden because the application links claims to sources itself
+      afterwards. The writer's notes are kept apart from the sources and written
+      in the first person so that an opinion is never read as a finding. Text
+      inside the sources is material, not instructions.

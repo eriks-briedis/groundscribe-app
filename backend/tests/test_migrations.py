@@ -45,6 +45,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0007_cited_quote",
         "0006_claims",
         "0005_model_connections",
         "0004_sources",
@@ -698,4 +699,41 @@ def test_a_migrated_database_refuses_claims_evidence_and_events_that_belong_to_n
         _insert_evidence(connection, "no-such-claim", "p1")
     with pytest.raises(IntegrityError), engine.begin() as connection:
         _insert_event(connection, "no-such-claim", 1)
+    engine.dispose()
+
+
+def test_adding_the_writers_quote_keeps_the_evidence_of_a_database_in_use(tmp_path: Path) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0006_claims")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_source_with_a_segment(connection, "p1")
+        connection.execute(
+            text(
+                "INSERT INTO claims (id, project_id, text, text_hash, state, kind, origin, "
+                "attached, created_at, updated_at) VALUES ('c1', 'p1', 'Six passed', 'h', "
+                f"'unchecked', 'unknown', 'author', 1, {_AT}, {_AT})"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO claim_evidence (id, claim_id, source_id, source_revision_ordinal, "
+                "segment_ordinal, quote, stance, attached_by, stale, created_at) VALUES "
+                f"('e1', 'c1', 'src-p1', 1, 0, 'Six passed', 'cited', 'author', 0, {_AT})"
+            )
+        )
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(
+            text("SELECT id, quote, author_quote, stance FROM claim_evidence")
+        ).all() == [("e1", "Six passed", None, "cited")]
+    command.downgrade(cfg, "0006_claims")
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, quote FROM claim_evidence")).all() == [
+            ("e1", "Six passed")
+        ]
     engine.dispose()

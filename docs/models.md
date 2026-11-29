@@ -1,9 +1,10 @@
 # Model connections
 
 > **Status.** Each user saves, tests and removes their own connection under
-> Settings, Model connection. Claim checking uses the saved connection (see
-> [claims.md](claims.md)); drafting and requested edits will. This page also describes the
-> model layer: the clients, the connection test and the rules they follow.
+> Settings, Model connection. Claim checking (see [claims.md](claims.md)) and
+> drafting (see [drafting.md](drafting.md)) use the saved connection; requested
+> edits will. This page also describes the model layer: the clients, the
+> connection test and the rules they follow.
 
 GroundScribe has no model of its own. Drafting, requested edits and claim
 checking go to an endpoint you configure, with a key you supply. Writing,
@@ -90,9 +91,19 @@ Enter the root of the server: `http://localhost:11434`. GroundScribe appends
 address. A local server needs no key.
 
 Ollama allocates its context window per call. When a call names none, Ollama
-uses its own small default and silently drops the part of the prompt that does
-not fit. `ModelTarget.context_window` carries the size to use and is sent as
-`num_ctx`.
+uses its own small default, a few thousand tokens, and silently drops the part of
+the prompt that does not fit. A check sends an article's claims with several
+passages of the sources, which that default cannot hold, so the client always
+sends a window: `ModelTarget.context_window` as `num_ctx` when a target names one,
+and otherwise `DEFAULT_NUM_CTX`, 16384 tokens, which holds those prompts and fits
+the memory of an ordinary machine. No connection field sets it yet.
+
+Ollama still answers a prompt that is longer than the window it was given, from
+the part it kept, and the only trace is `prompt_eval_count`, the number of prompt
+tokens it reports, which then equals the window. A call whose reported prompt
+tokens are at or above the `num_ctx` it sent fails with "The prompt did not fit the
+model's context window." and is not retried: the same prompt fills the same
+window. The writer sees it in the sentence that says why a check stopped.
 
 ### Routers and gateways
 
@@ -230,8 +241,10 @@ The connection test picks the strongest mode that works:
   `prompted` structured-output mode, which works on every endpoint. After a
   test, the strongest mode it found is used.
 - **A test is limited**: at most six a minute for each user, and one at a time
-  (429 with `Retry-After`, and 409). A test can take up to a minute, and no
-  database transaction is held while it runs.
+  (429 with `Retry-After`, and 409). A test against a working endpoint takes
+  seconds. Against one that does not answer it can take up to about 12 minutes:
+  each request waits up to 60 seconds, and the test makes up to ten model calls
+  and two reads of the model list. No database transaction is held while it runs.
 - **Removing the connection** deletes it and the user's test results.
   Disabling an account deletes nothing: the connection is there again when the
   account is enabled.
@@ -246,8 +259,13 @@ self-hosted installation commonly runs its model on the same machine or
 network (Ollama on `localhost` is the ordinary case). `public` refuses an
 address that is loopback, private, link-local, unique-local, unspecified,
 shared (carrier-grade) or otherwise not on the public internet, for IPv4 and
-IPv6, including an IPv4 address written as an IPv6 one and numeric spellings
-such as `2130706433`.
+IPv6, and numeric spellings such as `2130706433`. An IPv6 address that only
+carries an IPv4 one (IPv4-mapped `::ffff:a.b.c.d`, IPv4-compatible `::/96`, NAT64
+`64:ff9b::/96`, 6to4 `2002::/16`, Teredo `2001::/32`) is judged as the IPv4
+address it carries, so `::7f00:1` and `64:ff9b::a00:1` are refused and the NAT64
+form of a public address is not. Also refused outright: site-local `fec0::/10`,
+the local-use NAT64 range `64:ff9b:1::/48` and the 6to4 relay range
+`192.88.99.0/24`.
 
 Under `public` the host name is resolved when the connection is built and
 **every** address it answers to must be public; one that is not refuses the
@@ -264,7 +282,8 @@ most 300 characters in an error message.
 
 - Connecting is limited to 10 seconds. A generation is limited to the
   connection's timeout (600 seconds unless set).
-- A refused request (400, 401, 403, 404, 422) is never sent again.
+- A refused request (400, 401, 403, 404, 422) is never sent again, and neither is a
+  prompt that did not fit the model's context window.
 - A failed connection, a rate limit (429) and a server error (5xx, 529) are
   retried up to three attempts. The wait starts at one second and doubles. A
   `Retry-After` header is honoured. No wait exceeds 30 seconds.
@@ -280,6 +299,23 @@ most 300 characters in an error message.
 - An error message never contains the key. Whatever the endpoint sends back is
   cut to 300 characters first.
 
+## Streamed text
+
+A call for prose (drafting) can be streamed: `generate_text(on_text=...)` passes
+each piece of text to the caller as it arrives and returns the same result, and
+records the same invocation, as the call without it. `cancelled=...` is asked
+between pieces; when it says true the stream is closed, the call is recorded as
+cancelled and `GenerationCancelled` is raised.
+
+- A stream the endpoint refuses before any text came, because it does not stream
+  or rejects the request, is sent once more without streaming and the whole text
+  is passed on in one piece. The refused stream is recorded as a failed attempt
+  of its own. A rejected key, an unknown model and a wrong address are not
+  retried this way, since the plain request would meet the same answer.
+- A failure before any text came is retried as any failed call is.
+- A stream that fails after text came is a failure, never a restart: the caller
+  has already shown that text.
+
 ## For contributors
 
 The model layer is `backend/src/groundscribe/llm/`.
@@ -293,14 +329,16 @@ The model layer is `backend/src/groundscribe/llm/`.
 | `adapters/` | One client per API dialect |
 | `factory.py` | `ApiType` and `build_client` |
 | `connection_test.py` | `test_connection` and `ConnectionReport` |
-| `generation.py` | Rendering, validation, the repair ladder, retries, recording |
+| `generation.py` | Rendering, validation, the repair ladder, retries, recording, and streamed text generation |
 | `fake.py` | A scripted client for tests |
 
 The stored connection is the `connections` package
 (`backend/src/groundscribe/connections/`): the tables, checking the form,
-saving, running a test for a user, and `prepare_model`, which turns a user's
-connection into a target and a generator that keeps its key out of what it
-records. The routes are in `api/routes/connections.py`.
+saving, running a test for a user, and `read_connection` with
+`SavedConnection.prepare` (or `prepare_model`, which does both), which turn a
+user's connection into a target and a generator that keeps its key out of what it
+records. Reading takes the database and preparing can take the network, so a caller
+prepares after its transaction has closed. The routes are in `api/routes/connections.py`.
 
 ### Adding an API dialect
 

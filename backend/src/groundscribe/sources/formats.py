@@ -14,15 +14,19 @@ from pathlib import PurePath
 
 from groundscribe.sources.errors import Unreadable
 from groundscribe.sources.extract.csv import extract_csv
+from groundscribe.sources.extract.deadline import Deadline
 from groundscribe.sources.extract.docx import extract_docx
 from groundscribe.sources.extract.pdf import extract_pdf
 from groundscribe.sources.extract.result import Extraction, within
 from groundscribe.sources.extract.text import extract_text
-from groundscribe.sources.limits import MAX_EXTRACTED_CHARS
+from groundscribe.sources.limits import MAX_EXTRACTED_CHARS, MAX_SEGMENTS
 
 EMPTY = "This file is empty."
 UNSUPPORTED = (
     "This kind of file cannot be read as text. The original is kept and can be cited by hand."
+)
+TOO_MANY_SEGMENTS = (
+    f"The file has too many rows or paragraphs to be used as a source (more than {MAX_SEGMENTS:,})."
 )
 
 OCTET_STREAM = "application/octet-stream"
@@ -73,13 +77,13 @@ _KINDS: dict[str, FileKind] = {
     **{extension: FileKind(Format.PLAIN, media) for extension, media in _TEXT_TYPES.items()},
 }
 
-_READERS: dict[Format, Callable[[bytes], Extraction]] = {
-    Format.MARKDOWN: lambda data: extract_text(data, markdown=True),
-    Format.PLAIN: lambda data: extract_text(data, markdown=False),
-    Format.CSV: lambda data: extract_csv(data, default_delimiter=","),
-    Format.TSV: lambda data: extract_csv(data, default_delimiter="\t"),
-    Format.PDF: extract_pdf,
-    Format.DOCX: extract_docx,
+_READERS: dict[Format, Callable[[bytes, Deadline], Extraction]] = {
+    Format.MARKDOWN: lambda data, deadline: extract_text(data, markdown=True, deadline=deadline),
+    Format.PLAIN: lambda data, deadline: extract_text(data, markdown=False, deadline=deadline),
+    Format.CSV: lambda data, deadline: extract_csv(data, default_delimiter=",", deadline=deadline),
+    Format.TSV: lambda data, deadline: extract_csv(data, default_delimiter="\t", deadline=deadline),
+    Format.PDF: lambda data, deadline: extract_pdf(data, deadline=deadline),
+    Format.DOCX: lambda data, deadline: extract_docx(data, deadline=deadline),
 }
 
 
@@ -88,8 +92,11 @@ def kind_of(file_name: str) -> FileKind:
     return _KINDS.get(PurePath(file_name).suffix.lower(), FileKind(Format.OTHER, OCTET_STREAM))
 
 
-def extract(file_name: str, data: bytes) -> Extraction:
+def extract(file_name: str, data: bytes, *, deadline: Deadline | None = None) -> Extraction:
     """The text of ``data`` and where each passage of it is.
+
+    Reading stops, as unreadable, when ``deadline`` passes: a new one of
+    :data:`~groundscribe.sources.limits.READ_TIME_LIMIT_SECONDS` unless given.
 
     Raises :class:`~groundscribe.sources.errors.Unreadable` with the sentence
     that says why not. Any other exception is a fault in reading this file.
@@ -99,15 +106,18 @@ def extract(file_name: str, data: bytes) -> Extraction:
     reader = _READERS.get(kind_of(file_name).format)
     if reader is None:
         raise Unreadable(UNSUPPORTED)
-    extraction = within(reader(data), MAX_EXTRACTED_CHARS)
+    extraction = within(reader(data, deadline or Deadline()), MAX_EXTRACTED_CHARS)
     if not extraction.text.strip():
         raise Unreadable(EMPTY)
+    if len(extraction.segments) > MAX_SEGMENTS:
+        raise Unreadable(TOO_MANY_SEGMENTS)
     return extraction
 
 
 __all__ = [
     "EMPTY",
     "MARKDOWN_MEDIA_TYPE",
+    "TOO_MANY_SEGMENTS",
     "UNSUPPORTED",
     "FileKind",
     "Format",

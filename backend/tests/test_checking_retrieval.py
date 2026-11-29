@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from account_helpers import Browser
 from checking_helpers import (
     EVAL_NOTES,
@@ -20,6 +22,7 @@ from groundscribe.checking.snapshot import ClaimView, Segment, Snapshot, take_sn
 from groundscribe.checking.verdicts import NO_PASSAGE, no_passage
 from groundscribe.claims.enums import CheckOutcome, ClaimState
 from groundscribe.llm.fake import FakeLLMClient
+from groundscribe.sources import search as searching
 from project_helpers import create_project
 from source_helpers import source
 
@@ -42,6 +45,27 @@ def test_the_best_matches_for_the_claims_words_are_its_candidates_best_first() -
     (subject,) = retrieve([_claim(PASSED)], [], segments)
 
     assert [segment.ordinal for segment in subject.candidates] == [1, 2]
+
+
+def test_the_words_of_the_sources_are_counted_once_for_all_the_claims_of_a_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counted: list[str] = []
+    real = searching._words
+
+    def counting(text: str) -> list[str]:
+        counted.append(text)
+        return real(text)
+
+    monkeypatch.setattr(searching, "_words", counting)
+    segments = [_segment(number, f"Run {number}: {PASSED}.") for number in range(30)]
+    claims = [_claim(f"Run {number}: {PASSED}") for number in range(20)]
+
+    retrieve(claims, [], segments)
+
+    # Each passage once and each claim once; ranking afresh for every claim counted
+    # the 30 passages 20 times over.
+    assert len(counted) == 30 + 20
 
 
 def test_no_more_than_five_matches_are_taken() -> None:

@@ -33,6 +33,8 @@ class ModelTarget:
     #: How much context each call may use. It matters on a locally hosted model,
     #: where the window is allocated per call: without it Ollama uses its own
     #: small default and silently drops whatever part of the prompt is over it.
+    #: No saved connection names one, so the Ollama client sends its own
+    #: default window when this is ``None``.
     context_window: int | None = None
     temperature: float | None = None
     timeout_seconds: float | None = None

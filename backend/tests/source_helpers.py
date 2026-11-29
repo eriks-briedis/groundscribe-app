@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
 import zipfile
 from collections.abc import Callable
 from typing import Any
@@ -83,6 +84,49 @@ def docx(build: Callable[[WordDocument], object]) -> bytes:
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def docx_body(body_xml: str, *, without: tuple[str, ...] = ()) -> bytes:
+    """A Word file whose document is ``body_xml``, made by python-docx and then rewritten.
+
+    ``without`` names parts of the package to leave out, with what points at them.
+    Hand-written XML reaches what python-docx's own API cannot be made to write:
+    tracked changes, content controls, fields.
+    """
+    saved = io.BytesIO()
+    Document().save(saved)
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(saved.getvalue())) as package,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as rewritten,
+    ):
+        for member in package.infolist():
+            if member.filename in without:
+                continue
+            content = package.read(member.filename)
+            if member.filename == "word/document.xml":
+                content = (
+                    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                    f'<w:document xmlns:w="{WORD_NAMESPACE}"><w:body>{body_xml}</w:body>'
+                    "</w:document>"
+                ).encode()
+            elif member.filename in ("[Content_Types].xml", "word/_rels/document.xml.rels"):
+                content = _without_references(content, without)
+            rewritten.writestr(member, content)
+    return out.getvalue()
+
+
+def _without_references(xml: bytes, parts: tuple[str, ...]) -> bytes:
+    """``xml``, a content-types or relationships part, without the entries for ``parts``."""
+    text = xml.decode()
+    for part in parts:
+        name = part.removeprefix("word/")
+        text = re.sub(rf"<Override[^>]*PartName=\"/{re.escape(part)}\"[^>]*/>", "", text)
+        text = re.sub(rf"<Relationship [^>]*Target=\"{re.escape(name)}\"[^>]*/>", "", text)
+    return text.encode()
 
 
 def zipped(members: dict[str, bytes]) -> bytes:
@@ -197,6 +241,7 @@ def read_sources(runtime: Runtime, *, watcher: SourceWatcher | None = None) -> N
 __all__ = [
     "assert_located",
     "docx",
+    "docx_body",
     "encrypted",
     "extraction_worker",
     "pasted",

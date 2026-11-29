@@ -3,8 +3,9 @@
 A check reads the article and the sources at one moment and writes minutes
 later. Every result is therefore written under the project's lock and only if
 what it rests on is still there: the claim's words (the ledger refuses a hash
-that has changed), the paragraph a proposal was found in, and the source
-passage it points to. Anything else is discarded and counted, never forced.
+that has changed), the links the claim had when it was read, the paragraph a
+proposal was found in, and the source passage it points to. Anything else is
+discarded and counted, never forced.
 """
 
 from __future__ import annotations
@@ -13,23 +14,26 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.errors import AccountError
-from groundscribe.checking.detection import Ranges, covered_ranges, overlaps
+from groundscribe.checking.detection import Proposal, Ranges, covered_ranges, overlaps
 from groundscribe.checking.limits import PENDING_TTL
-from groundscribe.checking.snapshot import Snapshot
+from groundscribe.checking.snapshot import ClaimView, Snapshot
 from groundscribe.checking.verdicts import Judgement, Link
 from groundscribe.claims.enums import (
+    ClaimKind,
     ClaimOrigin,
+    ClaimState,
     EventActor,
     EventKind,
     EvidenceAttacher,
+    EvidenceStance,
 )
 from groundscribe.claims.evidence import EvidenceLinks, Passage, locator_in_words
 from groundscribe.claims.history import History, Stamp
-from groundscribe.claims.ledger import ClaimLedger
+from groundscribe.claims.ledger import ClaimLedger, EvidenceView, move
 from groundscribe.claims.limits import MAX_EVIDENCE_PER_CLAIM
 from groundscribe.claims.models import Claim, ClaimEvidence
 from groundscribe.document import blocks
@@ -39,6 +43,7 @@ from groundscribe.sources.models import Source, SourceRevision
 from groundscribe.storage.blob_store import BlobStorage
 
 FOUND_BY_CHECK = "Found by a check as a factual statement."
+NO_SOURCES_YET = "No sources yet. Add a source to check this."
 
 
 @dataclass
@@ -73,18 +78,53 @@ def apply_judgements(
     tally = Tally()
     if not judgements:
         return tally
-    project = session.get(Project, snapshot.project_id)
-    if project is None:
+    writer = _writer(session, snapshot, blobs, now)
+    if writer is None:
         tally.discarded = len(judgements)
         return tally
-    ClaimLedger(session).lock(project)
-    writer = _Writer(session, snapshot, project, blobs, now)
     for judgement in judgements:
         if judgement.subject.claim is not None:
             writer.existing(judgement, tally)
         else:
             writer.proposed(judgement, tally)
     return tally
+
+
+def apply_unjudged(
+    session: Session,
+    snapshot: Snapshot,
+    proposals: Sequence[Proposal],
+    *,
+    blobs: BlobStorage,
+    now: datetime,
+) -> Tally:
+    """Record ``proposals`` as claims nobody has judged, because there is no source text.
+
+    Each becomes an unchecked claim waiting to be marked, with the reason "No
+    sources yet", no assessment and no evidence. Under the same rules as a
+    judged proposal: one whose paragraph changed meanwhile is discarded.
+    """
+    tally = Tally()
+    if not proposals:
+        return tally
+    writer = _writer(session, snapshot, blobs, now)
+    if writer is None:
+        tally.discarded = len(proposals)
+        return tally
+    for proposal in proposals:
+        writer.unjudged(proposal, tally)
+    return tally
+
+
+def _writer(
+    session: Session, snapshot: Snapshot, blobs: BlobStorage, now: datetime
+) -> _Writer | None:
+    """The writer for the snapshot's project, locked; ``None`` if the project is gone."""
+    project = session.get(Project, snapshot.project_id)
+    if project is None:
+        return None
+    ClaimLedger(session).lock(project)
+    return _Writer(session, snapshot, project, blobs, now)
 
 
 class _Writer:
@@ -110,18 +150,23 @@ class _Writer:
         view = judgement.subject.claim
         assert view is not None
         claim = self._session.get(Claim, view.id)
-        if claim is None or claim.project_id != self._project.id or not claim.attached:
+        if (
+            claim is None
+            or claim.project_id != self._project.id
+            or not claim.attached
+            or self._links_changed(claim, view)
+        ):
             tally.discarded += 1
             return
         passage = self._passage(judgement.link)
         unlinkable = judgement.link is not None and passage is None
-        if unlinkable or self._no_room_for_link(claim, judgement):
+        if unlinkable or self._no_room_for_link(claim, passage):
             tally.discarded += 1
             return
         if not self._record(claim, view.text_hash, judgement):
             tally.discarded += 1
             return
-        self._replace_model_links(claim, passage, judgement.link)
+        self._rest_links(claim, passage, judgement.link)
         tally.checked += 1
 
     def proposed(self, judgement: Judgement, tally: Tally) -> None:
@@ -130,30 +175,55 @@ class _Writer:
         if judgement.not_factual:
             tally.dropped += 1
             return
-        cover = self._current_cover()
         passage = self._passage(judgement.link)
-        if (
-            self._texts.get(proposal.block_id) != proposal.block_text
-            or overlaps(cover.get(proposal.block_id, ()), proposal.start, proposal.end)
-            or (judgement.link is not None and passage is None)
-        ):
+        if not self._can_place(proposal) or (judgement.link is not None and passage is None):
             tally.discarded += 1
             return
-        claim = self._ledger.create_pending(
+        claim = self._create(proposal)
+        # The claim was made a moment ago from these very words, so this is never refused.
+        self._record(claim, claim.text_hash, judgement)
+        self._rest_links(claim, passage, judgement.link)
+        tally.checked += 1
+        tally.proposed += 1
+
+    def unjudged(self, proposal: Proposal, tally: Tally) -> None:
+        if not self._can_place(proposal):
+            tally.discarded += 1
+            return
+        claim = self._create(proposal)
+        move(claim, ClaimState.UNCHECKED, NO_SOURCES_YET, self._now)
+        tally.proposed += 1
+
+    def _create(self, proposal: Proposal) -> Claim:
+        return self._ledger.create_pending(
             self._project,
             text=proposal.quote,
             anchor=proposal.anchor,
             origin=ClaimOrigin.MODEL_CHECK,
-            kind=judgement.kind,
+            kind=ClaimKind.UNKNOWN,
             summary=FOUND_BY_CHECK,
             revision_ordinal=self._snapshot.revision_ordinal,
             now=self._now,
         )
-        # The claim was made a moment ago from these very words, so this is never refused.
-        self._record(claim, claim.text_hash, judgement)
-        self._replace_model_links(claim, passage, judgement.link)
-        tally.checked += 1
-        tally.proposed += 1
+
+    def _can_place(self, proposal: Proposal) -> bool:
+        """Whether the proposal's paragraph is as it was read and nothing covers its words."""
+        cover = self._current_cover()
+        return self._texts.get(proposal.block_id) == proposal.block_text and not overlaps(
+            cover.get(proposal.block_id, ()), proposal.start, proposal.end
+        )
+
+    def _links_changed(self, claim: Claim, view: ClaimView) -> bool:
+        """Whether the claim has other links now than when it was read.
+
+        A link the writer attached or removed meanwhile, or one that has gone
+        stale, is something the model never saw, and its verdict would overwrite
+        the "needs rechecking" the change left behind.
+        """
+        held = self._session.execute(
+            select(ClaimEvidence.id, ClaimEvidence.stale).where(ClaimEvidence.claim_id == claim.id)
+        )
+        return frozenset((link_id, stale) for link_id, stale in held) != view.links
 
     def _record(self, claim: Claim, text_hash: str, judgement: Judgement) -> bool:
         return self._ledger.record_check(
@@ -166,6 +236,7 @@ class _Writer:
             checked_by=self._snapshot.checked_by,
             summary=judgement.summary,
             now=self._now,
+            checked_at=self._snapshot.taken_at,
         )
 
     def _current_cover(self) -> Ranges:
@@ -212,56 +283,58 @@ class _Writer:
         except AccountError:
             return None
 
-    def _no_room_for_link(self, claim: Claim, judgement: Judgement) -> bool:
-        """Whether the writer's own links leave no room for the one this result adds."""
-        if judgement.link is None:
+    def _no_room_for_link(self, claim: Claim, passage: Passage | None) -> bool:
+        """Whether the writer's own links leave no room for the link a result rests on.
+
+        A passage the claim is already linked to needs no room: the verdict is
+        about a link it has.
+        """
+        if passage is None:
             return False
-        held = self._session.execute(
-            select(func.count()).where(
-                ClaimEvidence.claim_id == claim.id,
-                ClaimEvidence.attached_by == EvidenceAttacher.AUTHOR,
-            )
-        ).scalar_one()
-        return held >= MAX_EVIDENCE_PER_CLAIM
+        held = list(
+            self._session.scalars(select(ClaimEvidence).where(ClaimEvidence.claim_id == claim.id))
+        )
+        if any(_is_at(link, passage) for link in held):
+            return False
+        return (
+            sum(link.attached_by is EvidenceAttacher.AUTHOR for link in held)
+            >= MAX_EVIDENCE_PER_CLAIM
+        )
 
-    def _replace_model_links(
-        self, claim: Claim, passage: Passage | None, link: Link | None
-    ) -> None:
-        """Leave the claim with the model's one new link, and the writer's own untouched.
+    def _rest_links(self, claim: Claim, passage: Passage | None, link: Link | None) -> None:
+        """Leave the claim's links as the verdict has them.
 
-        A link to the same passage with the same stance is kept, so rechecking
-        an unchanged claim does not fill its history with removals.
+        The writer's own links are never removed. One the verdict rests on takes
+        the verdict's stance and quote; one an earlier check rested on and this
+        one does not goes back to being a citation. Of the model's own links only
+        the one the verdict rests on is kept, and a link to the same passage with
+        the same stance is left alone, so rechecking an unchanged claim does not
+        fill its history with removals.
         """
         history = History(self._session, claim.project_id)
-        kept = False
-        held = self._ledger.evidence(
-            ClaimEvidence.claim_id == claim.id, ClaimEvidence.attached_by == EvidenceAttacher.MODEL
-        ).get(claim.id, [])
-        for view in held:
+        resting_on_a_link = False
+        for view in self._ledger.evidence(ClaimEvidence.claim_id == claim.id).get(claim.id, []):
             evidence = view.evidence
-            if link is not None and (
-                evidence.source_id,
-                evidence.source_revision_ordinal,
-                evidence.segment_ordinal,
-                evidence.stance,
-            ) == (
-                link.segment.source_id,
-                link.segment.revision_ordinal,
-                link.segment.ordinal,
-                link.stance,
-            ):
+            held = passage is not None and link is not None and _is_at(evidence, passage)
+            if evidence.attached_by is EvidenceAttacher.AUTHOR:
+                if held and link is not None:
+                    self._rest_on(claim, view, link, history)
+                    resting_on_a_link = True
+                elif evidence.stance is not EvidenceStance.CITED:
+                    self._release(claim, view, history)
+            elif held and link is not None and evidence.stance is link.stance:
                 evidence.quote = link.quote
-                kept = True
-                continue
-            locator = None if view.segment is None else view.segment.locator
-            self._session.delete(evidence)
-            history.add(
-                claim,
-                EventKind.EVIDENCE_REMOVED,
-                f"A check removed the link to {view.source_name}, {locator_in_words(locator)}.",
-                self._stamp,
-            )
-        if link is not None and passage is not None and not kept:
+                resting_on_a_link = True
+            else:
+                self._session.delete(evidence)
+                locator = None if view.segment is None else view.segment.locator
+                history.add(
+                    claim,
+                    EventKind.EVIDENCE_REMOVED,
+                    f"A check removed the link to {view.source_name}, {locator_in_words(locator)}.",
+                    self._stamp,
+                )
+        if link is not None and passage is not None and not resting_on_a_link:
             EvidenceLinks(self._session).link(
                 claim,
                 passage,
@@ -272,5 +345,55 @@ class _Writer:
                 stamp=self._stamp,
             )
 
+    def _rest_on(self, claim: Claim, view: EvidenceView, link: Link, history: History) -> None:
+        """Show on the writer's link what the check found of it."""
+        evidence = view.evidence
+        if (evidence.stance, evidence.quote) == (link.stance, link.quote):
+            return
+        if evidence.stance is EvidenceStance.CITED:
+            evidence.author_quote = evidence.quote
+        evidence.stance = link.stance
+        evidence.quote = link.quote
+        reading = "supporting" if link.stance is EvidenceStance.SUPPORTS else "disagreeing with"
+        history.add(
+            claim,
+            EventKind.CHECKED,
+            f"A check read your link to {_where(view)} as {reading} the sentence.",
+            self._stamp,
+        )
 
-__all__ = ["FOUND_BY_CHECK", "Tally", "apply_judgements"]
+    def _release(self, claim: Claim, view: EvidenceView, history: History) -> None:
+        """Give the writer's link back the stance and quote it had before a check rested on it."""
+        evidence = view.evidence
+        evidence.stance = EvidenceStance.CITED
+        evidence.quote = evidence.author_quote
+        evidence.author_quote = None
+        history.add(
+            claim,
+            EventKind.CHECKED,
+            f"A check no longer rests on your link to {_where(view)}, so it is a citation again.",
+            self._stamp,
+        )
+
+
+def _is_at(link: ClaimEvidence, passage: Passage) -> bool:
+    """Whether ``link`` points at ``passage``, a passage of a source's current revision."""
+    return (link.source_id, link.source_revision_ordinal, link.segment_ordinal) == (
+        passage.source.id,
+        passage.revision.ordinal,
+        None if passage.segment is None else passage.segment.ordinal,
+    )
+
+
+def _where(view: EvidenceView) -> str:
+    locator = None if view.segment is None else view.segment.locator
+    return f"{view.source_name}, {locator_in_words(locator)}"
+
+
+__all__ = [
+    "FOUND_BY_CHECK",
+    "NO_SOURCES_YET",
+    "Tally",
+    "apply_judgements",
+    "apply_unjudged",
+]

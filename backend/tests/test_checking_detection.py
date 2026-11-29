@@ -21,6 +21,7 @@ from groundscribe.checking.limits import (
     DETECT_CHARS_PER_CALL,
     MAX_NEW_CLAIMS_PER_CHECK,
 )
+from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.models import PendingAnchor
 from groundscribe.connections.targets import PreparedModel
 from groundscribe.db import TransactionFactory
@@ -51,6 +52,7 @@ async def _detect(
     scanned: list[Block],
     *answers: dict[str, Any],
     covered: dict[str, list[tuple[int, int]]] | None = None,
+    declined: frozenset[str] = frozenset(),
     stop: bool = False,
 ) -> Detection:
     for answer in answers:
@@ -60,6 +62,7 @@ async def _detect(
         harness.operation,
         scanned,
         covered or {},
+        declined=declined,
         cancelled=lambda: stop,
     )
 
@@ -215,6 +218,42 @@ async def test_a_detection_that_is_not_a_quotation_of_a_block_sent_is_dropped_an
     result = await _detect(harness, [block], detected((block_ref, quote)))
 
     assert (result.proposals, result.rejected) == ((), 1), why
+
+
+async def test_a_sentence_the_writer_took_out_as_not_a_claim_is_not_proposed_again(
+    harness: Harness,
+) -> None:
+    block = _block(1, f"We reran the suite. We saw that {PASSED} that time. The air was cold.")
+    declined = frozenset({claim_hash(f"We saw that {PASSED} that time.")})
+
+    result = await _detect(
+        harness,
+        [block],
+        detected(
+            (block.id, f"We saw that {PASSED} that time."),
+            (block.id, "The air was cold."),
+        ),
+        declined=declined,
+    )
+
+    assert [p.quote for p in result.proposals] == ["The air was cold."]
+    assert result.rejected == 1
+
+
+async def test_a_declined_sentence_is_known_by_its_words_not_its_spacing(
+    harness: Harness,
+) -> None:
+    block = _block(1, f"We reran the suite.   We saw that  {PASSED}\nthat time.")
+    declined = frozenset({claim_hash(f"We saw that {PASSED} that time.")})
+
+    result = await _detect(
+        harness,
+        [block],
+        detected((block.id, f"We saw that  {PASSED}\nthat time.")),
+        declined=declined,
+    )
+
+    assert (result.proposals, result.rejected) == ((), 1)
 
 
 async def test_a_quote_that_occurs_twice_in_its_block_is_dropped(harness: Harness) -> None:

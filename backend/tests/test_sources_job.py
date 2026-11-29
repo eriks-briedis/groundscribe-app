@@ -19,6 +19,7 @@ from groundscribe.jobs.models import Job, JobEvent
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import Worker
 from groundscribe.projects.models import Project
+from groundscribe.sources.extract.deadline import Deadline
 from groundscribe.sources.extract.result import Extraction
 from groundscribe.sources.extraction_job import fail_extraction
 from groundscribe.sources.formats import extract as real_extract
@@ -200,6 +201,24 @@ async def test_a_file_read_only_in_part_is_ready_and_says_what_was_left(
     assert revision.status.value == "ready"
     assert revision.status_detail == "The rest of the text was not read because it is too long."
     assert revision.segment_count == 1
+
+
+async def test_a_file_that_takes_too_long_to_read_is_unreadable_and_the_job_completes(
+    writer: Browser, runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("groundscribe.sources.formats.Deadline", lambda: Deadline(-1))
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    job_id = _revision(runtime, added["id"]).job_id or ""
+
+    await _run(runtime)
+
+    revision = _revision(runtime, added["id"])
+    assert (revision.status.value, revision.status_detail) == (
+        "unreadable",
+        "The file took too long to read.",
+    )
+    assert _job(runtime, job_id).status is JobStatus.SUCCEEDED
 
 
 # ---------------------------------------------------------------- what it survives

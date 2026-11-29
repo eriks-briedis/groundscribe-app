@@ -1,18 +1,18 @@
 """What a check covers, and asking for one.
 
 A request names a scope: the whole article (find new claims, judge every claim
-still open), only the claims that are open (so a newly added source can help),
-or exactly the claims the writer names. It becomes the payload of a
-``check_claims`` job.
+not resolved), only the claims whose answer may have changed (a new source can help
+the ones found unsupported), or exactly the claims the writer names. It becomes the
+payload of a ``check_claims`` job.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,16 +22,17 @@ from groundscribe.accounts.errors import InvalidInput
 from groundscribe.checking.limits import MAX_CHECKS_PER_MINUTE, MAX_CLAIM_IDS
 from groundscribe.claims.enums import ClaimState
 from groundscribe.claims.errors import TooManyChecks
+from groundscribe.db import lock_row
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
 
+if TYPE_CHECKING:
+    from groundscribe.checking.snapshot import ClaimView
+
 CHECK_CLAIMS = "check_claims"
 
 _WINDOW = timedelta(minutes=1)
-
-#: What "open" means: no assessment, an out-of-date one, or no support found.
-_OPEN = frozenset({ClaimState.UNCHECKED, ClaimState.NEEDS_RECHECKING, ClaimState.UNSUPPORTED})
 
 
 def check_key(project_id: str) -> str:
@@ -75,15 +76,43 @@ class CheckRequest:
     def finds_new_claims(self) -> bool:
         return self.scope is CheckScope.ALL
 
-    def judges(self, claim_id: str, state: ClaimState) -> bool:
-        """Whether the claim is to be judged. A resolved claim is only judged when named."""
+    def judges(self, claim: ClaimView, sources_ready_at: datetime | None) -> bool:
+        """Whether the claim is to be judged. A resolved claim is only judged when named.
+
+        ``sources_ready_at`` is when the newest text of the project's sources was
+        read. Under ``open`` a claim is judged again only if something may have
+        changed the answer, see :func:`_may_have_a_new_answer`.
+        """
         match self.scope:
             case CheckScope.ALL:
-                return state is not ClaimState.RESOLVED
+                return claim.state is not ClaimState.RESOLVED
             case CheckScope.OPEN:
-                return state in _OPEN
+                return _may_have_a_new_answer(claim, sources_ready_at)
             case CheckScope.CLAIMS:
-                return claim_id in self.claim_ids
+                return claim.id in self.claim_ids
+
+
+def _may_have_a_new_answer(claim: ClaimView, sources_ready_at: datetime | None) -> bool:
+    """Whether judging the claim again could end differently, so an ``open`` check does it.
+
+    - Out of date: yes, that is what a check is for.
+    - Never assessed: yes, nothing is known of it.
+    - Found unsupported, or read as not a factual claim: only if a source was read
+      after that assessment (a new source can hold what was missing), or the
+      claim's words or links are not what the assessment had.
+    - Anything else (supported, contradicted, resolved): no.
+    """
+    if claim.state is ClaimState.NEEDS_RECHECKING:
+        return True
+    if claim.checked_at is None:
+        return claim.state is ClaimState.UNCHECKED
+    if claim.state not in (ClaimState.UNSUPPORTED, ClaimState.UNCHECKED):
+        return False
+    return (
+        (sources_ready_at is not None and sources_ready_at > claim.checked_at)
+        or claim.text_hash != claim.checked_text_hash
+        or (claim.linked_at is not None and claim.linked_at > claim.checked_at)
+    )
 
 
 def enqueue_check(
@@ -95,8 +124,12 @@ def enqueue_check(
     running is not interrupted, and is what is returned: it has read the article
     as it was, and the next request after a pause covers what changed since.
     Refused with :class:`TooManyChecks` after ``MAX_CHECKS_PER_MINUTE`` requests
-    in the last minute.
+    in the last minute. Takes the project's row lock, so a second request made at
+    the same moment waits and is then handed the first one's job.
     """
+    # One request at a time per article: two tabs asking at once would both find no
+    # active check, and the second would meet the unique key of the first.
+    lock_row(session, project)
     now = clock()
     recent = list(
         session.scalars(

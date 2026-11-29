@@ -9,9 +9,10 @@ business of :mod:`groundscribe.checking.apply`.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from groundscribe.app.runtime import Runtime
@@ -19,8 +20,7 @@ from groundscribe.claims.enums import ClaimState
 from groundscribe.claims.evidence import locator_in_words
 from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.claims.models import Claim, PendingAnchor
-from groundscribe.connections.store import ConnectionStore
-from groundscribe.connections.targets import PreparedModel, prepare_model
+from groundscribe.connections.targets import SavedConnection, read_connection
 from groundscribe.document import Document
 from groundscribe.projects.models import Project
 from groundscribe.projects.revisions import RevisionLog
@@ -54,6 +54,16 @@ class ClaimView:
     state: ClaimState
     #: The passages linked to it that are still there as they were.
     linked: tuple[Segment, ...]
+    #: Every link it had, by id, with whether the link was stale. A result is written
+    #: only while the claim has exactly these: a link the writer made or removed since,
+    #: or one that went stale, is something the model never saw.
+    links: frozenset[tuple[str, bool]] = frozenset()
+    #: When it was last assessed; ``None`` if never.
+    checked_at: datetime | None = None
+    #: The words that assessment was of.
+    checked_text_hash: str | None = None
+    #: When the newest of its links was made; ``None`` without links.
+    linked_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -67,12 +77,20 @@ class Snapshot:
     #: Where proposals not yet marked in the article should be marked.
     pending: tuple[PendingAnchor, ...]
     segments: tuple[Segment, ...]
-    model: PreparedModel
-    connection_name: str
+    #: The saved connection as stored. The client is built from it when the snapshot is
+    #: done with, so that no transaction is open while the endpoint's host name is resolved.
+    connection: SavedConnection
+    #: The claim hashes of sentences the writer took out of the article, which a check
+    #: does not propose again.
+    declined: frozenset[str]
+    #: When the newest text of the project's sources was read; ``None`` if none was.
+    sources_ready_at: datetime | None
+    #: When the snapshot was taken: what the sources and the article were as of.
+    taken_at: datetime
 
     @property
     def checked_by(self) -> str:
-        return f"{self.model.target.model} via {self.connection_name}"
+        return f"{self.connection.model} via {self.connection.name}"
 
 
 def take_snapshot(
@@ -81,7 +99,9 @@ def take_snapshot(
     """The project as the check reads it, or ``None`` if it is gone or not the user's.
 
     Raises :class:`~groundscribe.connections.errors.NoModelConnection` if the
-    user has no saved connection.
+    user has no saved connection, and
+    :class:`~groundscribe.connections.errors.KeyUnreadable` if its key cannot be read.
+    Reads only, and builds no client: it is meant to run in a read transaction.
     """
     project = None if project_id is None else session.get(Project, project_id)
     if project is None or project.user_id != user_id:
@@ -114,6 +134,14 @@ def take_snapshot(
                     for view in linked.get(claim.id, [])
                     if view.segment is not None and not view.evidence.stale
                 ),
+                links=frozenset(
+                    (view.evidence.id, view.evidence.stale) for view in linked.get(claim.id, [])
+                ),
+                checked_at=claim.checked_at,
+                checked_text_hash=claim.checked_text_hash,
+                linked_at=max(
+                    (view.evidence.created_at for view in linked.get(claim.id, [])), default=None
+                ),
             )
             for claim in claims
             if claim.attached
@@ -124,11 +152,32 @@ def take_snapshot(
             if ledger.is_pending(claim) and claim.pending_anchor is not None
         ),
         segments=_segments(session, project),
-        model=prepare_model(session, runtime, user_id),
-        connection_name=ConnectionStore(session, secrets=runtime.secrets, clock=runtime.clock)
-        .required(user_id)
-        .name,
+        connection=read_connection(session, runtime, user_id),
+        declined=frozenset(
+            session.scalars(
+                select(Claim.text_hash).where(
+                    Claim.project_id == project.id,
+                    Claim.attached.is_(False),
+                    Claim.detached_at.is_not(None),
+                )
+            )
+        ),
+        sources_ready_at=_sources_ready_at(session, project),
+        taken_at=runtime.clock(),
     )
+
+
+def _sources_ready_at(session: Session, project: Project) -> datetime | None:
+    """When the newest text among the current revisions of the project's evidence was read."""
+    return session.execute(
+        select(func.max(SourceRevision.extracted_at))
+        .join(Source, Source.current_revision_id == SourceRevision.id)
+        .where(
+            Source.project_id == project.id,
+            Source.role == SourceRole.SOURCE,
+            SourceRevision.status == RevisionStatus.READY,
+        )
+    ).scalar_one()
 
 
 def _segments(session: Session, project: Project) -> tuple[Segment, ...]:

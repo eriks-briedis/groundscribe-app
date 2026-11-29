@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import math
+import random
+import re
+from collections import Counter
 from typing import Any
 
 import pytest
 
 from account_helpers import Browser, SteppedClock
 from groundscribe.app.runtime import Runtime
-from groundscribe.sources.search import K1, B, SegmentText, rank
+from groundscribe.sources import search as searching
+from groundscribe.sources.search import K1, B, Bm25Index, SegmentText, rank
 from project_helpers import create_project
 from source_helpers import pasted, read_sources, replace, uploaded
 
@@ -23,6 +27,71 @@ def _order(query: str, *texts: str) -> list[int]:
 
 
 # ---------------------------------------------------------------- the ranking
+
+
+def _ranked_the_slow_way(query: str, segments: list[SegmentText]) -> list[tuple[int, float]]:
+    """BM25 as it was first written: every passage counted again for every query."""
+    words = re.compile(r"\w+")
+    corpus = [(segment, Counter(words.findall(segment.text.lower()))) for segment in segments]
+    terms = sorted(set(words.findall(query.lower())))
+    containing = {term: sum(term in counts for _, counts in corpus) for term in terms}
+    average = sum(sum(counts.values()) for _, counts in corpus) / max(len(corpus), 1)
+    found = []
+    for segment, counts in corpus:
+        length = sum(counts.values())
+        score = sum(
+            math.log(1 + (len(corpus) - containing[term] + 0.5) / (containing[term] + 0.5))
+            * counts[term]
+            * (K1 + 1)
+            / (counts[term] + K1 * (1 - B + B * length / average))
+            for term in terms
+            if counts[term]
+        )
+        if score:
+            found.append((segment, score))
+    found.sort(key=lambda hit: (-hit[1], hit[0].source_id, hit[0].ordinal))
+    return [(segment.ordinal, score) for segment, score in found]
+
+
+def test_an_index_ranks_every_query_exactly_as_ranking_the_passages_afresh_does() -> None:
+    vocabulary = ["tests", "passed", "6", "10", "reranker", "latency", "index", "Q3", "run", "of"]
+    rng = random.Random(3)
+    corpus = [
+        SegmentText(
+            f"s{rng.randint(1, 3)}", ordinal, " ".join(rng.choices(vocabulary, k=ordinal % 9))
+        )
+        for ordinal in range(60)
+    ]
+    index = Bm25Index(corpus)
+
+    for _ in range(40):
+        query = " ".join(rng.choices([*vocabulary, "absent"], k=rng.randint(1, 4)))
+        expected = _ranked_the_slow_way(query, corpus)
+        for found in (index.rank(query), rank(query, corpus)):
+            assert [hit.segment.ordinal for hit in found] == [o for o, _ in expected]
+            assert [hit.score for hit in found] == pytest.approx([score for _, score in expected])
+        assert [hit.segment.ordinal for hit in index.rank(query, limit=5)] == [
+            o for o, _ in expected[:5]
+        ]
+
+
+def test_the_words_of_the_passages_are_counted_once_however_many_queries_are_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counted: list[str] = []
+    real = searching._words
+
+    def counting(text: str) -> list[str]:
+        counted.append(text)
+        return real(text)
+
+    monkeypatch.setattr(searching, "_words", counting)
+    index = Bm25Index(_segments("alpha beta", "beta gamma", "gamma delta"))
+
+    for query in ("alpha", "beta", "gamma", "delta"):
+        index.rank(query)
+
+    assert len(counted) == 3 + 4
 
 
 def test_the_score_is_bm25_with_the_usual_constants() -> None:

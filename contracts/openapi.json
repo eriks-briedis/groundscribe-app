@@ -1116,6 +1116,136 @@
         "title": "DiffSummary",
         "type": "object"
       },
+      "DraftLength": {
+        "enum": [
+          "short",
+          "medium",
+          "long"
+        ],
+        "title": "DraftLength",
+        "type": "string"
+      },
+      "DraftRequest": {
+        "description": "What the writer asks of a draft. Every part is optional.",
+        "properties": {
+          "length": {
+            "$ref": "#/components/schemas/DraftLength",
+            "default": "medium"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "pointers": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pointers"
+          },
+          "reader": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader"
+          },
+          "source_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ids"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "DraftRequest",
+        "type": "object"
+      },
+      "DraftStarted": {
+        "description": "The job to follow, at ``GET /jobs/{job_id}/events``.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "DraftStarted",
+        "type": "object"
+      },
+      "DraftState": {
+        "description": "Where drafting the article stands.",
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running Job Id"
+          }
+        },
+        "required": [
+          "running_job_id",
+          "last"
+        ],
+        "title": "DraftState",
+        "type": "object"
+      },
       "EventActor": {
         "description": "Who or what caused an event.",
         "enum": [
@@ -1599,6 +1729,69 @@
           "error"
         ],
         "title": "LastCheck",
+        "type": "object"
+      },
+      "LastDraft": {
+        "description": "The newest draft of the article that has ended, written or failed.",
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/DraftRequest"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown"
+          },
+          "sources_cut": {
+            "title": "Sources Cut",
+            "type": "boolean"
+          },
+          "sources_used": {
+            "title": "Sources Used",
+            "type": "integer"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id",
+          "finished_at",
+          "brief",
+          "error",
+          "markdown",
+          "words",
+          "sources_used",
+          "sources_cut"
+        ],
+        "title": "LastDraft",
         "type": "object"
       },
       "LineLocator": {
@@ -5044,6 +5237,194 @@
         ]
       }
     },
+    "/projects/{project_id}/draft": {
+      "delete": {
+        "description": "Stop the draft that is waiting or running. Answers 204 when there is none, too.",
+        "operationId": "cancel_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Cancel Draft",
+        "tags": [
+          "draft"
+        ]
+      },
+      "get": {
+        "description": "The draft that is waiting or running, and the last one that ended.\n\nThat is the newest draft that succeeded or failed; one that was cancelled or\nreplaced does not count.",
+        "operationId": "get_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Draft",
+        "tags": [
+          "draft"
+        ]
+      },
+      "post": {
+        "description": "Ask for a first draft of the article, written by the saved model.\n\nAnswers 202 with the job to follow. Refused with 409 when there is no saved\nmodel connection, with 422 when the request says nothing and no source has\ntext (`pointers`) or names a source that is not the project's\n(`source_ids`), and with 429 after five requests in a minute. A draft\nalready waiting or running is not replaced, and its job is the one\nreturned. Nothing is sent to the model until the job runs.",
+        "operationId": "start_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Start Draft",
+        "tags": [
+          "draft"
+        ]
+      }
+    },
     "/projects/{project_id}/revisions": {
       "get": {
         "description": "Every revision of the project, newest first.",
@@ -6285,7 +6666,7 @@
     },
     "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/segments": {
       "get": {
-        "description": "A page of the revision's segments in order.\n\nWith ``around`` (a segment's ordinal) the page is centred on that segment\nand ``offset`` is ignored.",
+        "description": "A page of the revision's segments in order.\n\nWith ``around`` (a segment's ordinal) the page is centred on that segment\nand ``offset`` is ignored. With ``before`` (a segment's ordinal) the page is\nthe ``limit`` segments just before it, in ascending order, for reading\nbackwards. ``before`` is refused with ``around`` or a non-zero ``offset``.",
         "operationId": "list_segments",
         "parameters": [
           {
@@ -6355,6 +6736,23 @@
                 }
               ],
               "title": "Around"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
             }
           }
         ],

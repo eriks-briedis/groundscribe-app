@@ -23,6 +23,7 @@ from groundscribe.api.http import HttpSettings
 from groundscribe.api.site import create_site
 from groundscribe.app.bootstrap import JOB_FAILURE_HOOKS, JOB_HANDLERS, build_runtime
 from groundscribe.config import load_env_file
+from groundscribe.jobs.settings import worker_jobs
 from groundscribe.jobs.worker import Worker
 from groundscribe.observability.logging import configure_logging
 from groundscribe.paths import web_root
@@ -51,6 +52,7 @@ def served_site(*, with_worker: bool = True) -> Starlette:
             handlers=JOB_HANDLERS,
             on_failed=JOB_FAILURE_HOOKS,
             worker_id=SERVE_WORKER_ID,
+            concurrency=worker_jobs(),
         )
         if with_worker
         else None

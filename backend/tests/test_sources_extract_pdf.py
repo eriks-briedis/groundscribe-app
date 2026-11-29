@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 from groundscribe.sources.enums import LocatorKind, SegmentKind
 from groundscribe.sources.errors import Unreadable
+from groundscribe.sources.extract.deadline import TOO_SLOW, Deadline
 from groundscribe.sources.extract.pdf import (
     NO_TEXT,
     NOT_A_PDF,
@@ -100,3 +103,13 @@ def test_a_nul_in_a_pages_text_is_dropped() -> None:
     extraction = extract_pdf(pdf("six\x00of ten"))
 
     assert extraction.text == "sixof ten"
+
+
+def test_reading_stops_between_pages_when_the_time_is_up() -> None:
+    seconds = itertools.count()
+    deadline = Deadline(1, clock=lambda: float(next(seconds)))
+
+    with pytest.raises(Unreadable, match=TOO_SLOW):
+        extract_pdf(
+            pdf(*[f"Page {number} of the report." for number in range(10)]), deadline=deadline
+        )

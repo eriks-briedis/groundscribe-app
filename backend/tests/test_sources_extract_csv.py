@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
+
 import pytest
 
 from groundscribe.sources.enums import LocatorKind, SegmentKind
 from groundscribe.sources.errors import Unreadable
-from groundscribe.sources.extract.csv import extract_csv
+from groundscribe.sources.extract.csv import NOT_VALID_CSV, extract_csv
+from groundscribe.sources.extract.deadline import TOO_SLOW, Deadline
 from groundscribe.sources.extract.text import NOT_TEXT
 from groundscribe.sources.formats import EMPTY, extract
 from groundscribe.sources.limits import MAX_CSV_ROWS
@@ -114,3 +117,29 @@ def test_a_table_that_is_not_text_is_unreadable() -> None:
 def test_a_table_of_blank_lines_is_empty() -> None:
     with pytest.raises(Unreadable, match=EMPTY):
         extract("results.csv", b"\n\n \n")
+
+
+def test_a_quote_that_is_never_closed_makes_the_file_unreadable_not_failed() -> None:
+    # The unclosed quote swallows everything after it into one field, which is
+    # more than the csv module accepts in a field.
+    data = 'name,note\nQ1,"a stray quote\n' + "more text\n" * 20_000
+
+    with pytest.raises(Unreadable, match=NOT_VALID_CSV):
+        extract("results.csv", data.encode())
+    assert NOT_VALID_CSV == (
+        "The file is not valid CSV: a quoted field is never closed or is too long."
+    )
+
+
+def test_a_header_line_longer_than_a_field_may_be_is_unreadable() -> None:
+    with pytest.raises(Unreadable, match=NOT_VALID_CSV):
+        extract("results.csv", b'"' + b"x" * 200_000 + b"\n1\n")
+
+
+def test_reading_stops_between_rows_when_the_time_is_up() -> None:
+    seconds = itertools.count()
+    deadline = Deadline(5, clock=lambda: float(next(seconds)))
+    data = "n\n" + "1\n" * 50
+
+    with pytest.raises(Unreadable, match=TOO_SLOW):
+        extract_csv(data.encode(), default_delimiter=",", deadline=deadline)

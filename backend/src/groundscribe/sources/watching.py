@@ -26,5 +26,8 @@ class SourceWatcher(Protocol):
     def became_draft(self, session: Session, source: Source) -> None:
         """``source`` is no longer evidence: its role is now ``draft``."""
 
+    def became_source(self, session: Session, source: Source) -> None:
+        """``source`` is evidence again: its role is now ``source``."""
+
 
 __all__ = ["SourceWatcher"]

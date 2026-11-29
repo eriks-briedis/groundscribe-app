@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import socket
 import ssl
 from collections.abc import Callable
@@ -177,6 +178,14 @@ def test_only_a_3xx_answer_is_a_redirect() -> None:
 
 PUBLIC = EndpointPolicy.PUBLIC
 
+
+def _teredo(*, client: str) -> str:
+    """A Teredo address (``2001::/32``) for a client; the server in it is public."""
+    server = int(ipaddress.IPv4Address("93.184.216.34"))
+    obscured = int(ipaddress.IPv4Address(client)) ^ 0xFFFFFFFF
+    return str(ipaddress.IPv6Address((0x2001 << 112) | (server << 64) | obscured))
+
+
 NOT_PUBLIC = [
     "http://127.0.0.1:11434",
     "http://127.1",
@@ -194,6 +203,22 @@ NOT_PUBLIC = [
     "http://[fc00::1]/v1",
     "http://[::ffff:127.0.0.1]/v1",
     "http://[::ffff:10.0.0.1]/v1",
+    # An IPv4 address carried inside an IPv6 one is judged as the IPv4 address.
+    "http://[::7f00:1]/v1",
+    "http://[::a00:1]/v1",
+    "http://[64:ff9b::7f00:1]/v1",
+    "http://[64:ff9b::a00:1]/v1",
+    "http://[2002:7f00:1::1]/v1",
+    "http://[2002:c0a8:101::1]/v1",
+    f"http://[{_teredo(client='10.0.0.1')}]/v1",
+    f"http://[{_teredo(client='127.0.0.1')}]/v1",
+    # Ranges that are refused outright.
+    "http://[64:ff9b:1::1]/v1",
+    "http://[64:ff9b:1:ffff::8.8.8.8]/v1",
+    "http://[fec0::1]/v1",
+    "http://[feff::1]/v1",
+    "http://192.88.99.1/v1",
+    "http://192.88.99.254/v1",
     "http://2130706433/v1",
     "http://0x7f.0.0.1/v1",
     "http://localhost:11434",
@@ -204,6 +229,10 @@ PUBLIC_ADDRESSES = [
     "https://93.184.216.34/v1",
     "https://8.8.8.8",
     "https://[2606:4700:4700::1111]/v1",
+    "https://[::ffff:8.8.8.8]/v1",
+    "https://[64:ff9b::808:808]/v1",
+    "https://[2002:808:808::1]/v1",
+    f"https://[{_teredo(client='8.8.8.8')}]/v1",
 ]
 
 

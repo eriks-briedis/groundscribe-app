@@ -107,12 +107,12 @@ def test_there_is_no_default_endpoint() -> None:
 async def test_the_key_and_address_given_are_the_ones_used() -> None:
     handler = Recorder(httpx.Response(200, json=ANSWER))
 
-    await _client(handler, organization="org-1").complete(_request())
+    await _client(handler).complete(_request())
 
     sent = handler.requests[0]
     assert str(sent.url) == f"{BASE_URL}/chat/completions"
     assert sent.headers["authorization"] == f"Bearer {KEY}"
-    assert sent.headers["openai-organization"] == "org-1"
+    assert not [name for name in sent.headers if name.startswith("openai-")]
 
 
 @pytest.mark.parametrize("api_key", [None, "", "   "])

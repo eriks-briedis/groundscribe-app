@@ -3,8 +3,12 @@
 A link points at a passage by the hash of its text. When a source is replaced,
 a passage that is still there unchanged keeps its link, even if it moved; one
 that is not makes the link stale, and a claim that rested on it is no longer
-known to be supported. Nothing here reads a source or asks a model: it only
-compares hashes the reading already stored, and the claim waits for a check.
+known to be supported. A stale link is not lost: when a later revision holds
+the passage unchanged again, or a draft becomes a source again, the link is
+found again by the same hash, and a claim that went to "needs rechecking" only
+because of it goes back to what the last check found. Nothing here reads a
+source or asks a model: it only compares hashes the reading already stored, and
+a claim that cannot be put back waits for a check.
 """
 
 from __future__ import annotations
@@ -15,11 +19,13 @@ from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
-from groundscribe.claims.enums import ClaimState, EventActor, EventKind
+from groundscribe.claims.enums import CheckOutcome, ClaimState, EventActor, EventKind
 from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.ledger import ClaimLedger, clear_resolution, move
-from groundscribe.claims.models import Claim, ClaimEvidence
+from groundscribe.claims.models import Claim, ClaimEvent, ClaimEvidence
+from groundscribe.db import lock_row
 from groundscribe.projects.models import Project
+from groundscribe.sources.enums import SourceRole
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
 
 PASSAGE_CHANGED = "The source passage changed after this was last checked."
@@ -29,6 +35,9 @@ SOURCE_UNAVAILABLE = "The linked source is no longer available."
 _RESTING_ON_EVIDENCE = frozenset(
     {ClaimState.EVIDENCE_LINKED, ClaimState.CONTRADICTED, ClaimState.RESOLVED}
 )
+
+#: What a check can have found for a claim whose state a source change took away.
+_RESTORABLE = frozenset({CheckOutcome.EVIDENCE_LINKED, CheckOutcome.CONTRADICTED})
 
 
 class EvidenceWatcher:
@@ -40,16 +49,20 @@ class EvidenceWatcher:
     def revision_read(self, session: Session, revision: SourceRevision) -> None:
         """Follow each link to its passage in ``revision``, or mark it stale.
 
-        A revision with no text has no passage, so every link goes stale. Only
-        for the source's current revision, and only for links to earlier ones:
-        a revision read again after a failure replaces nothing.
+        A revision with no text has no passage, so every link goes stale. A link
+        that is stale already, and whose passage is in ``revision`` unchanged, is
+        live again. Only for the source's current revision, and only for live
+        links to earlier ones: a revision read again after a failure replaces
+        nothing.
         """
         source = session.get_one(Source, revision.source_id)
         if source.current_revision_id != revision.id:
             return
         project = _lock(session, source)
         links = _links(session, source, ClaimEvidence.source_revision_ordinal < revision.ordinal)
-        if not links:
+        # A draft is not evidence: its links stay stale whatever it holds.
+        stale = _stale_links(session, source) if source.role is SourceRole.SOURCE else []
+        if not links and not stale:
             return
         ordinals = _ordinals_by_hash(session, revision)
         gone = []
@@ -68,6 +81,12 @@ class EvidenceWatcher:
             PASSAGE_CHANGED,
             f"{source.name} was replaced and the linked passage changed.",
         )
+        self._settle(
+            session,
+            project,
+            _revive(stale, ordinals, revision),
+            f"{source.name} was replaced and the linked passage is there again.",
+        )
 
     def removed(self, session: Session, source: Source) -> None:
         """Drop the links to ``source``, which is being deleted."""
@@ -82,7 +101,12 @@ class EvidenceWatcher:
         session.execute(delete(ClaimEvidence).where(ClaimEvidence.source_id == source.id))
 
     def became_draft(self, session: Session, source: Source) -> None:
-        """Keep the links to ``source``, which no longer counts as evidence, as stale ones."""
+        """Keep the links to ``source``, which no longer counts as evidence, as stale ones.
+
+        A claim the writer resolved stays resolved: nothing about the passage
+        changed, and the writer's decision does not rest on where the source is
+        used, so it is there to come back to if the source becomes evidence again.
+        """
         project = _lock(session, source)
         links = _links(session, source)
         for link in links:
@@ -93,6 +117,21 @@ class EvidenceWatcher:
             links,
             SOURCE_UNAVAILABLE,
             f"{source.name} is now a draft, so it no longer counts as evidence.",
+            keep_resolutions=True,
+        )
+
+    def became_source(self, session: Session, source: Source) -> None:
+        """Find the links to ``source``, evidence again, in its current revision."""
+        project = _lock(session, source)
+        stale = _stale_links(session, source)
+        if not stale:
+            return
+        revision = session.get_one(SourceRevision, source.current_revision_id)
+        self._settle(
+            session,
+            project,
+            _revive(stale, _ordinals_by_hash(session, revision), revision),
+            f"{source.name} is a source again, so the linked passage counts as evidence.",
         )
 
     def _unsettle(
@@ -102,8 +141,14 @@ class EvidenceWatcher:
         links: Sequence[ClaimEvidence],
         reason: str,
         summary: str,
+        *,
+        keep_resolutions: bool = False,
     ) -> None:
-        """Ask for a recheck of every claim that rested on one of ``links``."""
+        """Ask for a recheck of every claim that rested on one of ``links``.
+
+        A resolved claim is reopened too, unless ``keep_resolutions`` says its
+        resolution outlasts this change; it then only has the change in its history.
+        """
         claim_ids = {link.claim_id for link in links}
         if not claim_ids:
             return
@@ -114,6 +159,9 @@ class EvidenceWatcher:
             if claim.state not in _RESTING_ON_EVIDENCE:
                 continue
             reopened = claim.state is ClaimState.RESOLVED
+            if reopened and keep_resolutions:
+                history.add(claim, EventKind.SOURCE_CHANGED, summary, stamp)
+                continue
             move(claim, ClaimState.NEEDS_RECHECKING, reason, now)
             history.add(claim, EventKind.SOURCE_CHANGED, summary, stamp)
             if reopened:
@@ -125,11 +173,47 @@ class EvidenceWatcher:
                     stamp,
                 )
 
+    def _settle(
+        self,
+        session: Session,
+        project: Project,
+        revived: Sequence[ClaimEvidence],
+        summary: str,
+    ) -> None:
+        """Put back the state of each claim a source change took it out of, now its links are live.
+
+        Only a claim that is waiting for a check for no other reason than this
+        (the change is the last thing that happened to it), whose every link is
+        live and whose words are those the last check read. It gets back what
+        that check found. Any other claim keeps waiting: the next check clears it.
+        """
+        claim_ids = {link.claim_id for link in revived}
+        if not claim_ids:
+            return
+        session.flush()
+        now = self._clock()
+        stamp = Stamp(now, ClaimLedger(session).head_ordinal(project), EventActor.SYSTEM)
+        history = History(session, project.id)
+        for claim in session.scalars(select(Claim).where(Claim.id.in_(claim_ids))):
+            found = claim.checked_state
+            if (
+                claim.state is not ClaimState.NEEDS_RECHECKING
+                or claim.reason not in (PASSAGE_CHANGED, SOURCE_UNAVAILABLE)
+                or found not in _RESTORABLE
+                or claim.checked_text_hash != claim.text_hash
+                or _has_stale_links(session, claim)
+                or _last_event(session, claim) is not EventKind.SOURCE_CHANGED
+            ):
+                continue
+            assert found is not None
+            move(claim, found.state, claim.checked_reason, now)
+            history.add(claim, EventKind.SOURCE_CHANGED, summary, stamp)
+
 
 def _lock(session: Session, source: Source) -> Project:
     """The source's project, locked as a save locks it, so the two do not interleave."""
     project = session.get_one(Project, source.project_id)
-    session.refresh(project, with_for_update=True)
+    lock_row(session, project)
     return project
 
 
@@ -144,6 +228,53 @@ def _links(
             )
         )
     )
+
+
+def _stale_links(session: Session, source: Source) -> list[ClaimEvidence]:
+    """The links to ``source`` that are stale."""
+    return list(
+        session.scalars(
+            select(ClaimEvidence).where(
+                ClaimEvidence.source_id == source.id, ClaimEvidence.stale.is_(True)
+            )
+        )
+    )
+
+
+def _revive(
+    stale: Sequence[ClaimEvidence], ordinals: dict[str, list[int]], revision: SourceRevision
+) -> list[ClaimEvidence]:
+    """Make live again the stale links whose passage is in ``revision`` unchanged; those links."""
+    revived = []
+    for link in stale:
+        ordinal = _ordinal_in(ordinals, link)
+        if ordinal is not None:
+            link.stale = False
+            link.source_revision_ordinal = revision.ordinal
+            link.segment_ordinal = ordinal
+            revived.append(link)
+    return revived
+
+
+def _has_stale_links(session: Session, claim: Claim) -> bool:
+    return (
+        session.scalars(
+            select(ClaimEvidence.id)
+            .where(ClaimEvidence.claim_id == claim.id, ClaimEvidence.stale.is_(True))
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def _last_event(session: Session, claim: Claim) -> EventKind | None:
+    """What most recently happened to the claim."""
+    return session.scalars(
+        select(ClaimEvent.kind)
+        .where(ClaimEvent.claim_id == claim.id)
+        .order_by(ClaimEvent.sequence.desc())
+        .limit(1)
+    ).first()
 
 
 def _ordinals_by_hash(session: Session, revision: SourceRevision) -> dict[str, list[int]]:

@@ -22,8 +22,8 @@ spelling for at all: ``num_ctx``, ``keep_alive`` and ``think``.
 
 **Nothing is defaulted**, the same rule the OpenAI adapter holds to and for the
 same reason: an adapter with its own opinion about temperature makes the recorded
-``RuntimeConfig`` a lie by omission. The one exception is ``think``, and it is a
-considered one — see :func:`_thinking`.
+``RuntimeConfig`` a lie by omission. The two exceptions are considered ones:
+``think`` (see :func:`_thinking`) and ``num_ctx`` (see :data:`DEFAULT_NUM_CTX`).
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from groundscribe.llm.endpoint import (
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.errors import (
     LLMAuthenticationError,
+    LLMContextOverflow,
     LLMInvalidRequestError,
     LLMModelNotFoundError,
     LLMNetworkError,
@@ -71,7 +72,7 @@ from groundscribe.llm.protocol import (
 #: Recorded on every invocation as ``client_version``. Bump it when the request
 #: this module builds changes shape: a record that cannot name the client build
 #: cannot explain why two otherwise identical calls differed.
-CLIENT_VERSION: Final = "ollama-native-chat/1"
+CLIENT_VERSION: Final = "ollama-native-chat/2"
 
 #: How long the server keeps the model in memory after a call.
 #:
@@ -80,6 +81,16 @@ CLIENT_VERSION: Final = "ollama-native-chat/1"
 #: more wall-clock than the generation does. That is a fact about how this
 #: application drives the provider, which is why it belongs to the client.
 DEFAULT_KEEP_ALIVE: Final = "15m"
+
+#: The context window, in tokens, that a call asks for when its target names none.
+#:
+#: Ollama allocates the window per call, and a call that names none gets the
+#: server's own default, a few thousand tokens, and silently drops the part of
+#: the prompt that does not fit. A check sends several passages and an article,
+#: so that default is too small for GroundScribe's prompts; 16384 holds them and
+#: still fits in the memory of an ordinary machine. A prompt that fills even this
+#: is refused (see :func:`_refuse_overflow`) rather than answered from a part.
+DEFAULT_NUM_CTX: Final = 16384
 
 CHAT_PATH: Final = "/api/chat"
 TAGS_PATH: Final = "/api/tags"
@@ -166,14 +177,15 @@ class OllamaClient:
         payload = self.build_payload(request)
         async with self._client(request_timeout(request, self._timeout)) as http:
             response = await self._send(http, payload)
-        return self._answer(response)
+        return self._answer(response, _context_sent(payload))
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[StreamChunk]:
         """The same call, incrementally.
 
         Newline-delimited JSON; the token counts and the reason it stopped
         arrive on the final frame, and are yielded in the final chunk. A stream
-        that closes before that frame is cut off and raises.
+        that closes before that frame is cut off and raises, and so does one
+        whose prompt did not fit the context window.
         """
         payload = self.build_payload(request) | {"stream": True}
         timeout = request_timeout(request, self._timeout)
@@ -193,6 +205,8 @@ class OllamaClient:
                         continue
                     chunk = self._chunk(frame)
                     if chunk is not None:
+                        if chunk.usage is not None:
+                            _refuse_overflow(chunk.usage, _context_sent(payload))
                         yield chunk
                     if frame.get("done"):
                         return
@@ -244,12 +258,10 @@ class OllamaClient:
             # answer must not have to reassemble it from frames.
             "stream": False,
             "keep_alive": self._keep_alive,
+            "options": _options(runtime),
         }
 
         if runtime is not None:
-            options = _options(runtime)
-            if options:
-                payload["options"] = options
             constraint = _format(runtime.structured_output_mode, request)
             if constraint is not None:
                 payload["format"] = constraint
@@ -261,24 +273,27 @@ class OllamaClient:
     # Reading the answer
     # ------------------------------------------------------------------
 
-    def _answer(self, response: httpx.Response) -> LLMResponse:
+    def _answer(self, response: httpx.Response, context_sent: int) -> LLMResponse:
         """One successful status, read as a chat answer or refused as one.
 
         A 200 is not yet an answer: it can carry an error, or be valid JSON
         that is not a chat reply at all. Either way the call failed, and it has
         to fail as a provider error that gets recorded rather than as whatever
-        exception the first missing key raises.
+        exception the first missing key raises. An answer to a prompt that
+        filled the ``context_sent`` window is not one either.
         """
         body = self._json(response)
         if body.get("error"):
             detail = safe_detail(str(body["error"]), self._key)
             raise LLMProviderError(f"ollama server answered with an error: {detail}")
         try:
-            return _interpret(body)
+            answer = _interpret(body)
         except _MALFORMED:
             raise LLMProviderError(
                 "ollama server answered in a form that is not a chat reply"
             ) from None
+        _refuse_overflow(answer.usage, context_sent)
+        return answer
 
     # ------------------------------------------------------------------
     # Transport
@@ -450,8 +465,8 @@ def _messages(request: LLMRequest) -> list[dict[str, str]]:
     return messages
 
 
-def _options(runtime: RuntimeConfig) -> dict[str, Any]:
-    """Only the sampling parameters the request actually set.
+def _options(runtime: RuntimeConfig | None) -> dict[str, Any]:
+    """The sampling parameters the request set, and always the context window.
 
     ``num_predict`` and ``num_ctx`` are the two carrying real risk if they go
     missing, and they fail in opposite directions:
@@ -462,8 +477,13 @@ def _options(runtime: RuntimeConfig) -> dict[str, Any]:
       **silently truncates the prompt** above it. No error, no warning — the model
       answers confidently about material it was never shown, and the record names
       a prompt that was never delivered in full.
+
+    So the one setting this adds is :data:`DEFAULT_NUM_CTX`, for a request that
+    names no context window.
     """
-    options: dict[str, Any] = {}
+    options: dict[str, Any] = {"num_ctx": DEFAULT_NUM_CTX}
+    if runtime is None:
+        return options
     if runtime.temperature is not None:
         options["temperature"] = runtime.temperature
     if runtime.top_p is not None:
@@ -477,6 +497,22 @@ def _options(runtime: RuntimeConfig) -> dict[str, Any]:
     if runtime.stop_sequences:
         options["stop"] = list(runtime.stop_sequences)
     return options
+
+
+def _context_sent(payload: Mapping[str, Any]) -> int:
+    """The context window, in tokens, that ``payload`` asked the server for."""
+    return int(payload["options"]["num_ctx"])
+
+
+def _refuse_overflow(usage: TokenUsage, context_sent: int) -> None:
+    """Fail a call whose prompt used up the whole context window it was given.
+
+    Ollama cuts a prompt that is longer than the window and still answers, and
+    the only trace is the number of prompt tokens it reports: the window itself
+    when it had to cut. At or above the window sent, the prompt did not fit.
+    """
+    if usage.input_tokens >= context_sent:
+        raise LLMContextOverflow()
 
 
 def _format(mode: StructuredOutputMode, request: LLMRequest) -> Any | None:
@@ -611,6 +647,7 @@ __all__ = [
     "CHAT_PATH",
     "CLIENT_VERSION",
     "DEFAULT_KEEP_ALIVE",
+    "DEFAULT_NUM_CTX",
     "TAGS_PATH",
     "OllamaClient",
 ]

@@ -28,11 +28,12 @@ one build of the web app works in both.
 This page describes the code that exists today. Not all of it is reachable
 yet: accounts are complete from the browser to the database; projects,
 documents, version history, sources, claim records and model connections
-exist in the API, and their screens are being built; the job queue runs two
-kinds of job, reading a source's text and checking an article's claims; the
-model clients and the provenance record exist and are tested, and claim
-checking is the one feature that calls a model. Drafting and export are
-planned. The page grows as features are added.
+exist in the API, and their screens are being built; the job queue runs three
+kinds of job: reading a source's text, checking an article's claims and
+drafting an article; the model clients and the provenance record exist
+and are tested, and claim checking and drafting are the features that call a
+model. Drafting works at the API level; the web app inserts what it returns.
+Export is planned. The page grows as features are added.
 
 ## Backend packages
 
@@ -50,7 +51,8 @@ All under `backend/src/groundscribe/`.
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search |
 | `jobs` | Durable job queue, worker loop, job event stream |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
-| `llm` | Model client protocol, clients per API dialect, structured generation |
+| `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
+| `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates |
 | `provenance` | Record of each operation and every model call it made |
@@ -113,8 +115,10 @@ be about to name).
 
 Setting `GROUNDSCRIBE_ENCRYPT_BLOBS` encrypts blobs at rest. `SecretBox`
 encrypts small secrets for a database column with a separate key; it is there
-for the model API keys of the planned model connections, and nothing stores
-one yet. Keys live in the key root or are supplied by environment variable,
+for the model API keys that users save in their model connections
+(`connections`); a key it cannot decrypt, because the key directory it was
+encrypted with is gone, is reported to the writer as "The saved key can no
+longer be read on this server. Enter the key again in Settings." Keys live in the key root or are supplied by environment variable,
 and several keys can be listed to rotate them. The key root defaults to
 `keys/` inside the data directory, next to what the keys protect; keeping it
 elsewhere is what makes a copy of the data unreadable on its own
@@ -187,6 +191,13 @@ revision, the *head*, and carries that document's hash as `document_etag`.
 A save takes the project's row lock first (on SQLite, the database's write
 lock), so two saves to one project run one after the other and the second sees
 what the first wrote.
+
+A row lock taken only to make work on that row run one at a time is PostgreSQL's
+`FOR NO KEY UPDATE` (`db.lock_row`), not `FOR UPDATE`. A source and its project
+are locked in opposite orders by replacing a source and by a check that writes a
+link, and every row written with a foreign key takes a share of the row it points
+at: with `FOR UPDATE` on both, each would wait for the other. This weaker lock
+conflicts with itself, which is the serialising, and not with those shares.
 
 **Restoring** a revision adds a new head of kind `restored` holding that
 revision's document. History is only added to: the restored revision and
@@ -361,14 +372,22 @@ again.
 **Limits** (`sources.limits`): 25 MB per file, 2,000,000 pasted characters,
 200 sources per project, 5,000,000 characters of extracted text (the text is
 cut between two segments and the revision says so), 20,000 table rows, 2,000
-PDF pages, and for a Word file 100 MB unpacked and a compression ratio of 200.
+PDF pages, 50,000 passages per revision (more makes the file unreadable), 120
+seconds to read a file, and for a Word file 100 MB unpacked and a compression ratio
+of 200. A reader cannot be stopped from outside its thread, so each takes a
+`Deadline` and checks it between pages, rows, paragraphs and blocks; time up
+makes the file unreadable ("The file took too long to read."). Fenced blocks are
+paired with their closing line in one pass, so reading a file takes time in
+proportion to its length.
 
 **Search** (`sources.search`) ranks the passages of a project's sources for a
 query with BM25 over lower-cased words (`\w+`, numbers included). It is written
 here rather than left to the database so that SQLite and PostgreSQL answer
 alike. It reads the current revision, once read, of each source whose role is
 `source`: a draft, a revision still being read and an unreadable one are not
-searched.
+searched. `Bm25Index` counts the words of the passages once and ranks any number
+of queries against them; a check builds one index for all its claims, and `rank`
+is the same thing for a single query.
 
 ## Claims
 
@@ -405,18 +424,47 @@ refuses without a saved connection and enqueues a `check_claims` job with the
 key `check:<project_id>` and `supersede=True`: a waiting check is replaced by
 the newer request, and one already running is returned as it is. The handler
 (`checking.job`) only orchestrates. It reads the article, its claims, their
-links, the sources' passages and the owner's prepared model (`prepare_model`) in
-one short transaction (`snapshot`), and then holds no transaction while a model
-is called. Detection (`detection`) and judging (`verdicts`) call the model
+links, the sources' passages and the owner's saved connection in one short
+read transaction (`snapshot`). Only after it has closed is the client built from
+the connection (`SavedConnection.prepare`), which under the `public` endpoint
+setting resolves the host name; and no transaction is open while a model is
+called. Detection (`detection`) and judging (`verdicts`) call the model
 through `StructuredGenerator` under one provenance operation; retrieval
-(`retrieval`) ranks passages with `sources.search.rank` and calls nothing.
+(`retrieval`) ranks passages with one `sources.search.Bm25Index` and calls
+nothing. Which claims a check of scope `open` judges is a pure function of facts the
+snapshot holds (`CheckRequest.judges`): a claim that was settled and has not
+changed is left alone. An article with no source text still gets its assertions
+found, as unchecked claims, by a check of scope `all`.
 Results are written one group at a time (`apply`), each in its own transaction
-under the project lock and each guarded by the hash of the words it judged, so
-a check that fails or is cancelled keeps what it had written, and a result for
-text that changed meanwhile is discarded and counted. No transaction is held
+under the project lock and each guarded by the hash of the words it judged and by
+the links the claim had, so a check that fails or is cancelled keeps what it had
+written, and a result for text or links that changed meanwhile is discarded and
+counted. Asking for a check takes the project's row lock first, so two requests at
+once are handed one job. The check's provenance operation is closed in a `finally`,
+cancellation included. No transaction is held
 across a model call, and a model failure fails the job with a sentence for the
 writer. Check status for the web app is read from the project's `check_claims`
 jobs, so no table was added.
+
+### Drafting
+
+`drafting` is the second place a model is called. `POST .../draft` refuses without
+a saved connection, refuses a request that says nothing and has no source text
+(422) or names a source that is not the project's (422), answers the live draft
+if there is one (key `draft:<project_id>`, no supersede) and otherwise enqueues a
+`draft_article` job, at most five a minute per project. The handler
+(`drafting.job`) reads the project's ready source passages (and those of its
+draft-role sources, for a voice sample) and the owner's prepared model in one
+short transaction (`snapshot`), chooses the text to send without a model
+(`material`, ranking with `sources.search.rank` when it does not all fit), opens
+one provenance operation of kind `draft_article` and streams the answer
+(`writer`, through `StructuredGenerator.generate_text(on_text=...)`) with no
+transaction open. The text becomes `draft.delta` events in pieces (`pacing`), and
+`draft.done` carries the cleaned Markdown. The job's result is that event's
+payload: nothing is written to the article, a revision or a claim, because
+turning Markdown into the editor's content is done by the web app. The last
+draft for the web app is read from the project's `draft_article` jobs, so no
+table was added. A cancelled job stops reading the stream at its next piece.
 
 ## Jobs
 
@@ -436,6 +484,14 @@ Slow work runs in the worker, not in a request.
   also register a failure hook, which runs once a job of that kind has failed
   for good (its last attempt failed, or its worker vanished on it), in a
   transaction of its own; one that raises is logged and changes nothing.
+- **Concurrency.** A worker runs up to `GROUNDSCRIBE_WORKER_JOBS` jobs at once
+  (default 4), as that many slots of one loop, each claiming a job, running it and
+  claiming the next, so one long check does not hold up another user's source
+  reading. A job's claim, heartbeat, cancellation and release on shutdown belong to
+  that job alone. The first stop lets every job in hand finish; the second hands
+  each back to the queue. `groundscribe worker run` and the server's own worker run
+  the same code. No handler awaits inside a transaction, and a test reads the source
+  to keep it so.
 - **Events.** Progress is appended to `job_events` and streamed to the browser
   as server-sent events from `GET /jobs/{id}/events`, to the job's owner only.
   A stream is one long response, so it re-checks every few seconds that the
@@ -473,7 +529,7 @@ enforces it.
 Listing models is optional and lives in its own protocol
 (`llm.capabilities.ModelLister`).
 
-`llm.connection_test.test_connection` probes a client with at most five small
+`llm.connection_test.test_connection` probes a client with at most ten small
 model calls and reports, per capability, whether drafting, structured output,
 streaming and the model list work. It stores nothing.
 
@@ -499,10 +555,13 @@ user with no database transaction open while the endpoint is called, limited
 to six tests a minute and one at a time; `connections.store` attaches a test
 result to saved settings only when their fingerprint (API type, base URL,
 model, a digest of the key) matches, so changed settings clear earlier
-findings. `connections.targets.prepare_model` builds the `ModelTarget` and a
-generator whose recorder redacts the key; it is the entry point every
-feature that calls a model uses: claim checking does, and drafting and edits
-will. Saving never contacts the endpoint.
+findings. `connections.targets` turns the stored connection into a `ModelTarget` and
+a generator whose recorder redacts the key, in two steps: `read_connection` reads it
+(and decrypts its key) in the caller's transaction, and `SavedConnection.prepare`
+builds the client, which can resolve a host name and so belongs after the
+transaction has closed. `prepare_model` does both for a caller that does not mind.
+It is the entry point every feature that calls a model uses: claim checking and
+drafting do, and edits will. Saving never contacts the endpoint.
 
 ## Provenance
 

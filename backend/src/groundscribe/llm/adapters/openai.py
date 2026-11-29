@@ -124,7 +124,6 @@ class OpenAIClient:
         model: str,
         base_url: str,
         api_key: str | None = None,
-        organization: str | None = None,
         timeout_seconds: float = 600.0,
         retry_policy: RetryPolicy | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -133,7 +132,6 @@ class OpenAIClient:
     ) -> None:
         self._key = validate_api_key(api_key)
         self._base_url = validate_base_url(base_url, full_path_suffixes=(CHAT_PATH,))
-        self._organization = organization
         self._timeout = timeout_seconds
         self._transport = transport
         self._retry_policy = retry_policy or RetryPolicy()
@@ -401,8 +399,6 @@ class OpenAIClient:
         headers = {"content-type": "application/json"}
         if self._key:
             headers["authorization"] = f"Bearer {self._key}"
-        if self._organization:
-            headers["openai-organization"] = self._organization
         return headers
 
     def _raise_for_status(self, response: httpx.Response) -> None:

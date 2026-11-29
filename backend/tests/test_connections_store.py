@@ -12,14 +12,14 @@ from sqlalchemy import select
 from account_helpers import Browser, SteppedClock, add_user
 from connection_helpers import BASE_URL, KEY, MODEL, Clients, connection, probed, saved
 from groundscribe.app.runtime import Runtime
-from groundscribe.connections.errors import NothingToKeep, TooManyTests
+from groundscribe.connections.errors import KeyUnreadable, NothingToKeep, TooManyTests
 from groundscribe.connections.fingerprint import fingerprint
 from groundscribe.connections.models import ConnectionTest, ModelConnection
 from groundscribe.connections.settings_form import Endpoint
 from groundscribe.connections.store import TEST_LIFETIME, TESTS_PER_WINDOW, ConnectionStore
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.factory import ApiType
-from groundscribe.privacy.encryption import KeyFileStore, MissingKey, SecretBox
+from groundscribe.privacy.encryption import KeyFileStore, SecretBox
 
 ENDPOINT = Endpoint(ApiType.OPENAI_COMPATIBLE, BASE_URL, MODEL, KEY)
 
@@ -224,7 +224,7 @@ def test_the_key_of_a_connection_the_installation_cannot_read_is_an_error_not_a_
         row = session.scalars(select(ModelConnection)).one()
         row.api_key_encrypted = other_keys.encrypt(KEY)
 
-    with runtime.read_transaction() as session, pytest.raises(MissingKey):
+    with runtime.read_transaction() as session, pytest.raises(KeyUnreadable):
         store = _store(runtime, session)
         store.key_of(store.required(row.user_id))
 

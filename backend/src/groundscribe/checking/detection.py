@@ -18,6 +18,7 @@ from groundscribe.checking.limits import (
     MIN_QUOTE_WORDS,
 )
 from groundscribe.checking.schemas import DetectedClaim, DetectedClaims
+from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.models import PendingAnchor
 from groundscribe.connections.targets import PreparedModel
 from groundscribe.document import Block, Document, blocks, extract_annotations
@@ -117,10 +118,13 @@ async def detect_claims(
     scanned: Sequence[Block],
     covered: Ranges,
     *,
+    declined: Collection[str] = (),
     cancelled: Callable[[], bool],
 ) -> Detection:
     """Ask the model for the assertions of ``scanned``, a batch of blocks at a time.
 
+    A passage whose words the writer already took out of the article as not being
+    a claim (``declined``: the claim hashes of those sentences) is rejected.
     Stops when ``cancelled`` says so, and when the cap on new claims is reached.
     Raises :class:`~groundscribe.llm.generation.GenerationFailed`.
     """
@@ -143,7 +147,7 @@ async def detect_claims(
         by_id = {block.id: block for block in group}
         accepted: list[Proposal] = []
         for item in result.value.claims:
-            proposal = _accept(item, by_id, taken)
+            proposal = _accept(item, by_id, taken, declined)
             if proposal is None:
                 rejected += 1
             else:
@@ -156,11 +160,13 @@ async def detect_claims(
     return Detection(tuple(found[:MAX_NEW_CLAIMS_PER_CHECK]), rejected, capped)
 
 
-def _accept(item: DetectedClaim, by_id: dict[str, Block], taken: Ranges) -> Proposal | None:
+def _accept(
+    item: DetectedClaim, by_id: dict[str, Block], taken: Ranges, declined: Collection[str]
+) -> Proposal | None:
     """The proposal ``item`` stands for, or ``None`` if it is not an assertion of a block sent."""
     block = by_id.get(item.block_id)
     quote = item.quote.strip()
-    if block is None or count_words(quote) < MIN_QUOTE_WORDS:
+    if block is None or count_words(quote) < MIN_QUOTE_WORDS or claim_hash(quote) in declined:
         return None
     first = block.text.find(quote)
     if first < 0 or block.text.find(quote, first + 1) >= 0:

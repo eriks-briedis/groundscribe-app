@@ -43,6 +43,7 @@ from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
 from job_helpers import transactions
 from log_helpers import Captured
+from streaming_helpers import StreamingClient
 
 TEST_DATABASE_URL_ENV = "GROUNDSCRIBE_TEST_DATABASE_URL"
 
@@ -166,6 +167,14 @@ def check_runtime(runtime: Runtime) -> Runtime:
 def model(monkeypatch: pytest.MonkeyPatch) -> FakeLLMClient:
     """A scripted model: every saved connection is called through this client, and no endpoint."""
     client = FakeLLMClient()
+    serve(monkeypatch, client)
+    return client
+
+
+@pytest.fixture
+def drafter(monkeypatch: pytest.MonkeyPatch) -> StreamingClient:
+    """A scripted model that streams: every saved connection is called through it."""
+    client = StreamingClient()
     serve(monkeypatch, client)
     return client
 

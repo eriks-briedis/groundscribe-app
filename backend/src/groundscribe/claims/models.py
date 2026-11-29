@@ -104,6 +104,13 @@ class ClaimEvidence(Base):
 
     ``stale`` says the passage no longer exists unchanged in the source's
     current revision.
+
+    A link the writer made is theirs whatever a check finds: it stays
+    ``attached_by`` the author and is never removed by a check. While a check
+    rests its verdict on it, ``stance`` is what the check found (``supports`` or
+    ``contradicts``) and ``quote`` the words it verified, and ``author_quote``
+    keeps the writer's own quote (``None`` if they gave none), which comes back
+    with stance ``cited`` once a check no longer rests on the link.
     """
 
     __tablename__ = "claim_evidence"
@@ -123,6 +130,7 @@ class ClaimEvidence(Base):
     segment_ordinal: Mapped[int | None] = mapped_column(Integer, nullable=True)
     segment_text_hash: Mapped[str | None] = mapped_column(String, nullable=True)
     quote: Mapped[str | None] = mapped_column(String, nullable=True)
+    author_quote: Mapped[str | None] = mapped_column(String, nullable=True)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
     stance: Mapped[EvidenceStance] = mapped_column(enum_column(EvidenceStance), nullable=False)
     attached_by: Mapped[EvidenceAttacher] = mapped_column(

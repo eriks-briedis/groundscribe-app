@@ -28,6 +28,13 @@ job.
 **Handlers should not block that loop for long.** The heartbeat that keeps a
 running job's lease alive is a task on it; slow synchronous work belongs in
 ``asyncio.to_thread``.
+
+**Several jobs run at once.** A job spends nearly all of its time waiting on a
+model, so one that takes minutes would hold up every other writer's work if jobs
+ran one at a time. The long-running loop runs ``concurrency`` slots, each of which
+claims a job, runs it and claims the next. Everything about a job (its claim, its
+heartbeat and lease, its cancellation, its release when the worker is told to
+stop) is keyed by that job, so a slot neither sees nor disturbs another's.
 """
 
 from __future__ import annotations
@@ -124,7 +131,7 @@ JobHandler = Callable[[JobContext], Awaitable[JobOutcome]]
 
 
 class Worker:
-    """Drains the job queue, one job at a time."""
+    """Drains the job queue, up to ``concurrency`` jobs at a time."""
 
     def __init__(
         self,
@@ -133,11 +140,15 @@ class Worker:
         handlers: Mapping[str, JobHandler],
         on_failed: Mapping[str, FailureHook] | None = None,
         worker_id: str = "worker",
+        concurrency: int = 1,
         lease: timedelta = DEFAULT_LEASE,
         heartbeat_seconds: float = DEFAULT_HEARTBEAT_SECONDS,
         clock: Callable[[], datetime] | None = None,
         sleep: Sleeper | None = None,
     ) -> None:
+        if concurrency < 1:
+            raise ValueError("a worker runs at least one job at a time")
+        self._concurrency = concurrency
         self._transaction = transaction
         self._handlers = dict(handlers)
         self._on_failed = dict(on_failed or {})
@@ -148,7 +159,8 @@ class Worker:
         self._sleep = sleep or asyncio.sleep
         self._log = event_logger(__name__)
         self._stopping = asyncio.Event()
-        self._running: asyncio.Task[JobOutcome] | None = None
+        #: The handler of each job running now, by job id.
+        self._running: dict[str, asyncio.Task[JobOutcome]] = {}
 
     # ------------------------------------------------------------------
     # Recovery
@@ -199,7 +211,7 @@ class Worker:
         return self._reload(job)
 
     async def run_until_idle(self, *, limit: int | None = None) -> tuple[schemas.Job, ...]:
-        """Run jobs until the queue is empty: what a one-shot invocation wants."""
+        """Run jobs one after another until the queue is empty: what a one-shot run wants."""
         done: list[schemas.Job] = []
         while limit is None or len(done) < limit:
             job = await self.run_once()
@@ -215,51 +227,78 @@ class Worker:
         recover_seconds: float = DEFAULT_RECOVER_SECONDS,
         install_signal_handlers: bool = True,
     ) -> None:
-        """Run jobs as they arrive until told to stop.
+        """Run jobs as they arrive until told to stop, up to ``concurrency`` at once.
 
         Recovery runs at the start and then every ``recover_seconds``.
 
-        SIGTERM or SIGINT stops the loop once the job in hand has finished. A
-        second signal interrupts that job and hands it back to the queue unrun.
+        SIGTERM or SIGINT stops the loop once the jobs in hand have finished.
+        A second signal interrupts them and hands each back to the queue unrun.
         """
         loop = asyncio.get_running_loop()
         signals = (signal.SIGTERM, signal.SIGINT) if install_signal_handlers else ()
         for signum in signals:
             loop.add_signal_handler(signum, self.stop)
         try:
-            next_recovery = loop.time()
-            while not self._stopping.is_set():
-                try:
-                    if loop.time() >= next_recovery:
-                        self.recover()
-                        next_recovery = loop.time() + recover_seconds
-                    job = await self.run_once()
-                except asyncio.CancelledError:
-                    # Our own interruption of the job in hand ends the loop;
-                    # anybody else's cancellation is theirs to see.
-                    if self._stopping.is_set():
-                        break
-                    raise
-                except OperationalError as exc:
-                    # A database that is busy or briefly unreachable is a reason
-                    # to wait, not for the process that runs every job to exit.
-                    self._log.error("worker.database_unavailable", exception=exc)
-                    job = None
-                if job is None:
-                    await self._idle(poll_seconds)
+            self._recover_unless_busy()
+            recovering = asyncio.create_task(self._recover_every(recover_seconds))
+            slots = [
+                asyncio.create_task(self._run_slot(poll_seconds)) for _ in range(self._concurrency)
+            ]
+            try:
+                await asyncio.gather(recovering, *slots)
+            finally:
+                # Whatever ended the loop, nothing is left running behind it: a job
+                # still in hand is handed back to the queue as its slot is cancelled.
+                recovering.cancel()
+                for slot in slots:
+                    slot.cancel()
+                await asyncio.gather(recovering, *slots, return_exceptions=True)
         finally:
             for signum in signals:
                 loop.remove_signal_handler(signum)
 
     def stop(self) -> None:
-        """Ask the loop to stop; asked twice, interrupt the job in hand."""
-        if self._stopping.is_set() and self._running is not None:
-            self._running.cancel()
+        """Ask the loop to stop; asked twice, interrupt the jobs in hand."""
+        if self._stopping.is_set():
+            for handler in list(self._running.values()):
+                handler.cancel()
         self._stopping.set()
 
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+
+    async def _run_slot(self, poll_seconds: float) -> None:
+        """Claim and run jobs one after another, until told to stop."""
+        while not self._stopping.is_set():
+            try:
+                job = await self.run_once()
+            except asyncio.CancelledError:
+                # Our own interruption of the job in hand ends the slot;
+                # anybody else's cancellation is theirs to see.
+                if self._stopping.is_set():
+                    break
+                raise
+            except OperationalError as exc:
+                # A database that is busy or briefly unreachable is a reason
+                # to wait, not for the process that runs every job to exit.
+                self._log.error("worker.database_unavailable", exception=exc)
+                job = None
+            if job is None:
+                await self._idle(poll_seconds)
+
+    async def _recover_every(self, seconds: float) -> None:
+        """Take back jobs other workers abandoned, every ``seconds``, until cancelled."""
+        while not self._stopping.is_set():
+            await self._idle(seconds)
+            if not self._stopping.is_set():
+                self._recover_unless_busy()
+
+    def _recover_unless_busy(self) -> None:
+        try:
+            self.recover()
+        except OperationalError as exc:
+            self._log.error("worker.database_unavailable", exception=exc)
 
     async def _run_handler(self, job: schemas.Job) -> JobOutcome:
         handler = self._handlers.get(job.kind)
@@ -267,11 +306,12 @@ class Worker:
             raise UnknownJobKind(f"no handler is registered for {job.kind!r}")
         context = JobContext(job, transaction=self._transaction, worker_id=self.worker_id)
         # A task of its own, so a second stop signal can interrupt exactly this.
-        self._running = asyncio.ensure_future(handler(context))
+        running = asyncio.ensure_future(handler(context))
+        self._running[job.id] = running
         try:
-            return await self._running
+            return await running
         finally:
-            self._running = None
+            del self._running[job.id]
 
     async def _keep_alive(self, job_id: str) -> None:
         """Refresh the job's heartbeat until cancelled, so its lease cannot expire."""

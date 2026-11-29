@@ -18,11 +18,12 @@ The routes are in [api.md](api.md#sources); how the pieces fit is in
 | Plain text | `.txt`, `.text`, `.log`, `.rst`, `.json`, `.yaml`, `.yml`, `.toml`, `.py`, `.js`, `.ts`, `.sql`, `.sh` | At blank lines; fenced blocks as above; everything else is a paragraph | Lines |
 | Table | `.csv`, `.tsv` | The header is row 0; each data row is a passage, quoted line breaks included | Row number and the header's column names |
 | PDF | `.pdf` | Page by page; on a page, at blank lines (a page with none is one passage) | Page and paragraph on it, counted from 1 |
-| Word | `.docx` | Paragraph by paragraph, in order. A heading is written as Markdown (`## Failures`), a list item as `- item`, and each table row as its cells joined by ` | ` | Paragraph, counted from 1 |
+| Word | `.docx` | Paragraph by paragraph, in order. A heading is written as Markdown (`## Failures`), a list item as `- item`, and each table row as its cells joined by ` | `; a merged cell counts once and a table inside a cell is read with it. Text inserted with changes tracked is read and text deleted with changes tracked is not; links, fields and content controls are read as the text they show. Text boxes, headers, footers and footnotes are not read | Paragraph, counted from 1 |
 
 The extension chooses how a file is read and the bytes then confirm it: a `.pdf`
-must start with `%PDF-`, a `.docx` must be a zip that holds `word/document.xml`,
-and text must be UTF-8 (a byte order mark is accepted) or UTF-16 with a byte
+must start with `%PDF-`, a `.docx` must be a zip that holds `word/document.xml`
+and the parts that say where it is (a file missing them is "damaged or
+incomplete"), and text must be UTF-8 (a byte order mark is accepted) or UTF-16 with a byte
 order mark. Line endings in text are read as `\n`.
 
 A table's delimiter is the one of comma, semicolon and tab that splits its first
@@ -41,9 +42,11 @@ A revision has one of four states:
 
 A file is `unreadable` when it is empty or only whitespace, is not the kind of
 file its extension says (including a PDF that needs a password, a PDF with no
-text because it is a scan, and text that is not text), is too long, would
-unpack to too much, or is a kind that is not read at all (images,
-spreadsheets, anything unknown). **The original is kept in every case and can
+text because it is a scan, a Word file that is damaged or incomplete, and text
+that is not text), is a table with a
+quoted field that is never closed, is too long, has too many passages, takes
+too long to read, would unpack to too much, or is a kind that is not read at
+all (images, spreadsheets, anything unknown). **The original is kept in every case and can
 be downloaded byte for byte**, and the revision can be cited by hand. `retry`
 reads an `unreadable` or `failed` revision again, and also one that still says
 `processing` after its job has ended or disappeared.
@@ -61,6 +64,8 @@ says what was left out.
 | Extracted text | 5,000,000 characters, cut between two passages |
 | Table rows | The first 20,000 are read |
 | PDF pages | The first 2,000 are read |
+| Passages in a revision | 50,000. A file with more is `unreadable`: "The file has too many rows or paragraphs to be used as a source (more than 50,000)." |
+| Time to read a file | 120 seconds. A reader that is still working then stops, and the file is `unreadable`: "The file took too long to read." The reader checks the time between pages, rows, paragraphs and blocks |
 | A Word file | 100 MB unpacked, and no part may unpack to more than 200 times its size |
 
 ## What is kept, and who sees it
@@ -109,6 +114,10 @@ line in `formats.py`.
    its reader.
 5. **Do the work in code that cannot call a model, and that holds no database
    session.** The extraction job runs it in a thread with no transaction open.
+6. **Stop when time is up.** A thread cannot be killed, so take a `Deadline`
+   (`extract/deadline.py`) and call `deadline.check()` between pages, rows or
+   blocks, as the other readers do. It raises `Unreadable("The file took too long
+   to read.")`.
 
 Tests belong in `backend/tests/test_sources_extract_<format>.py`, in the style of
 the others: the exact locators of a file small enough to read in the test, files

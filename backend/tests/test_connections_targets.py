@@ -14,7 +14,7 @@ from account_helpers import Browser
 from connection_helpers import BASE_URL, KEY, MODEL, Clients, probed, saved
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.errors import NoModelConnection
-from groundscribe.connections.targets import PreparedModel, prepare_model, target_for
+from groundscribe.connections.targets import PreparedModel, prepare_model
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.llm.adapters.openai import OpenAIClient
 from groundscribe.llm.endpoint import MODEL_ENDPOINTS_ENV, EndpointValidationError
@@ -34,8 +34,7 @@ def _user_id(browser: Browser) -> str:
 
 
 def _target(runtime: Runtime, user_id: str) -> Any:
-    with runtime.read_transaction() as session:
-        return target_for(session, runtime, user_id)
+    return _prepared(runtime, user_id).target
 
 
 def _prepared(runtime: Runtime, user_id: str) -> PreparedModel:
@@ -47,11 +46,11 @@ def _prepared(runtime: Runtime, user_id: str) -> PreparedModel:
 
 
 def test_a_user_with_no_connection_has_no_target(writer: Browser, runtime: Runtime) -> None:
-    with runtime.read_transaction() as session:
-        with pytest.raises(NoModelConnection, match=r"Add a model connection in Settings first\."):
-            target_for(session, runtime, _user_id(writer))
-        with pytest.raises(NoModelConnection):
-            prepare_model(session, runtime, _user_id(writer))
+    with (
+        runtime.read_transaction() as session,
+        pytest.raises(NoModelConnection, match=r"Add a model connection in Settings first\."),
+    ):
+        prepare_model(session, runtime, _user_id(writer))
 
 
 def test_another_users_connection_is_never_borrowed(
@@ -60,7 +59,7 @@ def test_another_users_connection_is_never_borrowed(
     saved(writer)
 
     with runtime.read_transaction() as session, pytest.raises(NoModelConnection):
-        target_for(session, runtime, _user_id(writer2))
+        prepare_model(session, runtime, _user_id(writer2))
 
 
 def test_the_target_names_the_connection_and_calls_what_was_saved(

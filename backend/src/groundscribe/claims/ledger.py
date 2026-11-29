@@ -28,6 +28,7 @@ from groundscribe.claims.errors import NoSuchClaim
 from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.models import Claim, ClaimEvidence, PendingAnchor
+from groundscribe.db import lock_row
 from groundscribe.document.text import new_block_id
 from groundscribe.projects.models import Project, Revision
 from groundscribe.sources.enums import LocatorKind
@@ -80,7 +81,7 @@ class ClaimLedger:
         takes it first, so the two run one after the other. SQLite needs no
         row lock: a writing transaction there already holds the database's.
         """
-        self._session.refresh(project, with_for_update=True)
+        lock_row(self._session, project)
 
     @staticmethod
     def is_pending(claim: Claim) -> bool:
@@ -230,17 +231,22 @@ class ClaimLedger:
         checked_by: str,
         summary: str,
         now: datetime,
+        checked_at: datetime | None = None,
     ) -> bool:
         """Record what a check found out about the words whose hash is ``text_hash``.
 
         Nothing is recorded, and ``False`` is returned, when the claim's words
         have changed since: a result for older text never overwrites newer
         text. A resolved claim stays resolved; the assessment is kept beside it.
+
+        The assessment dates from ``checked_at``, when what it read was read,
+        and from ``now`` if no other moment is given: a source read after that
+        moment is one this assessment did not see.
         """
         if claim.text_hash != text_hash:
             return False
         claim.kind = kind
-        claim.checked_at = now
+        claim.checked_at = checked_at or now
         claim.checked_revision_ordinal = revision_ordinal
         claim.checked_text_hash = text_hash
         claim.checked_by = checked_by

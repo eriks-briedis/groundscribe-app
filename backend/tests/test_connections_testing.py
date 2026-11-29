@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,9 +14,11 @@ from account_helpers import Browser, SteppedClock, add_user
 from connection_helpers import (
     BASE_URL,
     KEY,
+    KEY_UNREADABLE,
     MODEL,
     Clients,
     connection,
+    lose_the_keys,
     probed,
     refusing,
     run_test,
@@ -169,6 +172,19 @@ def test_keeping_a_key_that_was_never_saved_is_refused_with_409_and_calls_nothin
     assert "no saved connection" in response.json()["detail"]
     assert clients.built == []
     assert _rows(runtime) == []
+
+
+def test_keeping_a_key_this_server_can_no_longer_read_is_refused_with_409_and_calls_nothing(
+    writer: Browser, runtime: Runtime, clients: Clients, tmp_path: Path
+) -> None:
+    saved(writer)
+    lose_the_keys(runtime, tmp_path)
+
+    response = run_test(writer, api_key=None, keep_api_key=True)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": KEY_UNREADABLE}
+    assert clients.built == []
 
 
 def test_an_endpoint_that_needs_no_key_is_tested_without_one(

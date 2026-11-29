@@ -10,16 +10,40 @@ import csv
 from itertools import accumulate
 
 from groundscribe.sources.enums import LocatorKind, SegmentKind
+from groundscribe.sources.errors import Unreadable
+from groundscribe.sources.extract.deadline import Deadline
 from groundscribe.sources.extract.result import ExtractedSegment, Extraction
 from groundscribe.sources.extract.text import read_text
 from groundscribe.sources.limits import MAX_CSV_ROWS
 
+NOT_VALID_CSV = "The file is not valid CSV: a quoted field is never closed or is too long."
+
 _DELIMITERS = (",", "\t", ";")
 
 
-def extract_csv(data: bytes, *, default_delimiter: str, max_rows: int = MAX_CSV_ROWS) -> Extraction:
-    """A table: the header is row 0, and each data row after it is a segment."""
+def extract_csv(
+    data: bytes,
+    *,
+    default_delimiter: str,
+    max_rows: int = MAX_CSV_ROWS,
+    deadline: Deadline | None = None,
+) -> Extraction:
+    """A table: the header is row 0, and each data row after it is a segment.
+
+    Asks ``deadline``, if there is one, before each row.
+    """
     text = read_text(data)
+    try:
+        return _read_rows(text, default_delimiter, max_rows, deadline)
+    except csv.Error:
+        # A quote that is never closed swallows the rest of the file into one
+        # field, which the csv module refuses past its field size limit.
+        raise Unreadable(NOT_VALID_CSV) from None
+
+
+def _read_rows(
+    text: str, default_delimiter: str, max_rows: int, deadline: Deadline | None
+) -> Extraction:
     lines = text.split("\n")
     # Where each line starts, and one more entry for where the text would go on.
     starts = [0, *accumulate(len(line) + 1 for line in lines)]
@@ -32,6 +56,8 @@ def extract_csv(data: bytes, *, default_delimiter: str, max_rows: int = MAX_CSV_
     first_line = 0
     capped = False
     for row in reader:
+        if deadline is not None:
+            deadline.check()
         last_line = reader.line_num
         if row:
             if len(segments) > max_rows:
@@ -67,4 +93,4 @@ def _delimiter(lines: list[str], default: str) -> str:
     return max(candidates, key=lambda d: len(next(csv.reader([header], delimiter=d), [])))
 
 
-__all__ = ["extract_csv"]
+__all__ = ["NOT_VALID_CSV", "extract_csv"]

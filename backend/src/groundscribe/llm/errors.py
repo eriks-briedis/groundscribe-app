@@ -110,6 +110,19 @@ class LLMSchemaRejected(LLMInvalidRequestError):
     """
 
 
+class LLMContextOverflow(LLMError):
+    """The prompt filled the model's context window, so the model read only part of it.
+
+    The answer it gave is about material it was not shown. Never retried: the
+    same prompt fills the same window every time.
+    """
+
+    retryable: ClassVar[bool] = False
+
+    def __init__(self) -> None:
+        super().__init__("The prompt did not fit the model's context window.")
+
+
 class ModelListUnavailable(LLMError):
     """The endpoint does not offer a list of its models.
 
