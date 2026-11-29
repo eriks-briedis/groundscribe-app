@@ -128,9 +128,14 @@ def _headers_of(response: ClientResponse) -> str:
 
 
 def _cookie_values(response: ClientResponse) -> list[tuple[str, str | None]]:
-    """The name and value of each cookie the response sets."""
+    """The name and value of each cookie the response sets.
+
+    A cookie that is being cleared is sent as an empty quoted string, which is no
+    token: left as two quote marks, its hex form is four digits that any random id
+    may happen to hold.
+    """
     return [
-        (header.partition("=")[0], header.partition("=")[2].partition(";")[0])
+        (header.partition("=")[0], header.partition("=")[2].partition(";")[0].strip('"'))
         for header in response.headers.get_list("set-cookie")
     ]
 
