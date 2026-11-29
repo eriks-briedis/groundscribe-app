@@ -1,0 +1,188 @@
+.model-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.model-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.model-form__remove {
+  margin-left: auto;
+}
+
+.key-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.key-field .field {
+  align-self: stretch;
+}
+
+.key-field__removal {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.aside-card .aside-card__list {
+  padding: 0;
+  list-style: none;
+}
+
+.aside-card .aside-card__note {
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}
+
+/* The result of a test: a headline, then one row per capability. */
+.test-result {
+  overflow: hidden;
+}
+
+.test-result[data-stale] > :not(.test-result__stale) {
+  opacity: 0.6;
+}
+
+.test-result__stale {
+  margin: 0;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-weight: 600;
+}
+
+.test-result__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.test-result__head h2 {
+  font-size: var(--text-lg);
+  line-height: var(--leading-ui);
+}
+
+.test-result__head p {
+  margin: 0;
+}
+
+.test-result__headline {
+  font-weight: 600;
+}
+
+.test-result__headline:not([data-usable]) {
+  color: var(--danger);
+}
+
+.test-result__sub {
+  color: var(--text-muted);
+}
+
+.test-result__checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: flex;
+  gap: 14px;
+  padding: 13px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.check:last-child {
+  border-bottom: 0;
+}
+
+.check:not([data-status='works']) {
+  background: var(--surface-subtle);
+}
+
+.check[data-status='failed'] .check__icon,
+.check[data-status='failed'] .check__status {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.check__icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.check__title {
+  flex: 0 0 250px;
+  font-weight: 600;
+}
+
+.check__about {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.check__status {
+  display: block;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.check__needed {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .check {
+    flex-wrap: wrap;
+  }
+
+  .check__title {
+    flex: 1 1 0;
+  }
+
+  .check__about {
+    flex-basis: 100%;
+  }
+}
+
+.test-result__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 13px 24px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.test-result__notes {
+  display: block;
+  color: var(--text-muted);
+}
+
+.test-result__notes h3 {
+  font-size: var(--text-base);
+  color: var(--text);
+}
+
+.test-result__notes ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

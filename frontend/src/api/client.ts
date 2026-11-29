@@ -23,6 +23,11 @@ import type { paths } from '@contracts/api-types';
  */
 const API_BASE = `${globalThis.location?.origin ?? 'http://localhost'}/api`;
 
+/** The address of an API path, for what the browser itself fetches, such as a download link. */
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 /** The cookie the backend sets, and the header it expects the value back in. */
 export const CSRF_COOKIE = 'groundscribe_csrf';
 const CSRF_HEADER = 'X-CSRF-Token';
@@ -104,6 +109,9 @@ function detailText(problem: unknown, fallback: string): string {
 
 /** The body field the first validation problem points at: `["body", "login"]` is `login`. */
 function detailField(problem: unknown): string | null {
+  // A refusal the server words itself names its field beside the sentence.
+  const named = (problem as { field?: unknown } | null | undefined)?.field;
+  if (typeof named === 'string') return named;
   const detail = problemDetail(problem);
   if (!Array.isArray(detail)) return null;
   const first: unknown = detail[0];
@@ -353,7 +361,7 @@ export function subscribeToJob(jobId: string, onEvent: (event: JobEvent) => void
   // The backend names its frames (`event: job.status`), and an EventSource only
   // delivers named frames to a listener of that name; `onmessage` would see
   // none of them.
-  for (const name of ['job.status', 'job.progress', 'message']) {
+  for (const name of ['job.status', 'job.progress', 'source.extracted', 'message']) {
     source.addEventListener(name, handle as EventListener);
   }
   return () => source.close();

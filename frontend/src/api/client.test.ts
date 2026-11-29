@@ -11,6 +11,7 @@ import { getAuthStatus, signIn, signOut } from './auth';
 
 import {
   ApiError,
+  apiUrl,
   BUSY,
   CSRF_COOKIE,
   UNREACHABLE,
@@ -242,6 +243,20 @@ describe('the typed endpoints', () => {
     ).rejects.toMatchObject({ status: 422, detail: 'String too long', field: 'login' });
   });
 
+  it('name the field a refusal worded by the server points at', async () => {
+    fakeBackend({
+      '/admin/users': () =>
+        new Response(JSON.stringify({ detail: 'That sign-in name is taken.', field: 'login' }), {
+          status: 422,
+          headers: { 'content-type': 'application/json' },
+        }),
+    });
+
+    await expect(
+      createAccount({ display_name: 'Writer', login: 'writer', role: 'user' }),
+    ).rejects.toMatchObject({ status: 422, detail: 'That sign-in name is taken.', field: 'login' });
+  });
+
   it('resolve a command that answers with no content', async () => {
     fakeBackend({ '/auth/sign-out': () => noContent() });
 
@@ -322,6 +337,20 @@ describe('subscribeToJob', () => {
 
     unsubscribe();
     expect(stream.closed()).toBe(true);
+  });
+
+  it('hears the frame that says a source was read, which the backend names itself', () => {
+    const stream = fakeEventSource();
+    const events: unknown[] = [];
+    subscribeToJob('job-1', (event) => events.push(event));
+
+    stream.emit({ event: 'source.extracted', data: { payload: { status: 'ready' } } });
+
+    expect(events).toEqual([{ event: 'source.extracted', data: { payload: { status: 'ready' } } }]);
+  });
+
+  it('gives the address of an API path for what the browser itself fetches', () => {
+    expect(apiUrl('/projects/p-1/sources')).toMatch(/\/api\/projects\/p-1\/sources$/);
   });
 
   it('is a no-op where there is no EventSource', () => {
