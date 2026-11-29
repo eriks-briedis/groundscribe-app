@@ -10,6 +10,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { SourceDropZone } from '../sources/SourceDropZone';
 
+import { ConnectionHint } from './ConnectionHint';
 import { ProjectRow } from './ProjectRow';
 import { useCreateProject, type ProjectCreation } from './useCreateProject';
 
@@ -65,6 +66,7 @@ export function ProjectsScreen() {
           <NewProjectButton creation={creation} />
         </div>
         {creation.problem ? <Banner tone="error">{creation.problem}</Banner> : null}
+        <ConnectionHint />
         <Loaded resource={projects}>
           {(list) =>
             list.length === 0 ? (

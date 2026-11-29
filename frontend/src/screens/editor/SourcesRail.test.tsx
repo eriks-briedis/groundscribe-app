@@ -1,12 +1,17 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stubLayout } from '@/editor/testing';
 import { fakeEventSource } from '@/test/backend';
+import { fakeSaving } from '@/test/claims';
 import { articleBackend, liveEditor, openEditor } from '@/test/editorScreen';
 import { created, heldUploads, readingSource, source, sourceRevision } from '@/test/sources';
 import { dragOf, pickerIn } from '@/test/sourcesScreen';
+
+import type { ProjectSources } from '../sources/useProjectSources';
+
+import { SourcesRail } from './SourcesRail';
 
 beforeEach(() => {
   localStorage.clear();
@@ -71,9 +76,21 @@ describe('the sources in the rail', () => {
 
     await rail().findByText('The sources could not be loaded.');
     up = true;
-    await userEvent.click(rail().getByRole('button', { name: 'Try again' }));
+    await userEvent.click(within(rail().getByRole('region', { name: 'Sources' })).getByRole('button', { name: 'Try again' }));
 
     expect(await rail().findByRole('link', { name: 'eval-run-notes.md' })).toBeInTheDocument();
+  });
+});
+
+describe('leaving the editor from the rail', () => {
+  it('lets the text be sent before a source\'s link opens the Sources screen', async () => {
+    const saving = fakeSaving({ status: 'saving' });
+    const none = { sources: [NOTES], uploads: [], batch: null, loading: false, error: null, reload: vi.fn(), add: vi.fn(), paste: vi.fn() } as unknown as ProjectSources;
+    render(<SourcesRail projectId="p-1" sources={none} saving={saving} />);
+
+    await userEvent.click(screen.getByRole('link', { name: 'eval-run-notes.md' }));
+
+    expect(saving.saveBeforeLeaving).toHaveBeenCalledTimes(1);
   });
 });
 

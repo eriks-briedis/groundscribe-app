@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent } from 'react';
 
 import { buttonClassName } from '@/ui/Button';
+import { useDismiss } from '@/ui/useDismiss';
 
 import { BLOCK_TYPES, type BlockType } from './formatting';
-import { useDismiss } from './useDismiss';
 
 export interface BlockTypeMenuProps {
   value: BlockType;

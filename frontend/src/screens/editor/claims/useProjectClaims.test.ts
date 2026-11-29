@@ -53,12 +53,12 @@ interface Props {
   sources: readonly Source[];
 }
 
-function mount(overrides: { editor?: ReturnType<typeof fakeEditor>; saving?: ReturnType<typeof fakeSaving> } = {}) {
+function mount(overrides: { editor?: ReturnType<typeof fakeEditor>; saving?: ReturnType<typeof fakeSaving>; status?: SaveStatus } = {}) {
   const editor = overrides.editor ?? fakeEditor(ARTICLE);
   const saving = overrides.saving ?? fakeSaving();
   const hook = renderHook(
     ({ status, sources }: Props) => useProjectClaims('p-1', { editor: editor.ref, saving: { ...saving, status }, sources }),
-    { initialProps: { status: 'saved', sources: [READY] } as Props },
+    { initialProps: { status: overrides.status ?? 'saved', sources: [READY] } as Props },
   );
   return { ...hook, editor, saving };
 }
@@ -100,6 +100,48 @@ describe('loading the claims', () => {
 
     expect(result.current.loaded).toBe(false);
     expect(result.current.claims).toEqual([]);
+  });
+
+  it('says the first read failed, and reads again on request', async () => {
+    let failing = true;
+    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+
+    failing = false;
+    act(() => result.current.reload());
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  it('reads again after the next save when the first read failed', async () => {
+    let failing = true;
+    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    const { result, rerender } = mount();
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+
+    failing = false;
+    rerender({ status: 'unsaved', sources: [READY] });
+    rerender({ status: 'saved', sources: [READY] });
+    await advance(REFRESH_DELAY_MS);
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
+  it('does not call a later failed read a failed load once there is a list', async () => {
+    let failing = false;
+    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    failing = true;
+    act(() => result.current.reload());
+    await advance(100);
+
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.loadFailed).toBe(false);
   });
 });
 
@@ -216,6 +258,47 @@ describe('placing the claims a check proposed', () => {
 
     await waitFor(() => expect(backend.commands).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/projects/p-1/claims/c-8' })));
     expect(backend.commands.filter((command) => command.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('does not place while another tab is in front, and places when this one comes to the front, after reading the list again', async () => {
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { backend } = server(claimList([], { pending: [proposed('c-9', 'alpha')] }));
+    const editor = fakeEditor(ARTICLE);
+    const { result } = mount({ editor });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await advance(REFRESH_DELAY_MS * 2);
+    expect(editor.handle.applyClaims).not.toHaveBeenCalled();
+    const before = reads(backend);
+
+    hidden.mockReturnValue('visible');
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+
+    await waitFor(() => expect(editor.handle.applyClaims).toHaveBeenCalledTimes(1));
+    expect(reads(backend)).toBe(before + 1);
+    hidden.mockRestore();
+  });
+
+  it.each<SaveStatus>(['unsaved', 'saving', 'offline', 'conflict'])('does not place while the text is %s, and does once it is saved', async (status) => {
+    const { backend } = server(claimList([], { pending: [proposed('c-9', 'alpha')] }));
+    const editor = fakeEditor(ARTICLE);
+    const { result, rerender } = mount({ editor, status });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await advance(100);
+    expect(editor.handle.applyClaims).not.toHaveBeenCalled();
+
+    rerender({ status: 'saved', sources: [READY] });
+
+    await waitFor(() => expect(editor.handle.applyClaims).toHaveBeenCalledTimes(1));
+    expect(backend.commands).toEqual([]);
+  });
+
+  it('leaves a proposal alone that the article already marks', async () => {
+    server(claimList([], { pending: [proposed('c-1', 'alpha'), proposed('c-9', 'beta')] }));
+    const editor = fakeEditor(ARTICLE);
+    mount({ editor });
+
+    await waitFor(() => expect(editor.handle.applyClaims).toHaveBeenCalledTimes(1));
+    expect(editor.handle.applyClaims).toHaveBeenCalledWith([{ claimId: 'c-9', anchor: { blockId: 'b1', start: 5, end: 9, quote: 'beta' } }]);
   });
 
   it('does nothing to the editor when there is nothing proposed', async () => {
@@ -373,7 +456,7 @@ describe('asking for a check', () => {
   });
 });
 
-describe('the notice about a check that overlapped edits', () => {
+describe('the notice about a check that left results out', () => {
   async function checking() {
     server(claimList([claim()]));
     const stream = fakeEventSource();
@@ -391,7 +474,7 @@ describe('the notice about a check that overlapped edits', () => {
     const { result, stream } = await checking();
 
     act(() => stream.emit(checked({ discarded: 2 })));
-    expect(result.current.notice).toEqual({ revision: 14, discarded: 2 });
+    expect(result.current.notice).toEqual({ discarded: 2 });
 
     act(() => result.current.dismissNotice());
     expect(result.current.notice).toBeNull();
@@ -582,6 +665,62 @@ describe('checking by itself after a pause', () => {
     await advance(AUTO_CHECK_QUIET_MS * 2);
 
     expect(checks(backend)).toHaveLength(0);
+  });
+
+  it('does not ask when the only source is an existing draft', async () => {
+    const { backend } = server(WANTING);
+    fakeEventSource();
+    const editor = fakeEditor(ARTICLE);
+    const hook = renderHook(() => useProjectClaims('p-1', { editor: editor.ref, saving: fakeSaving(), sources: [source({ role: 'draft' })] }));
+    await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+    await waitFor(() => expect(hook.result.current.connection).toBe('present'));
+
+    await advance(AUTO_CHECK_QUIET_MS * 2);
+
+    expect(checks(backend)).toHaveLength(0);
+    expect(hook.result.current.hasReadySource).toBe(false);
+    expect(hook.result.current.canCheck).toBe(false);
+    expect(hook.result.current.draftSources).toEqual(new Set(['s-1']));
+  });
+
+  it('asks again for a claim that was changed while the last check ran, which that check did not judge', async () => {
+    const changedDuringCheck = claim({ id: 'c-1', state: 'needs_rechecking', checked_at: '2026-03-01T09:00:00Z', updated_at: '2026-03-01T10:10:00Z' });
+    const { backend } = server(claimList([changedDuringCheck], { check: { running_job_id: null, last: { ...finishedNow(), finished_at: '2026-03-01T10:30:00Z' } } }));
+    fakeEventSource();
+    const { result } = mount();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await advance(AUTO_CHECK_QUIET_MS + 500);
+
+    expect(checks(backend)).toHaveLength(1);
+    expect(checks(backend)[0]?.body).toEqual({ scope: 'open', claim_ids: null });
+  });
+
+  it('asks once more after a check that left results out, and once more only after another one that did', async () => {
+    const left = (finished_at: string) => ({ ...finishedNow(), finished_at, discarded: 1 });
+    const newlyMarked = [claim({ id: 'c-1', state: 'unchecked', updated_at: '2026-03-01T10:10:00Z' })];
+    const { state, backend } = server(claimList(newlyMarked, { check: { running_job_id: null, last: left('2026-03-01T10:30:00Z') } }));
+    const stream = fakeEventSource();
+    const { result, rerender } = mount();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await waitFor(() => expect(result.current.connection).toBe('present'));
+
+    await advance(AUTO_CHECK_QUIET_MS + 500);
+    expect(checks(backend)).toHaveLength(1);
+    act(() => stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true } }));
+    await waitFor(() => expect(result.current.check.running).toBe(false));
+
+    // The server has not answered with the newer check yet: the same one must not be followed twice.
+    edited(rerender);
+    await advance(AUTO_CHECK_INTERVAL_MS + AUTO_CHECK_QUIET_MS);
+    expect(checks(backend)).toHaveLength(1);
+
+    state.list = claimList(newlyMarked, { check: { running_job_id: null, last: left('2026-03-01T10:45:00Z') } });
+    edited(rerender);
+    await advance(REFRESH_DELAY_MS);
+    await waitFor(() => expect(result.current.check.last?.finished_at).toBe('2026-03-01T10:45:00Z'));
+    await advance(AUTO_CHECK_INTERVAL_MS + AUTO_CHECK_QUIET_MS);
+    expect(checks(backend)).toHaveLength(2);
   });
 
   it('stops after a failure, and starts again once a check the writer asked for has worked', async () => {

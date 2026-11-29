@@ -2,8 +2,7 @@
  * The route table.
  *
  * Every screen is registered here, with who may open it, so this file is the
- * map of the application. Screens that are not built yet show a placeholder
- * inside their real frame. The development pages are not guarded: they need no
+ * map of the application. The development pages are not guarded: they need no
  * backend.
  */
 import { Suspense, lazy, type ReactNode } from 'react';
@@ -12,6 +11,7 @@ import { AccountsScreen } from '@/screens/admin/AccountsScreen';
 import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
+import { DraftScreen } from '@/screens/draft/DraftScreen';
 import { EditorScreen } from '@/screens/editor/EditorScreen';
 import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
@@ -21,32 +21,15 @@ import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
 import { SourcesScreen } from '@/screens/sources/SourcesScreen';
 import { VersionsScreen } from '@/screens/versions/VersionsScreen';
-import { EmptyState } from '@/ui/EmptyState';
 import { Spinner } from '@/ui/Spinner';
 
 import { Guard, type Audience } from './guards';
-import { PageLayout } from './layouts';
 import { NotFoundScreen } from './NotFound';
-import { PageTitle, type Route, type RouteParams } from './router';
+import { PageTitle, type Route } from './router';
 
 /** Wrap a screen in the guard that decides who may see it. */
 function guarded(audience: Audience, screen: ReactNode): ReactNode {
   return <Guard audience={audience}>{screen}</Guard>;
-}
-
-function Placeholder({ screen }: { screen: string }) {
-  return <EmptyState title={screen} description="This screen is not built yet." />;
-}
-
-function projectScreen(screen: string) {
-  return function render({ projectId }: RouteParams) {
-    return guarded(
-      'user',
-      <PageLayout project={{ id: projectId ?? '', title: 'Untitled project' }}>
-        <Placeholder screen={screen} />
-      </PageLayout>,
-    );
-  };
 }
 
 /** An unknown address. Signed out, it leads to sign-in like any other, so it reveals nothing. */
@@ -99,7 +82,12 @@ export const routes: readonly Route[] = [
     title: 'Sources',
     render: ({ projectId }) => guarded('user', <SourcesScreen key={projectId} projectId={projectId ?? ''} />),
   },
-  { path: '/projects/:projectId/brief', name: 'brief', title: 'Draft brief', render: projectScreen('Draft brief') },
+  {
+    path: '/projects/:projectId/draft',
+    name: 'draft',
+    title: 'Draft',
+    render: ({ projectId }) => guarded('user', <DraftScreen key={projectId} projectId={projectId ?? ''} />),
+  },
   {
     path: '/projects/:projectId/editor',
     name: 'editor',

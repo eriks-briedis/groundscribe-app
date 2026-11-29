@@ -79,6 +79,13 @@ export function setDocument(editor: Editor, json: DocumentJSON, { history = 'res
   view.dispatch(transaction.setSelection(Selection.atStart(doc)));
 }
 
+/** Adds the blocks of `json` after the last block, as one undo step. The author's own text is not touched. */
+export function appendDocument(editor: Editor, json: DocumentJSON): void {
+  const { state, view } = editor;
+  const appended = loadDocument(editor, json);
+  view.dispatch(state.tr.insert(state.doc.content.size, appended.content).scrollIntoView());
+}
+
 export function addComment(editor: Editor, commentId: string): boolean {
   const { state, view } = editor;
   const { from, to, empty } = state.selection;

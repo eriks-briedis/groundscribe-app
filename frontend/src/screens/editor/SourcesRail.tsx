@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { buildPath, Link } from '@/app/router';
+import { buildPath } from '@/app/router';
 import type { Source } from '@/api/sources';
 import { Button } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
@@ -11,6 +11,8 @@ import { PasteDialog } from '../sources/PasteDialog';
 import { selectionSearch } from '../sources/selection';
 import { describeBatch } from '../sources/uploadReport';
 import type { ProjectSources } from '../sources/useProjectSources';
+
+import { LeavingTextLink, type LeavingSaving } from './LeavingLink';
 
 /** A mark beside a name for a source that is not simply ready; the words are there for screen readers. */
 function SourceMark({ source }: { source: Source }) {
@@ -29,10 +31,11 @@ function SourceMark({ source }: { source: Source }) {
 interface SourcesRailProps {
   projectId: string;
   sources: ProjectSources;
+  saving: LeavingSaving;
 }
 
 /** The project's sources beside the article, and the quick ways to add more without leaving it. */
-export function SourcesRail({ projectId, sources }: SourcesRailProps) {
+export function SourcesRail({ projectId, sources, saving }: SourcesRailProps) {
   const [pasting, setPasting] = useState(false);
   const failed = sources.uploads.filter((upload) => upload.error !== null).length;
   const report = describeBatch(sources.batch, failed);
@@ -55,9 +58,9 @@ export function SourcesRail({ projectId, sources }: SourcesRailProps) {
       <ul className="sources-rail__list">
         {sources.sources.map((source) => (
           <li key={source.id}>
-            <Link to={`${buildPath('/projects/:projectId/sources', { projectId })}${selectionSearch(source.id)}`} className="sources-rail__name">
+            <LeavingTextLink to={`${buildPath('/projects/:projectId/sources', { projectId })}${selectionSearch(source.id)}`} saving={saving} className="sources-rail__name">
               {source.name}
-            </Link>
+            </LeavingTextLink>
             <SourceMark source={source} />
           </li>
         ))}

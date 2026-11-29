@@ -16,7 +16,7 @@ export function EditorRail({ projectId, claims, sources }: EditorRailProps) {
   return (
     <>
       <ClaimsRail claims={claims} />
-      <SourcesRail projectId={projectId} sources={sources} />
+      <SourcesRail projectId={projectId} sources={sources} saving={claims.saving} />
       <CheckStatus claims={claims} />
     </>
   );

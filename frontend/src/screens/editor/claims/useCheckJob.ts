@@ -7,9 +7,8 @@ export interface CheckProgress {
   total: number;
 }
 
-/** What a check that overlapped the writer's edits left out. */
+/** What a check left out because the article or its sources changed while it ran. */
 export interface DiscardNotice {
-  revision: number;
   discarded: number;
 }
 
@@ -73,7 +72,7 @@ export function useCheckJob({ onProgress, onEnd }: Handlers): CheckJob {
         } else if (event.event === 'claims.checked') {
           const payload = payloadOf(data);
           const discarded = count(payload.discarded);
-          setNotice(discarded > 0 && payload.note !== 'no_sources' ? { revision: count(payload.revision_ordinal), discarded } : null);
+          setNotice(discarded > 0 && payload.note !== 'no_sources' ? { discarded } : null);
         } else if (event.event === 'job.status' && data.terminal === true) {
           release();
           setRunning(false);

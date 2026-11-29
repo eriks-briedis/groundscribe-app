@@ -35,7 +35,17 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+}
+
+/* Not clipped, so the open menu of the last row can reach past the list; the rows round the corners instead. */
+.source-list > :first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.source-list > :last-child {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
 }
 
 .source-row {
@@ -95,10 +105,11 @@
 
 .source-row__actions {
   position: relative;
-  flex: 1 0 100%;
+  flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
 .source-row__about .inline-rename {

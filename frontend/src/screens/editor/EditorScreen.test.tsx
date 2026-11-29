@@ -61,7 +61,7 @@ describe('opening an article', () => {
     expect(await within(rail).findByText('No factual claims marked yet.')).toBeInTheDocument();
     expect(within(rail).getByRole('heading', { name: 'Sources' })).toBeInTheDocument();
     expect(await within(rail).findByText('No sources yet. Drop files anywhere on this page.')).toBeInTheDocument();
-    expect(within(rail).getByText('Add sources to check claims against.')).toBeInTheDocument();
+    expect(within(rail).getByText('No sources yet. Add a source to check claims.')).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'Check now' })).toBeDisabled();
     expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -602,5 +602,51 @@ describe('the claims in the article', () => {
       'PUT /projects/p-1/document',
       'POST /projects/p-1/claims/check',
     ]));
+  });
+});
+
+const EMPTY_ARTICLE: OpenedDocument = { ...OPENED, document: { type: 'doc', content: [{ type: 'paragraph', attrs: { id: 'p-1' } }] } };
+
+describe('the way to a draft', () => {
+  it('is a Draft button in the header, which lets the unsaved text arrive first', async () => {
+    const backend = articleBackend();
+    await openEditor();
+
+    expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/projects/p-1/draft');
+    typeText('Notes. ');
+    await userEvent.click(screen.getByRole('link', { name: 'Draft' }));
+
+    await waitFor(() => expect(saves(backend)).toHaveLength(1));
+    expect(window.location.pathname).toBe('/projects/p-1/draft');
+  });
+
+  it('is a quiet line under the first line of an empty article, which goes when there is text', async () => {
+    articleBackend(undefined, {}, EMPTY_ARTICLE);
+    await openEditor();
+
+    const hint = screen.getByText(/Or have one written:/);
+    expect(hint).toHaveTextContent('Or have one written: draft from pointers.');
+    expect(within(hint).getByRole('link', { name: 'draft from pointers' })).toHaveAttribute('href', '/projects/p-1/draft');
+    typeText('A first line.');
+
+    await waitFor(() => expect(screen.queryByText(/Or have one written:/)).not.toBeInTheDocument());
+  });
+
+  it('is not shown for an article that has text', async () => {
+    articleBackend();
+    await openEditor();
+
+    expect(screen.queryByText(/Or have one written:/)).not.toBeInTheDocument();
+  });
+
+  it('is shown again when the text is deleted', async () => {
+    articleBackend(undefined, {}, EMPTY_ARTICLE);
+    await openEditor();
+    typeText('A');
+    await waitFor(() => expect(screen.queryByText(/Or have one written:/)).not.toBeInTheDocument());
+
+    act(() => void liveEditor().commands.clearContent());
+
+    expect(await screen.findByText(/Or have one written:/)).toBeInTheDocument();
   });
 });

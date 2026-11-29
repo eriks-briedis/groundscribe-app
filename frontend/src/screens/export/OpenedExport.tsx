@@ -15,7 +15,7 @@ import { exportFileName } from './exportFileName';
 import { ExportPreview } from './ExportPreview';
 import { footnotesFor } from './footnotes';
 import { OpenItems } from './OpenItems';
-import { useExportClaims } from './useExportClaims';
+import { useExportClaims, type ExportClaims } from './useExportClaims';
 
 import '../shared/screen.css';
 import './export.css';
@@ -25,25 +25,35 @@ const asDocument = (stored: StoredDocument) => stored as unknown as DocumentJSON
 
 type Annotations = 'leave-out' | 'footnotes';
 
-const ANNOTATIONS: readonly RadioOption<Annotations>[] = [
-  { value: 'leave-out', label: 'Leave out', description: 'Clean prose only. Highlights and source links stay in GroundScribe.' },
-  { value: 'footnotes', label: 'Add as footnotes', description: 'Each linked claim gets a footnote with the source file and location.' },
-];
+const FOOTNOTES_DESCRIPTION: Record<ExportClaims['status'], string> = {
+  loading: 'Loading evidence…',
+  ready: 'Each linked claim gets a footnote with the source file and location.',
+  failed: 'Evidence could not be loaded, so footnotes are unavailable.',
+};
+
+/** Footnotes need the claims; until they are read, the plain export is all there is. */
+function annotationOptions(status: ExportClaims['status']): readonly RadioOption<Annotations>[] {
+  return [
+    { value: 'leave-out', label: 'Leave out', description: 'Clean prose only. Highlights and source links stay in GroundScribe.' },
+    { value: 'footnotes', label: 'Add as footnotes', description: FOOTNOTES_DESCRIPTION[status], disabled: status !== 'ready' },
+  ];
+}
 
 function ExportBody({ opened }: { opened: OpenedDocument }) {
   const { project, revision } = opened;
   const [includeTodos, setIncludeTodos] = useState(true);
   const [annotations, setAnnotations] = useState<Annotations>('leave-out');
   const claims = useExportClaims(project.id);
+  const footnotes = annotations === 'footnotes' && claims.status === 'ready';
   const preview = useRef<HTMLPreElement>(null);
   const fileName = exportFileName(project.title);
   const markdown = useMemo(
     () =>
       documentToMarkdown(asDocument(opened.document), {
         includeTodos,
-        ...(annotations === 'footnotes' ? { footnotes: footnotesFor(claims) } : {}),
+        ...(footnotes ? { footnotes: footnotesFor(claims.claims) } : {}),
       }),
-    [opened.document, includeTodos, annotations, claims],
+    [opened.document, includeTodos, footnotes, claims.claims],
   );
 
   return (
@@ -56,7 +66,14 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
           </p>
         </header>
         <div className="card export__fieldset">
-          <RadioGroup legend="Evidence annotations" options={ANNOTATIONS} value={annotations} onChange={setAnnotations} />
+          <RadioGroup legend="Evidence annotations" options={annotationOptions(claims.status)} value={annotations} onChange={setAnnotations} />
+          {claims.status === 'failed' ? (
+            <div>
+              <Button variant="quiet" size="sm" onClick={claims.retry}>
+                Try again
+              </Button>
+            </div>
+          ) : null}
         </div>
         <fieldset className="card export__fieldset">
           <legend>Also include</legend>

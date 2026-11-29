@@ -1,13 +1,12 @@
 import { useState } from 'react';
 
 import { ApiError } from '@/api/client';
-import { sourceDownloadUrl, type Source } from '@/api/sources';
-import { Button } from '@/ui/Button';
+import type { Source } from '@/api/sources';
 
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { InlineRename } from '../shared/InlineRename';
 
-import { FilePickerButton } from './FilePickerButton';
+import { SourceActions } from './SourceActions';
 import { SourceStatus } from './SourceStatus';
 import type { ProjectSources } from './useProjectSources';
 
@@ -27,6 +26,7 @@ interface SourceRowProps {
 export function SourceRow({ projectId, source, selected, commands, onSelect, onOpenAsArticle }: SourceRowProps) {
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [usingAsDraft, setUsingAsDraft] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { revision, name } = source;
   const isDraft = source.role === 'draft';
@@ -60,42 +60,17 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
         <span className="source-row__role">{isDraft ? 'Existing draft. Not used as evidence.' : 'Source'}</span>
       </div>
       <SourceStatus revision={revision} />
-      <div className="source-row__actions">
-        {isDraft && revision.status === 'ready' ? (
-          <Button variant="outline" size="sm" aria-label={`Open ${name} in the editor as the article`} onClick={() => onOpenAsArticle(source)}>
-            Open in the editor as the article
-          </Button>
-        ) : null}
-        <FilePickerButton
-          label="Replace"
-          accessibleName={`Replace ${name}`}
-          variant="quiet"
-          size="sm"
-          onFiles={([file]) => file && void attempt(() => commands.replace(source.id, file))}
-        />
-        {revision.status === 'unreadable' || revision.status === 'failed' ? (
-          <Button variant="quiet" size="sm" aria-label={`Retry ${name}`} onClick={() => void attempt(() => commands.retry(source.id))}>
-            Retry
-          </Button>
-        ) : null}
-        <Button variant="quiet" size="sm" href={sourceDownloadUrl(projectId, source.id, revision.ordinal)} aria-label={`Download original of ${name}`}>
-          Download original
-        </Button>
-        <Button variant="quiet" size="sm" aria-label={`Rename ${name}`} onClick={() => setRenaming(true)}>
-          Rename
-        </Button>
-        <Button
-          variant="quiet"
-          size="sm"
-          aria-label={isDraft ? `Use ${name} as source instead` : `Use ${name} as existing draft`}
-          onClick={() => void attempt(() => commands.setRole(source.id, isDraft ? 'source' : 'draft'))}
-        >
-          {isDraft ? 'Use as source instead' : 'Use as existing draft'}
-        </Button>
-        <Button variant="quiet" size="sm" aria-label={`Remove ${name}`} onClick={() => setRemoving(true)}>
-          Remove
-        </Button>
-      </div>
+      <SourceActions
+        projectId={projectId}
+        source={source}
+        commands={commands}
+        attempt={attempt}
+        onSelect={onSelect}
+        onOpenAsArticle={onOpenAsArticle}
+        onRename={() => setRenaming(true)}
+        onRemove={() => setRemoving(true)}
+        onUseAsDraft={() => setUsingAsDraft(true)}
+      />
       {revision.status === 'ready' && revision.status_detail ? (
         <p className="source-row__note">{revision.status_detail}</p>
       ) : null}
@@ -107,11 +82,20 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
       {removing ? (
         <ConfirmDialog
           title="Remove this source?"
-          consequence="The file and its earlier revisions are deleted from this project. The article is not changed."
+          consequence="The file and its earlier revisions are deleted from this project. The article is not changed. Evidence linked from this source is removed, and the claims that relied on it will need checking again."
           confirmLabel="Remove source"
           danger
           onConfirm={() => commands.remove(source.id)}
           onClose={() => setRemoving(false)}
+        />
+      ) : null}
+      {usingAsDraft ? (
+        <ConfirmDialog
+          title="Use as an existing draft?"
+          consequence="It will no longer count as evidence. Claims linked to it will need checking again."
+          confirmLabel="Use as draft"
+          onConfirm={() => commands.setRole(source.id, 'draft').then(() => setUsingAsDraft(false))}
+          onClose={() => setUsingAsDraft(false)}
         />
       ) : null}
     </li>

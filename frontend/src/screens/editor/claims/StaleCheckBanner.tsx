@@ -2,16 +2,11 @@ import { Banner } from '@/ui/Banner';
 
 import type { DiscardNotice } from './useCheckJob';
 
-/** After a check that overlapped the writer's edits: what was kept, and how much was left out. */
+/** After a check that left results out because the article or its sources changed while it ran. */
 export function StaleCheckBanner({ notice, onDismiss }: { notice: DiscardNotice; onDismiss: () => void }) {
-  const results = notice.discarded === 1 ? '1 result was' : `${notice.discarded} results were`;
   return (
-    <Banner
-      className="stale-check"
-      title={`A check started on revision ${notice.revision} finished after your edit.`}
-      onDismiss={onDismiss}
-    >
-      Its results were kept only for sentences you did not change. {results} discarded.
+    <Banner className="stale-check" onDismiss={onDismiss}>
+      {`Some results of the last check were not used because the article or its sources changed while it ran (${notice.discarded} discarded). Checking again after you pause.`}
     </Banner>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { anchorFromRange, extractAnnotations, type Anchor } from './anchors';
-import { addComment, applyClaims, getSelection, removeAnnotation, replaceAnchor, scrollToAnnotation, setDocument } from './commands';
+import { addComment, appendDocument, applyClaims, getSelection, removeAnnotation, replaceAnchor, scrollToAnnotation, setDocument } from './commands';
 import { documentToMarkdown } from './markdown';
 import { presentAnnotations } from './plugins/annotationView';
 import {
@@ -202,6 +202,34 @@ describe('replaceAnchor', () => {
     const editor = createTestEditor(doc({ type: 'codeBlock', attrs: { id: 'code', language: null }, content: [text('let a = 1;')] }));
     replaceAnchor(editor, { blockId: 'code', start: 4, end: 5, quote: 'a' }, '**b**');
     expect(editor.state.doc.textContent).toBe('let **b** = 1;');
+  });
+});
+
+describe('appendDocument', () => {
+  const appended = doc(paragraph('draft-1', text('First of the draft.')), paragraph('draft-2', text('Second of the draft.')));
+
+  it('adds the blocks after the last one and leaves the author\'s own text alone', () => {
+    const editor = createTestEditor(article());
+    const before = editor.getJSON().content ?? [];
+    appendDocument(editor, appended);
+    expect(editor.getJSON().content).toEqual([...before, ...(appended.content ?? [])]);
+  });
+
+  it('is one undo step', () => {
+    const editor = createTestEditor(article());
+    const before = editor.getJSON();
+    appendDocument(editor, appended);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('gives a block that clashes with an existing id an id of its own', () => {
+    const editor = createTestEditor(article());
+    appendDocument(editor, doc(paragraph('intro', text('Another opening.'))));
+    const ids = blockIds(editor);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[0]).toBe('intro');
   });
 });
 

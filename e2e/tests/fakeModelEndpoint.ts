@@ -6,6 +6,7 @@
  * In scripted mode it also plays the part of a model for a claim check: it
  * finds "6 of 10 tests passed" in the article's blocks, and judges a claim
  * that says 6 of 10 as supported and one that says 9 of 10 as contradicted.
+ * It writes a draft too: a short article, in several pieces when streamed.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
@@ -30,6 +31,19 @@ interface ChatRequest {
 }
 
 const SENTENCE = '6 of 10 tests passed';
+
+/** The title the scripted draft opens with, which the project's title follows. */
+export const DRAFT_TITLE = 'Notes on a failed retrieval eval';
+
+/** The scripted draft as a streamed answer arrives: pieces, a moment apart, so that it is still being written when the editor opens. */
+const DRAFT_PIECES = [
+  `# ${DRAFT_TITLE}\n\n`,
+  'The headline pass rate hid the failure that mattered. ',
+  'Every multi-hop question failed.\n\n',
+  '[TODO: add the number of multi-hop questions]\n',
+];
+const DRAFT = DRAFT_PIECES.join('');
+const PIECE_PAUSE_MS = 700;
 
 /** A property that points at a definition (an enum, usually) is read from the definition. */
 function resolved(property: SchemaProperty, schema: Schema): SchemaProperty {
@@ -63,11 +77,17 @@ function sendJson(response: ServerResponse, body: unknown): void {
   response.end(JSON.stringify(body));
 }
 
-function streamText(response: ServerResponse, model: string, text: string): void {
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function streamText(response: ServerResponse, model: string, text: string): Promise<void> {
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   const chunk = (delta: object, finish: string | null) =>
     `data: ${JSON.stringify({ id: 'chatcmpl-1', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-  response.write(chunk({ role: 'assistant', content: text }, null));
+  const pieces = text === DRAFT ? DRAFT_PIECES : [text];
+  for (const [index, piece] of pieces.entries()) {
+    if (index > 0) await pause(PIECE_PAUSE_MS);
+    response.write(chunk(index === 0 ? { role: 'assistant', content: piece } : { content: piece }, null));
+  }
   response.write(chunk({}, 'stop'));
   response.end('data: [DONE]\n\n');
 }
@@ -101,9 +121,10 @@ function judgedClaims(prompt: string): string {
   return JSON.stringify({ verdicts });
 }
 
-/** What a scripted model answers, or `null` for a call that is not part of a check. */
+/** What a scripted model answers, or `null` for a call that is neither a check nor a draft. */
 function scriptedAnswer(body: ChatRequest): string | null {
   const prompt = promptOf(body);
+  if (prompt.includes('Write the first draft of a technical article')) return DRAFT;
   const properties = body.response_format?.json_schema?.schema?.properties ?? {};
   if (properties.verdicts?.type === 'array' || prompt.includes('Choose one verdict')) return judgedClaims(prompt);
   if (prompt.includes('FACTUAL ASSERTIONS') || properties.claims?.type === 'array') return detectedClaims(prompt);
@@ -116,7 +137,7 @@ async function chatCompletion(request: IncomingMessage, response: ServerResponse
   const schema = body.response_format?.json_schema?.schema;
   const text = (scripted ? scriptedAnswer(body) : null) ?? (schema ? answerToSchema(schema) : 'A short reply.');
   if (body.stream) {
-    streamText(response, model, text);
+    await streamText(response, model, text);
     return;
   }
   sendJson(response, {

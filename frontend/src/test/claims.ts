@@ -126,12 +126,16 @@ export function claimsState(claims: Claim[] = [], overrides: Partial<ProjectClai
   const selectedId = overrides.selectedId ?? null;
   return {
     loaded: true,
+    loadFailed: false,
+    reload: vi.fn(),
+    saving: fakeSaving(),
     claims,
     counts: claimList(claims).counts,
     byId,
     claimStates: {},
     check: { running: false, progress: null, last: null, error: null, waitUntil: null },
     connection: 'present',
+    draftSources: new Set(),
     hasReadySource: true,
     canCheck: true,
     notice: null,

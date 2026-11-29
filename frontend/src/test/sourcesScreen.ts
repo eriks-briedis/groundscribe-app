@@ -1,5 +1,6 @@
 /** What the Sources screen's tests share: a server for one project's sources, and the screen opened on it. */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { expect } from 'vitest';
 
@@ -47,3 +48,9 @@ export function pickerIn(region: HTMLElement): HTMLInputElement {
 }
 
 export const inList = () => within(screen.getByRole('list', { name: 'Sources' }));
+
+/** Opens the "More actions" menu of the source with this name and chooses an item of it. */
+export async function chooseFromMenu(name: string, item: string) {
+  await userEvent.click(await screen.findByRole('button', { name: `More actions for ${name}` }));
+  await userEvent.click(within(screen.getByRole('menu', { name: `More actions for ${name}` })).getByRole('menuitem', { name: item }));
+}

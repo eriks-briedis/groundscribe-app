@@ -8,6 +8,8 @@ import { Dialog } from '@/ui/Dialog';
 import { Spinner } from '@/ui/Spinner';
 import { TextField } from '@/ui/TextField';
 
+import { LeavingLink } from '../LeavingLink';
+
 import { PassageChoices, type Choice } from './PassageChoices';
 import { StatusBadge } from './StatusBadge';
 import { useEvidenceCandidates } from './useEvidenceCandidates';
@@ -80,9 +82,9 @@ export function AttachEvidenceDialog({ projectId, claim, claims, onClose }: Atta
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <Button size="lg" href={buildPath('/projects/:projectId/sources', { projectId })}>
+          <LeavingLink to={buildPath('/projects/:projectId/sources', { projectId })} variant="secondary" size="lg" saving={claims.saving}>
             Add a new source
-          </Button>
+          </LeavingLink>
         </div>
         {failed ? <p className="failure">The sources could not be searched. Try again.</p> : null}
         {found === null && !failed ? <Spinner label="Searching…" showLabel /> : null}

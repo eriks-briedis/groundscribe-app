@@ -11,11 +11,11 @@ import { useEditorState } from '@tiptap/react';
 import { useCallback, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 
 import { buttonClassName } from '@/ui/Button';
+import { useDismiss } from '@/ui/useDismiss';
 
 import { BlockTypeMenu } from './BlockTypeMenu';
 import { applyLink, readToolbarState, removeLink, setBlockType, toggleCode } from './formatting';
 import { LinkPopover } from './LinkPopover';
-import { useDismiss } from './useDismiss';
 
 export interface EditorToolbarProps {
   editor: Editor;

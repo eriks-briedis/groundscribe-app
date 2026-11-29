@@ -125,14 +125,16 @@ describe('the page', () => {
   });
 
   it('offers to leave the evidence annotations out, which it does unless asked', async () => {
-    await openExport();
+    await openExport(opened(), { '/projects/p-1/claims': claimList([]) });
 
     const group = screen.getByRole('group', { name: 'Evidence annotations' });
     const leaveOut = within(group).getByRole('radio', { name: 'Leave out' });
     expect(leaveOut).toBeChecked();
     expect(leaveOut).toHaveAccessibleDescription('Clean prose only. Highlights and source links stay in GroundScribe.');
-    expect(within(group).getByRole('radio', { name: 'Add as footnotes' })).toHaveAccessibleDescription(
-      'Each linked claim gets a footnote with the source file and location.',
+    await waitFor(() =>
+      expect(within(group).getByRole('radio', { name: 'Add as footnotes' })).toHaveAccessibleDescription(
+        'Each linked claim gets a footnote with the source file and location.',
+      ),
     );
   });
 });
@@ -157,13 +159,20 @@ const CLAIMED: StoredDocument = {
 const LINKED = claim({ id: 'c-1', state: 'evidence_linked', evidence: [evidence({ source_revision_ordinal: 3, locator: { line_start: 14, line_end: 14 } })] });
 const FOUND_WRONG = claim({ id: 'c-2', state: 'contradicted', evidence: [evidence({ stance: 'contradicts' })] });
 
+/** The footnotes option, once the claims it needs have been read. */
+async function readyFootnotes() {
+  const radio = screen.getByRole('radio', { name: 'Add as footnotes' });
+  await waitFor(() => expect(radio).toBeEnabled());
+  return radio;
+}
+
 describe('evidence annotations', () => {
   const claims = { '/projects/p-1/claims': claimList([LINKED, FOUND_WRONG]) };
 
   it('adds a footnote for each linked claim, with the source file, its revision and the place, when asked', async () => {
     await openExport(opened(CLAIMED), claims);
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+    await userEvent.click(await readyFootnotes());
 
     await waitFor(() => expect(preview()).toHaveTextContent('6 of 10 tests passed[^1]'));
     expect(preview()).toHaveTextContent('[^1]: eval-run-notes.md, revision 3, line 14');
@@ -175,19 +184,46 @@ describe('evidence annotations', () => {
     await waitFor(() => expect(preview()).toHaveTextContent('6 of 10 tests passed, and the reranker was off.'));
     expect(preview()).not.toHaveTextContent('[^1]');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+    await userEvent.click(await readyFootnotes());
     await userEvent.click(screen.getByRole('radio', { name: 'Leave out' }));
 
     expect(preview()).not.toHaveTextContent('[^1]');
   });
 
-  it('still exports when the claims cannot be read, without footnotes', async () => {
-    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => refusal(500, 'Broken.') });
+  it('disables footnotes while the claims load, and offers them once they have', async () => {
+    let answer: (list: ReturnType<typeof claimList>) => void = () => undefined;
+    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => new Promise((resolve) => (answer = resolve)) });
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Add as footnotes' }));
+    const footnotes = screen.getByRole('radio', { name: 'Add as footnotes' });
+    expect(footnotes).toBeDisabled();
+    expect(footnotes).toHaveAccessibleDescription('Loading evidence…');
+    expect(screen.getByRole('button', { name: 'Download .md' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Copy Markdown' })).toBeEnabled();
 
+    await act(async () => answer(claimList([LINKED])));
+
+    await waitFor(() => expect(footnotes).toBeEnabled());
+    expect(footnotes).toHaveAccessibleDescription('Each linked claim gets a footnote with the source file and location.');
+  });
+
+  it('says footnotes are unavailable when the claims cannot be read, keeps the plain export, and reads them again on request', async () => {
+    let working = false;
+    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => (working ? claimList([LINKED]) : refusal(500, 'Broken.')) });
+
+    const footnotes = await screen.findByRole('radio', { name: 'Add as footnotes' });
+    await waitFor(() => expect(footnotes).toHaveAccessibleDescription('Evidence could not be loaded, so footnotes are unavailable.'));
+    expect(footnotes).toBeDisabled();
     expect(preview()).toHaveTextContent('6 of 10 tests passed, and the reranker was off.');
     expect(screen.getByRole('button', { name: 'Download .md' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Copy Markdown' })).toBeEnabled();
+
+    working = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(footnotes).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    await userEvent.click(footnotes);
+    await waitFor(() => expect(preview()).toHaveTextContent('6 of 10 tests passed[^1]'));
   });
 });
 

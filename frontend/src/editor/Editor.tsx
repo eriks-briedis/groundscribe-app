@@ -14,6 +14,7 @@ import { documentFromJSON, documentToJSON } from './schema/schema';
 import type { Anchor } from './anchors';
 import {
   addComment,
+  appendDocument,
   applyClaims,
   getSelection,
   removeAnnotation,
@@ -46,6 +47,8 @@ export interface EditorHandle {
   focus(): void;
   getDocument(): DocumentJSON;
   setDocument(doc: DocumentJSON, options?: SetDocumentOptions): void;
+  /** Adds the document's blocks after the last one, as one undoable step. */
+  appendDocument(doc: DocumentJSON): void;
   getSelection(): EditorSelection;
   /** Marks the current selection as the text of a comment. False when nothing is selected. */
   addComment(commentId: string): boolean;
@@ -165,6 +168,7 @@ export function Editor(props: EditorProps) {
       focus: () => editor.commands.focus(),
       getDocument: () => editor.getJSON() as DocumentJSON,
       setDocument: (doc, options) => setDocument(editor, doc, options),
+      appendDocument: (doc) => appendDocument(editor, doc),
       getSelection: () => getSelection(editor),
       addComment: (commentId) => addComment(editor, commentId),
       removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),

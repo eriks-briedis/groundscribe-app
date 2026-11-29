@@ -52,6 +52,8 @@ export function EvidenceContent({ projectId, claim, claims }: EvidenceContentPro
               key={link.id}
               projectId={projectId}
               evidence={link}
+              fromDraft={claims.draftSources.has(link.source.id)}
+              saving={claims.saving}
               busy={actions.busy !== null}
               onRemove={() => void actions.run(`remove ${link.id}`, () => claims.removeLink(claim.id, link.id))}
             />

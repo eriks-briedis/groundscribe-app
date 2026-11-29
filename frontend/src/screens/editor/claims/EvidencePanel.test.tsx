@@ -1,11 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Claim } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import { fakeBackend, refusal } from '@/test/backend';
-import { claim, claimEvent, claimsState, detail, evidence } from '@/test/claims';
+import { claim, claimEvent, claimsState, detail, evidence, fakeSaving } from '@/test/claims';
 
 import { EvidencePanel } from './EvidencePanel';
 import type { ProjectClaimsState } from './useProjectClaims';
@@ -140,6 +140,67 @@ describe('a linked passage', () => {
     show(linked({ stale: true }));
 
     expect(panel().getByText('This passage changed in a later revision of the source.')).toBeInTheDocument();
+  });
+
+  it('says so when the source is now an existing draft, which no longer counts as evidence', () => {
+    show(linked({ stale: true, source: { id: 's-9', name: 'old-draft.md' } }), { draftSources: new Set(['s-9']) });
+
+    expect(panel().getByText('This source is now marked as an existing draft, so it no longer counts as evidence.')).toBeInTheDocument();
+    expect(panel().queryByText(/changed in a later revision/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the passage warning for a stale link to a source that is still a source', () => {
+    show(linked({ stale: true }), { draftSources: new Set(['s-other']) });
+
+    expect(panel().getByText('This passage changed in a later revision of the source.')).toBeInTheDocument();
+  });
+
+  it('shows a link the writer made that a check has since read the way it shows a link the check made', () => {
+    show(linked({ attached_by: 'author', stance: 'supports', quote: '6 of 10 tests passed' }));
+
+    expect(panel().getByText('Linked by you')).toBeInTheDocument();
+    expect(panel().getByText('Supports').querySelector('[data-icon="check"]')).toBeInTheDocument();
+    expect(panel().getByText('6 of 10 tests passed', { selector: 'mark' })).toBeInTheDocument();
+  });
+
+  it('shows who linked a passage the check found to contradict the sentence', () => {
+    show(linked({ attached_by: 'author', stance: 'contradicts' }));
+
+    expect(panel().getByText('Linked by you')).toBeInTheDocument();
+    expect(panel().getByText('Contradicts')).toBeInTheDocument();
+  });
+
+  it('says "Linked by you" once for a link that has not been checked', () => {
+    show(linked({ attached_by: 'author', stance: 'cited', quote: null }));
+
+    expect(panel().getAllByText(/Linked by you/)).toHaveLength(1);
+  });
+
+  it('does not say the writer linked what a check found', () => {
+    show(linked({ attached_by: 'model', stance: 'supports' }));
+
+    expect(panel().queryByText('Linked by you')).not.toBeInTheDocument();
+  });
+
+  it('lets the text be sent before the link to the original leaves the editor', async () => {
+    let sent: () => void = () => undefined;
+    const saving = fakeSaving({ status: 'saving', saveBeforeLeaving: vi.fn(() => new Promise<void>((resolve) => (sent = resolve))) });
+    show(linked(), { saving });
+
+    await userEvent.click(panel().getByRole('link', { name: 'Open the original at line 3' }));
+
+    expect(saving.saveBeforeLeaving).toHaveBeenCalledTimes(1);
+    expect(panel().getByRole('link', { name: 'Saving…' })).toBeInTheDocument();
+    await act(async () => sent());
+  });
+
+  it('does not hold the link back when the text is saved', async () => {
+    const saving = fakeSaving({ status: 'saved' });
+    show(linked(), { saving });
+
+    await userEvent.click(panel().getByRole('link', { name: 'Open the original at line 3' }));
+
+    expect(saving.saveBeforeLeaving).not.toHaveBeenCalled();
   });
 
   it('does not warn when the passage is as it was', () => {

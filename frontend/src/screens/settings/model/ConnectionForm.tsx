@@ -159,7 +159,7 @@ export function ConnectionForm({ types, stored, onStored, onRemoved }: Connectio
       </form>
       {test.testing ? (
         <Spinner
-          label="Testing… this sends a few small requests to your endpoint and can take up to a minute."
+          label="Testing… this sends a few small requests to your endpoint. Usually a few seconds. An endpoint that does not answer can take a few minutes to give up."
           showLabel
         />
       ) : shown ? (

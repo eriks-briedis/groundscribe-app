@@ -20,6 +20,7 @@ import {
   Icon,
   IconButton,
   LogoMark,
+  Menu,
   NavTabs,
   PasswordField,
   RadioGroup,
@@ -484,6 +485,18 @@ export default function UiGallery() {
       </Group>
       <Group title="Tabs">
         <TabStrips />
+      </Group>
+      <Group title="Menu">
+        <div className="gallery__row">
+          <Menu
+            label="More actions for eval-run-notes.md"
+            items={[
+              { id: 'rename', label: 'Rename', onSelect: () => undefined },
+              { id: 'replace', label: 'Replace file', onSelect: () => undefined },
+              { id: 'remove', label: 'Remove', onSelect: () => undefined, danger: true },
+            ]}
+          />
+        </div>
       </Group>
       <Group title="Table">
         <Accounts />

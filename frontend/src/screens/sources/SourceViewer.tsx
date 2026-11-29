@@ -53,6 +53,13 @@ function ReadText({ projectId, source, revision, at }: { projectId: string; sour
           {passages.error}
         </Banner>
       ) : null}
+      {passages.earlier ? (
+        <div className="viewer__more">
+          <Button variant="secondary" onClick={passages.earlier}>
+            Show earlier
+          </Button>
+        </div>
+      ) : null}
       <PassageList segments={passages.segments} changed={new Set(added)} current={at} />
       {passages.loading ? <Spinner label="Loading the text" showLabel /> : null}
       {passages.more ? (

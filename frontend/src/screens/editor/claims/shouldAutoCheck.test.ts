@@ -11,6 +11,10 @@ import {
 const NOW = Date.parse('2026-03-01T12:00:00Z');
 const EARLIER = '2026-03-01T10:00:00Z';
 const LATER = '2026-03-01T11:00:00Z';
+const MUCH_LATER = '2026-03-01T11:30:00Z';
+const DURING_CHECK = '2026-03-01T10:50:00Z';
+
+const claim = (state: AutoCheckInputs['claims'][number]['state'], updated_at: string, checked_at: string | null = null) => ({ state, updated_at, checked_at });
 
 /** Every condition holds; each case below breaks one. */
 const READY: AutoCheckInputs = {
@@ -22,8 +26,10 @@ const READY: AutoCheckInputs = {
   hasReadySource: true,
   connection: 'present',
   stopped: false,
-  claims: [{ state: 'unchecked', updated_at: LATER }],
+  claims: [claim('unchecked', LATER)],
   lastCheckFinishedAt: EARLIER,
+  lastCheckDiscarded: 0,
+  followedCheck: null,
 };
 
 describe('whether a check starts by itself', () => {
@@ -42,22 +48,78 @@ describe('whether a check starts by itself', () => {
     ['it is not known whether there is a model connection', { connection: 'unknown' }],
     ['an automatic check failed and no manual one has worked since', { stopped: true }],
     ['there are no claims', { claims: [] }],
-    ['every claim is evidence-linked, contradicted or resolved', { claims: [{ state: 'evidence_linked', updated_at: LATER }, { state: 'contradicted', updated_at: LATER }, { state: 'resolved', updated_at: LATER }] }],
-    ['no claim changed since the last check ended', { claims: [{ state: 'unchecked', updated_at: EARLIER }] }],
+    ['every claim is evidence-linked, contradicted or resolved', { claims: [claim('evidence_linked', LATER), claim('contradicted', LATER), claim('resolved', LATER)] }],
+    ['no claim changed since the last check ended', { claims: [claim('unchecked', EARLIER)] }],
   ])('does not when %s', (_, change) => {
     expect(shouldAutoCheck({ ...READY, ...change })).toBe(false);
   });
 
   it.each(['unchecked', 'needs_rechecking', 'unsupported'] as const)('does for a %s claim', (state) => {
-    expect(shouldAutoCheck({ ...READY, claims: [{ state, updated_at: LATER }] })).toBe(true);
+    expect(shouldAutoCheck({ ...READY, claims: [claim(state, LATER)] })).toBe(true);
   });
 
   it('does when no check has run yet, whenever the claim changed', () => {
-    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: null, claims: [{ state: 'unchecked', updated_at: EARLIER }] })).toBe(true);
+    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: null, claims: [claim('unchecked', EARLIER)] })).toBe(true);
   });
 
   it('does once two minutes have passed since the last automatic check', () => {
     expect(shouldAutoCheck({ ...READY, lastAutoAt: NOW - AUTO_CHECK_INTERVAL_MS })).toBe(true);
+  });
+});
+
+describe('a claim that changed while a check was running', () => {
+  /** The check ended at LATER; the claim was last judged before the edit, which came before the end. */
+  const EDITED_DURING = { lastCheckFinishedAt: LATER, claims: [claim('needs_rechecking', DURING_CHECK, EARLIER)] };
+
+  it('is checked again, because it is compared with its own last judgement and not with the end of the check', () => {
+    expect(shouldAutoCheck({ ...READY, ...EDITED_DURING })).toBe(true);
+  });
+
+  it('is not checked again once a judgement is newer than its last change', () => {
+    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: LATER, claims: [claim('unsupported', EARLIER, LATER)] })).toBe(false);
+  });
+
+  it('is not checked again when the judgement and the change are the same moment', () => {
+    expect(shouldAutoCheck({ ...READY, claims: [claim('unsupported', LATER, LATER)] })).toBe(false);
+  });
+
+  it('is judged against the end of the check while it has never been judged', () => {
+    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: LATER, claims: [claim('unchecked', EARLIER)] })).toBe(false);
+  });
+});
+
+describe('a check that left results out', () => {
+  /** The claim was created while the check ran, so the end of that check is later than its last change. */
+  const NEWLY_MARKED = [claim('unchecked', LATER)];
+  const LEFT_OUT: Partial<AutoCheckInputs> = { lastCheckFinishedAt: MUCH_LATER, lastCheckDiscarded: 2, claims: NEWLY_MARKED };
+
+  it('is followed by one more check, which a check that left nothing out is not', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, lastCheckDiscarded: 0 })).toBe(false);
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT })).toBe(true);
+  });
+
+  it('is not followed by a second one for the same check', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, followedCheck: MUCH_LATER })).toBe(false);
+  });
+
+  it('is followed again after a later check that also left results out', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, followedCheck: LATER })).toBe(true);
+  });
+
+  it('is not followed when no claim wants a check', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, claims: [claim('evidence_linked', LATER), claim('resolved', LATER)] })).toBe(false);
+  });
+
+  it.each<[string, Partial<AutoCheckInputs>]>([
+    ['the text was saved less than twenty seconds ago', { savedSince: NOW - AUTO_CHECK_QUIET_MS + 1 }],
+    ['the last automatic check was less than two minutes ago', { lastAutoAt: NOW - AUTO_CHECK_INTERVAL_MS + 1 }],
+    ['the page is hidden', { visible: false }],
+    ['a check is running', { checkRunning: true }],
+    ['no source has been read', { hasReadySource: false }],
+    ['there is no model connection', { connection: 'none' }],
+    ['an automatic check failed', { stopped: true }],
+  ])('keeps the limits: not followed when %s', (_, change) => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, ...change })).toBe(false);
   });
 });
 

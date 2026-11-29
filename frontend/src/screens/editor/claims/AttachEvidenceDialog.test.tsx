@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EvidenceCandidates } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import { fakeBackend, type RecordedRequest } from '@/test/backend';
-import { claim, claimsState } from '@/test/claims';
+import { claim, claimsState, fakeSaving } from '@/test/claims';
 import { linePassage } from '@/test/sources';
 
 import { AttachEvidenceDialog } from './AttachEvidenceDialog';
@@ -105,6 +105,15 @@ describe('the suggestions', () => {
     open();
 
     expect(dialog().getByRole('link', { name: 'Add a new source' })).toHaveAttribute('href', '/projects/p-1/sources');
+  });
+
+  it('lets the text be sent before it leaves for the Sources screen', async () => {
+    const saving = fakeSaving({ status: 'unsaved' });
+    open({ saving });
+
+    await userEvent.click(dialog().getByRole('link', { name: 'Add a new source' }));
+
+    expect(saving.saveBeforeLeaving).toHaveBeenCalledTimes(1);
   });
 
   it('explains that attaching does not mark the claim as supported', () => {

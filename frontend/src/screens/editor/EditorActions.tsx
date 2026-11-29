@@ -26,6 +26,9 @@ export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onR
       <Button href={buildPath('/projects/:projectId/sources', { projectId })} variant="quiet" className="editor-actions__add-sources">
         Add sources
       </Button>
+      <LeavingLink to={buildPath('/projects/:projectId/draft', { projectId })} variant="secondary" saving={saving}>
+        Draft
+      </LeavingLink>
       <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
         Versions
       </LeavingLink>

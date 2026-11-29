@@ -1,0 +1,100 @@
+/* The draft in the editor: its banners, the panel while it is written, and the hint on an empty page. */
+
+.draft-banner {
+  margin: 12px 20px;
+}
+
+.draft-writing {
+  margin: 12px 20px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.draft-writing__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.draft-writing__head .spinner__label {
+  font-weight: 600;
+}
+
+/* The count stays beside the title and the button goes to the end of the row. */
+.draft-writing__head .button {
+  margin-left: auto;
+}
+
+.draft-writing__preview summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.draft-writing__text {
+  max-height: 240px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The editor fills what is left under the banners; the hint is laid over its sheet. */
+.article-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The hint says what the editor's own placeholder says, and more, so on an empty page it takes the placeholder's place. */
+.article-frame--empty .editor__content .is-editor-empty:first-child::before {
+  content: none;
+}
+
+/*
+ * Under the sheet's first line: the toolbar, the canvas padding, the sheet's
+ * border and padding, and one line of text, then a little air. The box is as
+ * wide as the sheet and indented to where its text starts.
+ */
+.empty-hint {
+  position: absolute;
+  top: 158px;
+  left: 0;
+  right: 0;
+  width: min(720px, 100% - 64px);
+  margin: 0 auto;
+  padding: 0 49px;
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.empty-hint a {
+  color: inherit;
+  text-decoration: underline;
+  pointer-events: auto;
+}
+
+.empty-hint a:hover {
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .empty-hint {
+    width: calc(100% - 24px);
+    padding: 0 21px;
+  }
+}

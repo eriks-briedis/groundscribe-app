@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { claim, claimsState } from '@/test/claims';
+import { claim, claimsState, fakeSaving } from '@/test/claims';
 
 import { CheckStatus } from './CheckStatus';
 import { ClaimsRail } from './ClaimsRail';
@@ -104,9 +104,9 @@ describe('the counts in the rail', () => {
   });
 });
 
-describe('where checking stands', () => {
-  const check = (extra: Partial<ProjectClaimsState['check']>) => ({ running: false, progress: null, last: null, error: null, waitUntil: null, ...extra });
+const check = (extra: Partial<ProjectClaimsState['check']>) => ({ running: false, progress: null, last: null, error: null, waitUntil: null, ...extra });
 
+describe('where checking stands', () => {
   it('says nothing was checked yet', () => {
     show(claimsState(MIXED));
 
@@ -147,10 +147,61 @@ describe('where checking stands', () => {
     expect(screen.queryByText(/Not checked yet/)).not.toBeInTheDocument();
   });
 
-  it('says to add sources when there is none that was read', () => {
+  it('says there are no sources yet when none was read and nothing was marked by a check', () => {
     show(claimsState(MIXED, { hasReadySource: false, canCheck: false }));
 
-    expect(screen.getByText('Add sources to check claims against.')).toBeInTheDocument();
+    expect(screen.getByText('No sources yet. Add a source to check claims.')).toBeInTheDocument();
+    expect(screen.queryByText(/Not checked yet/)).not.toBeInTheDocument();
+  });
+
+  it('says the claims were marked, at which revision, and that a source is needed to check them', () => {
+    show(claimsState(MIXED, { hasReadySource: false, canCheck: false, check: check({ last: { ...LAST, proposed: 3 } }) }));
+
+    expect(screen.getByText('Claims marked at revision 14. Add a source to check them.')).toBeInTheDocument();
+  });
+
+  it('does not say "revision null" when a check had no revision to name', () => {
+    show(claimsState(MIXED, { hasReadySource: false, canCheck: false, check: check({ last: { ...LAST, revision_ordinal: null, proposed: 3 } }) }));
+
+    expect(screen.getByText('Claims marked. Add a source to check them.')).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
+  it('says only "Checked." for a check with no revision when sources are there', () => {
+    show(claimsState(MIXED, { check: check({ last: { ...LAST, revision_ordinal: null } }) }));
+
+    expect(screen.getByText('Checked. Checks run after you pause and never block typing.')).toBeInTheDocument();
+  });
+
+  it('waits for the text to be sent before the link to Settings leaves the editor', async () => {
+    let sent: () => void = () => undefined;
+    const saving = fakeSaving({ status: 'unsaved', saveBeforeLeaving: vi.fn(() => new Promise<void>((resolve) => (sent = resolve))) });
+    show(claimsState(MIXED, { connection: 'none', canCheck: false, saving }));
+
+    await userEvent.click(screen.getByRole('link', { name: 'Add one in Settings' }));
+
+    expect(saving.saveBeforeLeaving).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Saving…' })).toHaveAttribute('aria-busy', 'true');
+    await act(async () => sent());
+  });
+});
+
+describe('when the claims could not be read', () => {
+  it('says so, offers to try again, and shows no counts', async () => {
+    const state = claimsState([], { loaded: false, loadFailed: true });
+    show(state);
+
+    expect(screen.getByText('Claims could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('No factual claims marked yet.')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(state.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing about it when the list was read', () => {
+    show(claimsState(MIXED));
+
+    expect(screen.queryByText('Claims could not be loaded.')).not.toBeInTheDocument();
   });
 });
 
@@ -167,11 +218,19 @@ describe('the Check now button', () => {
   it.each<[string, Partial<ProjectClaimsState>]>([
     ['a check is running', { check: { running: true, progress: null, last: null, error: null, waitUntil: null } }],
     ['there is no model connection', { connection: 'none', canCheck: false }],
-    ['there is no source that was read', { hasReadySource: false, canCheck: false }],
   ])('is disabled when %s', (_, change) => {
     show(claimsState(MIXED, change));
 
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  });
+
+  it('is enabled with a model connection and no source, because the check still marks the article\'s claims', async () => {
+    const state = claimsState(MIXED, { hasReadySource: false, canCheck: false });
+    show(state);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Check now' }));
+
+    expect(state.checkNow).toHaveBeenCalledTimes(1);
   });
 
   it('says when to try again after being asked to slow down, counts down, and is enabled again', async () => {

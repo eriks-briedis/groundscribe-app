@@ -61,12 +61,12 @@ test('a check links a claim to its source, an edit asks for another, and a findi
       await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
       projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await expect(rail.getByText('No factual claims marked yet.')).toBeVisible();
-      await expect(rail.getByText('Add sources to check claims against.')).toBeVisible();
+      await expect(rail.getByText('No sources yet. Add a source to check claims.')).toBeVisible();
 
       await rail.locator('input[type="file"]').setInputFiles({ name: 'eval-run-notes.md', mimeType: 'text/markdown', buffer: Buffer.from(NOTES) });
 
       await expect(rail.getByRole('link', { name: 'eval-run-notes.md' })).toBeVisible();
-      await expect(rail.getByText('Add sources to check claims against.')).toHaveCount(0, { timeout: 30_000 });
+      await expect(rail.getByText('No sources yet. Add a source to check claims.')).toHaveCount(0, { timeout: 30_000 });
     });
 
     await test.step('a paragraph is written and saved without anything stopping the typing', async () => {

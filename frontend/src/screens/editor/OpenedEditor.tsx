@@ -14,6 +14,10 @@ import { StaleCheckBanner } from './claims/StaleCheckBanner';
 import { useProjectClaims } from './claims/useProjectClaims';
 import { useWideWindow } from './claims/useWideWindow';
 import { savedCopyOf } from './documentSaver';
+import { ArticleFrame } from './drafting/ArticleFrame';
+import { DraftBanner } from './drafting/DraftBanner';
+import { useDraft } from './drafting/useDraft';
+import { useEmptyArticle } from './drafting/useEmptyArticle';
 import { EditorActions } from './EditorActions';
 import { EditorRail } from './EditorRail';
 import { rememberProject } from './lastProject';
@@ -68,6 +72,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   usePageTitle(saving.title);
   const sources = useProjectSources(project.id);
   const claims = useProjectClaims(project.id, { editor, saving, sources: sources.sources });
+  const draft = useDraft(project.id, { editor, saving, claims });
+  const article = useEmptyArticle(shown);
   const wide = useWideWindow();
   const { selected } = claims;
 
@@ -113,19 +119,25 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           onDeleteCopy={deleteCopy}
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
-        {claims.notice ? <StaleCheckBanner notice={claims.notice} onDismiss={claims.dismissNotice} /> : null}
-        <EditorErrorBoundary document={asDocument(shown)}>
-          <Editor
-            ref={editor}
-            ariaLabel="Article"
-            initialDocument={asDocument(shown)}
-            onChange={(document) => saving.change(asStored(document))}
-            onHistoryChange={setHistory}
-            claimStates={claims.claimStates}
-            selectedClaimId={claims.selectedId}
-            onClaimClick={claims.select}
-          />
-        </EditorErrorBoundary>
+        <DraftBanner draft={draft} projectId={project.id} />
+        {claims.notice && !draft.showing ? <StaleCheckBanner notice={claims.notice} onDismiss={claims.dismissNotice} /> : null}
+        <ArticleFrame projectId={project.id} saving={saving} empty={article.empty}>
+          <EditorErrorBoundary document={asDocument(shown)}>
+            <Editor
+              ref={editor}
+              ariaLabel="Article"
+              initialDocument={asDocument(shown)}
+              onChange={(document) => {
+                saving.change(asStored(document));
+                article.observe(asStored(document));
+              }}
+              onHistoryChange={setHistory}
+              claimStates={claims.claimStates}
+              selectedClaimId={claims.selectedId}
+              onClaimClick={claims.select}
+            />
+          </EditorErrorBoundary>
+        </ArticleFrame>
         {!wide && selected ? (
           <EvidenceDialog projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
         ) : null}

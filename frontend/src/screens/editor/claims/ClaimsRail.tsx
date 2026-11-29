@@ -1,3 +1,5 @@
+import { Button } from '@/ui/Button';
+
 import { ClaimCounts } from './ClaimCounts';
 import type { ProjectClaimsState } from './useProjectClaims';
 
@@ -13,6 +15,14 @@ export function ClaimsRail({ claims }: { claims: ProjectClaimsState }) {
         <h2 id="claims-rail-heading" className="eyebrow">
           Factual claims
         </h2>
+        {claims.loadFailed ? (
+          <>
+            <p className="muted">Claims could not be loaded.</p>
+            <Button variant="quiet" size="sm" onClick={claims.reload}>
+              Try again
+            </Button>
+          </>
+        ) : null}
         {untouched ? (
           claims.loaded ? <p className="muted">No factual claims marked yet.</p> : null
         ) : (

@@ -1,12 +1,12 @@
 import type { ClaimStatus } from '@/api/claims';
 
+import type { ConnectionState } from '../../settings/model/useModelConnection';
+
 /** Quiet time, with the text saved, before a check starts by itself. */
 export const AUTO_CHECK_QUIET_MS = 20_000;
 
 /** A check starts by itself at most this often: the writer pays for every model call. */
 export const AUTO_CHECK_INTERVAL_MS = 120_000;
-
-export type ConnectionState = 'unknown' | 'present' | 'none';
 
 export interface AutoCheckInputs {
   now: number;
@@ -20,17 +20,37 @@ export interface AutoCheckInputs {
   connection: ConnectionState;
   /** An automatic check failed and no manual one has worked since. */
   stopped: boolean;
-  claims: readonly { state: ClaimStatus; updated_at: string }[];
+  claims: readonly { state: ClaimStatus; updated_at: string; checked_at: string | null }[];
   /** When the last check ended, or `null` if none has. */
   lastCheckFinishedAt: string | null;
+  /** How many results the last check left out because the text changed while it ran. */
+  lastCheckDiscarded: number;
+  /** The `lastCheckFinishedAt` that an automatic check was already asked for after, or `null`. */
+  followedCheck: string | null;
 }
 
 const WANTING_A_CHECK: readonly ClaimStatus[] = ['unchecked', 'needs_rechecking', 'unsupported'];
 
-/** Whether a claim changed since the last check ended, and has no judgement that stands. */
-function wantsCheck(claim: AutoCheckInputs['claims'][number], finishedAt: string | null): boolean {
-  if (!WANTING_A_CHECK.includes(claim.state)) return false;
-  return finishedAt === null || new Date(claim.updated_at).getTime() > new Date(finishedAt).getTime();
+type Claim = AutoCheckInputs['claims'][number];
+
+const isWanting = (claim: Claim) => WANTING_A_CHECK.includes(claim.state);
+
+/**
+ * Whether a claim changed since it was last checked, and has no judgement that stands.
+ *
+ * A claim edited while a check ran was not judged by it, so its own moment of
+ * judgement is what counts; the end of the check is only the stand-in for a
+ * claim that has never been judged.
+ */
+function wantsCheck(claim: Claim, finishedAt: string | null): boolean {
+  if (!isWanting(claim)) return false;
+  const since = claim.checked_at ?? finishedAt;
+  return since === null || new Date(claim.updated_at).getTime() > new Date(since).getTime();
+}
+
+/** The last check left results out, and no check was asked for since: whatever it missed is due once. */
+function discardsToRetry({ lastCheckFinishedAt, lastCheckDiscarded, followedCheck, claims }: AutoCheckInputs): boolean {
+  return lastCheckDiscarded > 0 && lastCheckFinishedAt !== followedCheck && claims.some(isWanting);
 }
 
 /** Every condition for a check after a pause, in one place. */
@@ -40,7 +60,7 @@ export function shouldAutoCheck(inputs: AutoCheckInputs): boolean {
   if (lastAutoAt !== null && now - lastAutoAt < AUTO_CHECK_INTERVAL_MS) return false;
   if (!inputs.visible || inputs.checkRunning || inputs.stopped) return false;
   if (!inputs.hasReadySource || inputs.connection !== 'present') return false;
-  return inputs.claims.some((claim) => wantsCheck(claim, inputs.lastCheckFinishedAt));
+  return discardsToRetry(inputs) || inputs.claims.some((claim) => wantsCheck(claim, inputs.lastCheckFinishedAt));
 }
 
 /** Milliseconds until the time conditions can hold, or `null` while text is unsaved. */

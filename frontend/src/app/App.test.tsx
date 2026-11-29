@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ADMIN, WRITER, address, backendFor, firstRunBackend, openApp } from '@/test/app';
 import { fakeBackend, noContent, refusal } from '@/test/backend';
+import { NO_DRAFT } from '@/test/draft';
+import { OPENED } from '@/test/editorScreen';
 
 import { SESSION_CHANNEL } from './sessionChannel';
 
@@ -92,14 +94,6 @@ describe('signed in', () => {
     expect(address()).toBe('/projects');
   });
 
-  it('keeps /projects/p1/brief as the Draft brief placeholder', async () => {
-    backendFor(WRITER);
-    openApp('/projects/p1/brief');
-
-    expect(await heading('Draft brief')).toBeInTheDocument();
-    expect(screen.getByText('This screen is not built yet.')).toBeInTheDocument();
-  });
-
   it('shows who is signed in, and no Accounts item, to a user', async () => {
     backendFor(WRITER);
     openApp('/projects');
@@ -145,11 +139,11 @@ describe('signed in', () => {
   });
 
   it('shows the project navigation inside a project', async () => {
-    backendFor(WRITER);
-    openApp('/projects/p1/brief');
+    backendFor(WRITER, { '/projects/p-1/document': OPENED, '/projects/p-1/draft': NO_DRAFT, '/projects/p-1/sources': [] });
+    openApp('/projects/p-1/draft');
 
     expect(await screen.findByRole('navigation', { name: 'Project' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p1/sources');
+    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p-1/sources');
   });
 });
 

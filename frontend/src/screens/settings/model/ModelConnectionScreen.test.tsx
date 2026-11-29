@@ -296,7 +296,7 @@ describe('the model connection screen', () => {
 
       await press('Test connection');
 
-      expect(await screen.findByText(/Testing… this sends a few small requests to your endpoint and can take up to a minute\./)).toBeInTheDocument();
+      expect(await screen.findByText(/Testing… this sends a few small requests to your endpoint. Usually a few seconds. An endpoint that does not answer can take a few minutes to give up\./)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Testing…' })).toBeDisabled();
       release();
 

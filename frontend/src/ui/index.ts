@@ -22,6 +22,8 @@ export { ICON_NAMES, Icon, LogoMark } from './Icon';
 export type { IconName, IconProps } from './Icon';
 export { IconButton } from './IconButton';
 export type { IconButtonProps } from './IconButton';
+export { Menu } from './Menu';
+export type { MenuItem, MenuProps } from './Menu';
 export { PasswordField } from './PasswordField';
 export type { PasswordFieldProps } from './PasswordField';
 export { Radio, RadioGroup } from './Radio';

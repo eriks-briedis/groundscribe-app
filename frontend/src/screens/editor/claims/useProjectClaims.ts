@@ -5,16 +5,16 @@ import { ApiError } from '@/api/client';
 import type { Source } from '@/api/sources';
 import type { EditorClaimState, EditorHandle } from '@/editor';
 
+import { useModelConnection, type ConnectionState } from '../../settings/model/useModelConnection';
+import type { LeavingSaving } from '../LeavingLink';
 import type { DocumentSaving } from '../useDocumentSaving';
 
 import { claimsInDocumentOrder, nextClaimInStatus } from './documentOrder';
 import { EDITOR_STATE } from './stateNames';
-import type { ConnectionState } from './shouldAutoCheck';
 import { useAutoCheck } from './useAutoCheck';
 import { useCheckJob, type CheckProgress, type DiscardNotice } from './useCheckJob';
 import { useClaimActions, type ClaimActions } from './useClaimActions';
 import { useClaimList } from './useClaimList';
-import { useModelConnection } from './useModelConnection';
 import { usePlacedProposals } from './usePlacedProposals';
 
 const NO_COUNTS: ClaimCounts = { unchecked: 0, evidence_linked: 0, needs_rechecking: 0, unsupported: 0, contradicted: 0, resolved: 0 };
@@ -32,6 +32,11 @@ interface CheckView {
 
 export interface ProjectClaimsState extends ClaimActions {
   loaded: boolean;
+  /** The first read of the list did not work; `reload` tries again. */
+  loadFailed: boolean;
+  reload: () => void;
+  /** The article's saving, for links that leave the editor and wait for it. */
+  saving: LeavingSaving;
   claims: readonly Claim[];
   counts: ClaimCounts;
   byId: ReadonlyMap<string, Claim>;
@@ -39,8 +44,10 @@ export interface ProjectClaimsState extends ClaimActions {
   claimStates: Readonly<Record<string, EditorClaimState>>;
   check: CheckView;
   connection: ConnectionState;
+  /** The sources the writer has since marked as an existing draft: their links no longer count as evidence. */
+  draftSources: ReadonlySet<string>;
   hasReadySource: boolean;
-  /** A model connection and a source that was read: what a check compares. */
+  /** A model connection and a source that was read: what a check of claims compares. */
   canCheck: boolean;
   notice: DiscardNotice | null;
   dismissNotice: () => void;
@@ -65,7 +72,7 @@ type Origin = 'manual' | 'automatic';
 
 /** The claims of an article: read from the server, kept current, checked on request, and shown in the editor. */
 export function useProjectClaims(projectId: string, { editor, saving, sources }: Inputs): ProjectClaimsState {
-  const { list, refresh, refreshSoon } = useClaimList(projectId);
+  const { list, failed: loadFailed, refresh, refreshSoon } = useClaimList(projectId);
   const { connection, markMissing } = useModelConnection();
   const [selectedId, select] = useState<string | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
@@ -88,7 +95,9 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
   const byId = useMemo(() => new Map(claims.map((claim) => [claim.id, claim])), [claims]);
   const claimStates = useMemo(() => Object.fromEntries(claims.map((claim) => [claim.id, EDITOR_STATE[claim.state]])), [claims]);
   const last = list?.check.last ?? null;
-  const hasReadySource = sources.some((source) => source.revision.status === 'ready');
+  // A draft the writer brought is never evidence, so it gives a check nothing to compare with.
+  const draftSources = useMemo(() => new Set(sources.filter((source) => source.role === 'draft').map((source) => source.id)), [sources]);
+  const hasReadySource = sources.some((source) => source.role === 'source' && source.revision.status === 'ready');
 
   // A check started elsewhere, or before this page was opened, is followed to its end like one started here.
   const runningJobId = list?.check.running_job_id ?? null;
@@ -113,7 +122,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
     knownSources.current = readSources;
   }, [readSources, refreshSoon]);
 
-  usePlacedProposals(projectId, editor, list?.pending ?? NO_CLAIMS, refresh);
+  usePlacedProposals(projectId, editor, list?.pending ?? NO_CLAIMS, refresh, saving.status);
   const actions = useClaimActions(projectId, refresh);
 
   const startCheck = useCallback(
@@ -147,7 +156,15 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
   useAutoCheck(
     saving.status,
     saving.revision,
-    { checkRunning: job.running, hasReadySource, connection, stopped: stopped || (last !== null && last.error !== null), claims, lastCheckFinishedAt: last?.finished_at ?? null },
+    {
+      checkRunning: job.running,
+      hasReadySource,
+      connection,
+      stopped: stopped || (last !== null && last.error !== null),
+      claims,
+      lastCheckFinishedAt: last?.finished_at ?? null,
+      lastCheckDiscarded: last?.discarded ?? 0,
+    },
     () => void startCheck('open', undefined, 'automatic'),
   );
 
@@ -167,12 +184,16 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
 
   return {
     loaded: list !== null,
+    loadFailed: list === null && loadFailed,
+    reload: () => void refresh(),
+    saving,
     claims,
     counts: list?.counts ?? NO_COUNTS,
     byId,
     claimStates,
     check: { running: job.running, progress: job.progress, last, error: job.error ?? last?.error ?? null, waitUntil },
     connection,
+    draftSources,
     hasReadySource,
     canCheck: hasReadySource && connection === 'present',
     notice: job.notice,

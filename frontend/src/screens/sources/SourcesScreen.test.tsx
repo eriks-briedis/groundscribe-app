@@ -6,7 +6,7 @@ import { address, openApp } from '@/test/app';
 import { fakeEventSource, noContent, refusal, type RecordedRequest } from '@/test/backend';
 import { OPENED } from '@/test/editorScreen';
 import { created, detailOf, heldUploads, readingSource, source, sourceRevision } from '@/test/sources';
-import { dropOnTarget, inList, openSources, pickerIn, rowOf, sourcesBackend } from '@/test/sourcesScreen';
+import { chooseFromMenu, dropOnTarget, inList, openSources, pickerIn, rowOf, sourcesBackend } from '@/test/sourcesScreen';
 
 import { take, stash } from './pendingUploads';
 
@@ -123,7 +123,8 @@ describe('a source and how reading it went', () => {
     const row = within(await screen.findByRole('button', { name: 'whiteboard-photo.png' }).then((button) => button.closest('li') as HTMLElement));
     expect(row.getByText('Not readable')).toBeInTheDocument();
     expect(row.getByText('Images are kept but not read.')).toBeInTheDocument();
-    expect(row.getByRole('button', { name: 'Retry whiteboard-photo.png' })).toBeInTheDocument();
+    expect(row.getByRole('button', { name: 'Replace file for whiteboard-photo.png' })).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
   });
 
   it('says a file the reader broke on could not be processed, and offers to retry it', async () => {
@@ -135,6 +136,18 @@ describe('a source and how reading it went', () => {
     const row = within(await screen.findByRole('button', { name: 'old-draft.docx' }).then((button) => button.closest('li') as HTMLElement));
     expect(row.getByText('Could not be processed')).toBeInTheDocument();
     expect(row.getByRole('button', { name: 'Retry old-draft.docx' })).toBeInTheDocument();
+  });
+
+  it('opens the file picker from Replace file on a file that cannot be read', async () => {
+    const open = vi.spyOn(HTMLInputElement.prototype, 'click');
+    sourcesBackend([source({ id: 's-4', name: 'whiteboard-photo.png', revision: sourceRevision({ status: 'unreadable' }) })]);
+    await openSources();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Replace file for whiteboard-photo.png' }));
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(pickerIn(rowOf('whiteboard-photo.png'))).toBeInTheDocument();
+    open.mockRestore();
   });
 
   it('offers no retry for a file that was read', async () => {
@@ -370,8 +383,8 @@ describe('what can be done with a source', () => {
     });
   });
 
-  it('retries reading a file that could not be read', async () => {
-    const unreadable = source({ id: 's-4', name: 'whiteboard-photo.png', revision: sourceRevision({ status: 'unreadable', status_detail: 'No text found.' }) });
+  it('retries reading a file the reader broke on', async () => {
+    const unreadable = source({ id: 's-4', name: 'whiteboard-photo.png', revision: sourceRevision({ status: 'failed', status_detail: 'It could not be processed.' }) });
     const backend = sourcesBackend([unreadable], {
       '/projects/p-1/sources/s-4/retry': () => ({ ...unreadable, revision: sourceRevision({ status: 'processing', job_id: 'job-4' }) }),
     });
@@ -385,7 +398,7 @@ describe('what can be done with a source', () => {
   });
 
   it('says the server\'s sentence under the row when a retry does not apply', async () => {
-    const unreadable = source({ id: 's-4', name: 'whiteboard-photo.png', revision: sourceRevision({ status: 'unreadable', status_detail: 'No text found.' }) });
+    const unreadable = source({ id: 's-4', name: 'whiteboard-photo.png', revision: sourceRevision({ status: 'failed', status_detail: 'It could not be processed.' }) });
     sourcesBackend([unreadable], { '/projects/p-1/sources/s-4/retry': () => refusal(409, 'This revision cannot be read again.') });
     await openSources();
 
@@ -394,14 +407,14 @@ describe('what can be done with a source', () => {
     expect(await within(rowOf('whiteboard-photo.png')).findByRole('alert')).toHaveTextContent('This revision cannot be read again.');
   });
 
-  it('links to the original of the current revision for download', async () => {
+  it('links to the original of the current revision for download, from the menu', async () => {
     sourcesBackend([source({ revision: sourceRevision({ ordinal: 3 }) })]);
     await openSources();
 
-    const link = await screen.findByRole('link', { name: 'Download original of eval-run-notes.md' });
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for eval-run-notes.md' }));
+    const link = screen.getByRole('menuitem', { name: 'Download original' });
 
     expect(link).toHaveAttribute('href', expect.stringMatching(/\/api\/projects\/p-1\/sources\/s-1\/revisions\/3\/original$/));
-    expect(link).toHaveTextContent('Download original');
   });
 
   it('renames a source in place', async () => {
@@ -411,7 +424,7 @@ describe('what can be done with a source', () => {
     });
     await openSources();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Rename eval-run-notes.md' }));
+    await chooseFromMenu('eval-run-notes.md', 'Rename');
     const field = screen.getByRole('textbox', { name: 'Name of eval-run-notes.md' });
     await userEvent.clear(field);
     await userEvent.type(field, 'eval-notes.md{Enter}');
@@ -427,22 +440,77 @@ describe('what can be done with a source', () => {
     });
     await openSources();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Use eval-run-notes.md as existing draft' }));
+    await chooseFromMenu('eval-run-notes.md', 'Use as existing draft');
+    const dialog = screen.getByRole('dialog', { name: 'Use as an existing draft?' });
+    expect(dialog).toHaveAccessibleDescription('It will no longer count as evidence. Claims linked to it will need checking again.');
+    expect(backend.commands).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use as draft' }));
     expect(await screen.findByText('Existing draft. Not used as evidence.')).toBeInTheDocument();
     expect(backend.commands.at(-1)?.body).toEqual({ role: 'draft' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Use eval-run-notes.md as source instead' }));
+    await chooseFromMenu('eval-run-notes.md', 'Use as source instead');
     expect(await screen.findByText('Source')).toBeInTheDocument();
     expect(backend.commands.at(-1)?.body).toEqual({ role: 'source' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps a source a source when the writer cancels turning it into the existing draft', async () => {
+    const backend = sourcesBackend([NOTES]);
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Use as existing draft');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Use as an existing draft?' })).getByRole('button', { name: 'Cancel' }));
+
+    expect(backend.commands).toHaveLength(0);
+    expect(screen.getByText('Source')).toBeInTheDocument();
+  });
+
+  it('says what the writer can still do with a source in one button and a menu, not a row of buttons', async () => {
+    sourcesBackend([NOTES]);
+    await openSources();
+
+    const row = within(rowOf('eval-run-notes.md'));
+    await row.findByRole('button', { name: 'More actions for eval-run-notes.md' });
+
+    expect(row.getAllByRole('button').map((button) => button.textContent)).toEqual(['eval-run-notes.md', 'Read', '⋯']);
+  });
+
+  it('reads a source from its Read button', async () => {
+    sourcesBackend([NOTES, RESULTS]);
+    await openSources();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Read retrieval-results.csv' }));
+
+    expect(address()).toBe('/projects/p-1/sources?source=s-2');
+  });
+
+  it('replaces a file from the menu through the same file picker', async () => {
+    const backend = sourcesBackend([NOTES], {
+      '/projects/p-1/sources/s-1/revisions': () => created({ ...NOTES, revision: sourceRevision({ ordinal: 2, status: 'processing', job_id: 'job-9', extracted_at: null }) }),
+      '/projects/p-1/sources/s-1': detailOf(NOTES),
+    });
+    fakeEventSource();
+    await openSources();
+    const open = vi.spyOn(HTMLInputElement.prototype, 'click');
+
+    await chooseFromMenu('eval-run-notes.md', 'Replace file');
+    expect(open).toHaveBeenCalledTimes(1);
+    await userEvent.upload(pickerIn(rowOf('eval-run-notes.md')), file('eval-run-notes.md', 'changed'));
+
+    await within(rowOf('eval-run-notes.md')).findByText('Reading…');
+    expect(backend.commands.find((command) => command.path.endsWith('/revisions'))).toBeDefined();
+    open.mockRestore();
   });
 
   it('removes a source only after asking, and says what that deletes', async () => {
     const backend = sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': () => noContent() });
     await openSources();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove eval-run-notes.md' }));
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
     const dialog = screen.getByRole('dialog', { name: 'Remove this source?' });
     expect(dialog).toHaveTextContent('The file and its earlier revisions are deleted from this project. The article is not changed.');
+    expect(dialog).toHaveTextContent('Evidence linked from this source is removed, and the claims that relied on it will need checking again.');
     expect(backend.commands).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
 
@@ -455,7 +523,7 @@ describe('what can be done with a source', () => {
     const backend = sourcesBackend([NOTES]);
     await openSources();
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove eval-run-notes.md' }));
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     expect(screen.getByRole('button', { name: 'eval-run-notes.md' })).toBeInTheDocument();

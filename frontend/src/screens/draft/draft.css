@@ -1,0 +1,113 @@
+/* The draft brief: the form beside the sources it may draw on. */
+.draft-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px;
+  padding: 12px 0;
+}
+
+.draft-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.draft-aside {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.draft-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.draft-actions__note {
+  flex: 1 1 220px;
+  font-size: var(--text-sm);
+}
+
+/* Sources to draw on ------------------------------------------------- */
+
+.draft-sources {
+  margin: 0;
+  min-width: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.draft-sources__legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.draft-sources__examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.draft-sources__examples p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.draft-upload {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.draft-upload__actions {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 6px;
+}
+
+.draft-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.draft-add__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.draft-add__report {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.draft-add__report:empty {
+  display: none;
+}

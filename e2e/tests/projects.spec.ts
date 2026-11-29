@@ -23,7 +23,7 @@ test('a writer starts a project in one click, writes, and is warned before a sec
     await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
     await expect(article(page)).toBeVisible();
     await expect(saveStatus(page)).toContainText('Saved, revision');
-    await expect(page.getByText('No sources yet.')).toBeVisible();
+    await expect(page.getByText('No sources yet. Drop files anywhere on this page.')).toBeVisible();
   });
   const editorUrl = page.url();
 

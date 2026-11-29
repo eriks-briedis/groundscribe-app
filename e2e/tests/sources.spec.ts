@@ -82,7 +82,13 @@ test('a writer loads files in one go, reads them, replaces one, and adds more fr
     await page.locator('.drop-zone input[type="file"]').setInputFiles(file('whiteboard-photo.png', PNG, 'image/png'));
 
     await expect(row('whiteboard-photo.png')).toContainText('Not readable', { timeout: 20_000 });
-    await expect(row('whiteboard-photo.png').getByRole('link', { name: 'Download original of whiteboard-photo.png' })).toBeVisible();
+    await expect(row('whiteboard-photo.png').getByRole('button', { name: 'Replace file for whiteboard-photo.png' })).toBeVisible();
+    await expect(row('whiteboard-photo.png').getByRole('button', { name: /^Retry/ })).toHaveCount(0);
+
+    await row('whiteboard-photo.png').getByRole('button', { name: 'More actions for whiteboard-photo.png' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Download original' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
   await test.step('pasted text becomes a source', async () => {
@@ -120,12 +126,27 @@ test('a writer loads files in one go, reads them, replaces one, and adds more fr
     await page.getByRole('complementary').getByRole('link', { name: 'whiteboard-photo.png' }).click();
     await expect(page).toHaveURL(/\/sources\?source=/);
 
-    await page.getByRole('button', { name: 'Remove whiteboard-photo.png' }).click();
+    await page.getByRole('button', { name: 'More actions for whiteboard-photo.png' }).click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
     const dialog = page.getByRole('dialog', { name: 'Remove this source?' });
     await expect(dialog).toContainText('The article is not changed.');
+    await expect(dialog).toContainText('the claims that relied on it will need checking again');
     await dialog.getByRole('button', { name: 'Remove source' }).click();
 
     await expect(page.getByRole('button', { name: 'whiteboard-photo.png', exact: true })).toHaveCount(0);
     await expect(row('eval-run-notes.md')).toBeVisible();
+  });
+
+  await test.step('a source becomes an existing draft after asking, and is a source again without asking', async () => {
+    await page.getByRole('button', { name: 'More actions for eval-run-notes.md' }).click();
+    await page.getByRole('menuitem', { name: 'Use as existing draft' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Use as an existing draft?' });
+    await dialog.getByRole('button', { name: 'Use as draft' }).click();
+    await expect(row('eval-run-notes.md')).toContainText('Existing draft. Not used as evidence.');
+
+    await page.getByRole('button', { name: 'More actions for eval-run-notes.md' }).click();
+    await page.getByRole('menuitem', { name: 'Use as source instead' }).click();
+    await expect(row('eval-run-notes.md')).toContainText('Source');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

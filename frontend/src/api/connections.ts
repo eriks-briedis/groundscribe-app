@@ -34,7 +34,7 @@ export async function deleteModelConnection(): Promise<void> {
   unwrap(await api.DELETE('/settings/model-connection'));
 }
 
-/** A few small requests to the endpoint; it can take up to a minute. A failed test is still an answer: its report says what failed. */
+/** A few small requests to the endpoint; against an endpoint that hangs it can take several minutes. A failed test is still an answer: its report says what failed. */
 export async function testModelConnection(settings: ConnectionSettings): Promise<ConnectionTest> {
   return unwrap(await api.POST('/settings/model-connection/test', { body: settings }));
 }

@@ -268,6 +268,41 @@ describe('a source that was replaced', () => {
     expect(read?.query.get('around')).toBe('305');
   });
 
+  it('offers to show the passages before one a link names, a page at a time, until the first', async () => {
+    const backend = sourcesBackend([current], {
+      '/projects/p-1/sources/s-1': detail,
+      '/projects/p-1/sources/s-1/revisions/2/segments': pagedSegments(passages(500)),
+      '/projects/p-1/sources/s-1/revisions/2/changes': { previous_ordinal: 1, added: [], removed_count: 0 },
+    });
+    await openSources('?source=s-1&rev=2&at=305');
+    await viewer().findByText('Passage 305.');
+    const reads = () => backend.requests.filter((request) => request.path.endsWith('/revisions/2/segments'));
+
+    await userEvent.click(viewer().getByRole('button', { name: 'Show earlier' }));
+
+    expect(await viewer().findByText('Passage 5.')).toBeInTheDocument();
+    expect(reads().at(-1)?.query.get('offset')).toBe('5');
+    expect(reads().at(-1)?.query.get('limit')).toBe('200');
+    const order = viewer().getAllByRole('listitem').map((item) => item.textContent ?? '');
+    expect(order.findIndex((text) => text.includes('Passage 5.'))).toBeLessThan(order.findIndex((text) => text.includes('Passage 305.')));
+
+    await userEvent.click(viewer().getByRole('button', { name: 'Show earlier' }));
+
+    expect(await viewer().findByText('Passage 0.')).toBeInTheDocument();
+    expect(reads().at(-1)?.query.get('offset')).toBe('0');
+    expect(reads().at(-1)?.query.get('limit')).toBe('5');
+    expect(viewer().queryByRole('button', { name: 'Show earlier' })).not.toBeInTheDocument();
+    expect(viewer().getByRole('button', { name: 'Show more' })).toBeInTheDocument();
+  });
+
+  it('offers nothing earlier when the text starts at the first passage', async () => {
+    serving(passages(300));
+    await openSources();
+
+    await viewer().findByText('Passage 0.');
+    expect(viewer().queryByRole('button', { name: 'Show earlier' })).not.toBeInTheDocument();
+  });
+
   it('opens an earlier revision from a link', async () => {
     replaced();
     await openSources('?source=s-1&rev=1');
