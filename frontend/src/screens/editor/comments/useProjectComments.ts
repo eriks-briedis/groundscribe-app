@@ -15,9 +15,10 @@ import type { ProjectClaimsState } from '../claims/useProjectClaims';
 import { useCheckpoint } from '../useCheckpoint';
 import type { DocumentSaving } from '../useDocumentSaving';
 
-import { appliedInLastRun, buildCards, numberComments, outsideSuggestions, proposalsToReview, type CommentCard } from './cards';
+import { appliedInLastRun, buildCards, numberComments, outsideSuggestions, proposalsToReview, type CommentCard, type ProposalView } from './cards';
 import { commentsInDocumentOrder } from './commentOrder';
 import { editorProposal } from './proposalTargets';
+import { useCheckAfterReview } from './useCheckAfterReview';
 import { useCommentActions, type CommentActions } from './useCommentActions';
 import { useCommentList } from './useCommentList';
 import { useComposer, type Composer } from './useComposer';
@@ -72,6 +73,8 @@ export interface ProjectComments {
   };
   /** The editor reports a change to the article. */
   documentChanged: (document: DocumentJSON) => void;
+  /** The editor reports which of the proposals on offer it cannot place in the article as it is now. */
+  unplacedChanged: (proposalIds: readonly string[]) => void;
   /** The comment's text was clicked in the article. */
   commentClicked: (commentId: string) => void;
   /** The writer asked to comment on the selection. */
@@ -100,13 +103,14 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
+  const [unplaced, setUnplaced] = useState<readonly string[]>([]);
   const scrollTo = useRef<string | null>(null);
   const action = useAction();
-  const { checkpoint, checkClaims } = useCheckpoint(saving, claims);
+  const { checkpoint } = useCheckpoint(saving, claims);
 
   const readOrder = useCallback(() => {
     const handle = editor.current;
-    if (handle) setOrder((held) => orderAfter(held, handle.getDocument()));
+    if (handle) setOrder((known) => orderAfter(known, handle.getDocument()));
   }, [editor]);
 
   // The article may be replaced without a change being reported (a newer copy loaded), and a save settles which comments the server keeps.
@@ -119,7 +123,6 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
 
   const comments = list?.comments ?? NO_COMMENTS;
   const numbers = useMemo(() => numberComments(comments, order), [comments, order]);
-  const cards = useMemo(() => (list ? buildCards(list, order) : []), [list, order]);
   const toReview = useMemo(() => (list ? proposalsToReview(list) : []), [list]);
   const outside = useMemo(() => (list ? outsideSuggestions(list) : []), [list]);
   const undoable = useMemo(() => (list ? appliedInLastRun(list, order) : []), [list, order]);
@@ -140,11 +143,17 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     onNoConnection: claims.markConnectionMissing,
   });
 
+  const checkLater = useCheckAfterReview(claims, toReview.length === 0);
   const afterPlacing = useCallback(async () => {
     await checkpoint();
-    await checkClaims();
-  }, [checkpoint, checkClaims]);
+    checkLater();
+  }, [checkpoint, checkLater]);
   const decisions = useProposalDecisions({ projectId, editor, list, order, numbers, adopt, refresh, action, afterPlacing });
+  const { held, unsent } = decisions;
+
+  // What the article cannot place is a matter of how it reads now, not of what the server knows; edits already placed are not it.
+  const view = useMemo<ProposalView>(() => ({ unplaced: new Set(unplaced.filter((id) => !held.has(id))), unsent }), [unplaced, held, unsent]);
+  const cards = useMemo(() => (list ? buildCards(list, order, view) : []), [list, order, view]);
   const { edit, remove } = useCommentActions({ projectId, editor, refresh, action });
 
   const retry = async (card: CommentCard) => {
@@ -165,8 +174,8 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   };
 
   const proposalsInArticle = useMemo<readonly EditorProposal[]>(
-    () => (list?.proposals ?? []).filter((proposal) => proposal.status === 'pending' && (proposal.in_scope || shown.has(proposal.id))).map((proposal) => editorProposal(proposal, numbers)),
-    [list, numbers, shown],
+    () => (list?.proposals ?? []).filter((proposal) => proposal.status === 'pending' && !held.has(proposal.id) && (proposal.in_scope || shown.has(proposal.id))).map((proposal) => editorProposal(proposal, numbers)),
+    [list, numbers, shown, held],
   );
 
   const showSuggestion = (proposal: EditProposalOut) => {
@@ -223,7 +232,8 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     fixSelected,
     retry,
     forEditor: { comments: commentsInArticle, proposals: proposalsInArticle, selectedCommentId: selectedId },
-    documentChanged: (document) => setOrder((held) => orderAfter(held, document)),
+    documentChanged: (document) => setOrder((known) => orderAfter(known, document)),
+    unplacedChanged: setUnplaced,
     commentClicked: (commentId) => {
       setSelectedId(commentId);
       showPanel();

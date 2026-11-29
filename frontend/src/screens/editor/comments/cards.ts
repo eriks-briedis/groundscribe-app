@@ -8,8 +8,12 @@ export type CardKind =
   | 'failed'
   /** An edit waits for the writer's decision. */
   | 'proposed'
-  /** The edit could not be placed: the text changed. */
+  /** The edit's text is not where it was written for, so the article cannot take it as it is. It is on offer again when the text is. */
+  | 'unplaced'
+  /** The server decided the edit could not be placed: the text changed. */
   | 'stale'
+  /** The article was changed, and the server could not be told. */
+  | 'unsent'
   /** The edit is in the article. */
   | 'applied';
 
@@ -21,7 +25,19 @@ export interface CommentCard {
   proposal: EditProposalOut | null;
   /** Whether the comment's text is still marked in the article. */
   marked: boolean;
+  /** For an `unsent` card, why the server could not be told. */
+  problem: string | null;
 }
+
+/** What the writer's article says about the proposals that the list does not. */
+export interface ProposalView {
+  /** Edits whose text is not in the article as it is now. */
+  unplaced: ReadonlySet<string>;
+  /** Proposals whose decision could not be sent, with the reason. The article already holds what they decided. */
+  unsent: ReadonlyMap<string, string>;
+}
+
+export const NOTHING_SPECIAL: ProposalView = { unplaced: new Set(), unsent: new Map() };
 
 /** The number of each comment: those marked in the article in reading order, then any whose mark is not there. */
 export function numberComments(comments: readonly CommentOut[], order: readonly string[]): Map<string, number> {
@@ -33,20 +49,23 @@ export function numberComments(comments: readonly CommentOut[], order: readonly 
 const answering = (proposals: readonly EditProposalOut[], commentId: string, status: EditProposalOut['status']) =>
   proposals.find((proposal) => proposal.in_scope && proposal.status === status && proposal.comment_ids.includes(commentId)) ?? null;
 
-function kindOf(comment: CommentOut, proposals: readonly EditProposalOut[]): { kind: CardKind; proposal: EditProposalOut | null } {
+function kindOf(comment: CommentOut, proposals: readonly EditProposalOut[], view: ProposalView): { kind: CardKind; proposal: EditProposalOut | null; problem: string | null } {
+  const unsent = proposals.find((proposal) => proposal.in_scope && proposal.comment_ids.includes(comment.id) && view.unsent.has(proposal.id));
+  if (unsent) return { kind: 'unsent', proposal: unsent, problem: view.unsent.get(unsent.id) ?? null };
   const pending = answering(proposals, comment.id, 'pending');
-  if (pending) return { kind: 'proposed', proposal: pending };
+  if (pending) return { kind: view.unplaced.has(pending.id) ? 'unplaced' : 'proposed', proposal: pending, problem: null };
+  // An applied comment is done, whatever an older attempt at it left behind.
+  if (comment.status === 'applied') return { kind: 'applied', proposal: answering(proposals, comment.id, 'accepted'), problem: null };
   const stale = answering(proposals, comment.id, 'stale');
-  if (stale) return { kind: 'stale', proposal: stale };
-  if (comment.status === 'applied') return { kind: 'applied', proposal: answering(proposals, comment.id, 'accepted') };
-  return { kind: comment.error === null ? 'pending' : 'failed', proposal: null };
+  if (stale) return { kind: 'stale', proposal: stale, problem: null };
+  return { kind: comment.error === null ? 'pending' : 'failed', proposal: null, problem: null };
 }
 
 /** The cards in reading order. */
-export function buildCards(list: CommentList, order: readonly string[]): CommentCard[] {
+export function buildCards(list: CommentList, order: readonly string[], view: ProposalView = NOTHING_SPECIAL): CommentCard[] {
   const numbers = numberComments(list.comments, order);
   return list.comments
-    .map((comment) => ({ comment, number: numbers.get(comment.id) ?? 0, marked: order.includes(comment.id), ...kindOf(comment, list.proposals) }))
+    .map((comment) => ({ comment, number: numbers.get(comment.id) ?? 0, marked: order.includes(comment.id), ...kindOf(comment, list.proposals, view) }))
     .sort((a, b) => a.number - b.number);
 }
 

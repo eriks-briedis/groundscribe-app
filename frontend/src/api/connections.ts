@@ -1,7 +1,7 @@
 /** The signed-in person's model connection: read, save, test and remove. */
 import type { components } from '@contracts/api-types';
 
-import { api, unwrap } from './client';
+import { api, ApiError, unwrap } from './client';
 
 type Schemas = components['schemas'];
 
@@ -15,6 +15,9 @@ export type ConnectionTest = Schemas['ConnectionTestOut'];
 export type ConnectionSave = Schemas['SaveConnectionRequest'];
 /** What a test is asked about: the form without the id of an earlier test. */
 export type ConnectionSettings = Omit<ConnectionSave, 'test_id'>;
+
+/** Whether a failure says that the writer has no model connection: the server names the field `connection`, whatever its words. */
+export const isMissingConnection = (failure: unknown): failure is ApiError => failure instanceof ApiError && failure.status === 409 && failure.field === 'connection';
 
 export async function listApiTypes(): Promise<ApiTypeOption[]> {
   return unwrap(await api.GET('/settings/api-types'));

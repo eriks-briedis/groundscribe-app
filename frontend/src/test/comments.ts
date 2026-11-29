@@ -22,6 +22,15 @@ export const rangeTarget = (overrides: Partial<Extract<EditTarget, { kind: 'rang
   start: 0,
   end: 19,
   quote: 'We moved the suite.',
+  code: false,
+  ...overrides,
+});
+
+export const blocksTarget = (overrides: Partial<Extract<EditTarget, { kind: 'blocks' }>> = {}): EditTarget => ({
+  kind: 'blocks',
+  block_ids: ['a', 'b'],
+  quote: 'First.\n\nSecond.',
+  in_place: false,
   ...overrides,
 });
 
@@ -51,6 +60,7 @@ export const lastRun = (overrides: Partial<LastEditRun> = {}): LastEditRun => ({
   proposed: 1,
   failed: 0,
   skipped: 0,
+  stale: 0,
   error: null,
   ...overrides,
 });

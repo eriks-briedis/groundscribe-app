@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fakeBackend, fakeEventSource, noContent, refusal, type FakeBackend } from '@/test/backend';
+import { fakeBackend, fakeEventSource, noConnection, noContent, refusal, type FakeBackend } from '@/test/backend';
 import { fakeSaving } from '@/test/claims';
 import { editProgress } from '@/test/comments';
 
@@ -49,7 +49,7 @@ describe('starting a run', () => {
   });
 
   it('says there is no model connection to whoever must show it', async () => {
-    const { result, onNoConnection } = mount(() => refusal(409, 'Add a model connection in Settings first.'));
+    const { result, onNoConnection } = mount(() => noConnection());
 
     await act(() => result.current.start(null));
 

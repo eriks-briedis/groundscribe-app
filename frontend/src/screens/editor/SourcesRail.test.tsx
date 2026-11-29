@@ -99,7 +99,7 @@ describe('adding sources from the rail', () => {
     const uploads = heldUploads();
     articleBackend(undefined, { '/projects/p-1/sources': uploads.route });
     await openEditor();
-    await rail().findByText(/No sources yet/);
+    await rail().findByText('No sources yet. Drop files anywhere on this page.');
 
     await userEvent.upload(pickerIn(screen.getByRole('complementary')), [file('eval-run-notes.md'), file('retrieval-results.csv')]);
 

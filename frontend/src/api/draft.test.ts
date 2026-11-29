@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fakeBackend, noContent, refusal } from '@/test/backend';
+import { fakeBackend, noConnection, noContent, refusal } from '@/test/backend';
 import { brief, draftState, finishedDraft } from '@/test/draft';
 
 import { cancelDraft, getDraft, startDraft } from './draft';
@@ -45,9 +45,15 @@ describe('starting a draft', () => {
   });
 
   it('answers with a result when there is no model connection', async () => {
-    fakeBackend({ [PATH]: () => refusal(409, 'Add a model connection first.') });
+    fakeBackend({ [PATH]: () => noConnection('Add a model connection first.') });
 
     await expect(startDraft('p-1', brief())).resolves.toEqual({ status: 'no_connection', detail: 'Add a model connection first.' });
+  });
+
+  it('does not take any other refusal for a missing connection', async () => {
+    fakeBackend({ [PATH]: () => refusal(409, 'Add a model connection first.') });
+
+    await expect(startDraft('p-1', brief())).rejects.toMatchObject({ status: 409 });
   });
 
   it('answers with how long to wait when drafts come too fast', async () => {

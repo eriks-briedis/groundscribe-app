@@ -15,16 +15,18 @@ const article = () =>
 const rangeProposal = (overrides: Partial<EditorProposal> = {}): EditorProposal => ({
   id: 'x-1',
   number: 1,
-  target: { kind: 'range', anchor: { blockId: 'intro', start: 20, end: 40, quote: '6 of 10 tests passed' } },
+  target: { kind: 'range', anchor: { blockId: 'intro', start: 20, end: 40, quote: '6 of 10 tests passed' }, code: false },
   replacement: 'only **6 of 10** tests passed',
+  commentIds: [],
   ...overrides,
 });
 
 const blocksProposal = (overrides: Partial<EditorProposal> = {}): EditorProposal => ({
   id: 'x-2',
   number: 2,
-  target: { kind: 'blocks', blockIds: ['next', 'last'], quote: 'The old index passed 8 of 10.\n\nIt was a long week.' },
+  target: { kind: 'blocks', blockIds: ['next', 'last'], quote: 'The old index passed 8 of 10.\n\nIt was a long week.', inPlace: false },
   replacement: '## What changed\n\nThe old index passed 8 of 10.',
+  commentIds: [],
   ...overrides,
 });
 
@@ -100,7 +102,7 @@ describe('drawing a proposal on a range', () => {
   });
 
   it('follows the text when other text is typed before it', () => {
-    const editor = show([rangeProposal({ target: { kind: 'range', anchor: { blockId: 'intro', start: 20, end: 40, quote: '6 of 10 tests passed' } } })]);
+    const editor = show([rangeProposal({ target: { kind: 'range', anchor: { blockId: 'intro', start: 20, end: 40, quote: '6 of 10 tests passed' }, code: false } })]);
 
     editor.view.dispatch(editor.state.tr.insertText('Well. ', 1));
 
@@ -122,51 +124,126 @@ describe('drawing a proposal on blocks', () => {
 });
 
 describe('a proposal that no longer fits the document', () => {
-  it('is not drawn, and is reported once as stale', () => {
-    const onProposalsStale = vi.fn();
-    const editor = show([rangeProposal({ target: { kind: 'range', anchor: { blockId: 'intro', start: 20, end: 40, quote: '6 of 10 tests passed' } } })], { onProposalsStale });
-    expect(onProposalsStale).not.toHaveBeenCalled();
+  it('is not drawn, and is reported as unplaced', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = show([rangeProposal()], { onProposalsUnplaced });
+    expect(onProposalsUnplaced).not.toHaveBeenCalled();
 
     editor.view.dispatch(editor.state.tr.insertText('7', 25, 26));
     editor.view.dispatch(editor.state.tr.insertText('x', 1));
 
-    expect(onProposalsStale).toHaveBeenCalledTimes(1);
-    expect(onProposalsStale).toHaveBeenCalledWith(['x-1']);
+    expect(onProposalsUnplaced).toHaveBeenCalledTimes(1);
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-1']);
     expect(drawn(editor).querySelector('.proposal-removed')).toBeNull();
     expect(drawn(editor).querySelector('.proposal')).toBeNull();
   });
 
-  it('is reported when the block is gone', () => {
-    const onProposalsStale = vi.fn();
-    show([rangeProposal({ target: { kind: 'range', anchor: { blockId: 'gone', start: 0, end: 3, quote: 'abc' } } })], { onProposalsStale });
+  it('is drawn again, and the report is withdrawn, when the text reads as it did, as after undoing a keystroke', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = show([rangeProposal()], { onProposalsUnplaced });
+    editor.view.dispatch(editor.state.tr.insertText('7', 25, 26));
+    expect(drawn(editor).querySelector('.proposal-removed')).toBeNull();
 
-    expect(onProposalsStale).toHaveBeenCalledWith(['x-1']);
+    editor.commands.undo();
+
+    expect(onProposalsUnplaced).toHaveBeenLastCalledWith([]);
+    expect(drawn(editor).querySelector('.proposal-removed')).toHaveTextContent('6 of 10 tests passed');
+  });
+
+  it('is reported when the block is gone', () => {
+    const onProposalsUnplaced = vi.fn();
+    show([rangeProposal({ target: { kind: 'range', anchor: { blockId: 'gone', start: 0, end: 3, quote: 'abc' }, code: false } })], { onProposalsUnplaced });
+
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-1']);
   });
 
   it('is reported for blocks whose text differs, or that are not next to each other', () => {
-    const onProposalsStale = vi.fn();
+    const onProposalsUnplaced = vi.fn();
     show(
       [
-        blocksProposal({ id: 'x-3', target: { kind: 'blocks', blockIds: ['next', 'last'], quote: 'Something else.' } }),
-        blocksProposal({ id: 'x-4', target: { kind: 'blocks', blockIds: ['intro', 'last'], quote: 'x' } }),
+        blocksProposal({ id: 'x-3', target: { kind: 'blocks', blockIds: ['next', 'last'], quote: 'Something else.', inPlace: false } }),
+        blocksProposal({ id: 'x-4', target: { kind: 'blocks', blockIds: ['intro', 'last'], quote: 'x', inPlace: false } }),
       ],
-      { onProposalsStale },
+      { onProposalsUnplaced },
     );
 
-    expect(onProposalsStale).toHaveBeenCalledWith(['x-3', 'x-4']);
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-3', 'x-4']);
   });
 
-  it('is told again only after it fit once more', () => {
-    const onProposalsStale = vi.fn();
-    const editor = show([blocksProposal()], { onProposalsStale });
+  it('is told once for as long as the set stays the same, and again when it changes', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = show([blocksProposal()], { onProposalsUnplaced });
     editor.view.dispatch(editor.state.tr.insertText('!', editor.state.doc.content.size - 1));
     editor.view.dispatch(editor.state.tr.insertText('?', editor.state.doc.content.size - 1));
-    expect(onProposalsStale).toHaveBeenCalledTimes(1);
+    expect(onProposalsUnplaced).toHaveBeenCalledTimes(1);
 
     editor.view.dispatch(editor.state.tr.delete(editor.state.doc.content.size - 3, editor.state.doc.content.size - 1));
-    editor.view.dispatch(editor.state.tr.insertText('!', editor.state.doc.content.size - 1));
 
-    expect(onProposalsStale).toHaveBeenCalledTimes(2);
+    expect(onProposalsUnplaced).toHaveBeenCalledTimes(2);
+    expect(onProposalsUnplaced).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe('a proposal that answers comments', () => {
+  it('is drawn where their marks are, although the offsets of its anchor are out of date', () => {
+    const editor = show([rangeProposal({ commentIds: ['m1'], target: { kind: 'range', anchor: { blockId: 'intro', start: 3, end: 23, quote: '6 of 10 tests passed' }, code: false } })]);
+
+    expect(drawn(editor).querySelector('.proposal-removed')).toHaveTextContent('6 of 10 tests passed');
+  });
+
+  it('is not drawn once the text under the marks is not the quote', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = show([rangeProposal({ commentIds: ['m1'] })], { onProposalsUnplaced });
+
+    editor.view.dispatch(editor.state.tr.insertText('7', 25, 26));
+
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-1']);
+  });
+});
+
+describe('a proposal in code', () => {
+  const code = () => doc({ type: 'codeBlock', attrs: { id: 'c' }, content: [text('x = 1\ny = 2')] });
+  const inCode = (code_: boolean): EditorProposal =>
+    rangeProposal({ target: { kind: 'range', anchor: { blockId: 'c', start: 0, end: 5, quote: 'x = 1' }, code: code_ }, replacement: 'x = **3**' });
+
+  it('shows the replacement as the text it is, with no formatting read from it', () => {
+    const editor = createTestEditor(code());
+    editor.view.dispatch(presentProposals(editor.state.tr, [inCode(true)]));
+
+    expect(drawn(editor).querySelector('ins.proposal__added--code')).toHaveTextContent('x = **3**');
+  });
+
+  it('is not drawn when the block is not what the replacement was written for', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = createTestEditor(code(), { onProposalsUnplaced });
+    editor.view.dispatch(presentProposals(editor.state.tr, [inCode(false)]));
+
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-1']);
+  });
+});
+
+describe('a proposal on blocks that are not neighbours', () => {
+  const list = () =>
+    doc(
+      paragraph('intro', text('Before.')),
+      { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('a', text('First'))] }, { type: 'listItem', content: [paragraph('b', text('Second'))] }] },
+    );
+  const inPlace = (inPlaceFlag: boolean): EditorProposal =>
+    blocksProposal({ target: { kind: 'blocks', blockIds: ['a', 'b'], quote: 'First\n\nSecond', inPlace: inPlaceFlag }, replacement: 'One.\n\nTwo.' });
+
+  it('is drawn when it is to be replaced in place', () => {
+    const editor = createTestEditor(list());
+    editor.view.dispatch(presentProposals(editor.state.tr, [inPlace(true)]));
+
+    expect(drawn(editor).querySelectorAll('.proposal-removed--block')).toHaveLength(2);
+  });
+
+  it('is not drawn when it would have to take over the list', () => {
+    const onProposalsUnplaced = vi.fn();
+    const editor = createTestEditor(list(), { onProposalsUnplaced });
+    editor.view.dispatch(presentProposals(editor.state.tr, [inPlace(false)]));
+
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-2']);
   });
 });
 

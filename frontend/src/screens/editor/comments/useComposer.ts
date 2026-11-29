@@ -51,7 +51,11 @@ export function useComposer(projectId: string, editor: RefObject<EditorHandle | 
     }
     // The browser makes the id, so the mark and the row can be made side by side and the mark is in the article at once.
     const id = crypto.randomUUID();
-    handle.addComment(id);
+    if (!handle.addComment(id)) {
+      // A selection can reach across a line end and still hold no text a mark could sit on.
+      setError('Select some text first.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

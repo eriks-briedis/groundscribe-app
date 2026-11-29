@@ -90,7 +90,7 @@ export function ProjectsScreen() {
         {pending ? (
           <ConfirmDialog
             title="Delete this project?"
-            consequence="The article and all of its versions are deleted. This cannot be undone."
+            consequence="The article, all of its versions, its sources, its claims and its comments are deleted. This cannot be undone."
             confirmLabel="Delete project"
             danger
             onConfirm={() => remove(pending)}

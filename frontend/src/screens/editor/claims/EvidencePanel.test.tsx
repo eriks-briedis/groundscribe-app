@@ -158,16 +158,14 @@ describe('a linked passage', () => {
   it('shows a link the writer made that a check has since read the way it shows a link the check made', () => {
     show(linked({ attached_by: 'author', stance: 'supports', quote: '6 of 10 tests passed' }));
 
-    expect(panel().getByText('Linked by you')).toBeInTheDocument();
-    expect(panel().getByText('Supports').querySelector('[data-icon="check"]')).toBeInTheDocument();
+    expect(panel().getByText('Linked by you. Supports the sentence.').querySelector('[data-icon="check"]')).toBeInTheDocument();
     expect(panel().getByText('6 of 10 tests passed', { selector: 'mark' })).toBeInTheDocument();
   });
 
   it('shows who linked a passage the check found to contradict the sentence', () => {
     show(linked({ attached_by: 'author', stance: 'contradicts' }));
 
-    expect(panel().getByText('Linked by you')).toBeInTheDocument();
-    expect(panel().getByText('Contradicts')).toBeInTheDocument();
+    expect(panel().getByText('Linked by you. Disagrees with the sentence.').querySelector('[data-icon="contradicted"]')).toBeInTheDocument();
   });
 
   it('says "Linked by you" once for a link that has not been checked', () => {
@@ -179,7 +177,8 @@ describe('a linked passage', () => {
   it('does not say the writer linked what a check found', () => {
     show(linked({ attached_by: 'model', stance: 'supports' }));
 
-    expect(panel().queryByText('Linked by you')).not.toBeInTheDocument();
+    expect(panel().queryByText(/Linked by you/)).not.toBeInTheDocument();
+    expect(panel().getByText('Supports')).toBeInTheDocument();
   });
 
   it('lets the text be sent before the link to the original leaves the editor', async () => {

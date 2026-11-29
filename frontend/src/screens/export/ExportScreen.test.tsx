@@ -119,9 +119,24 @@ describe('the page', () => {
 
     const todo = screen.getByRole('checkbox', { name: 'Visible TODO markers' });
     expect(todo).toBeChecked();
-    expect(todo).toHaveAccessibleDescription('Lines that start with TODO: stay in the file.');
+    expect(todo).toHaveAccessibleDescription('Lines that start with TODO: and markers written as [TODO: …] stay in the file. 1 TODO marker in the article.');
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     expect(screen.queryByText(/Pending comments|Open items/)).not.toBeInTheDocument();
+  });
+
+  it('counts the markers the article has, in the singular, the plural and for none', async () => {
+    const many: StoredDocument = {
+      ...WITH_TODO,
+      content: [...(WITH_TODO.content as object[]), paragraph('p-3', 'Then [TODO: one] and [TODO: two] more.')],
+    };
+    await openExport(opened(many));
+    expect(screen.getByRole('checkbox', { name: 'Visible TODO markers' })).toHaveAccessibleDescription(/3 TODO markers in the article\.$/);
+  });
+
+  it('says there are none when the article has none', async () => {
+    await openExport(opened(article(TITLE, 'Four tests failed.')));
+
+    expect(screen.getByRole('checkbox', { name: 'Visible TODO markers' })).toHaveAccessibleDescription(/There are none in the article\.$/);
   });
 
   it('offers to leave the evidence annotations out, which it does unless asked', async () => {

@@ -134,9 +134,9 @@ function Fields() {
       <Select
         label="Approximate length"
         options={[
-          { value: 'short', label: 'Short, about 600 words' },
-          { value: 'medium', label: 'Medium, about 1,200 words' },
-          { value: 'long', label: 'Long, about 2,000 words' },
+          { value: 'short', label: 'Short, up to 600 words' },
+          { value: 'medium', label: 'Medium, up to 1,200 words' },
+          { value: 'long', label: 'Long, up to 2,000 words' },
         ]}
       />
       <TextField label="Disabled" disabled defaultValue="Cannot be changed" />

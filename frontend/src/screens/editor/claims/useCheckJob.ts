@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
-import { subscribeToJob, type JobEvent } from '@/api/jobs';
+import { useFollowedJob, type JobEnd, type JobProgress } from '../useFollowedJob';
 
-export interface CheckProgress {
-  done: number;
-  total: number;
-}
+export type CheckProgress = JobProgress;
 
 /** What a check left out because the article or its sources changed while it ran. */
 export interface DiscardNotice {
@@ -32,61 +29,35 @@ interface Handlers {
   onEnd: (failed: boolean) => void;
 }
 
-const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
-
-/** A frame from a job's stored events carries its fields under `payload`. */
-function payloadOf(data: Record<string, unknown>): Record<string, unknown> {
-  const payload = data.payload;
-  return typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
-}
-
 /** A check job, followed on its stream: how far it is, what it overlapped, how it ended. */
 export function useCheckJob({ onProgress, onEnd }: Handlers): CheckJob {
-  const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<CheckProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<DiscardNotice | null>(null);
-  const stop = useRef<(() => void) | null>(null);
-  const handlers = useRef({ onProgress, onEnd });
-  useEffect(() => {
-    handlers.current = { onProgress, onEnd };
-  });
 
-  const release = useCallback(() => {
-    stop.current?.();
-    stop.current = null;
-  }, []);
+  const job = useFollowedJob({
+    progressEvent: 'claims.progress',
+    onFrame: ({ event, payload }) => {
+      if (event === 'claims.progress') onProgress();
+      else if (event === 'claims.checked') {
+        const discarded = typeof payload.discarded === 'number' ? payload.discarded : 0;
+        setNotice(discarded > 0 && payload.note !== 'no_sources' ? { discarded } : null);
+      }
+    },
+    onEnd: ({ status, message }: JobEnd) => {
+      const failed = status === 'failed';
+      if (failed) setError(message ?? 'The check stopped.');
+      onEnd(failed);
+    },
+  });
+  const { follow: followJob } = job;
 
   const follow = useCallback(
     (jobId: string) => {
-      release();
-      setRunning(true);
-      setProgress(null);
       setError(null);
-      stop.current = subscribeToJob(jobId, (event: JobEvent) => {
-        const { data } = event;
-        if (event.event === 'claims.progress') {
-          const payload = payloadOf(data);
-          setProgress({ done: count(payload.done), total: count(payload.total) });
-          handlers.current.onProgress();
-        } else if (event.event === 'claims.checked') {
-          const payload = payloadOf(data);
-          const discarded = count(payload.discarded);
-          setNotice(discarded > 0 && payload.note !== 'no_sources' ? { discarded } : null);
-        } else if (event.event === 'job.status' && data.terminal === true) {
-          release();
-          setRunning(false);
-          setProgress(null);
-          const failed = data.status === 'failed';
-          if (failed) setError(typeof data.error_message === 'string' ? data.error_message : 'The check stopped.');
-          handlers.current.onEnd(failed);
-        }
-      });
+      followJob(jobId);
     },
-    [release],
+    [followJob],
   );
 
-  useEffect(() => release, [release]);
-
-  return { running, progress, error, notice, dismissNotice: () => setNotice(null), follow, fail: setError };
+  return { running: job.running, progress: job.progress, error, notice, dismissNotice: () => setNotice(null), follow, fail: setError };
 }

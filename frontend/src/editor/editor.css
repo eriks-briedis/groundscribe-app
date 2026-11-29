@@ -325,6 +325,11 @@
   margin-left: 4px;
 }
 
+.proposal__added--code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}
+
 .proposal__added--none {
   font-family: var(--font-ui);
   font-style: italic;

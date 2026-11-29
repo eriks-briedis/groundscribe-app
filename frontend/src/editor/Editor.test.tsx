@@ -441,8 +441,9 @@ describe('proposed edits in the editor', () => {
   const proposal = {
     id: 'x-1',
     number: 1,
-    target: { kind: 'range' as const, anchor: { blockId: 'intro', start: 10, end: 30, quote: '6 of 10 tests passed' } },
+    target: { kind: 'range' as const, anchor: { blockId: 'intro', start: 10, end: 30, quote: '6 of 10 tests passed' }, code: false },
     replacement: 'Six of ten passed',
+    commentIds: [],
   };
 
   it('draws a proposal without changing the document, and reports the choice made on it', async () => {
@@ -457,11 +458,11 @@ describe('proposed edits in the editor', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('reports a proposal whose text is not there as stale', () => {
-    const onProposalsStale = vi.fn();
-    renderEditor({ proposals: [{ ...proposal, target: { kind: 'range', anchor: { ...proposal.target.anchor, quote: 'something else' } } }], onProposalsStale });
+  it('reports a proposal whose text is not there as unplaced', () => {
+    const onProposalsUnplaced = vi.fn();
+    renderEditor({ proposals: [{ ...proposal, target: { ...proposal.target, anchor: { ...proposal.target.anchor, quote: 'something else' } } }], onProposalsUnplaced });
 
-    expect(onProposalsStale).toHaveBeenCalledWith(['x-1']);
+    expect(onProposalsUnplaced).toHaveBeenCalledWith(['x-1']);
   });
 
   it('highlights the comment that was chosen', () => {
@@ -483,15 +484,16 @@ describe('proposed edits in the editor', () => {
     await waitFor(() => expect(content).toHaveFocus());
   });
 
-  it('replaces blocks and what a comment covers through the handle, each in one step', () => {
+  it('places an offered edit and takes it back through the handle, each in one step', () => {
     const { handle, live } = renderEditor();
+    const target = { kind: 'blocks' as const, blockIds: ['intro'], quote: 'We moved. 6 of 10 tests passed. Fine.', inPlace: false };
 
     act(() => {
-      expect(handle().replaceBlocks(['intro'], 'We moved. 6 of 10 tests passed. Fine.', 'Short.', { keepComments: ['m1'] })).toEqual({ status: 'replaced' });
+      expect(handle().replaceProposal({ target, replacement: 'Short.', commentIds: ['m1'] })).toEqual({ status: 'replaced' });
     });
     expect(live.state.doc.child(1).textContent).toBe('Short.');
     act(() => {
-      expect(handle().replaceComment('m1', 'We moved. Fine.', { kind: 'blocks', blockIds: ['intro'] }, 'Short.')).toEqual({ status: 'replaced' });
+      expect(handle().replaceComment('m1', 'We moved. Fine.', { kind: 'blocks', blockIds: ['intro'], inPlace: false }, 'Short.')).toEqual({ status: 'replaced' });
     });
     expect(live.state.doc.child(1).textContent).toBe('We moved. Fine.');
     expect(handle().scrollToProposal('x-9')).toBe(false);

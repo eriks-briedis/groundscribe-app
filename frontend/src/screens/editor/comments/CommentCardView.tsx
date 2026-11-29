@@ -16,11 +16,15 @@ const STATUS: Record<CardKind, { word: string; tone: 'neutral' | 'primary' | 'da
   pending: { word: 'Pending', tone: 'neutral' },
   failed: { word: 'Pending', tone: 'neutral' },
   proposed: { word: 'Proposed', tone: 'primary' },
+  unplaced: { word: 'Needs your decision', tone: 'danger' },
   stale: { word: 'Needs your decision', tone: 'danger' },
+  unsent: { word: 'Not saved', tone: 'danger' },
   applied: { word: 'Applied', tone: 'neutral' },
 };
 
 const STALE_SENTENCE = 'The text changed while this edit was being written, so it was not placed in the article.';
+const UNPLACED_SENTENCE = 'The text here has changed, so this edit cannot be placed as it is.';
+const UNSENT_SENTENCE = 'Your article has already changed, but the server could not be told.';
 
 interface CardProps {
   card: CommentCard;
@@ -126,7 +130,14 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
       </>
     );
   }
-  if (kind === 'stale' && proposal) {
+  if (kind === 'unsent' && proposal) {
+    return (
+      <Act variant="primary" waiting={waiting} onClick={() => void decisions.resend(proposal)}>
+        Try again
+      </Act>
+    );
+  }
+  if ((kind === 'stale' || kind === 'unplaced') && proposal) {
     return (
       <>
         <Act variant="primary" unavailable={cannotFix} waiting={waiting} onClick={() => void comments.retry(card)}>
@@ -169,7 +180,7 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
 
 /** One comment: what it asks, where it is, and what stands to be done with it. */
 export function CommentCardView({ card, comments }: CardProps) {
-  const { comment, number, kind, proposal } = card;
+  const { comment, number, kind, proposal, problem } = card;
   const [editing, setEditing] = useState(false);
   const selected = comments.selectedId === comment.id;
   const element = useRef<HTMLLIElement>(null);
@@ -206,6 +217,12 @@ export function CommentCardView({ card, comments }: CardProps) {
         {kind === 'failed' ? <p className="failure comment-card__line">{comment.error}</p> : null}
         {kind === 'proposed' && proposal ? <Review proposal={proposal} answers={answers} /> : null}
         {kind === 'stale' ? <p className="comment-card__line">{STALE_SENTENCE}</p> : null}
+        {kind === 'unplaced' ? <p className="comment-card__line">{UNPLACED_SENTENCE}</p> : null}
+        {kind === 'unsent' ? (
+          <p className="failure comment-card__line" role="alert">
+            {`${UNSENT_SENTENCE} ${problem ?? ''}`.trim()}
+          </p>
+        ) : null}
         {editing ? (
           <EditForm card={card} comments={comments} onDone={() => setEditing(false)} />
         ) : (

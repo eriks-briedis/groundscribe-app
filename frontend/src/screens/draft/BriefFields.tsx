@@ -10,9 +10,9 @@ import type { Form } from '../shared/useForm';
 import type { BriefField } from './briefValues';
 
 const LENGTHS: readonly RadioOption<DraftLength>[] = [
-  { value: 'short', label: 'Short, about 600 words' },
-  { value: 'medium', label: 'Medium, about 1,200 words' },
-  { value: 'long', label: 'Long, about 2,000 words' },
+  { value: 'short', label: 'Short, up to 600 words' },
+  { value: 'medium', label: 'Medium, up to 1,200 words' },
+  { value: 'long', label: 'Long, up to 2,000 words' },
 ];
 
 /** The questions of the brief, in the order a writer answers them. */

@@ -2,13 +2,13 @@ import { Button } from '@/ui/Button';
 
 import { MissingConnection } from '../claims/MissingConnection';
 
+import { CHECK_DELAY_MS } from './useCheckAfterReview';
 import type { ProjectComments } from './useProjectComments';
 
 const FIX_EXPLANATION =
   'Sends each selection, nearby context, linked source passages and your instruction to your model endpoint. You can keep editing while it runs. Nothing changes in the article until you accept a proposal.';
 
-const REVIEW_EXPLANATION =
-  'Accepting saves a new version. You can undo a single change or the whole batch. Changed claims are checked again, and text you did not select keeps its annotations.';
+const REVIEW_EXPLANATION = `Accepting saves a new version. You can undo a single change or the whole batch. Your claims are checked again once every edit is decided, or ${CHECK_DELAY_MS / 1000} seconds after the last one you accepted. Text you did not select keeps its annotations.`;
 
 function Review({ comments }: { comments: ProjectComments }) {
   const { toReview, undoable, decisions } = comments;

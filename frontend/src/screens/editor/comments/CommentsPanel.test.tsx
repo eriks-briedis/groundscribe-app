@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { annotatedText, select, stubLayout } from '@/editor/testing';
-import { refusal, type RecordedRequest } from '@/test/backend';
+import { noConnection, refusal, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, editProgress, editsDone, editsProposed, lastRun, proposal } from '@/test/comments';
 import { commentedArticle, openWithComments } from '@/test/commentsScreen';
 import { liveEditor, saves } from '@/test/editorScreen';
@@ -379,10 +379,11 @@ describe('fixing comments', () => {
     await panel().findByText('Writing edits…');
     server.list.run.last = lastRun({ status: 'failed', proposed: 0, failed: 1, error: 'Your model endpoint refused the request.' });
 
-    act(() => stream.emit({ event: 'job.status', data: { status: 'failed', terminal: true, error_message: 'Your model endpoint refused the request.' } }));
+    act(() => stream.emit({ event: 'job.status', data: { status: 'failed', terminal: true, error_message: 'ReadTimeout: https://endpoint.example/v1 timed out' } }));
 
     expect(await panel().findByText('Your model endpoint refused the request.')).toBeInTheDocument();
-    expect(await panel().findByText('No edits were proposed. 1 comment could not be answered. Each card says why.')).toBeInTheDocument();
+    expect(panel().queryByText(/ReadTimeout/)).not.toBeInTheDocument();
+    expect(await panel().findByText('1 comment could not be answered. Each card says why.')).toBeInTheDocument();
   });
 
   it('follows a run that was already going when the page was opened, to its end', async () => {
@@ -419,7 +420,7 @@ describe('fixing comments', () => {
   });
 
   it('says that a model connection is needed when the server says there is none, and keeps the buttons from starting', async () => {
-    await openWithComments({ list: commentList([comment()]), fix: () => refusal(409, 'Add a model connection in Settings first.') });
+    await openWithComments({ list: commentList([comment()]), fix: () => noConnection() });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
 
     await userEvent.click(await panel().findByRole('button', { name: 'Fix this' }));

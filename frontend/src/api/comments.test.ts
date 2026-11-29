@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { comment, commentList, proposal } from '@/test/comments';
-import { fakeBackend, noContent, refusal } from '@/test/backend';
+import { fakeBackend, noConnection, noContent, refusal } from '@/test/backend';
 
 import { decide, deleteComment, fixComments, listComments, saveComment, stopFixing } from './comments';
 
@@ -66,9 +66,21 @@ describe('fixing comments', () => {
   });
 
   it('answers that there is no model connection', async () => {
-    fakeBackend({ [FIX]: () => refusal(409, 'Add a model connection in Settings first.') });
+    fakeBackend({ [FIX]: () => noConnection('Add a model connection in Settings first.') });
 
     await expect(fixComments('p-1', null)).resolves.toEqual({ status: 'no_connection', detail: 'Add a model connection in Settings first.' });
+  });
+
+  it('tells a missing connection by the field the server names, not by its words', async () => {
+    fakeBackend({ [FIX]: () => noConnection('Nothing to ask the model with.') });
+
+    await expect(fixComments('p-1', null)).resolves.toEqual({ status: 'no_connection', detail: 'Nothing to ask the model with.' });
+  });
+
+  it('answers that edits are still being written, even when the words mention a model connection', async () => {
+    fakeBackend({ [FIX]: () => refusal(409, 'Your model connection is already writing edits for this project.') });
+
+    await expect(fixComments('p-1', null)).resolves.toMatchObject({ status: 'busy' });
   });
 
   it('answers that edits are still being written', async () => {

@@ -4,19 +4,8 @@ import { Spinner } from '@/ui/Spinner';
 
 import { useCountdown } from '../../auth/useCountdown';
 
+import { summaryOf } from './runSummary';
 import type { Fixing } from './useFixing';
-
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/** How a run that has ended went, in whole sentences. */
-function summaryOf(run: LastEditRun): string {
-  const parts: string[] = [];
-  if (run.status === 'cancelled') parts.push('Stopped.');
-  parts.push(run.proposed === 0 ? 'No edits were proposed.' : `${plural(run.proposed, 'edit was', 'edits were')} proposed.`);
-  if (run.failed > 0) parts.push(`${plural(run.failed, 'comment', 'comments')} could not be answered. Each card says why.`);
-  if (run.skipped > 0) parts.push(`${plural(run.skipped, 'comment was', 'comments were')} left out because the commented text is no longer in the article.`);
-  return parts.join(' ');
-}
 
 interface RunStatusProps {
   fixing: Fixing;
@@ -29,6 +18,7 @@ export function RunStatus({ fixing, lastRun }: RunStatusProps) {
   const { running, progress } = fixing;
   const label = progress ? `Writing edits… ${progress.done} of ${progress.total}` : 'Writing edits…';
   const ended = !running && fixing.finished && lastRun !== null;
+  // Only the list's sentence for a run that stopped: the stream's is whatever the job stored when it died.
   const problem = fixing.error ?? (ended ? lastRun.error : null);
 
   return (

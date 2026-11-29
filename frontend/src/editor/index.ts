@@ -19,7 +19,7 @@ export type {
 export { anchorFromRange, BLOCK_SEPARATOR, blockText, extractAnnotations, resolveAnchor } from './anchors';
 export type { Anchor, AnchorResolution, ExtractedAnnotation, StaleReason } from './anchors';
 
-export { documentToMarkdown, markdownTextBlocks, markdownToDocument } from './markdown';
+export { countTodoMarkers, documentToMarkdown, markdownInlineText, markdownTextBlocks, markdownToDocument } from './markdown';
 export type { MarkdownExportOptions } from './markdown';
 
 export { documentFromJSON, documentToJSON } from './schema/schema';
@@ -30,6 +30,7 @@ export type {
   DocumentJSON,
   EditorClaimState,
   EditorComment,
+  EditorEdit,
   EditorProposal,
   EditorProposalTarget,
   MarkJSON,

@@ -170,7 +170,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               onRequestComment={comments.requestComment}
               proposals={comments.forEditor.proposals}
               onProposalChoice={(proposalId, choice) => void comments.decisions.choose(proposalId, choice)}
-              onProposalsStale={comments.decisions.markStale}
+              onProposalsUnplaced={comments.unplacedChanged}
             />
           </EditorErrorBoundary>
         </ArticleFrame>

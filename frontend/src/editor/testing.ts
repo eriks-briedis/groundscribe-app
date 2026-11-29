@@ -15,7 +15,7 @@ const QUIET_BEHAVIOUR: EditorBehaviour = {
   onRequestLink: noop,
   onRequestComment: noop,
   onProposalChoice: noop,
-  onProposalsStale: noop,
+  onProposalsUnplaced: noop,
 };
 
 /** jsdom has no layout; the editor only needs these calls not to fail. */

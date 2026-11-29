@@ -100,14 +100,14 @@ describe('Select', () => {
         defaultValue="short"
         onChange={(event) => onChange(event.target.value)}
         options={[
-          { value: 'short', label: 'Short, about 600 words' },
-          { value: 'long', label: 'Long, about 2,000 words' },
+          { value: 'short', label: 'Short, up to 600 words' },
+          { value: 'long', label: 'Long, up to 2,000 words' },
         ]}
       />,
     );
 
     const select = screen.getByRole('combobox', { name: 'Approximate length' });
-    await userEvent.selectOptions(select, 'Long, about 2,000 words');
+    await userEvent.selectOptions(select, 'Long, up to 2,000 words');
 
     expect(select).toHaveValue('long');
     expect(onChange).toHaveBeenCalledWith('long');

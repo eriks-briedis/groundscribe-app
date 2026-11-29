@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectClaims } from '@/api/claims';
 import type { Source } from '@/api/sources';
 import { claim as claimMark, doc, paragraph, text } from '@/editor/testing';
-import { fakeBackend, fakeEventSource, noContent, refusal, type FakeBackend, type RecordedRequest } from '@/test/backend';
+import { fakeBackend, fakeEventSource, noConnection, noContent, refusal, type FakeBackend, type RecordedRequest } from '@/test/backend';
 import { claim, claimList, fakeEditor, fakeSaving } from '@/test/claims';
 import { connection } from '@/test/connections';
 import { source } from '@/test/sources';
@@ -420,7 +420,7 @@ describe('asking for a check', () => {
 
   it('says there is no model connection when the server says so, and does not ask again', async () => {
     const { state } = server(claimList([claim()]));
-    state.check = () => refusal(409, 'Add a model connection in Settings first.');
+    state.check = () => noConnection();
     fakeEventSource();
     const { result } = mount();
     await waitFor(() => expect(result.current.canCheck).toBe(true));

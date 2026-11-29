@@ -20,8 +20,8 @@ import {
   getSelection,
   removeAnnotation,
   replaceAnchor,
-  replaceBlocks,
   replaceComment,
+  replaceProposal,
   scrollToAnnotation,
   scrollToProposal,
   setDocument,
@@ -37,7 +37,7 @@ import { editorExtensions } from './extensions';
 import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
 import { presentProposals } from './plugins/proposalView';
 import { EditorToolbar } from './toolbar/EditorToolbar';
-import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorProposal, ProposalChoice } from './types';
+import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorEdit, EditorProposal, ProposalChoice } from './types';
 
 import './editor.css';
 
@@ -65,8 +65,8 @@ export interface EditorHandle {
   removeAnnotation(kind: AnnotationKind, id: string): boolean;
   applyClaims(placements: readonly ClaimPlacement[]): ApplyClaimsResult;
   replaceAnchor(anchor: Anchor, markdown: string, options?: ReplaceOptions): ReplaceResult;
-  /** Replaces a run of whole blocks, if they are still those of the quote. */
-  replaceBlocks(blockIds: readonly string[], quote: string, markdown: string, options?: ReplaceOptions): ReplaceResult;
+  /** Places an offered edit in the article as one undoable step, if its text is still there. */
+  replaceProposal(edit: EditorEdit): ReplaceResult;
   /** Replaces what a comment's mark covers, if that is still `expected`: takes an accepted edit back. */
   replaceComment(commentId: string, markdown: string, scope: CommentScope, expected: string): ReplaceResult;
   /** False when the annotation is not in the document. */
@@ -93,7 +93,7 @@ export interface EditorProps {
   /** The edits on offer, drawn in the article. A proposal that does not resolve there is reported, not drawn. */
   proposals?: readonly EditorProposal[];
   onProposalChoice?: (proposalId: string, choice: ProposalChoice) => void;
-  onProposalsStale?: (proposalIds: string[]) => void;
+  onProposalsUnplaced?: (proposalIds: string[]) => void;
   onClaimClick?: (claimId: string) => void;
   onCommentClick?: (commentId: string) => void;
   /**
@@ -160,7 +160,7 @@ export function Editor(props: EditorProps) {
       onRequestLink: () => setLinkOpen(true),
       onRequestComment: commentable ? () => latest.current.onRequestComment?.() : undefined,
       onProposalChoice: (proposalId, choice) => latest.current.onProposalChoice?.(proposalId, choice),
-      onProposalsStale: (proposalIds) => latest.current.onProposalsStale?.(proposalIds),
+      onProposalsUnplaced: (proposalIds) => latest.current.onProposalsUnplaced?.(proposalIds),
     }),
     content,
     editable: !readOnly,
@@ -205,7 +205,7 @@ export function Editor(props: EditorProps) {
       removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
       applyClaims: (placements) => applyClaims(editor, placements),
       replaceAnchor: (anchor, markdown, options) => replaceAnchor(editor, anchor, markdown, options),
-      replaceBlocks: (blockIds, quote, markdown, options) => replaceBlocks(editor, blockIds, quote, markdown, options),
+      replaceProposal: (edit) => replaceProposal(editor, edit),
       replaceComment: (commentId, markdown, scope, expected) => replaceComment(editor, commentId, markdown, scope, expected),
       scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
       scrollToProposal: (proposalId) => scrollToProposal(editor, proposalId),

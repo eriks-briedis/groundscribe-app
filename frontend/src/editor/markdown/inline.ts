@@ -187,12 +187,42 @@ function blockMarkerIndex(line: readonly Piece[]): number | null {
   return ordered?.[1] ? ordered[1].length : null;
 }
 
+const TODO_OPENING = '[TODO:';
+
+/**
+ * The indices of the two brackets of each `[TODO: …]` that can be written as they are. A draft writes one where a fact
+ * is missing, and a pair of brackets is plain text unless a link or reference follows it, so it is left readable when
+ * nothing in or around it could be taken for one: no other bracket inside, no `(`, `[` or `:` after it, no `!` before
+ * it, no formatting inside it, and not inside the text of a link.
+ */
+function bareMarkerBrackets(line: readonly Piece[]): Set<number> {
+  const bare = new Set<number>();
+  let inLink = false;
+  line.forEach((piece, index) => {
+    if (piece.kind === 'raw') inLink = piece.text === '[' || (inLink && !piece.text.startsWith(']('));
+    if (inLink || !isPlainChar(piece) || piece.char !== '[') return;
+    const opening = line.slice(index, index + TODO_OPENING.length);
+    if (!opening.every((each, offset) => isPlainChar(each) && each.char === TODO_OPENING[offset])) return;
+    if (isPlainChar(line[index - 1]) && (line[index - 1] as Extract<Piece, { kind: 'char' }>).char === '!') return;
+
+    let end = index + TODO_OPENING.length;
+    while (isPlainChar(line[end]) && !'[]'.includes((line[end] as Extract<Piece, { kind: 'char' }>).char)) end += 1;
+    const closing = line[end];
+    const after = line[end + 1];
+    if (!isPlainChar(closing) || closing.char !== ']') return;
+    if (after !== undefined && (after.kind !== 'char' || (isPlainChar(after) && '([:'.includes(after.char)))) return;
+    bare.add(index).add(end);
+  });
+  return bare;
+}
+
 function reference(char: string): string {
   return `&#x${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()};`;
 }
 
 function renderLine(line: readonly Piece[], heading: boolean): string {
   const marker = heading ? null : blockMarkerIndex(line);
+  const bare = heading ? new Set<number>() : bareMarkerBrackets(line);
   return line
     .map((piece, index) => {
       if (piece.kind !== 'char') return piece.kind === 'break' ? '' : piece.text;
@@ -200,7 +230,7 @@ function renderLine(line: readonly Piece[], heading: boolean): string {
       const { char } = piece;
       const previous = line[index - 1];
       const next = line[index + 1];
-      const escaped =
+      const special =
         index === marker ||
         ALWAYS_ESCAPED.has(char) ||
         (char === '_' && !(isPlainChar(previous) && classOf(previous.char) === 'word' && isPlainChar(next) && classOf(next.char) === 'word')) ||
@@ -211,7 +241,7 @@ function renderLine(line: readonly Piece[], heading: boolean): string {
         ((char === '(' || char === ':') && previous?.kind === 'raw' && previous.text.endsWith(']')) ||
         // A closing run of `#` is dropped from a heading.
         (heading && char === '#' && index === line.length - 1);
-      return escaped ? `\\${char}` : char;
+      return special && !bare.has(index) ? `\\${char}` : char;
     })
     .join('');
 }

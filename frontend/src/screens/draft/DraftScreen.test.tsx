@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DraftState } from '@/api/draft';
 import type { Source } from '@/api/sources';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
-import { fakeEventSource, refusal, type RecordedRequest } from '@/test/backend';
+import { fakeEventSource, noConnection, refusal, type RecordedRequest } from '@/test/backend';
 import { brief, draftState, finishedDraft, NO_DRAFT } from '@/test/draft';
 import { OPENED } from '@/test/editorScreen';
 import { created, heldUploads, readingSource, source, sourceRevision } from '@/test/sources';
@@ -81,11 +81,11 @@ describe('the page', () => {
     expect(screen.getByRole('textbox', { name: 'Voice guidance (optional)' })).toHaveAttribute('rows', '2');
     const length = screen.getByRole('group', { name: 'Approximate length' });
     expect(within(length).getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
-      'Short, about 600 words',
-      'Medium, about 1,200 words',
-      'Long, about 2,000 words',
+      'Short, up to 600 words',
+      'Medium, up to 1,200 words',
+      'Long, up to 2,000 words',
     ]);
-    expect(screen.getByRole('radio', { name: 'Medium, about 1,200 words' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Medium, up to 1,200 words' })).toBeChecked();
     expect(screen.getByText('Sends this brief and the selected sources to your model connection.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
     expect(screen.getByText('Where the sources are silent')).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('the brief that was sent before', () => {
     expect(screen.getByRole('textbox', { name: 'Your own reactions and experiences (optional)' })).toHaveValue('I doubted it.');
     expect(screen.getByRole('textbox', { name: 'Intended reader (optional)' })).toHaveValue('Engineers');
     expect(screen.getByRole('textbox', { name: 'Voice guidance (optional)' })).toHaveValue('Plain');
-    expect(screen.getByRole('radio', { name: 'Long, about 2,000 words' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Long, up to 2,000 words' })).toBeChecked();
   });
 
   it('checks the sources it named that still exist and are ready, and none that were added since', async () => {
@@ -252,7 +252,7 @@ describe('what is sent', () => {
     await screen.findByRole('checkbox', { name: 'eval-run-notes.md' });
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Intended reader (optional)' }), 'Engineers');
-    await userEvent.click(screen.getByRole('radio', { name: 'Short, about 600 words' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Short, up to 600 words' }));
     await send('  Overlap helps.  ');
 
     await waitFor(() => expect(posts(backend)).toHaveLength(1));
@@ -363,7 +363,7 @@ describe('when the server will not take it', () => {
   });
 
   it('says a draft needs a model connection, with the way to add one', async () => {
-    server({ post: () => refusal(409, 'No model connection.') });
+    server({ post: () => noConnection('No model connection.') });
     await openBrief();
     await send();
 

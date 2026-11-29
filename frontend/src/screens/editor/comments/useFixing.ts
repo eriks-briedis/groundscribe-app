@@ -4,17 +4,16 @@ import { ApiError } from '@/api/client';
 import { fixComments, stopFixing } from '@/api/comments';
 
 import type { DocumentSaving } from '../useDocumentSaving';
-
-import { useEditJob, type EditProgress } from './useEditJob';
+import { useFollowedJob, type JobProgress } from '../useFollowedJob';
 
 export interface Fixing {
   running: boolean;
-  progress: EditProgress | null;
+  progress: JobProgress | null;
   /** A request to stop the run is out. */
   stopping: boolean;
   /** A run has ended since this page was opened or the last one started; the list says how it went. */
   finished: boolean;
-  /** A sentence the server gave for a run that stopped, or for a request that could not be made. */
+  /** A sentence for a request that could not be made. A run that stopped is explained by the list. */
   error: string | null;
   /** The server's reason for not starting: edits are being written already, or nothing can be fixed. */
   notice: string | null;
@@ -46,8 +45,11 @@ export function useFixing({ projectId, saving, runningJobId, refresh, refreshSoo
   const starting = useRef(false);
   const followed = useRef(new Set<string>());
 
-  const job = useEditJob({
-    onChange: refreshSoon,
+  const job = useFollowedJob({
+    progressEvent: 'edits.progress',
+    // Edits arrived or the run moved on: the list has changed since it was read.
+    onFrame: refreshSoon,
+    // How a run that failed ended is the list's sentence, which the server has made fit to show.
     onEnd: () => {
       setStopping(false);
       setFinished(true);
@@ -106,5 +108,5 @@ export function useFixing({ projectId, saving, runningJobId, refresh, refreshSoo
     }
   }, [projectId]);
 
-  return { running, progress: job.progress, stopping, finished, error: error ?? job.error, notice, waitUntil, start, stop };
+  return { running, progress: job.progress, stopping, finished, error, notice, waitUntil, start, stop };
 }

@@ -177,19 +177,18 @@ describe('replaceAnchor', () => {
   it('is undone in one step', () => {
     const editor = createTestEditor(article());
     const before = editor.getJSON();
-    replaceAnchor(editor, anchorOf(editor, 'The old index passed 8 of 10.'), 'First.\n\nSecond.\n\n- a list');
-    expect(editor.state.doc.childCount).toBe(4);
+    replaceAnchor(editor, anchorOf(editor, 'The old index passed 8 of 10.'), 'Just **this**.');
+    expect(editor.state.doc.child(1).textContent).toBe('Just this.');
     editor.commands.undo();
     expect(editor.getJSON()).toEqual(before);
   });
 
-  it('keeps the block id when a whole paragraph becomes several blocks, and gives the new ones their own', () => {
+  it.each(['First.\n\nSecond.', '- a list', '# A heading', 'Title\n=='])('refuses %j, which is not one paragraph, and leaves the block whole', (markdown) => {
     const editor = createTestEditor(article());
-    replaceAnchor(editor, anchorOf(editor, 'The old index passed 8 of 10.'), 'First.\n\nSecond.');
-    const ids = blockIds(editor);
-    expect(ids.slice(0, 2)).toEqual(['intro', 'next']);
-    expect(new Set(ids).size).toBe(3);
-    expect(editor.state.doc.child(1).textContent).toBe('First.');
+    const before = editor.getJSON();
+
+    expect(replaceAnchor(editor, anchorOf(editor, 'The old index passed 8 of 10.'), markdown)).toEqual({ status: 'stale', reason: 'text-changed' });
+    expect(editor.getJSON()).toEqual(before);
   });
 
   it('deletes the range for empty Markdown', () => {

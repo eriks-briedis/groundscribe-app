@@ -4,7 +4,9 @@
  * instruction with a rewritten sentence: the writer comments on a sentence,
  * asks for a fix, sees the proposal drawn in the article without the article
  * changing, accepts it, keeps it over a reload and takes it back with Undo;
- * a second comment's proposal is rejected and the text stays as written.
+ * a second comment's proposal is rejected and the text stays as written; and
+ * when the server refuses an accept, what the writer typed meanwhile and the
+ * accepted text both stay, and the decision waits for another try.
  */
 import type { Server } from 'node:http';
 
@@ -163,6 +165,37 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
       await expect(article(page).locator('.proposal-removed', { hasText: SECOND })).toHaveCount(0);
       await expect(article(page)).toContainText(SECOND);
       await expect(saveStatus(page)).toContainText('1 proposal not yet applied');
+    });
+
+    await test.step('a decision the server refuses leaves the article alone, with what was typed meanwhile, and is sent again', async () => {
+      const shortened = 'I kept going without';
+      await card('Make it shorter.').getByRole('button', { name: 'Fix this' }).click();
+      await expect(card('Make it shorter.')).toContainText('Proposed', { timeout: 60_000 });
+      let refuse = true;
+      await page.route('**/api/projects/*/proposals/decisions', async (route) => {
+        if (!refuse) return route.continue();
+        // Held back a moment, so that there is time to type while the request is out.
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'That edit was already decided.' }) });
+      });
+
+      await card('Make it shorter.').getByRole('button', { name: 'Accept' }).click();
+      await article(page).focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.type('Typed meanwhile. ');
+
+      await expect(card('Make it shorter.')).toContainText('Not saved');
+      await expect(card('Make it shorter.')).toContainText('That edit was already decided.');
+      await expect(article(page)).toContainText('Typed meanwhile.');
+      await expect(article(page)).toContainText(`The old index was quick. ${shortened}`);
+      await expect(article(page)).not.toContainText(SECOND);
+
+      refuse = false;
+      await card('Make it shorter.').getByRole('button', { name: 'Try again' }).click();
+
+      await expect(card('Make it shorter.')).toContainText('Applied');
+      await expect(article(page)).toContainText('Typed meanwhile.');
+      await page.unroute('**/api/projects/*/proposals/decisions');
     });
   } finally {
     await cleanUp(page, projectId);

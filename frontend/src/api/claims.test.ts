@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fakeBackend, noContent, refusal } from '@/test/backend';
+import { fakeBackend, noConnection, noContent, refusal } from '@/test/backend';
 import { claim, claimList, detail, evidence } from '@/test/claims';
 
 import {
@@ -179,12 +179,18 @@ describe('checking', () => {
   });
 
   it('reports that there is no model connection instead of failing', async () => {
-    fakeBackend({ [route]: () => refusal(409, 'Add a model connection in Settings first.') });
+    fakeBackend({ [route]: () => noConnection() });
 
     await expect(checkClaims('p-1', 'open')).resolves.toEqual({
       status: 'no_connection',
       detail: 'Add a model connection in Settings first.',
     });
+  });
+
+  it('does not take any other refusal for a missing connection', async () => {
+    fakeBackend({ [route]: () => refusal(409, 'A check is already running on your model connection.') });
+
+    await expect(checkClaims('p-1', 'open')).rejects.toMatchObject({ status: 409 });
   });
 
   it('reports how long to wait when checks come too fast', async () => {

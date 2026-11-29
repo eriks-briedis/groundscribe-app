@@ -5,6 +5,12 @@ import { ApiError } from '@/api/client';
 /** A refusal the screen words itself. Its message is shown to the writer as it is. */
 export class Refusal extends Error {}
 
+/** The sentence for a failure: the server's own, the screen's own, or a plain one. */
+export function failureSentence(failure: unknown): string {
+  if (failure instanceof ApiError) return failure.detail;
+  return failure instanceof Refusal ? failure.message : 'That did not work. Try again.';
+}
+
 export interface Actions {
   /** The name of the action whose request is out, or `null`. */
   busy: string | null;
@@ -27,7 +33,7 @@ export function useAction(): Actions {
       await action();
       return true;
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.detail : failure instanceof Refusal ? failure.message : 'That did not work. Try again.');
+      setError(failureSentence(failure));
       return false;
     } finally {
       setBusy(null);

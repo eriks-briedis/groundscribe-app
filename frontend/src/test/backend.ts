@@ -130,6 +130,11 @@ export function refusal(
   });
 }
 
+/** The refusal for a writer without a model connection: the body names the field, whatever the words. */
+export function noConnection(detail = 'Add a model connection in Settings first.'): Response {
+  return new Response(JSON.stringify({ detail, field: 'connection' }), { status: 409, headers: { 'content-type': 'application/json' } });
+}
+
 /** The answer to a command that has nothing to say back. */
 export function noContent(): Response {
   return new Response(null, { status: 204 });

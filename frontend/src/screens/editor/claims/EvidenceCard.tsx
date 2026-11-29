@@ -15,6 +15,16 @@ const STANCE: Record<EvidenceStance, { word: string; icon: IconName }> = {
   cited: { word: 'Linked by you, not checked', icon: 'link' },
 };
 
+/** The writer's own link, once a check has read it, is said in one sentence: who linked it, and what it came to. */
+const AUTHOR_STANCE: Record<Exclude<EvidenceStance, 'cited'>, string> = {
+  supports: 'Linked by you. Supports the sentence.',
+  contradicts: 'Linked by you. Disagrees with the sentence.',
+};
+
+function stanceWord({ stance, attached_by: attachedBy }: Evidence): string {
+  return attachedBy === 'author' && stance !== 'cited' ? AUTHOR_STANCE[stance] : STANCE[stance].word;
+}
+
 function Passage({ text, quote }: { text: string; quote: string | null }) {
   const split = quote === null ? null : splitAtQuote(text, quote);
   if (split === null) return <p className="evidence-card__text">{text}</p>;
@@ -53,7 +63,7 @@ interface EvidenceCardProps {
 export function EvidenceCard({ projectId, evidence, fromDraft, saving, busy, onRemove }: EvidenceCardProps) {
   const where = locatorInWords(evidence.locator);
   const wholeFile = evidence.segment_ordinal === null;
-  const stance = STANCE[evidence.stance];
+  const { icon } = STANCE[evidence.stance];
   const original = `${buildPath('/projects/:projectId/sources', { projectId })}${selectionSearch(
     evidence.source.id,
     evidence.source_revision_ordinal,
@@ -66,10 +76,9 @@ export function EvidenceCard({ projectId, evidence, fromDraft, saving, busy, onR
       <div className="evidence-card__body">
         {evidence.segment_text !== null ? <Passage text={evidence.segment_text} quote={evidence.quote} /> : null}
         {wholeFile && evidence.note ? <p>{evidence.note}</p> : null}
-        {evidence.attached_by === 'author' && evidence.stance !== 'cited' ? <p className="muted">Linked by you</p> : null}
         <p className={`evidence-card__stance evidence-card__stance--${evidence.stance}`}>
-          <Icon name={stance.icon} size={15} />
-          {stance.word}
+          <Icon name={icon} size={15} />
+          {stanceWord(evidence)}
         </p>
         {evidence.stale ? <StaleNote fromDraft={fromDraft} /> : null}
       </div>

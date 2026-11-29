@@ -35,6 +35,21 @@ function mount(answer: () => unknown = () => new Response(JSON.stringify({}), { 
   return { ...hook, backend, editor, onAdded };
 }
 
+describe('a selection that holds no text', () => {
+  it('is refused with a sentence, and nothing is saved, when no mark could be made on it', async () => {
+    const { result, editor, backend } = mount(undefined, '\n');
+    editor.handle.addComment.mockReturnValue(false);
+    act(() => result.current.open());
+
+    await act(() => result.current.submit('Cut it.'));
+
+    expect(result.current.error).toBe('Select some text first.');
+    expect(result.current.text).toBe('\n');
+    expect(backend.commands).toHaveLength(0);
+    expect(editor.handle.removeAnnotation).not.toHaveBeenCalled();
+  });
+});
+
 describe('opening the composer', () => {
   it('holds the selected text', () => {
     const { result } = mount();

@@ -2,6 +2,7 @@
 import type { components } from '@contracts/api-types';
 
 import { api, ApiError, unwrap } from './client';
+import { isMissingConnection } from './connections';
 
 type Schemas = components['schemas'];
 
@@ -36,7 +37,7 @@ export async function startDraft(projectId: string, brief: DraftBrief): Promise<
     const started = unwrap(await api.POST('/projects/{project_id}/draft', { ...at(projectId), body: brief }));
     return { status: 'started', jobId: started.job_id };
   } catch (failure) {
-    if (failure instanceof ApiError && failure.status === 409) return { status: 'no_connection', detail: failure.detail };
+    if (isMissingConnection(failure)) return { status: 'no_connection', detail: failure.detail };
     if (failure instanceof ApiError && failure.status === 429) {
       return { status: 'wait', retryAfter: failure.retryAfter ?? 1, detail: failure.detail };
     }

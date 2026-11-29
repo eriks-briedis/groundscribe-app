@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { OpenedDocument, StoredDocument } from '@/api/projects';
 import { PageLayout } from '@/app/layouts';
 import { buildPath, usePageTitle } from '@/app/router';
-import { EditorErrorBoundary, documentToMarkdown, type DocumentJSON } from '@/editor';
+import { EditorErrorBoundary, countTodoMarkers, documentToMarkdown, type DocumentJSON } from '@/editor';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { RadioGroup, type RadioOption } from '@/ui/Radio';
@@ -39,12 +39,19 @@ function annotationOptions(status: ExportClaims['status']): readonly RadioOption
   ];
 }
 
+/** What the TODO option keeps or drops, and how much of it the article has. */
+function todoDescription(count: number): string {
+  const held = count === 0 ? 'There are none in the article.' : `${count} TODO ${count === 1 ? 'marker' : 'markers'} in the article.`;
+  return `Lines that start with TODO: and markers written as [TODO: …] stay in the file. ${held}`;
+}
+
 function ExportBody({ opened }: { opened: OpenedDocument }) {
   const { project, revision } = opened;
   const [includeTodos, setIncludeTodos] = useState(true);
   const [annotations, setAnnotations] = useState<Annotations>('leave-out');
   const claims = useExportClaims(project.id);
   const footnotes = annotations === 'footnotes' && claims.status === 'ready';
+  const todos = useMemo(() => countTodoMarkers(asDocument(opened.document)), [opened.document]);
   const preview = useRef<HTMLPreElement>(null);
   const fileName = exportFileName(project.title);
   const markdown = useMemo(
@@ -79,7 +86,7 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
           <legend>Also include</legend>
           <Checkbox
             label="Visible TODO markers"
-            description="Lines that start with TODO: stay in the file."
+            description={todoDescription(todos)}
             checked={includeTodos}
             onChange={(event) => setIncludeTodos(event.target.checked)}
           />

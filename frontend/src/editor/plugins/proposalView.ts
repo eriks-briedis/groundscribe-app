@@ -6,30 +6,33 @@
  * document is not changed, so nothing is saved or undone by looking at one.
  *
  * Each proposal is resolved against the document as it is now, every time it
- * changes. One whose target is gone or reads differently is not drawn; it is
- * reported once as stale, so a late answer never lands on text the author
- * has since changed.
+ * changes. One whose target is gone or reads differently is not drawn, and is
+ * reported as unplaced for as long as that holds, so a late answer never lands
+ * on text the author has since changed.
  */
 import { Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
-import { resolveAnchor, resolveBlocks } from '../anchors';
-import { markdownToDocument, markdownTextBlocks } from '../markdown';
+import { resolveBlocks, resolveRange } from '../anchors';
+import { markdownInlineText, markdownToDocument } from '../markdown';
 import { schema } from '../schema/schema';
 import type { EditorProposal, ProposalChoice } from '../types';
 
 export interface ProposalViewOptions {
   onProposalChoice: (proposalId: string, choice: ProposalChoice) => void;
-  /** Proposals whose target no longer reads as it did. Each is reported once, until it resolves again. */
-  onProposalsStale: (proposalIds: string[]) => void;
+  /**
+   * The proposals whose target does not read as it did, told whenever that set changes, empty once there are none.
+   * It says how the article looks now, and can change back: undoing a keystroke brings a target back.
+   */
+  onProposalsUnplaced: (proposalIds: string[]) => void;
 }
 
 interface ViewState {
   proposals: readonly EditorProposal[];
   decorations: DecorationSet;
-  stale: readonly string[];
+  unplaced: readonly string[];
 }
 
 const proposalViewKey = new PluginKey<ViewState>('proposalView');
@@ -69,14 +72,17 @@ function controls(proposal: EditorProposal, onChoice: ProposalViewOptions['onPro
   return group;
 }
 
-/** The new text of a range, as plain text: formatting is not shown until the edit is accepted. */
-function inlineWidget(proposal: EditorProposal, onChoice: ProposalViewOptions['onProposalChoice']): HTMLElement {
+/**
+ * The new text of a range, as plain text: formatting is not shown until the edit is accepted.
+ * In code the replacement is the text itself, shown as it will be inserted.
+ */
+function inlineWidget(proposal: EditorProposal, code: boolean, onChoice: ProposalViewOptions['onProposalChoice']): HTMLElement {
   const widget = element('span', 'proposal');
   widget.setAttribute(PROPOSAL_DOM_ATTRIBUTE, proposal.id);
   widget.contentEditable = 'false';
-  const added = markdownTextBlocks(proposal.replacement).join(' ');
+  const added = code ? proposal.replacement : markdownInlineText(proposal.replacement);
   widget.append(
-    added === '' ? element('ins', 'proposal__added proposal__added--none', 'Removed') : element('ins', 'proposal__added', added),
+    added === '' ? element('ins', 'proposal__added proposal__added--none', 'Removed') : element('ins', code ? 'proposal__added proposal__added--code' : 'proposal__added', added),
     controls(proposal, onChoice),
   );
   return widget;
@@ -112,11 +118,11 @@ interface Drawing {
 }
 
 function drawRange(doc: ProseMirrorNode, proposal: EditorProposal & { target: { kind: 'range' } }, onChoice: ProposalViewOptions['onProposalChoice']): Drawing {
-  const resolution = resolveAnchor(doc, proposal.target.anchor);
+  const resolution = resolveRange(doc, proposal.target, proposal.commentIds);
   if (resolution.status === 'stale') return { decorations: [], placed: false };
   const { from, to } = resolution;
   const decorations = [
-    Decoration.widget(to, () => inlineWidget(proposal, onChoice), {
+    Decoration.widget(to, () => inlineWidget(proposal, proposal.target.code, onChoice), {
       // After the comment's badge, which sits at the same place.
       side: 1,
       marks: [],
@@ -130,8 +136,8 @@ function drawRange(doc: ProseMirrorNode, proposal: EditorProposal & { target: { 
 }
 
 function drawBlocks(doc: ProseMirrorNode, proposal: EditorProposal & { target: { kind: 'blocks' } }, onChoice: ProposalViewOptions['onProposalChoice']): Drawing {
-  const { blockIds, quote } = proposal.target;
-  const resolution = resolveBlocks(doc, blockIds, quote);
+  const { blockIds, quote, inPlace } = proposal.target;
+  const resolution = resolveBlocks(doc, blockIds, quote, inPlace);
   if (resolution.status === 'stale') return { decorations: [], placed: false };
   const { from, to } = resolution;
   const decorations: Decoration[] = [];
@@ -154,7 +160,7 @@ function drawBlocks(doc: ProseMirrorNode, proposal: EditorProposal & { target: {
 
 function draw(doc: ProseMirrorNode, proposals: readonly EditorProposal[], onChoice: ProposalViewOptions['onProposalChoice']) {
   const decorations: Decoration[] = [];
-  const stale: string[] = [];
+  const unplaced: string[] = [];
   for (const proposal of proposals) {
     const { target } = proposal;
     const drawing =
@@ -162,22 +168,22 @@ function draw(doc: ProseMirrorNode, proposals: readonly EditorProposal[], onChoi
         ? drawRange(doc, { ...proposal, target }, onChoice)
         : drawBlocks(doc, { ...proposal, target }, onChoice);
     decorations.push(...drawing.decorations);
-    if (!drawing.placed) stale.push(proposal.id);
+    if (!drawing.placed) unplaced.push(proposal.id);
   }
-  return { decorations: DecorationSet.create(doc, decorations), stale };
+  return { decorations: DecorationSet.create(doc, decorations), unplaced };
 }
 
 export const ProposalView = Extension.create<ProposalViewOptions>({
   name: 'proposalView',
 
   addProseMirrorPlugins() {
-    const { onProposalChoice, onProposalsStale } = this.options;
+    const { onProposalChoice, onProposalsUnplaced } = this.options;
 
     return [
       new Plugin<ViewState>({
         key: proposalViewKey,
         state: {
-          init: (_config, state) => ({ proposals: [], decorations: DecorationSet.create(state.doc, []), stale: [] }),
+          init: (_config, state) => ({ proposals: [], decorations: DecorationSet.create(state.doc, []), unplaced: [] }),
           apply(transaction, previous) {
             const proposals = (transaction.getMeta(proposalViewKey) as readonly EditorProposal[] | undefined) ?? previous.proposals;
             if (proposals === previous.proposals && !transaction.docChanged) return previous;
@@ -188,15 +194,13 @@ export const ProposalView = Extension.create<ProposalViewOptions>({
           decorations: (state) => proposalViewKey.getState(state)?.decorations,
         },
         view() {
-          const reported = new Set<string>();
+          let reported: readonly string[] = [];
           return {
             update(view) {
-              const stale = new Set(proposalViewKey.getState(view.state)?.stale ?? []);
-              for (const id of reported) if (!stale.has(id)) reported.delete(id);
-              const fresh = [...stale].filter((id) => !reported.has(id));
-              if (fresh.length === 0) return;
-              for (const id of fresh) reported.add(id);
-              onProposalsStale(fresh);
+              const unplaced = proposalViewKey.getState(view.state)?.unplaced ?? [];
+              if (unplaced.length === reported.length && unplaced.every((id, index) => id === reported[index])) return;
+              reported = unplaced;
+              onProposalsUnplaced([...unplaced]);
             },
           };
         },

@@ -17,7 +17,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { documentFromJSON } from '../schema/schema';
 import type { DocumentJSON } from '../types';
 import { inlineToMarkdown, textToMarkdown, type InlineFormat, type InlineRun } from './inline';
-import { withoutTodos } from './todos';
+import { countTodos, withoutTodos } from './todos';
 
 export interface MarkdownExportOptions {
   /** Footnote text by claim id. A claim with an entry gets a numbered reference after its text. */
@@ -263,4 +263,9 @@ export function documentToMarkdown(doc: DocumentJSON, options: MarkdownExportOpt
   const footnotes = notes.footnotes.map((text, index) => `[^${index + 1}]: ${textToMarkdown(text)}`);
   const lines = footnotes.length > 0 ? [...body, ...(body.length > 0 ? [''] : []), ...footnotes] : body;
   return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
+}
+
+/** How many visible TODO markers the document holds: marker lines and bracketed markers (see `todos.ts`). */
+export function countTodoMarkers(doc: DocumentJSON): number {
+  return countTodos(documentFromJSON(doc));
 }

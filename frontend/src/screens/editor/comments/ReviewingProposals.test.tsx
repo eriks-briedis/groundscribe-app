@@ -7,7 +7,7 @@ import type { OpenedDocument, StoredDocument } from '@/api/projects';
 import { annotatedText, comment as commentMark, doc, paragraph, select, stubLayout, text } from '@/editor/testing';
 import type { DocumentJSON } from '@/editor';
 import { refusal, type RecordedRequest } from '@/test/backend';
-import { comment, commentList, lastRun, proposal, rangeTarget } from '@/test/comments';
+import { blocksTarget, comment, commentList, lastRun, proposal, rangeTarget } from '@/test/comments';
 import { openWithComments, type CommentsScreen } from '@/test/commentsScreen';
 import { OPENED, liveEditor, saves, status } from '@/test/editorScreen';
 
@@ -124,7 +124,8 @@ describe('an edit that was proposed', () => {
   });
 
   it('is told once for a comment that two of them share', async () => {
-    await reviewing(commentList([M1(), M3()], [X1({ comment_ids: ['m-1', 'm-3'] })]));
+    const group = X1({ comment_ids: ['m-1', 'm-3'], target: rangeTarget({ start: 0, end: 40, quote: 'We moved the suite. 6 of 10 tests passed' }) });
+    await reviewing(commentList([M1(), M3()], [group]));
 
     expect(within(card(1)).getByText('One edit answers comments 1 and 2 together.')).toBeInTheDocument();
     expect(within(card(2)).getByText('One edit answers comments 1 and 2 together.')).toBeInTheDocument();
@@ -175,17 +176,69 @@ describe('accepting an edit', () => {
     expect(JSON.stringify(liveEditor().getJSON())).toBe(before);
   });
 
-  it('is taken back out of the article when the server could not be told, and says why', async () => {
-    const { backend } = await reviewing(commentList([M1()], [X1()]), {
-      extra: { '/projects/p-1/proposals/decisions': () => refusal(409, 'That edit was already decided.') },
+  describe('when the server could not be told', () => {
+    /** A decisions route that answers 409 until `mend` is called, after which the fake server takes the decisions. */
+    function failing() {
+      const state: { server: CommentsScreen['server'] | null; gate: Promise<void> } = { server: null, gate: Promise.resolve() };
+      let failing = true;
+      let release = () => undefined as void;
+      state.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const route = async (request: RecordedRequest) => {
+        await state.gate;
+        if (failing) return refusal(409, 'That edit was already decided.');
+        return state.server?.decide((request.body as { decisions: { proposal_id: string; decision: string }[] }).decisions);
+      };
+      return { state, route, release, mend: () => void (failing = false) };
+    }
+
+    it('keeps the edit in the article and the text typed meanwhile, and says on the card that it is not saved', async () => {
+      const held = failing();
+      const screenState = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/proposals/decisions': held.route } });
+      held.state.server = screenState.server;
+
+      await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+      act(() => void liveEditor().view.dispatch(liveEditor().state.tr.insertText('Typed. ', 1)));
+      held.release();
+
+      await waitFor(() => expect(card(1)).toHaveTextContent('Not saved'));
+      expect(firstParagraph()).toBe(`Typed. ${NEW_TEXT} 6 of 10 tests passed. A decent first result.`);
+      expect(card(1)).toHaveTextContent('That edit was already decided.');
+      expect(within(card(1)).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+      expect(article().querySelector('.proposal')).toBeNull();
     });
-    const before = JSON.stringify(liveEditor().getJSON());
 
-    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+    it('sends the decision again with Try again, and then the card is the one of an applied edit', async () => {
+      const held = failing();
+      const { server, backend } = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/proposals/decisions': held.route } });
+      held.state.server = server;
+      held.release();
+      await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+      await waitFor(() => expect(card(1)).toHaveTextContent('Not saved'));
 
-    expect(await panel().findByRole('alert')).toHaveTextContent('That edit was already decided.');
-    expect(JSON.stringify(liveEditor().getJSON())).toBe(before);
-    expect(saves(backend).filter((save) => (save.body as { checkpoint?: boolean }).checkpoint === true)).toHaveLength(0);
+      held.mend();
+      await userEvent.click(within(card(1)).getByRole('button', { name: 'Try again' }));
+
+      await waitFor(() => expect(card(1)).toHaveTextContent('Applied'));
+      expect(decisions(backend)).toEqual([[{ proposal_id: 'x-1', decision: 'accepted' }], [{ proposal_id: 'x-1', decision: 'accepted' }]]);
+      expect(firstParagraph()).toBe(`${NEW_TEXT} 6 of 10 tests passed. A decent first result.`);
+    });
+
+    it('does not take back an edit that was taken back by hand when the server could not be told', async () => {
+      const held = failing();
+      held.release();
+      const merged = opened(doc(paragraph('intro', text(NEW_TEXT, commentMark('m-1'))), paragraph('next', text('The old index passed 8 of 10.'))));
+      await reviewing(commentList([comment({ status: 'applied' })], [X1({ status: 'accepted', original: 'We moved the suite.' })], { last: lastRun() }), {
+        article: merged,
+        extra: { '/projects/p-1/proposals/decisions': held.route },
+      });
+
+      await userEvent.click(within(card(1)).getByRole('button', { name: 'Undo' }));
+
+      await waitFor(() => expect(card(1)).toHaveTextContent('Not saved'));
+      expect(firstParagraph()).toBe('We moved the suite.');
+    });
   });
 
   it('skips the claims check where there is no model connection', async () => {
@@ -196,6 +249,56 @@ describe('accepting an edit', () => {
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
     await advance(500);
     expect(backend.commands.filter((command) => command.path === '/projects/p-1/claims/check')).toHaveLength(0);
+  });
+});
+
+describe('the claims check after accepting', () => {
+  const checks = (backend: CommentsScreen['backend']) => backend.commands.filter((command) => command.path === '/projects/p-1/claims/check');
+  const finishCheck = (stream: CommentsScreen['stream']) =>
+    act(() => stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true, error_message: null } }));
+
+  it('is made once, when the last edit has been decided, and not after each one', async () => {
+    const { backend } = await reviewing(commentList([M1(), M3()], [X1(), X3()]));
+
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(decisions(backend)).toHaveLength(1));
+    await advance(1000);
+    expect(checks(backend)).toHaveLength(0);
+
+    await userEvent.click(within(card(2)).getByRole('button', { name: 'Accept' }));
+
+    await waitFor(() => expect(checks(backend)).toHaveLength(1));
+    expect(checks(backend)[0]?.body).toEqual({ scope: 'all', claim_ids: null });
+  });
+
+  it('is made 20 seconds after the last accepted edit when others are still waiting', async () => {
+    const { backend } = await reviewing(commentList([M1(), M3()], [X1(), X3()]));
+
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(decisions(backend)).toHaveLength(1));
+    await advance(19_000);
+    expect(checks(backend)).toHaveLength(0);
+    await advance(1_500);
+
+    await waitFor(() => expect(checks(backend)).toHaveLength(1));
+  });
+
+  it('is not lost when another is running: an edit accepted meanwhile is looked at when that one has ended', async () => {
+    const { backend, stream } = await reviewing(commentList([M1(), M3()], [X1(), X3()]));
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+    await userEvent.click(within(card(2)).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(checks(backend)).toHaveLength(1));
+
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(decisions(backend)).toHaveLength(3));
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(decisions(backend)).toHaveLength(4));
+    await advance(500);
+    expect(checks(backend)).toHaveLength(1);
+
+    finishCheck(stream);
+
+    await waitFor(() => expect(checks(backend)).toHaveLength(2));
   });
 });
 
@@ -276,21 +379,53 @@ describe('all of them at once', () => {
 });
 
 describe('an edit whose text has changed', () => {
-  it('is not drawn, and is reported to the server as stale', async () => {
+  const UNPLACED = 'The text here has changed, so this edit cannot be placed as it is.';
+
+  it('is not drawn, and its card says so, without the server being told', async () => {
     const { backend } = await reviewing(commentList([M1()], [X1()]));
 
     act(() => liveEditor().commands.insertContentAt(8, 'quickly '));
-    await waitFor(() => expect(decisions(backend)).toEqual([[{ proposal_id: 'x-1', decision: 'stale' }]]));
 
+    expect(await panel().findByText(UNPLACED)).toBeInTheDocument();
     expect(article().querySelector('.proposal')).toBeNull();
-    expect(await panel().findByText('The text changed while this edit was being written, so it was not placed in the article.')).toBeInTheDocument();
+    expect(within(card(1)).getByRole('button', { name: 'Fix again on the current text' })).toBeInTheDocument();
+    expect(within(card(1)).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+    await advance(500);
+    expect(decisions(backend)).toEqual([]);
     expect(annotatedText(liveEditor()).join('')).not.toContain(NEW_TEXT);
   });
 
-  it('is reported when the page is opened over text that already differs', async () => {
+  it('is offered again, as if nothing had happened, when the keystroke that moved it is undone', async () => {
+    const { backend } = await reviewing(commentList([M1()], [X1()]));
+    act(() => liveEditor().commands.insertContentAt(8, 'quickly '));
+    expect(await panel().findByText(UNPLACED)).toBeInTheDocument();
+
+    act(() => void liveEditor().commands.undo());
+
+    await waitFor(() => expect(panel().queryByText(UNPLACED)).not.toBeInTheDocument());
+    expect(card(1)).toHaveTextContent('Proposed');
+    expect(article().querySelector('.proposal-removed')).toHaveTextContent('We moved the suite.');
+    expect(decisions(backend)).toEqual([]);
+  });
+
+  it('is on its card as one that cannot be placed when the page is opened over text that already differs', async () => {
     const { backend } = await reviewing(commentList([M1()], [X1({ target: rangeTarget({ quote: 'We moved the old suite.' }) })]));
 
+    expect(await panel().findByText(UNPLACED)).toBeInTheDocument();
+    await advance(500);
+    expect(decisions(backend)).toEqual([]);
+  });
+
+  it('is reported to the server as stale when the writer tries to accept it', async () => {
+    const { backend } = await reviewing(commentList([M1()], [X1()]));
+    act(() => liveEditor().commands.insertContentAt(8, 'quickly '));
+    await panel().findByText(UNPLACED);
+
+    await userEvent.click(panel().getByRole('button', { name: 'Accept all (1)' }));
+
     await waitFor(() => expect(decisions(backend)).toEqual([[{ proposal_id: 'x-1', decision: 'stale' }]]));
+    expect(await panel().findByText('The text changed while this edit was being written, so it was not placed in the article.')).toBeInTheDocument();
+    expect(annotatedText(liveEditor()).join('')).not.toContain(NEW_TEXT);
   });
 
   it('can be fixed again on the current text, which sets the old one aside first', async () => {
@@ -299,7 +434,7 @@ describe('an edit whose text has changed', () => {
     await userEvent.click(await within(card(1)).findByRole('button', { name: 'Fix again on the current text' }));
 
     await waitFor(() => expect(fixes(backend)).toHaveLength(1));
-    expect(decisions(backend).map((each) => each)).toEqual([[{ proposal_id: 'x-1', decision: 'stale' }], [{ proposal_id: 'x-1', decision: 'rejected' }]]);
+    expect(decisions(backend)).toEqual([[{ proposal_id: 'x-1', decision: 'rejected' }]]);
     expect(fixes(backend)[0]?.body).toEqual({ comment_ids: ['m-1'] });
   });
 
@@ -313,7 +448,7 @@ describe('an edit whose text has changed', () => {
     expect(fixes(backend)).toHaveLength(0);
   });
 
-  it('is not reported while it is being put in the article, whose text it has just replaced', async () => {
+  it('is not reported as one that cannot be placed while it is being put in the article, whose text it has just replaced', async () => {
     const { backend } = await reviewing(commentList([M1(), M3()], [X1(), X3()]));
 
     await userEvent.click(panel().getByRole('button', { name: 'Accept all (2)' }));
@@ -321,6 +456,16 @@ describe('an edit whose text has changed', () => {
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
     await advance(500);
     expect(decisions(backend)).toHaveLength(1);
+  });
+
+  it('is found at the mark of its comment when text before it was deleted, although its offsets no longer fit', async () => {
+    const { backend } = await reviewing(commentList([M3()], [X3()]));
+    act(() => void liveEditor().view.dispatch(liveEditor().state.tr.delete(1, 4)));
+
+    await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
+
+    await waitFor(() => expect(decisions(backend)).toEqual([[{ proposal_id: 'x-3', decision: 'accepted' }]]));
+    expect(annotatedText(liveEditor()).join('')).toContain('Six of ten tests passed{m-3}');
   });
 });
 
@@ -425,7 +570,7 @@ describe('an edit of whole blocks', () => {
   );
   const blocks = (overrides: Partial<EditProposalOut> = {}) =>
     proposal({
-      target: { kind: 'blocks', block_ids: ['a', 'b'], quote: 'First, we moved the suite. Then we moved on.\n\nThe old index passed 8 of 10.' },
+      target: blocksTarget({ quote: 'First, we moved the suite. Then we moved on.\n\nThe old index passed 8 of 10.' }),
       original: 'First, we moved the suite. Then we moved on.\n\nThe old index passed 8 of 10.',
       replacement: 'One merged paragraph.',
       ...overrides,
@@ -459,7 +604,7 @@ describe('what the model suggested outside the selections', () => {
     proposal({
       id: 'x-9',
       in_scope: false,
-      target: { kind: 'range', block_id: 'next', start: 0, end: 29, quote: 'The old index passed 8 of 10.' },
+      target: rangeTarget({ block_id: 'next', start: 0, end: 29, quote: 'The old index passed 8 of 10.' }),
       original: 'The old index passed 8 of 10.',
       replacement: 'The old index passed 8.',
       note: 'After change 1, this repeats the failure list.',

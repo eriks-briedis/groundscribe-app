@@ -128,9 +128,9 @@ function judgedClaims(prompt: string): string {
   return JSON.stringify({ verdicts });
 }
 
-/** The edit call: the passage between `<<<` and `>>>` rewritten as the first instruction asks, with a note and no other changes. */
+/** The edit call: the passage between `<scope>` and `</scope>` rewritten as the first instruction asks, with a note and no other changes. */
 function proposedEdit(prompt: string): string {
-  const passage = /<<<\n([\s\S]*?)\n>>>/.exec(prompt)?.[1] ?? '';
+  const passage = /<scope>\n([\s\S]*?)\n<\/scope>/.exec(prompt)?.[1] ?? '';
   const instruction = /Instructions from the writer:\s+1\. ([^\n]*)/.exec(prompt)?.[1] ?? '';
   const replacement = instruction.startsWith('Lead with') ? LEAD_SENTENCE : `${passage.split(' ').slice(0, SHORTENED_WORDS).join(' ').replace(/[.,;]$/, '')}.`;
   return JSON.stringify({ replacement, note: 'Rewrote the passage as asked.', elsewhere: [] });

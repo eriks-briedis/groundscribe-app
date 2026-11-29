@@ -40,19 +40,35 @@ export interface EditorComment {
   status: CommentStatus;
 }
 
-/** What a proposed edit would replace: text in one block, or whole blocks. */
+/**
+ * What a proposed edit would replace: text in one block, or whole blocks.
+ *
+ * A range with `code` lies in a code block, where `replacement` is raw text, not Markdown.
+ * Blocks with `inPlace` need not be neighbours: the replacement has one block for each, and each is
+ * replaced where it stands.
+ */
 export type EditorProposalTarget =
-  | { kind: 'range'; anchor: Anchor }
-  | { kind: 'blocks'; blockIds: readonly string[]; quote: string };
+  | { kind: 'range'; anchor: Anchor; code: boolean }
+  | { kind: 'blocks'; blockIds: readonly string[]; quote: string; inPlace: boolean };
+
+/** What placing an edit in the article needs. */
+export interface EditorEdit {
+  target: EditorProposalTarget;
+  /** Markdown, or raw text for a range in code. Empty means the text goes. */
+  replacement: string;
+  /**
+   * The comments the edit answers. A range that answers some is found where their marks are now, and
+   * must read as the anchor's quote there; the anchor is only followed for a suggestion, which answers none.
+   * Their marks stay on the new text.
+   */
+  commentIds: readonly string[];
+}
 
 /** An edit the author has been offered and has not decided on yet. It is drawn in the article; the document is not changed. */
-export interface EditorProposal {
+export interface EditorProposal extends EditorEdit {
   id: string;
   /** The number of the comment it answers, which its controls name; `null` for a suggestion outside every comment. */
   number: number | null;
-  target: EditorProposalTarget;
-  /** Markdown. Empty means the text goes. */
-  replacement: string;
 }
 
 export type ProposalChoice = 'accept' | 'reject';

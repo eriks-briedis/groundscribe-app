@@ -290,7 +290,7 @@ describe('the projects screen', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Delete this project?' });
     expect(dialog).toHaveAccessibleDescription(
-      'The article and all of its versions are deleted. This cannot be undone.',
+      'The article, all of its versions, its sources, its claims and its comments are deleted. This cannot be undone.',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 

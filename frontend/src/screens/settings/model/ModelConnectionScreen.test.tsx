@@ -82,7 +82,11 @@ describe('the model connection screen', () => {
     for (const heading of ['One connection, three uses', 'What gets sent', 'No silent fallback', 'Works without a model']) {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     }
-    expect(screen.getByText('These features are being built; the connection is ready for them.')).toBeInTheDocument();
+    expect(screen.queryByText(/being built/)).not.toBeInTheDocument();
+    expect(screen.getByText('A draft sends your brief, and the text of the sources you chose.')).toBeInTheDocument();
+    expect(screen.getByText('An edit sends the text you selected, the text around it, the source passages linked to it and your comment.')).toBeInTheDocument();
+    expect(screen.getByText('A claim check sends the text of the article, to find its factual sentences, and each claim with the passages of your sources that may bear on it.')).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is sent while you write, save or export\./)).toBeInTheDocument();
   });
 
   it('fills the form from the stored connection and shows its stored report', async () => {

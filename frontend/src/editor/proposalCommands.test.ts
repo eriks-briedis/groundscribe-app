@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { anchorFromRange } from './anchors';
-import { commentRanges, replaceAnchor, replaceBlocks, replaceComment, scrollToProposal } from './commands';
+import { anchorFromRange, commentRanges } from './anchors';
+import { replaceAnchor, replaceProposal, replaceBlocks, replaceComment, scrollToProposal } from './commands';
 import { presentProposals } from './plugins/proposalView';
 import { annotatedText, blockIds, comment, createTestEditor, doc, paragraph, rangeOf, text } from './testing';
 
@@ -185,7 +185,7 @@ describe('replaceComment', () => {
   it('replaces the whole blocks the mark touches, which take back the ids they had', () => {
     const editor = createTestEditor(article());
 
-    const result = replaceComment(editor, 'm2', TWO_BLOCKS, { kind: 'blocks', blockIds: ['old-1', 'old-2'] }, TWO_BLOCKS);
+    const result = replaceComment(editor, 'm2', TWO_BLOCKS, { kind: 'blocks', blockIds: ['old-1', 'old-2'], inPlace: false }, TWO_BLOCKS);
 
     expect(result).toEqual({ status: 'replaced' });
     expect(blockIds(editor)).toEqual(['intro', 'old-1', 'old-2', 'end']);
@@ -195,7 +195,7 @@ describe('replaceComment', () => {
   it('gives the blocks ids of their own when the count differs', () => {
     const editor = createTestEditor(article());
 
-    replaceComment(editor, 'm2', 'Just one.', { kind: 'blocks', blockIds: ['old-1', 'old-2'] }, TWO_BLOCKS);
+    replaceComment(editor, 'm2', 'Just one.', { kind: 'blocks', blockIds: ['old-1', 'old-2'], inPlace: false }, TWO_BLOCKS);
 
     expect(blockIds(editor)).toHaveLength(3);
     expect(blockIds(editor)).not.toContain('old-1');
@@ -204,7 +204,7 @@ describe('replaceComment', () => {
   it('refuses blocks whose text is not what is expected', () => {
     const editor = createTestEditor(article());
 
-    expect(replaceComment(editor, 'm2', 'x', { kind: 'blocks', blockIds: [] }, 'Something else.')).toEqual({ status: 'stale', reason: 'text-changed' });
+    expect(replaceComment(editor, 'm2', 'x', { kind: 'blocks', blockIds: [], inPlace: false }, 'Something else.')).toEqual({ status: 'stale', reason: 'text-changed' });
   });
 });
 
@@ -213,7 +213,7 @@ describe('scrollToProposal', () => {
     const editor = createTestEditor(article());
     editor.view.dispatch(
       presentProposals(editor.state.tr, [
-        { id: 'x-1', number: 1, target: { kind: 'range', anchor: anchorOf(editor, '6 of 10 tests passed') }, replacement: 'Six.' },
+        { id: 'x-1', number: 1, target: { kind: 'range', anchor: anchorOf(editor, '6 of 10 tests passed'), code: false }, replacement: 'Six.', commentIds: [] },
       ]),
     );
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
@@ -221,5 +221,156 @@ describe('scrollToProposal', () => {
     expect(scrollToProposal(editor, 'x-1')).toBe(true);
     expect(scrolled.mock.contexts[0]).toHaveProperty('textContent', '6 of 10 tests passed');
     expect(scrollToProposal(editor, 'nope')).toBe(false);
+  });
+});
+
+describe('replaceBlocks in place', () => {
+  const item = (id: string, value: string, ...marks: ReturnType<typeof comment>[]) => ({ type: 'listItem', content: [paragraph(id, text(value, ...marks))] });
+  const list = () =>
+    doc(
+      paragraph('intro', text('Before the list.', comment('m1'))),
+      { type: 'bulletList', content: [item('a', 'First item', comment('m1')), item('b', 'Second item', comment('m1')), item('c', 'Third item')] },
+      paragraph('end', text('After.')),
+    );
+  const options = { keepComments: ['m1'], inPlace: true };
+
+  it('replaces the text of blocks in different list items, each where it stands, in one undo step', () => {
+    const editor = createTestEditor(list());
+    const before = editor.getJSON();
+
+    const result = replaceBlocks(editor, ['a', 'b'], 'First item\n\nSecond item', 'First thing\n\nSecond thing', options);
+
+    expect(result).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.child(1).childCount).toBe(3);
+    expect(editor.state.doc.textBetween(0, editor.state.doc.content.size, '|')).toBe('Before the list.|First thing|Second thing|Third item|After.');
+    expect(blockIds(editor)).toEqual(['intro', 'a', 'b', 'c', 'end']);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('reaches from a paragraph into a list item, and keeps the kinds of the blocks and the comment on the new text', () => {
+    const editor = createTestEditor(list());
+
+    const result = replaceBlocks(editor, ['intro', 'a'], 'Before the list.\n\nFirst item', '## Heading words\n\nNew first', options);
+
+    expect(result).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
+    expect(annotatedText(editor).slice(0, 2)).toEqual(['Heading words{m1}', 'New first{m1}']);
+  });
+
+  it('refuses a replacement with another number of blocks than the blocks it replaces', () => {
+    const editor = createTestEditor(list());
+    const before = editor.getJSON();
+
+    expect(replaceBlocks(editor, ['a', 'b'], 'First item\n\nSecond item', 'Only one.', options)).toEqual({ status: 'stale', reason: 'text-changed' });
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('is taken back the same way by the comment, with the text it covers', () => {
+    const editor = createTestEditor(list());
+    replaceBlocks(editor, ['a', 'b'], 'First item\n\nSecond item', 'First thing\n\nSecond thing', options);
+
+    const result = replaceComment(editor, 'm1', 'Before the list.\n\nFirst item\n\nSecond item', { kind: 'blocks', blockIds: ['intro', 'a', 'b'], inPlace: true }, 'Before the list.\n\nFirst thing\n\nSecond thing');
+
+    expect(result).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.textBetween(0, editor.state.doc.content.size, '|')).toBe('Before the list.|First item|Second item|Third item|After.');
+    expect(editor.state.doc.child(1).childCount).toBe(3);
+  });
+
+  it('is still refused without the flag, since a replacement could not keep the list', () => {
+    const editor = createTestEditor(list());
+
+    expect(replaceBlocks(editor, ['a', 'b'], 'First item\n\nSecond item', 'One.\n\nTwo.', { keepComments: ['m1'] })).toEqual({ status: 'stale', reason: 'text-changed' });
+  });
+});
+
+describe('replaceProposal', () => {
+  const range = (anchor: { blockId: string; start: number; end: number; quote: string }, code = false) => ({ kind: 'range' as const, anchor, code });
+
+  it('finds the text at the mark of the comment it answers, not at the offsets that were true when it was written', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('ab '), text('ab', { type: 'bold' }, comment('c1')), text(' ab end'))));
+    editor.view.dispatch(editor.state.tr.delete(1, 4));
+
+    const result = replaceProposal(editor, { target: range({ blockId: 'p', start: 3, end: 5, quote: 'ab' }), replacement: 'XY', commentIds: ['c1'] });
+
+    expect(result).toEqual({ status: 'replaced' });
+    expect(annotatedText(editor)).toEqual(['XY{c1}', ' ab end']);
+  });
+
+  it('refuses when the text under the mark is no longer the quote', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Say ab now', comment('c1')))));
+
+    expect(replaceProposal(editor, { target: range({ blockId: 'p', start: 4, end: 6, quote: 'ab' }), replacement: 'x', commentIds: ['c1'] })).toEqual({ status: 'stale', reason: 'text-changed' });
+  });
+
+  it('follows the anchor for a suggestion, which answers no comment', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Say ab now'))));
+
+    expect(replaceProposal(editor, { target: range({ blockId: 'p', start: 4, end: 6, quote: 'ab' }), replacement: 'cd', commentIds: [] })).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.textContent).toBe('Say cd now');
+  });
+
+  describe('in code', () => {
+    const code = () => doc({ type: 'codeBlock', attrs: { id: 'c' }, content: [text('x = 1\ny = 2', comment('c1'))] });
+    const whole = range({ blockId: 'c', start: 0, end: 11, quote: 'x = 1\ny = 2' }, true);
+
+    it('inserts the replacement as the text it is, newlines and Markdown characters included, and keeps the comment on it', () => {
+      const editor = createTestEditor(code());
+
+      const result = replaceProposal(editor, { target: whole, replacement: 'x = 3\n\n# not a heading\n* nor a list', commentIds: ['c1'] });
+
+      expect(result).toEqual({ status: 'replaced' });
+      expect(editor.state.doc.firstChild?.type.name).toBe('codeBlock');
+      expect(annotatedText(editor)).toEqual(['x = 3\n\n# not a heading\n* nor a list{c1}']);
+    });
+
+    it('is taken back as raw text too', () => {
+      const editor = createTestEditor(code());
+      replaceProposal(editor, { target: whole, replacement: 'x = 3', commentIds: ['c1'] });
+
+      expect(replaceComment(editor, 'c1', 'x = 1\ny = 2', { kind: 'range' }, 'x = 3')).toEqual({ status: 'replaced' });
+      expect(annotatedText(editor)).toEqual(['x = 1\ny = 2{c1}']);
+    });
+
+    it('is refused when the block is not code any more, or was not when the edit was written', () => {
+      const editor = createTestEditor(code());
+
+      expect(replaceProposal(editor, { target: { ...whole, code: false }, replacement: 'x', commentIds: ['c1'] })).toEqual({ status: 'stale', reason: 'text-changed' });
+    });
+  });
+
+  it('refuses a replacement that does not read as one paragraph, instead of splitting the block', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Hello world'))));
+    const before = editor.getJSON();
+
+    const result = replaceProposal(editor, { target: range({ blockId: 'p', start: 5, end: 6, quote: ' ' }), replacement: 'Title\n==', commentIds: [] });
+
+    expect(result).toEqual({ status: 'stale', reason: 'text-changed' });
+    expect(editor.getJSON()).toEqual(before);
+  });
+
+  it('keeps the spaces at the ends of a replacement, which the Markdown parser alone would trim', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Say'), text(' ab ', comment('c1')), text('now'))));
+
+    const result = replaceProposal(editor, { target: range({ blockId: 'p', start: 3, end: 7, quote: ' ab ' }), replacement: ' **cd** ', commentIds: ['c1'] });
+
+    expect(result).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.textContent).toBe('Say cd now');
+    expect(annotatedText(editor)).toEqual(['Say', ' {c1}', 'cd{c1}', ' {c1}', 'now']);
+  });
+
+  it('puts back a passage with spaces at its ends exactly, when an accepted edit is taken back', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Say'), text(' ab ', comment('c1')), text('now'))));
+    replaceProposal(editor, { target: range({ blockId: 'p', start: 3, end: 7, quote: ' ab ' }), replacement: 'cd', commentIds: ['c1'] });
+
+    expect(replaceComment(editor, 'c1', ' ab ', { kind: 'range' }, 'cd')).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.textContent).toBe('Say ab now');
+  });
+
+  it('removes the text for an empty replacement', () => {
+    const editor = createTestEditor(doc(paragraph('p', text('Say ab now'))));
+
+    expect(replaceProposal(editor, { target: range({ blockId: 'p', start: 3, end: 6, quote: ' ab' }), replacement: '', commentIds: [] })).toEqual({ status: 'replaced' });
+    expect(editor.state.doc.textContent).toBe('Say now');
   });
 });

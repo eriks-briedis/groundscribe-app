@@ -40,6 +40,32 @@ describe('buildCards', () => {
     expect(card).toMatchObject({ kind: 'applied', proposal: { status: 'accepted' } });
   });
 
+  it('shows an applied comment as applied although an older edit of it went stale and was never retired', () => {
+    const list = commentList(
+      [comment({ status: 'applied' })],
+      [proposal({ id: 'p1', status: 'stale', job_id: 'job-1' }), proposal({ id: 'p2', status: 'accepted', job_id: 'job-2' })],
+    );
+
+    expect(buildCards(list, ['m-1'])[0]).toMatchObject({ kind: 'applied', proposal: { id: 'p2' } });
+  });
+
+  it('shows an edit the article cannot place as unplaced, and one that is placed again as proposed', () => {
+    const list = commentList([comment({ status: 'proposed' })], [proposal()]);
+
+    expect(buildCards(list, ['m-1'], { unplaced: new Set(['x-1']), unsent: new Map() })[0]).toMatchObject({ kind: 'unplaced', proposal: { id: 'x-1' } });
+    expect(buildCards(list, ['m-1'], { unplaced: new Set(), unsent: new Map() })[0]?.kind).toBe('proposed');
+  });
+
+  it('shows a decision the server could not be told of as unsent, whatever else the list says, with the reason', () => {
+    const accepted = commentList([comment({ status: 'proposed' })], [proposal()]);
+    const undone = commentList([comment({ status: 'applied' })], [proposal({ status: 'accepted' })]);
+    const view = { unplaced: new Set(['x-1']), unsent: new Map([['x-1', 'Not now.']]) };
+
+    for (const list of [accepted, undone]) {
+      expect(buildCards(list, ['m-1'], view)[0]).toMatchObject({ kind: 'unsent', problem: 'Not now.', proposal: { id: 'x-1' } });
+    }
+  });
+
   it('does not take a suggestion outside the selections for the answer to a comment', () => {
     expect(kinds(commentList([comment()], [proposal({ in_scope: false })]))).toEqual(['pending']);
   });
