@@ -22,7 +22,7 @@ function Notice({ draft, notice, projectId }: { draft: ProjectDraft; notice: Dra
     return (
       <Banner
         tone="error"
-        title="The draft stopped:"
+        title="No draft was written."
         className="draft-banner"
         actions={
           <Button variant="secondary" size="sm" href={buildPath('/projects/:projectId/draft', { projectId })}>

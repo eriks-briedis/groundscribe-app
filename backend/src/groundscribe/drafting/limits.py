@@ -13,14 +13,16 @@ MAX_DRAFTS_PER_MINUTE = 5
 #: How long the article is asked to be, as the fewest and the most words, and the output
 #: budget that allows for it. Keyed by the name of the length. The most is a limit the prompt
 #: states as one, because a model asked for "about" a number goes over it; the fewest keeps a
-#: short draft from being a sketch. The budget leaves room for a model that thinks before it
-#: writes, which spends the same budget.
+#: short draft from being a sketch. The prompt keeps the article to its length; the budget is only
+#: a ceiling that stops a runaway answer. It is several times the article, because a model that
+#: thinks before it writes spends the same budget on its thinking, and a budget sized to the
+#: article alone cuts such a model off before it has written anything.
 WORDS_BY_LENGTH: dict[str, tuple[int, int]] = {
     "short": (400, 600),
     "medium": (900, 1_200),
     "long": (1_500, 2_000),
 }
-OUTPUT_TOKENS_BY_LENGTH: dict[str, int] = {"short": 2_000, "medium": 4_000, "long": 6_500}
+OUTPUT_TOKENS_BY_LENGTH: dict[str, int] = {"short": 16_000, "medium": 20_000, "long": 24_000}
 
 #: Bounds on what the writer enters.
 MAX_POINTERS_CHARS = 8_000

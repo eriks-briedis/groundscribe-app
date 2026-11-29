@@ -144,11 +144,13 @@ async def test_the_model_is_called_with_the_brief_the_sources_and_the_budget_of_
     assert '<source name="eval-run-notes.md">' in prompt
     assert "Failed: Q3, Q5, Q8, Q9. All four are multi-hop." in prompt
     assert request.runtime is not None
-    assert request.runtime.max_output_tokens == 6500
+    assert request.runtime.max_output_tokens == 24_000
     assert request.output_schema is None
 
 
-@pytest.mark.parametrize(("length", "tokens"), [("short", 2000), ("medium", 4000), ("long", 6500)])
+@pytest.mark.parametrize(
+    ("length", "tokens"), [("short", 16_000), ("medium", 20_000), ("long", 24_000)]
+)
 async def test_the_output_budget_follows_the_length_whatever_the_connection_says(
     writer: Browser, check_runtime: Runtime, drafter: StreamingClient, length: str, tokens: int
 ) -> None:
@@ -174,7 +176,7 @@ async def test_through_a_real_client_the_request_is_streamed_with_the_budget_and
 
     (sent,) = endpoint.requests
     body = json.loads(sent.content)
-    assert (body["stream"], body["max_completion_tokens"]) == (True, 4000)
+    assert (body["stream"], body["max_completion_tokens"]) == (True, 20_000)
     assert (job.status, job.result["markdown"]) == (JobStatus.SUCCEEDED, "ready")
     assert deltas(check_runtime, job.id) == ["ready"]
 

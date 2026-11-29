@@ -55,9 +55,9 @@ def test_the_words_to_rank_sources_by_are_the_pointers_the_notes_and_the_reader(
 @pytest.mark.parametrize(
     ("length", "fewest", "most", "tokens"),
     [
-        (DraftLength.SHORT, 400, 600, 2000),
-        (DraftLength.MEDIUM, 900, 1200, 4000),
-        (DraftLength.LONG, 1500, 2000, 6500),
+        (DraftLength.SHORT, 400, 600, 16_000),
+        (DraftLength.MEDIUM, 900, 1200, 20_000),
+        (DraftLength.LONG, 1500, 2000, 24_000),
     ],
 )
 def test_each_length_has_a_word_range_and_an_output_budget(

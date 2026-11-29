@@ -59,10 +59,12 @@ it. The prompt says "400 to 600 words, counting the whole article. 600 is the
 most: never write more", and that fewer is fine when the material is thin. No code
 counts the words of the answer: the number of words of a draft is in its result.
 
-**The output budget** of the call follows the length: 2,000 tokens for `short`,
-4,000 for `medium` and 6,500 for `long`, whatever the connection's own setting
-is. A model that thinks before it writes spends the same budget. An answer cut
-off by it fails the draft (see below) rather than being inserted half-written.
+**The output budget** of the call follows the length: 16,000 tokens for
+`short`, 20,000 for `medium` and 24,000 for `long`, whatever the connection's
+own setting is. The prompt keeps the article to its length; the budget is only a
+ceiling, several times the article, because a model that thinks before it
+writes spends the same budget on its thinking. An answer cut off by it fails the
+draft (see below) rather than being inserted half-written.
 
 ## Which source text is sent
 
@@ -162,7 +164,7 @@ most five drafts may be asked for per article in a minute.
 |---|---|
 | Source text sent | 60,000 characters |
 | Voice sample sent | 6,000 characters |
-| Output tokens | 2,000 short, 4,000 medium, 6,500 long |
+| Output tokens | 16,000 short, 20,000 medium, 24,000 long |
 | Draft requests per article | 5 a minute |
 | Text events | one per 200 characters or 0.4 seconds, whichever comes first |
 

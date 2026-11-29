@@ -177,7 +177,7 @@ describe('a draft that stopped', () => {
     await emit(stream, ended('failed', 'The model connection refused the request.'));
 
     expect(await screen.findByText('The model connection refused the request.')).toBeInTheDocument();
-    expect(screen.getByText('The draft stopped:')).toBeInTheDocument();
+    expect(screen.getByText('No draft was written.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/projects/p-1/draft');
   });
 });
