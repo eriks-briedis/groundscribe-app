@@ -13,7 +13,7 @@ import { useProjectSources } from '../sources/useProjectSources';
 import { EvidenceDialog } from './claims/EvidenceDialog';
 import { EvidencePanel } from './claims/EvidencePanel';
 import { RecheckBar } from './claims/RecheckBar';
-import { useProjectClaims } from './claims/useProjectClaims';
+import { useProjectClaims, type ProjectClaimsState } from './claims/useProjectClaims';
 import { CommentComposer } from './comments/CommentComposer';
 import { CommentMargin } from './comments/CommentMargin';
 import { CommentsPanel } from './comments/CommentsPanel';
@@ -35,10 +35,10 @@ import { PhoneSheets } from './PhoneSheets';
 import { ProjectTitle } from './ProjectTitle';
 import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
-import { SidePanel } from './SidePanel';
+import { SidePanel, type SideTab } from './SidePanel';
 import { useDocumentSaving } from './useDocumentSaving';
 import { usePhoneMenu } from './usePhoneMenu';
-import { useRailCollapsed } from './useRailCollapsed';
+import { RAIL_COLLAPSED_KEY, SIDE_PANEL_COLLAPSED_KEY, useRailCollapsed } from './useRailCollapsed';
 import { useRecoveredChanges } from './useRecoveredChanges';
 import { useSidePanel } from './useSidePanel';
 
@@ -95,10 +95,28 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   const article = useEmptyArticle(shown);
   const width = useWindowWidth();
   const wide = width === 'wide';
-  const rail = useRailCollapsed();
+  const rail = useRailCollapsed(RAIL_COLLAPSED_KEY);
+  const side = useRailCollapsed(SIDE_PANEL_COLLAPSED_KEY);
   const { selected } = claims;
   const panel = useSidePanel(selected?.id ?? null);
   const { showComments } = panel;
+  // A writer who folded the panel is writing undisturbed: the caret, or a claim chosen in the article, leaves it folded, and only asking for what it holds opens it.
+  // Where it is not a column, the stored choice is left alone.
+  const unfoldSide = () => {
+    if (wide && side.collapsed) side.expand();
+  };
+  const openSideOn = (tab: SideTab) => {
+    panel.setTab(tab);
+    side.expand();
+  };
+  // Choosing a state in the left panel asks for the evidence of the next claim in it.
+  const railClaims: ProjectClaimsState = {
+    ...claims,
+    jumpTo: (status) => {
+      claims.jumpTo(status);
+      unfoldSide();
+    },
+  };
   // Comments and evidence share the column; asking for one puts the other away.
   const showPanel = () => {
     claims.select(null);
@@ -131,6 +149,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     if (!wide) return;
     if (kind === 'claim') setEvidenceTakesFocus(true);
     else comments.commentOpened(id);
+    // The card of a comment that stands beside the text is not in the panel.
+    if (kind === 'claim' || !margin) unfoldSide();
   };
 
   useEffect(() => rememberProject(project.id), [project.id]);
@@ -174,7 +194,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         menuItems={width === 'phone' ? phoneMenu.items : undefined}
         goTo={(to) => leaveTo(to, saving)}
         railFolded={rail.collapsed}
-        rail={<EditorRail projectId={project.id} claims={claims} sources={sources} collapse={rail} />}
+        rail={<EditorRail projectId={project.id} claims={railClaims} sources={sources} collapse={rail} />}
         detail={
           wide ? (
             <SidePanel
@@ -196,6 +216,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
                 )
               }
               comments={<CommentsPanel comments={comments} returnsToArticle />}
+              collapse={side}
+              onOpen={openSideOn}
             />
           ) : null
         }

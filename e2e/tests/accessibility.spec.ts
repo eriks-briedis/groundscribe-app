@@ -124,6 +124,14 @@ for (const scheme of ['light', 'dark'] as const) {
           await expectAccessible(page);
         });
 
+        await test.step('the editor with the side panel folded into its rail, and opened again on the comments', async () => {
+          await page.getByRole('button', { name: 'Collapse evidence and comments' }).click();
+          await expect(page.getByRole('button', { name: 'Expand evidence and comments' })).toBeFocused();
+          await expectAccessible(page);
+          await page.getByRole('region', { name: 'Review' }).getByRole('button', { name: 'Comments', exact: true }).click();
+          await expect(page.getByRole('tab', { name: /^Comments/, selected: true })).toBeFocused();
+        });
+
         await test.step('the editor on a wide window, with comments beside the text, the box to write one in, and a note on the whole article', async () => {
           await page.goto('/settings/model');
           await page.getByLabel('Base URL').fill(`http://127.0.0.1:${PORT}/v1`);

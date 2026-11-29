@@ -48,13 +48,20 @@ and **Editor**. The editor's own bar has **Draft**, **Versions** and
 right, and its menu lists **Accounts** last for administrators. The theme switch
 beside it offers Auto, Light and Dark.
 
-**The left panel.** In the editor the panel on the left lists your claims by
-state, your sources and where checking stands. The button at its top, **Collapse
-claims and sources**, folds it into a thin strip that gives the article the
-room; the same button opens it again. The strip still shows how many claims are
-contradicted, potentially unsupported or waiting for a check, so a problem is
-not hidden by folding the panel away. The browser remembers your choice, for all
-projects.
+**The left and right panels.** In the editor the panel on the left lists your
+claims by state, your sources and where checking stands. The button at its top,
+**Collapse claims and sources**, folds it into a thin strip that gives the
+article the room; the same button opens it again. The strip still shows how many
+claims are contradicted, potentially unsupported or waiting for a check, so a
+problem is not hidden by folding the panel away. The panel on the right, with the
+evidence and the comments, folds the same way with **Collapse evidence and
+comments**. Its strip has a button for the evidence and one for the comments,
+with their number, and either opens the panel on that tab. While it is folded, a
+click or the cursor in the article leaves it folded; choosing a state in the left
+panel, or Alt+Enter on a claim or on a comment that is not beside the text,
+opens it. The browser remembers your choice for each panel, for all projects. On
+a window without room for the right panel as a column, the evidence and comments
+open in a dialog and there is nothing to fold.
 
 **On a phone.** The header is one row with a **More** menu that leads to the same
 places, with the page you are on marked. The editor's menu also has **Add
