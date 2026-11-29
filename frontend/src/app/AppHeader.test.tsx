@@ -31,11 +31,11 @@ describe('AppHeader', () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it('adds Accounts and the role for an administrator', () => {
+  it('adds the role, but no Accounts item, for an administrator', () => {
     render(<AppHeader user={{ displayName: 'Admin', isAdmin: true }} onSignOut={() => undefined} />);
 
-    expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/admin/accounts');
     expect(screen.getByText('Admin · Administrator')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
   });
 
   it('shows nothing about a person when nobody is signed in', () => {
@@ -193,7 +193,7 @@ describe('AppHeader on a phone', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Dark theme' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('outside a project holds Projects, Settings, the theme and Sign out, and Accounts for an administrator', async () => {
+  it('outside a project holds Projects, Settings, the theme and Sign out', async () => {
     stubWindowWidth(390);
     const onSignOut = vi.fn();
     const { unmount } = showAt('/settings/password', { user: WRITER, onSignOut });
@@ -206,9 +206,10 @@ describe('AppHeader on a phone', () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
     unmount();
 
-    showAt('/projects', { user: { displayName: 'Admin', isAdmin: true }, onSignOut });
+    showAt('/settings/accounts', { user: { displayName: 'Admin', isAdmin: true }, onSignOut });
     await userEvent.click(more());
-    expect(itemsOf().slice(0, 3)).toEqual(['Projects', 'Settings', 'Accounts']);
+    expect(itemsOf()).toEqual(['Projects', 'Settings', 'System theme', 'Light theme', 'Dark theme', 'Sign out']);
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('lets the project\'s name be a control that renames it', () => {

@@ -327,7 +327,7 @@ function Accounts() {
             <StatusPill status="active">Active</StatusPill>
           </td>
           <td data-align="end" className="muted">
-            Change your password in Settings
+            Change your password under Password
           </td>
         </tr>
         <tr>

@@ -10,12 +10,7 @@ import { Menu, type MenuItem } from '@/ui/Menu';
 
 import { useTheme, type Theme } from './theme';
 
-export interface MenuUser {
-  isAdmin: boolean;
-}
-
 export interface HeaderMenuProps {
-  user?: MenuUser;
   onSignOut?: () => void;
   /** The project the screen belongs to; without it the menu offers the main places. */
   projectId?: string;
@@ -33,7 +28,7 @@ const THEMES: readonly { theme: Theme; label: string }[] = [
   { theme: 'dark', label: 'Dark theme' },
 ];
 
-function useMenuItems({ user, onSignOut, projectId, showsProjectTabs = false, extra = [], goTo = navigate }: HeaderMenuProps): MenuItem[] {
+function useMenuItems({ onSignOut, projectId, showsProjectTabs = false, extra = [], goTo = navigate }: HeaderMenuProps): MenuItem[] {
   const { pathname } = useRoute();
   const { theme, setTheme } = useTheme();
 
@@ -50,11 +45,7 @@ function useMenuItems({ user, onSignOut, projectId, showsProjectTabs = false, ex
   const settings = { ...place('settings', 'Settings', '/settings/model', '/settings'), group: projectId === undefined ? 'places' : 'settings' };
   const places: MenuItem[] =
     projectId === undefined
-      ? [
-          place('projects', 'Projects', '/projects'),
-          settings,
-          ...(user?.isAdmin ? [place('accounts', 'Accounts', '/admin/accounts', '/admin')] : []),
-        ]
+      ? [place('projects', 'Projects', '/projects'), settings]
       : [
           ...(showsProjectTabs ? [] : [projectPlace('sources', 'Sources', 'sources'), projectPlace('editor', 'Editor', 'editor')]),
           projectPlace('draft', 'Draft', 'draft'),

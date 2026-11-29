@@ -1,23 +1,8 @@
-.accounts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 28px;
-}
-
 .accounts__list {
-  flex: 999 1 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.accounts__aside {
-  flex: 1 1 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .account__name {

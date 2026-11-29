@@ -194,7 +194,7 @@ for (const scheme of ['light', 'dark'] as const) {
           ['the model connection', '/settings/model', 'Model connection'],
           ['the password', '/settings/password', 'Password'],
           ['the active sessions', '/settings/sessions', 'Active sessions'],
-          ['the accounts of the administrator', '/admin/accounts', 'Accounts'],
+          ['the accounts of the administrator', '/settings/accounts', 'Accounts'],
           ['a page that does not exist', '/no-such-page', 'Page not found'],
         ] as const) {
           await test.step(name, async () => {

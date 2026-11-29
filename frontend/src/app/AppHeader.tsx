@@ -55,10 +55,6 @@ const MAIN_NAV: readonly NavTabItem[] = [
   { to: '/settings/model', label: 'Settings', match: '/settings' },
 ];
 
-const ADMIN_NAV: NavTabItem = { to: '/admin/accounts', label: 'Accounts', match: '/admin' };
-
-const mainNav = (user?: HeaderUser): readonly NavTabItem[] => (user?.isAdmin ? [...MAIN_NAV, ADMIN_NAV] : MAIN_NAV);
-
 function projectNav(projectId: string): NavTabItem[] {
   return [
     { to: buildPath('/projects/:projectId/sources', { projectId }), label: 'Sources' },
@@ -100,7 +96,7 @@ function WideHeader({ user, onSignOut, project, actions }: AppHeaderProps) {
   return (
     <header className="app-header">
       <Brand />
-      <NavTabs label="Main" items={mainNav(user)} />
+      <NavTabs label="Main" items={MAIN_NAV} />
       <div className="app-header__end">
         {user ? (
           <span className="app-header__user">
@@ -118,7 +114,7 @@ function WideHeader({ user, onSignOut, project, actions }: AppHeaderProps) {
   );
 }
 
-function CompactHeader({ user, onSignOut, project, compact, menuItems, goTo, phone }: AppHeaderProps & { phone: boolean }) {
+function CompactHeader({ onSignOut, project, compact, menuItems, goTo, phone }: AppHeaderProps & { phone: boolean }) {
   return (
     <header className={phone ? 'app-header app-header--compact app-header--phone' : 'app-header app-header--compact'}>
       <Link to="/projects" className="app-header__brand" aria-label="GroundScribe, all projects">
@@ -127,10 +123,10 @@ function CompactHeader({ user, onSignOut, project, compact, menuItems, goTo, pho
         {project ? null : <span className="app-header__wordmark">GroundScribe</span>}
       </Link>
       {project ? <span className="app-header__project-title">{project.title}</span> : <span className="app-header__gap" />}
-      {phone ? null : <NavTabs label={project ? 'Project' : 'Main'} items={project ? projectNav(project.id) : mainNav(user)} />}
+      {phone ? null : <NavTabs label={project ? 'Project' : 'Main'} items={project ? projectNav(project.id) : MAIN_NAV} />}
       <div className="app-header__end">
         {compact}
-        <HeaderMenu user={user} onSignOut={onSignOut} projectId={project?.id} showsProjectTabs={!phone} extra={menuItems} goTo={goTo} />
+        <HeaderMenu onSignOut={onSignOut} projectId={project?.id} showsProjectTabs={!phone} extra={menuItems} goTo={goTo} />
       </div>
     </header>
   );

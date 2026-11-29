@@ -111,21 +111,25 @@ const SETTINGS_NAV: readonly NavTabItem[] = [
   { to: '/settings/sessions', label: 'Active sessions' },
 ];
 
+const ACCOUNTS_NAV: NavTabItem = { to: '/settings/accounts', label: 'Accounts' };
+
 export interface SettingsLayoutProps {
   children: ReactNode;
   /** Explanatory cards to the right of the main column. */
   aside?: ReactNode;
 }
 
-/** The header, the settings menu on the left, and the chosen settings page. */
+/** The header, the settings menu on the left (Accounts only for an administrator), and the chosen settings page. */
 export function SettingsLayout({ children, aside }: SettingsLayoutProps) {
+  const { user } = useSession();
+  const items = isAdministrator(user) ? [...SETTINGS_NAV, ACCOUNTS_NAV] : SETTINGS_NAV;
   return (
     <div className="page">
       <SessionHeader />
       <SignOutProblem />
       <div className="page__content settings">
         <div className="settings__nav">
-          <NavTabs label="Settings" variant="menu" items={SETTINGS_NAV} />
+          <NavTabs label="Settings" variant="menu" items={items} />
         </div>
         <main id="main" className="settings__main">{children}</main>
         {aside ? <aside className="settings__aside">{aside}</aside> : null}

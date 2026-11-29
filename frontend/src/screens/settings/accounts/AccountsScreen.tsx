@@ -9,18 +9,18 @@ import {
   type IssuedLink,
 } from '@/api/admin';
 import { ApiError } from '@/api/client';
-import { PageLayout } from '@/app/layouts';
+import { SettingsLayout } from '@/app/layouts';
 import { Loaded, useResource } from '@/app/resource';
 import { useSession } from '@/app/session';
 import { Banner } from '@/ui/Banner';
 
-import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { ConfirmDialog } from '../../shared/ConfirmDialog';
 
 import { AccountsTable } from './AccountsTable';
 import { CreateAccountForm } from './CreateAccountForm';
 import { IssuedLinkPanel } from './IssuedLinkPanel';
 
-import '../shared/screen.css';
+import '../../shared/screen.css';
 import './accounts.css';
 
 /**
@@ -39,6 +39,15 @@ interface Refocus {
 interface Pending {
   action: 'disable' | 'reset';
   account: Account;
+}
+
+function AccountsAside({ issued, onCreated }: { issued: IssuedLink | null; onCreated: (link: IssuedLink) => void }) {
+  return (
+    <>
+      <CreateAccountForm onCreated={onCreated} />
+      {issued ? <IssuedLinkPanel issued={issued} /> : null}
+    </>
+  );
 }
 
 export function AccountsScreen() {
@@ -110,7 +119,7 @@ export function AccountsScreen() {
     });
 
   return (
-    <PageLayout width={1280}>
+    <SettingsLayout aside={<AccountsAside issued={issued} onCreated={showIssued} />}>
       <header className="screen-head">
         <h1 className="page-title">Accounts</h1>
         <p className="screen-lead">
@@ -119,37 +128,31 @@ export function AccountsScreen() {
           at once and deletes nothing.
         </p>
       </header>
-      <div className="accounts">
-        <div ref={list} className="accounts__list">
-          {problem ? (
-            <Banner tone="error" onDismiss={() => setProblem(null)}>
-              {problem}
-            </Banner>
-          ) : null}
-          <Loaded resource={accounts}>
-            {(list) => (
-              <>
-                <AccountsTable
-                  accounts={list}
-                  ownId={user?.id}
-                  disabled={busy}
-                  onReset={requestReset}
-                  onDisable={(account) => setPending({ action: 'disable', account })}
-                  onEnable={enable}
-                />
-                {list.length <= 1 ? (
-                  <p className="muted">
-                    Yours is the only account. Create one for each person who will write.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </Loaded>
-        </div>
-        <aside className="accounts__aside">
-          <CreateAccountForm onCreated={showIssued} />
-          {issued ? <IssuedLinkPanel issued={issued} /> : null}
-        </aside>
+      <div ref={list} className="accounts__list">
+        {problem ? (
+          <Banner tone="error" onDismiss={() => setProblem(null)}>
+            {problem}
+          </Banner>
+        ) : null}
+        <Loaded resource={accounts}>
+          {(list) => (
+            <>
+              <AccountsTable
+                accounts={list}
+                ownId={user?.id}
+                disabled={busy}
+                onReset={requestReset}
+                onDisable={(account) => setPending({ action: 'disable', account })}
+                onEnable={enable}
+              />
+              {list.length <= 1 ? (
+                <p className="muted">
+                  Yours is the only account. Create one for each person who will write.
+                </p>
+              ) : null}
+            </>
+          )}
+        </Loaded>
       </div>
       {pending?.action === 'disable' ? (
         <ConfirmDialog
@@ -170,6 +173,6 @@ export function AccountsScreen() {
           onClose={() => setPending(null)}
         />
       ) : null}
-    </PageLayout>
+    </SettingsLayout>
   );
 }

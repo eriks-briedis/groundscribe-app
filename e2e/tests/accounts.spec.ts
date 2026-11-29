@@ -39,7 +39,10 @@ test('an administrator sets the server up, invites a writer, and later disables 
 
   let link = '';
   await test.step('the administrator creates the Writer account and copies its setup link', async () => {
-    await admin.getByRole('link', { name: 'Accounts' }).click();
+    await expect(admin.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Accounts' })).toHaveCount(0);
+    await admin.getByRole('link', { name: 'Settings' }).click();
+    await admin.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Accounts' }).click();
+    await expect(admin).toHaveURL(/\/settings\/accounts$/);
     await admin.getByLabel('Display name').fill('Writer');
     await admin.getByLabel('Sign-in name').fill('writer');
     await admin.getByRole('button', { name: 'Create account' }).click();
@@ -62,6 +65,8 @@ test('an administrator sets the server up, invites a writer, and later disables 
 
     await expect(writer).toHaveURL(/\/projects$/);
     await expect(writer.getByText('Writer', { exact: true })).toBeVisible();
+    await writer.getByRole('link', { name: 'Settings' }).click();
+    await expect(writer.getByRole('navigation', { name: 'Settings' })).toBeVisible();
     await expect(writer.getByRole('link', { name: 'Accounts' })).toHaveCount(0);
   });
 

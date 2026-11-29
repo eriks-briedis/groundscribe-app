@@ -25,8 +25,8 @@ describe('redirectFor', () => {
     expect(redirectFor('user', signedOut, '/settings/sessions', '')).toBe(
       '/sign-in?next=%2Fsettings%2Fsessions',
     );
-    expect(redirectFor('admin', signedOut, '/admin/accounts', '')).toBe(
-      '/sign-in?next=%2Fadmin%2Faccounts',
+    expect(redirectFor('admin', signedOut, '/settings/accounts', '')).toBe(
+      '/sign-in?next=%2Fsettings%2Faccounts',
     );
   });
 

@@ -7,7 +7,6 @@
  */
 import { Suspense, lazy, type ReactNode } from 'react';
 
-import { AccountsScreen } from '@/screens/admin/AccountsScreen';
 import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
@@ -16,6 +15,7 @@ import { EditorScreen } from '@/screens/editor/EditorScreen';
 import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
+import { AccountsScreen } from '@/screens/settings/accounts/AccountsScreen';
 import { ModelConnectionScreen } from '@/screens/settings/model/ModelConnectionScreen';
 import { PasswordScreen } from '@/screens/settings/PasswordScreen';
 import { SessionsScreen } from '@/screens/settings/SessionsScreen';
@@ -110,8 +110,7 @@ export const routes: readonly Route[] = [
   { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => guarded('user', <ModelConnectionScreen />) },
   { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },
   { path: '/settings/sessions', name: 'sessions', title: 'Active sessions', render: () => guarded('user', <SessionsScreen />) },
-
-  { path: '/admin/accounts', name: 'accounts', title: 'Accounts', render: () => guarded('admin', <AccountsScreen />) },
+  { path: '/settings/accounts', name: 'accounts', title: 'Accounts', render: () => guarded('admin', <AccountsScreen />) },
 
   ...devRoutes,
 ];

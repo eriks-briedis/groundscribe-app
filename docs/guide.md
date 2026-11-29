@@ -45,8 +45,8 @@ Details: [models.md](models.md#what-is-sent-and-when),
 The bar at the top shows the project you are in with its screens: **Sources**
 and **Editor**. The editor's own bar has **Draft**, **Versions** and
 **Export**. **Settings** (model connection, password, sessions) is at the top
-right, and administrators also see **Accounts**. The theme switch beside it
-offers Auto, Light and Dark.
+right, and its menu lists **Accounts** last for administrators. The theme switch
+beside it offers Auto, Light and Dark.
 
 **The left panel.** In the editor the panel on the left lists your claims by
 state, your sources and where checking stands. The button at its top, **Collapse
@@ -556,7 +556,7 @@ paragraph, so those are left out. The mapping is in
 - **Locked out.** After five failed sign-ins for a name, that name is paused for
   15 minutes. If the only administrator has lost their password, see
   [recovery](accounts.md#recovery-when-no-administrator-can-sign-in).
-- **Other people.** An administrator creates accounts under **Accounts** and
+- **Other people.** An administrator creates accounts under Settings, **Accounts**, and
   hands each person a one-time setup link. The administrator can disable an
   account, and issue a new link when one is lost, but cannot open anyone's
   projects.

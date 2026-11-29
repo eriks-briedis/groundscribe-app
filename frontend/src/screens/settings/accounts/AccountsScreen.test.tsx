@@ -56,12 +56,12 @@ const linkAddress = (token: string) => `${window.location.origin}/setup/${token}
 describe('the accounts screen', () => {
   it('lists each person with sign-in name, role, status in words, and the actions their status allows', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     const own = await row(/Admin \(you\)/);
     expect(own).toHaveTextContent('Administrator');
     expect(within(own).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(own).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/password');
+    expect(within(own).getByRole('link', { name: 'Password' })).toHaveAttribute('href', '/settings/password');
 
     const active = await row(/Writer Two/);
     expect(active).toHaveTextContent('writer2');
@@ -79,7 +79,7 @@ describe('the accounts screen', () => {
 
   it('creates a user by default and shows the one-time link, with focus on Copy link', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText('Display name'), 'Writer Four');
@@ -102,7 +102,7 @@ describe('the accounts screen', () => {
 
   it('copies the link and confirms it', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText('Display name'), 'Writer Four');
@@ -115,7 +115,7 @@ describe('the accounts screen', () => {
 
   it('creates an administrator when that role is chosen', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText('Display name'), 'Admin Two');
@@ -132,7 +132,7 @@ describe('the accounts screen', () => {
       '/admin/users': (request: RecordedRequest) =>
         request.method === 'GET' ? [OWN] : refusal(409, 'That sign-in name is already in use.'),
     });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.type(await screen.findByLabelText('Display name'), 'Writer');
@@ -146,7 +146,7 @@ describe('the accounts screen', () => {
 
   it('checks the name rules before asking the server', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Create account' }));
 
@@ -157,7 +157,7 @@ describe('the accounts screen', () => {
 
   it('asks before disabling, stating the consequence, and does nothing on Cancel', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
@@ -173,7 +173,7 @@ describe('the accounts screen', () => {
 
   it('disables the account once confirmed', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
@@ -188,7 +188,7 @@ describe('the accounts screen', () => {
     accountsBackend({
       '/admin/users/u-2/disable': () => refusal(409, 'The last active administrator cannot be disabled.'),
     });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Disable Writer Two' }));
@@ -201,7 +201,7 @@ describe('the accounts screen', () => {
 
   it('asks before resetting an active account, then shows a reset link with focus on Copy link', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(within(await row(/Writer Two/)).getByRole('button', { name: 'Reset password of Writer Two' }));
@@ -218,7 +218,7 @@ describe('the accounts screen', () => {
 
   it('issues a pending account a new setup link without asking', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(
       within(await row(/Created, setup link not used/)).getByRole('button', { name: 'New setup link for Writer' }),
@@ -231,7 +231,7 @@ describe('the accounts screen', () => {
 
   it('enables a disabled account in one step', async () => {
     const backend = accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable Writer Three' }));
 
@@ -241,7 +241,7 @@ describe('the accounts screen', () => {
 
   it('says why an action without a dialog was refused', async () => {
     accountsBackend({ '/admin/users/u-3/enable': () => refusal(404, 'No such account.') });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(within(await row(/Writer Three/)).getByRole('button', { name: 'Enable Writer Three' }));
 
@@ -250,7 +250,7 @@ describe('the accounts screen', () => {
 
   it('names the account in each row action, so the buttons can be told apart out of the table', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await row(/Writer Two/);
     expect(screen.getByRole('button', { name: 'Reset password of Writer Two' })).toHaveTextContent(/^Reset password$/);
@@ -261,7 +261,7 @@ describe('the accounts screen', () => {
 
   it('announces the consequence with the confirmation dialog', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
 
@@ -272,7 +272,7 @@ describe('the accounts screen', () => {
 
   it('puts focus on the row\'s action after a confirmed action replaced the button that started it', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
@@ -283,7 +283,7 @@ describe('the accounts screen', () => {
 
   it('puts focus on the row\'s action after an action without a dialog', async () => {
     accountsBackend();
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Enable Writer Three' }));
 
@@ -295,7 +295,7 @@ describe('the accounts screen', () => {
     const backend = accountsBackend({
       '/admin/users/u-3/enable': () => new Promise<Response>((resolve) => (answer = resolve)),
     });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     const enable = await screen.findByRole('button', { name: 'Enable Writer Three' });
@@ -313,7 +313,7 @@ describe('the accounts screen', () => {
 
   it('keeps Escape and the Tab order of the dialog working while the confirmed action is being sent', async () => {
     const backend = accountsBackend({ '/admin/users/u-2/disable': () => new Promise<Response>(() => undefined) });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Disable Writer Two' }));
@@ -333,7 +333,7 @@ describe('the accounts screen', () => {
 
   it('says so when the administrator’s is the only account', async () => {
     backendFor(ADMIN, { '/admin/users': [OWN] });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     expect(await screen.findByText(/Yours is the only account\./)).toBeInTheDocument();
   });
@@ -341,7 +341,7 @@ describe('the accounts screen', () => {
   it('says the list could not be loaded and offers to try again', async () => {
     let up = false;
     backendFor(ADMIN, { '/admin/users': () => (up ? [OWN] : refusal(500, 'Internal Server Error')) });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     const again = await screen.findByRole('button', { name: 'Try again' });
     up = true;

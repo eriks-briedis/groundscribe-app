@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { IssuedLink } from '@/api/admin';
 import { Button } from '@/ui/Button';
 
-import { copyShortcut } from '../shared/copyShortcut';
-import { RelativeTime } from '../shared/RelativeTime';
-import { selectContents } from '../shared/selectContents';
+import { copyShortcut } from '../../shared/copyShortcut';
+import { RelativeTime } from '../../shared/RelativeTime';
+import { selectContents } from '../../shared/selectContents';
 
 type CopyState = 'idle' | 'copied' | 'select';
 

@@ -32,7 +32,7 @@ function RowActions({ account, own, disabled, onReset, onDisable, onEnable }: Ro
   if (own) {
     return (
       <span className="account__own-note">
-        Change your password in <Link to="/settings/password">Settings</Link>
+        Change your password under <Link to="/settings/password">Password</Link>
       </span>
     );
   }
@@ -96,7 +96,7 @@ export interface AccountsTableProps extends AccountActions {
 
 export function AccountsTable({ accounts, ownId, disabled, ...actions }: AccountsTableProps) {
   return (
-    <Table caption="Accounts">
+    <Table caption="Accounts" minWidth={560}>
       <thead>
         <tr>
           <th scope="col">Person</th>

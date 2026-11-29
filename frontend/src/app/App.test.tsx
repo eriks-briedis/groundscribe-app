@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +21,7 @@ afterEach(() => {
 const heading = (name: string) => screen.findByRole('heading', { name });
 
 describe('before any account exists', () => {
-  it.each(['/', '/projects', '/sign-in', '/settings/password', '/admin/accounts', '/setup/a-token'])(
+  it.each(['/', '/projects', '/sign-in', '/settings/password', '/settings/accounts', '/setup/a-token'])(
     'sends %s to first-run setup',
     async (path) => {
       firstRunBackend();
@@ -93,27 +93,46 @@ describe('signed in', () => {
     expect(address()).toBe('/projects');
   });
 
-  it('shows who is signed in, and no Accounts item, to a user', async () => {
+  it('shows who is signed in to a user, with no Accounts item in the header or the settings menu', async () => {
     backendFor(WRITER);
-    openApp('/projects');
+    openApp('/settings/password');
 
-    await heading('Projects');
+    await heading('Password');
     expect(screen.getByText('Writer')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
   });
 
-  it('shows the role and the Accounts item to an administrator', async () => {
+  it('shows the role to an administrator, and Accounts as the last item of the settings menu only', async () => {
     backendFor(ADMIN);
-    openApp('/projects');
+    openApp('/settings/password');
 
-    await heading('Projects');
+    await heading('Password');
     expect(screen.getByText('Admin · Administrator')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/admin/accounts');
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link');
+    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Accounts']);
+    expect(menu[3]).toHaveAttribute('href', '/settings/accounts');
+  });
+
+  it('marks Settings as the current place of the header on the accounts page', async () => {
+    backendFor(ADMIN, { '/admin/users': [] });
+    openApp('/settings/accounts');
+
+    await heading('Accounts');
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('navigation', { name: 'Settings' })).getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('tells a person that the old address of the accounts page does not exist', async () => {
+    backendFor(ADMIN);
+    openApp('/admin/accounts');
+
+    expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 })).toBeInTheDocument();
   });
 
   it('tells a user that the accounts page does not exist', async () => {
     const backend = backendFor(WRITER);
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     expect(await screen.findByRole('heading', { name: 'Page not found', level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
@@ -245,7 +264,7 @@ describe('an address or an answer the application did not expect', () => {
     let broken = true;
     // Not a list: the accounts table cannot render it.
     backendFor(ADMIN, { '/admin/users': () => (broken ? { unexpected: true } : []) });
-    openApp('/admin/accounts');
+    openApp('/settings/accounts');
 
     const problem = await screen.findByRole('alert');
     expect(problem).toHaveTextContent('This page could not be shown');
@@ -265,11 +284,11 @@ describe('moving between screens', () => {
     [WRITER, '/projects', 'Projects · GroundScribe'],
     [WRITER, '/projects/p1/editor', 'Editor · GroundScribe'],
     [WRITER, '/settings/sessions', 'Active sessions · GroundScribe'],
-    [ADMIN, '/admin/accounts', 'Accounts · GroundScribe'],
+    [ADMIN, '/settings/accounts', 'Accounts · GroundScribe'],
     [null, '/projects', 'Sign in · GroundScribe'],
     [WRITER, '/nowhere', 'Page not found · GroundScribe'],
     // A person who may not open the page is told it does not exist, in the title too.
-    [WRITER, '/admin/accounts', 'Page not found · GroundScribe'],
+    [WRITER, '/settings/accounts', 'Page not found · GroundScribe'],
   ])('names the screen in the document title (%o at %s)', async (user, path, title) => {
     backendFor(user, { '/auth/sessions': [], '/admin/users': [] });
     openApp(path);

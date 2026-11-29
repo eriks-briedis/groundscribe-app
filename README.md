@@ -124,7 +124,7 @@ devices, see [From other devices](docs/installation.md#5-from-other-devices-loca
 
 [The user guide](docs/guide.md) covers each step, what is sent to the model at
 each one, and what is never sent. To add other people, an administrator uses
-Accounts and passes each person their setup link.
+Settings, Accounts and passes each person their setup link.
 
 ## Configuration
 

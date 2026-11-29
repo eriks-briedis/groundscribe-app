@@ -4,9 +4,9 @@ import { Button } from '@/ui/Button';
 import { RadioGroup, type RadioOption } from '@/ui/Radio';
 import { TextField } from '@/ui/TextField';
 
-import { displayNameProblem, loginProblem } from '../auth/rules';
-import { FormRefusal } from '../shared/FormRefusal';
-import { useForm } from '../shared/useForm';
+import { displayNameProblem, loginProblem } from '../../auth/rules';
+import { FormRefusal } from '../../shared/FormRefusal';
+import { useForm } from '../../shared/useForm';
 
 const ROLES: readonly RadioOption<Role>[] = [
   {
