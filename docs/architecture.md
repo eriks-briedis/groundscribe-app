@@ -705,7 +705,7 @@ short list of places it may be seen.
 | CSRF tokens | Made on first contact | Not stored | The `groundscribe_csrf` cookie, which the page repeats in a header | Double submit only |
 | Setup and reset link tokens | Made by an administrator, or by `users reset` | SHA-256 in `setup_tokens.token_hash` | The response that issues it (`POST /admin/users`, `POST /admin/users/{id}/reset`) and the line `users reset` prints | `/setup/<token>` is replaced in the access log |
 | The server's encryption keys | Generated on first use, or supplied in the environment | `keys/*.key`, 0600 in a 0700 directory, made with those modes whatever the umask; a key from the environment is never written to disk | Its file | Not in the database, a blob, a log, a response or a traceback (`pretty_exceptions_show_locals` is off) |
-| The database password | `GROUNDSCRIBE_DATABASE_URL`, or `GROUNDSCRIBE_DATABASE_PASSWORD` | The environment | `bootstrap.database_url()` and the engine built from it | An engine and a URL print it as `***`; a failed statement does not quote its values (`hide_parameters`) |
+| The database password | `GROUNDSCRIBE_DATABASE_URL`, or `GROUNDSCRIBE_DATABASE_PASSWORD` | The environment | `bootstrap.database_url()` and the engine built from it | An engine and a URL print it as `***`; a failed statement does not quote its values: SQLAlchemy's text hides the parameters (`hide_parameters`) and `db._without_row_values` cuts the server's own message down to its primary line (see Logs) |
 | Credentials in an endpoint address | Typed in the base URL | Never kept: `validate_base_url` refuses the address | An address that an endpoint redirects to is shown without its user name and password | `endpoint.without_userinfo` |
 
 Where each could be seen, and what stands in the way:
@@ -718,7 +718,7 @@ Where each could be seen, and what stands in the way:
 | Job payloads, results, events and the error a job keeps | A job's payload is the request, never a key; a job of a kind a writer waits for ends in a sentence for the writer (`jobs.stopped`, `api.job_failures`), and the raw error stays in the log |
 | Error sentences shown to the writer | What an endpoint said is cut to 300 characters and scrubbed of the key and of any address's credentials; its headers are never shown |
 | Provenance records and stored prompts and answers | `provenance.redaction.Redactor`, holding the connection's key as well as the shapes of credentials, runs before anything is written |
-| Logs | `observability.logging` redacts the event, its fields and the traceback before `logging` sees the record, and an exception is logged as text; the access log hides link tokens; the engine does not quote the values of a failed statement |
+| Logs | `observability.logging` redacts the event, its fields and the traceback before `logging` sees the record, and an exception is logged as text; the access log hides link tokens; the engine does not quote the values of a failed statement: PostgreSQL's message carries the row (`DETAIL:  Key (login)=(...) already exists.`, `Failing row contains (...)`, or the value it could not read), so an event on every engine, `db._without_row_values`, keeps only the primary message, the error class, the SQLSTATE and the constraint name, on the driver's error as well as on SQLAlchemy's, because a traceback prints both. `is_unique_violation` and the API's contention check read what is kept |
 | What the command line prints | `users reset` prints the link it exists to print and nothing else secret; a crash prints no local variables |
 | What is sent to the model | Only what [models.md](models.md), [claims.md](claims.md), [drafting.md](drafting.md) and [comments.md](comments.md) say: no account name, no id, nothing of another project or another user |
 | Files under the data directory | A data directory the application makes is 0700; the database is made 0600 (and SQLite gives its `-wal` and `-shm` the same); blob files are 0600; keys as above |
@@ -742,7 +742,7 @@ The scenarios are in `test_secret_flows.py` (the connection form, a check, a dra
 that streams and one that is cancelled, comments fixed by the model, each against an
 endpoint that fails in every way, and quotes the request it refused, key included),
 `test_secret_accounts.py` (a whole account lifecycle), `test_secret_cli.py`,
-`test_secret_exceptions.py`, `test_public_surface.py` and
+`test_secret_exceptions.py` (a unique, not-null, foreign-key and check violation, each with a planted value in the row, on whichever database the suite runs on), `test_public_surface.py` and
 `test_data_directory_permissions.py`. `test_model_requests.py` reads what each
 feature sends. `test_secret_scanner.py` plants a secret in every kind of place and
 proves the scan finds it, in each form: a scan that cannot fail proves nothing.
@@ -825,10 +825,14 @@ still be set on its own.
 `serve`, `worker run`, `db upgrade`, `users list`, `users reset` and `storage
 prune` take `--data-dir`, which wins over `GROUNDSCRIBE_DATA_DIR`, which wins over
 the default. Only `serve` and `db upgrade` make a data directory and a database. The
-others use what is there, and where no database with its tables is, they print
+others use what is there, and where no database with its tables is, they exit with
+status 1 instead of making an empty one in the wrong place. For SQLite they print
 "No GroundScribe database was found in <directory>. Pass --data-dir or set
-GROUNDSCRIBE_DATA_DIR." and exit with status 1, instead of making an empty one in
-the wrong place.
+GROUNDSCRIBE_DATA_DIR."; for a database server they print "The database
+<driver>://<host>:<port>/<name> has no GroundScribe tables. Make them with:
+groundscribe db upgrade" (no user name, password or option of the URL). They read
+`GROUNDSCRIBE_DATABASE_URL` like `serve` does, so with PostgreSQL the data
+directory is only where blobs and keys are.
 
 ## Web app
 

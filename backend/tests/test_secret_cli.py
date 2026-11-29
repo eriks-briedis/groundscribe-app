@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 import uvicorn
 from alembic import command
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
 from typer.testing import CliRunner, Result
 
 from connection_helpers import Clients, saved
@@ -48,10 +50,16 @@ UNREACHABLE_DATABASE = "postgresql+psycopg://groundscribe{password}@127.0.0.1:1/
 
 
 @pytest.fixture
-def installation(scene: Scene, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Scene]:
-    """The scene's own database, blobs and keys, as the command line finds them."""
+def installation(
+    scene: Scene, file_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Scene]:
+    """The scene's own database, blobs and keys, as the command line finds them.
+
+    The database is the one the scene was made in, whichever the suite runs on: a
+    file of the test's own, or the external one named by the environment.
+    """
     monkeypatch.setenv(
-        bootstrap.DATABASE_URL_ENV, f"sqlite+pysqlite:///{tmp_path / 'groundscribe.db'}"
+        bootstrap.DATABASE_URL_ENV, file_engine.url.render_as_string(hide_password=False)
     )
     monkeypatch.setenv(bootstrap.BLOB_ROOT_ENV, str(tmp_path / "blobs"))
     monkeypatch.setenv(bootstrap.KEY_ROOT_ENV, str(tmp_path / "keys"))
@@ -73,6 +81,9 @@ def installation(scene: Scene, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         bootstrap.engine().dispose()
         bootstrap.engine.cache_clear()
         bootstrap.build_runtime.cache_clear()
+        # The stamp is a table the schema's own ``drop_all`` does not know of.
+        with file_engine.begin() as connection:
+            connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
 
 
 def _run(evidence: Evidence, *arguments: str) -> Result:

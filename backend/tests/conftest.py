@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 
 # Importing the ORM modules registers their tables on ``Base.metadata``.
@@ -86,6 +86,14 @@ def sqlite_only() -> None:
     """Skips a test of SQLite's own behaviour when the suite runs on another database."""
     if _external_database_url() is not None:
         pytest.skip("tests SQLite's own behaviour")
+
+
+@pytest.fixture
+def postgres_only() -> None:
+    """Skips a test of PostgreSQL's own behaviour when the suite runs on SQLite."""
+    url = _external_database_url()
+    if url is None or make_url(url).get_backend_name() != "postgresql":
+        pytest.skip("tests PostgreSQL's own behaviour")
 
 
 @pytest.fixture(scope="session")

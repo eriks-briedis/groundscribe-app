@@ -18,8 +18,8 @@ from typing import Any
 
 from sqlalchemy import DateTime, Dialect, Engine, Enum, event, text
 from sqlalchemy import create_engine as sa_create_engine
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.engine import ExceptionContext, make_url
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
@@ -28,6 +28,9 @@ DEFAULT_URL = "sqlite+pysqlite:///:memory:"
 
 #: The SQLSTATE PostgreSQL gives a unique constraint that refused a row.
 _UNIQUE_VIOLATION = "23505"
+
+#: The SQLSTATE class of a data exception (a value of the wrong form or size).
+_DATA_EXCEPTION_CLASS = "22"
 
 
 class Base(DeclarativeBase):
@@ -143,6 +146,48 @@ def _ensure_sqlite_directory(url: str) -> None:
         os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
 
 
+def _without_row_values(context: ExceptionContext) -> DBAPIError | None:
+    """Make a PostgreSQL error say what went wrong, without the values it went wrong on.
+
+    ``hide_parameters`` keeps the values out of SQLAlchemy's own text, but the
+    server's message carries them: ``DETAIL:  Key (login)=(...) already exists.``
+    and ``Failing row contains (...)`` hold the row being written, and the
+    message of a data exception quotes the value it could not read. That text
+    reaches logs, job errors and the server's own error report, so it is cut
+    here, once, for every statement, and no caller has to remember to.
+
+    What is kept is the *primary* message, which names the constraint, table and
+    column; the error class; and the SQLSTATE the code reads (see
+    :func:`is_unique_violation`). The driver error is changed in place, because
+    SQLAlchemy chains the exception it raises to that one, and a traceback prints
+    its whole chain. The values stay reachable through the driver's ``diag``,
+    which nothing here prints.
+
+    SQLite's messages name a column and never a value, and a driver error with
+    no server message (a refused connection) has nothing to cut, so both pass
+    through untouched.
+    """
+    original = context.original_exception
+    diagnostics: Any = getattr(original, "diag", None)
+    primary = getattr(diagnostics, "message_primary", None)
+    wrapper = context.sqlalchemy_exception
+    if original is None or not isinstance(primary, str) or not isinstance(wrapper, DBAPIError):
+        return None
+    sqlstate = str(diagnostics.sqlstate)
+    if sqlstate.startswith(_DATA_EXCEPTION_CLASS):
+        primary = f"invalid data (SQLSTATE {sqlstate}); the value is not shown"
+    original.args = (primary,)
+    return type(wrapper)(
+        wrapper.statement,
+        wrapper.params,
+        original,
+        hide_parameters=True,
+        connection_invalidated=wrapper.connection_invalidated,
+        code=wrapper.code,
+        ismulti=wrapper.ismulti,
+    )
+
+
 def create_engine(url: str = DEFAULT_URL) -> Engine:
     """Create a SQLAlchemy engine with sensible cross-provider defaults.
 
@@ -164,6 +209,7 @@ def create_engine(url: str = DEFAULT_URL) -> Engine:
             _ensure_sqlite_directory(url)
 
     engine = sa_create_engine(url, **kwargs)
+    event.listen(engine, "handle_error", _without_row_values, retval=True)
 
     if _is_sqlite(url):
         _install_sqlite_transaction_control(engine, on_disk=not _is_in_memory_sqlite(url))

@@ -25,7 +25,7 @@ from groundscribe.api import asgi
 from groundscribe.app import bootstrap
 from groundscribe.app.migrate import migration_config
 from groundscribe.cli import app, main
-from groundscribe.db import Base
+from groundscribe.db import Base, create_engine
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
@@ -264,6 +264,26 @@ def test_a_database_without_a_schema_is_no_database_either(tmp_path: Path) -> No
 
     assert result.exit_code == 1
     assert "No GroundScribe database was found" in result.output
+
+
+def test_a_database_server_without_a_schema_is_refused_without_naming_a_directory(
+    empty_directory: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The server is reached and has no tables: the sentence names it, no path, no credential."""
+    server = (
+        "postgresql+psycopg://some-user:some-password@db.invalid:5432/groundscribe?sslmode=require"
+    )
+    monkeypatch.setenv(bootstrap.DATABASE_URL_ENV, server)
+    monkeypatch.setattr(main, "engine", lambda: create_engine("sqlite+pysqlite:///:memory:"))
+
+    result = runner.invoke(app, ["users", "list"])
+
+    assert result.exit_code == 1
+    assert result.output.strip() == (
+        "The database postgresql+psycopg://db.invalid:5432/groundscribe has no GroundScribe "
+        "tables. Make them with: groundscribe db upgrade"
+    )
+    _nothing_was_made(empty_directory)
 
 
 @pytest.mark.parametrize(

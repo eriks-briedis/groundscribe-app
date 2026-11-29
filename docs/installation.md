@@ -396,6 +396,18 @@ every character other than letters, digits, `-`, `.`, `_` and `~` must be
 percent-encoded (`@` as `%40`, `/` as `%2F`, `:` as `%3A`, `#` as `%23`), or
 the URL means something else.
 
+`worker run`, `users list`, `users reset` and `storage prune` use the same
+settings and the same database, and only need `GROUNDSCRIBE_DATA_DIR` for the
+blobs and keys. If the database has no tables yet they say so and name the
+database (without its credentials); `serve` or `groundscribe db upgrade` makes
+them.
+
+PostgreSQL's own error messages quote the row that was refused. GroundScribe
+cuts them down to the constraint that was broken before they reach a log, a job
+or a response, so the values people wrote are not in the log. PostgreSQL's
+own server log is separate and still has those `DETAIL` lines: keep it as
+private as the database.
+
 Data is not moved from SQLite to PostgreSQL; choose before you start writing.
 
 ## 8. Separate API and worker processes

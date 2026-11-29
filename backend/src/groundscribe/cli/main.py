@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 import uvicorn
 from sqlalchemy import inspect
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 from groundscribe.accounts.directory import UserDirectory
 from groundscribe.accounts.errors import AccountError, NotFound
@@ -57,6 +57,9 @@ FIRST_RUN = "No accounts exist yet: open the address above to create the adminis
 NO_DATABASE = (
     "No GroundScribe database was found in {directory}. "
     "Pass --data-dir or set GROUNDSCRIBE_DATA_DIR."
+)
+NO_SCHEMA_ON_SERVER = (
+    "The database {address} has no GroundScribe tables. Make them with: groundscribe db upgrade"
 )
 NO_CONTRACT_PATH = (
     "This is not a checkout, so there is no contracts/openapi.json to write. "
@@ -112,18 +115,32 @@ def _use_existing_data(directory: Path | None) -> None:
     """For a command that reads or changes what is there: refuse, with one sentence, where there
     is no database with its schema, rather than make an empty one in the wrong place."""
     _choose_data_dir(directory)
-    if not _has_schema():
-        typer.echo(NO_DATABASE.format(directory=data_dir()), err=True)
+    refusal = _missing_database()
+    if refusal is not None:
+        typer.echo(refusal, err=True)
         raise typer.Exit(code=1)
 
 
-def _has_schema() -> bool:
-    """Whether the configured database exists and has been migrated, without making it exist."""
+def _missing_database() -> str | None:
+    """What to tell someone whose configured database does not exist or was never migrated.
+
+    ``None`` when it exists and has its schema. Nothing is made to find out: a SQLite
+    file that is not there is not opened, because opening it would create it.
+    """
     url = make_url(database_url())
-    on_disk = url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:")
+    sqlite = url.get_backend_name() == "sqlite"
+    on_disk = sqlite and url.database not in (None, "", ":memory:")
     if on_disk and not Path(str(url.database)).is_file():
-        return False
-    return inspect(engine()).has_table("users")
+        return NO_DATABASE.format(directory=data_dir())
+    if inspect(engine()).has_table("users"):
+        return None
+    if sqlite:
+        return NO_DATABASE.format(directory=data_dir())
+    # Without the user name, the password or the options, whichever the URL carried.
+    address = URL.create(
+        url.drivername, host=url.host, port=url.port, database=url.database
+    ).render_as_string()
+    return NO_SCHEMA_ON_SERVER.format(address=address)
 
 
 @app.callback()
