@@ -38,9 +38,8 @@ guarantee that it is true.
 >   cannot be configured from the application yet.
 >
 > Planned, and not usable yet: configuring a model, claim checking in the
-> editor and comments for the model. The full list is in
-> [`app-description.md`](app-description.md); this file is updated as each
-> feature lands.
+> editor and comments for the model. This file is updated as each feature
+> lands.
 
 ## Principles
 
@@ -104,7 +103,6 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 - [Model connections](docs/models.md): the model layer and the connection test.
 - [Development](docs/development.md): tests, checks, conventions, the browser driver.
 - [Accounts](docs/accounts.md): roles, setup links, sessions, lockout, recovery, security.
-- [Product description](app-description.md): what the application must do.
 - [Contributing](CONTRIBUTING.md).
 
 ## Repository layout
