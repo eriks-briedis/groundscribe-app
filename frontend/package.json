@@ -1,6 +1,7 @@
 {
   "name": "groundscribe-frontend",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "description": "Web application for GroundScribe: a writing editor that keeps claims next to their sources.",

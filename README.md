@@ -41,8 +41,6 @@ guarantee that it is true.
 > editor and comments for the model. The full list is in
 > [`app-description.md`](app-description.md); this file is updated as each
 > feature lands.
->
-> A licence has not been chosen yet.
 
 ## Principles
 
@@ -123,3 +121,7 @@ worker and the web app's development server. Open <http://127.0.0.1:5173>.
 | `design/` | Screen mock-ups, light and dark: reference material, not runnable from a clone |
 | `e2e/` | Headless-browser driver and end-to-end tests |
 | `scripts/` | Development script and repository checks |
+
+## Licence
+
+GroundScribe is released under the [MIT licence](LICENSE).

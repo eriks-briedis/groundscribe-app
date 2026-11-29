@@ -3,6 +3,8 @@ name = "groundscribe"
 version = "0.1.0"
 description = "GroundScribe - write with every claim checked against your sources."
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "sqlalchemy>=2.0.30",
     "alembic>=1.13.0",

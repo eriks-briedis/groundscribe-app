@@ -1,6 +1,7 @@
 {
   "name": "groundscribe-e2e",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "End-to-end tests and screenshots: drives the app (or the design mock-ups) in a headless browser.",
   "scripts": {
