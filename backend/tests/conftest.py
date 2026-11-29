@@ -44,6 +44,7 @@ from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.snapshot_store import SnapshotStore
 from job_helpers import transactions
 from log_helpers import Captured
+from secret_scan import ACCOUNT_PASSWORD, Evidence, Scene
 from streaming_helpers import StreamingClient
 
 TEST_DATABASE_URL_ENV = "GROUNDSCRIBE_TEST_DATABASE_URL"
@@ -230,6 +231,43 @@ def clients(app: FastAPI) -> Clients:
     built = Clients()
     app.dependency_overrides[get_client_builder] = lambda: built
     return built
+
+
+@pytest.fixture
+def logged_everywhere() -> Iterator[Captured]:
+    """Every record any logger produces during the test, at every level, the libraries' included."""
+    handler = Captured()
+    # The test's own browsers log each request they make, tokens in the path included;
+    # no server does that, so they are not what is being looked at.
+    handler.addFilter(lambda record: "http://testserver" not in record.getMessage())
+    root = logging.getLogger()
+    ours = logging.getLogger(LOGGER_ROOT)
+    levels = (root.level, ours.level)
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+    ours.setLevel(logging.DEBUG)
+    try:
+        yield handler
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(levels[0])
+        ours.setLevel(levels[1])
+
+
+@pytest.fixture
+def evidence(runtime: Runtime, logged_everywhere: Captured, tmp_path: Path) -> Evidence:
+    """Where a scenario's secrets are looked for afterwards."""
+    return Evidence(runtime=runtime, captured=logged_everywhere, root=tmp_path)
+
+
+@pytest.fixture
+def scene(evidence: Evidence, new_browser: Callable[..., Browser]) -> Scene:
+    """An installation whose accounts have the planted password, every browser of it watched."""
+    admin = evidence.browse(new_browser())
+    admin.setup_admin(password=ACCOUNT_PASSWORD)
+    writer = evidence.browse(new_browser())
+    enrol(admin, writer, password=ACCOUNT_PASSWORD)
+    return Scene(evidence, admin, writer)
 
 
 @pytest.fixture

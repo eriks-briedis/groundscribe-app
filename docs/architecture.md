@@ -649,7 +649,7 @@ are in [accounts.md](accounts.md).
 | `users` | Sign-in name (lowercased, unique), name, argon2id password hash, role, when disabled |
 | `sessions` | SHA-256 of the session token, when opened, last used, absolute end, when revoked |
 | `setup_tokens` | SHA-256 of a one-time link token, its purpose, expiry, when used |
-| `sign_in_attempts` | Name as typed, client address, outcome, time; what throttling counts |
+| `sign_in_attempts` | Keyed digest of the name as typed (people type their password there), client address, outcome, time; what throttling counts |
 
 No table holds a password or a token, only hashes.
 
@@ -690,6 +690,76 @@ fails if a route with a path parameter is neither in the cross-user harness
 (`backend/tests/ownership_harness.py`) nor exempted there with a reason. The
 other calls every operation in the API contract without a session and expects
 401 from all but the public list.
+
+## What is kept secret, and how it is checked
+
+Nine things are secret. Each is kept in one form in one place, and each has a
+short list of places it may be seen.
+
+| Secret | Typed or made | Kept as | May appear only in | Guarded by |
+|---|---|---|---|---|
+| The writer's model API key | The connection form | `model_connections.api_key_encrypted`, encrypted with `keys/secrets.key`; in memory in a `SavedConnection`, whose `repr` hides it | The one request header that carries it to the endpoint (`Authorization` or `x-api-key`) | `has_api_key` is all a response says; the generator's redactor holds the key, so provenance never stores it; `llm.endpoint.scrub` removes it from whatever an endpoint says, as written, JSON-escaped, URL-encoded and in base64, before that enters an error |
+| Account passwords | Setup, sign-in, link redemption, password change | argon2id hash in `users.password_hash` | Nowhere. The request that carries one is not echoed: a refused body is answered without its input | No log line, response field or exception carries one |
+| What was typed as a sign-in name | The sign-in form | A keyed digest (`SecretBox.digest`) in `sign_in_attempts.login` | Nowhere. The name is not logged either | People type their password into the name field, so the name is treated as one |
+| Session tokens | Made at sign-in | SHA-256 in `sessions.token_hash` | The `groundscribe_session` cookie of the response that opens the session | `HttpOnly`; never in a body |
+| CSRF tokens | Made on first contact | Not stored | The `groundscribe_csrf` cookie, which the page repeats in a header | Double submit only |
+| Setup and reset link tokens | Made by an administrator, or by `users reset` | SHA-256 in `setup_tokens.token_hash` | The response that issues it (`POST /admin/users`, `POST /admin/users/{id}/reset`) and the line `users reset` prints | `/setup/<token>` is replaced in the access log |
+| The server's encryption keys | Generated on first use, or supplied in the environment | `keys/*.key`, 0600 in a 0700 directory, made with those modes whatever the umask; a key from the environment is never written to disk | Its file | Not in the database, a blob, a log, a response or a traceback (`pretty_exceptions_show_locals` is off) |
+| The database password | `GROUNDSCRIBE_DATABASE_URL`, or `GROUNDSCRIBE_DATABASE_PASSWORD` | The environment | `bootstrap.database_url()` and the engine built from it | An engine and a URL print it as `***`; a failed statement does not quote its values (`hide_parameters`) |
+| Credentials in an endpoint address | Typed in the base URL | Never kept: `validate_base_url` refuses the address | An address that an endpoint redirects to is shown without its user name and password | `endpoint.without_userinfo` |
+
+Where each could be seen, and what stands in the way:
+
+| Place | What keeps a secret out |
+|---|---|
+| Response bodies | Response models have no field for one (a test walks the contract); a refused body is answered without its input; an unhandled error is the fixed text "Internal Server Error" |
+| Response headers | Only the two cookies above; every response carries `no-store` |
+| The OpenAPI document and the interactive docs | The application serves neither (`/docs`, `/redoc`, `/openapi.json` are 401 signed out and 404 signed in); the contract is the file `contracts/openapi.json`, which holds no value that looks like a credential |
+| Job payloads, results, events and the error a job keeps | A job's payload is the request, never a key; a job of a kind a writer waits for ends in a sentence for the writer (`jobs.stopped`, `api.job_failures`), and the raw error stays in the log |
+| Error sentences shown to the writer | What an endpoint said is cut to 300 characters and scrubbed of the key and of any address's credentials; its headers are never shown |
+| Provenance records and stored prompts and answers | `provenance.redaction.Redactor`, holding the connection's key as well as the shapes of credentials, runs before anything is written |
+| Logs | `observability.logging` redacts the event, its fields and the traceback before `logging` sees the record, and an exception is logged as text; the access log hides link tokens; the engine does not quote the values of a failed statement |
+| What the command line prints | `users reset` prints the link it exists to print and nothing else secret; a crash prints no local variables |
+| What is sent to the model | Only what [models.md](models.md), [claims.md](claims.md), [drafting.md](drafting.md) and [comments.md](comments.md) say: no account name, no id, nothing of another project or another user |
+| Files under the data directory | A data directory the application makes is 0700; the database is made 0600 (and SQLite gives its `-wal` and `-shm` the same); blob files are 0600; keys as above |
+
+**How it is checked.** `backend/tests/secret_scan.py` plants one value for each
+kind of secret (a model key, a password, the user name and password of an
+address, a database password), runs a feature end to end, and reads every
+place a secret could have gone: every log record at every level, the libraries'
+included, as received, as our formatter writes it and as a plain handler would;
+every response's body and headers; every row of every table; every stored blob;
+every job event; what a command printed. What the run itself made (session,
+CSRF and link tokens, password and token hashes, the server's key files) is
+harvested and looked for the same way. Each is looked for as written, URL-encoded,
+JSON-escaped, in base64 (both alphabets), as hex, lower-cased and with `Bearer` in
+front. The code never shows part of a key, so the first and the last eight
+characters of a key are looked for as well. A secret is allowed in its
+*homes*, which are named: a hash in its own column, a link token in the response
+that issues it, a session or CSRF token in the cookie made for it.
+
+The scenarios are in `test_secret_flows.py` (the connection form, a check, a draft
+that streams and one that is cancelled, comments fixed by the model, each against an
+endpoint that fails in every way, and quotes the request it refused, key included),
+`test_secret_accounts.py` (a whole account lifecycle), `test_secret_cli.py`,
+`test_secret_exceptions.py`, `test_public_surface.py` and
+`test_data_directory_permissions.py`. `test_model_requests.py` reads what each
+feature sends. `test_secret_scanner.py` plants a secret in every kind of place and
+proves the scan finds it, in each form: a scan that cannot fail proves nothing.
+
+**What is not promised.**
+
+- A model's own answer is the model's. The key is not in any prompt, but an
+  endpoint that put it in an answer (a proxy that shows its request as the
+  completion) would have it kept where the answer is kept: in claim reasons, in
+  a proposal's note, in a draft and so in the job's events. Provenance still
+  stores the answer with the key removed.
+- The redactor knows the shapes of credentials and the key it is told. A secret
+  with no shape that reaches an exception message is not recognised, which is
+  why the code keeps them out of messages rather than relying on it.
+- An unhandled error in a request is logged by the server's own logger, not
+  ours, and so is not redacted. What it can hold is limited by the rest of this
+  section.
 
 ## API
 

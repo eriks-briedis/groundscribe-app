@@ -89,9 +89,10 @@ class SetupToken(Base):
 class SignInAttempt(Base):
     """One attempt to sign in, kept only as long as throttling needs it.
 
-    ``login`` is what was typed, not a reference to a user: attempts against a
-    name that does not exist are throttled exactly like the others, so the
-    pause itself does not reveal which names are real.
+    ``login`` is a keyed digest of what was typed, not the name and not a
+    reference to a user: people type their password into the name field, and
+    attempts against a name that does not exist are throttled exactly like the
+    others, so the pause itself does not reveal which names are real.
     """
 
     __tablename__ = "sign_in_attempts"

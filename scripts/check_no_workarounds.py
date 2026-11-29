@@ -46,6 +46,7 @@ SKIPPED_DIRECTORIES = frozenset(
         ".ruff_cache",
         ".hypothesis",
         "htmlcov",
+        "playwright-report",
     }
 )
 

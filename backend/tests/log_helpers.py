@@ -18,7 +18,9 @@ class Captured(logging.Handler):
         self.setFormatter(JSONFormatter())
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.records.append(record)
+        # One handler on a logger and on its parent receives a record twice.
+        if not any(seen is record for seen in self.records[-8:]):
+            self.records.append(record)
 
     def lines(self) -> list[dict[str, Any]]:
         return [json.loads(self.format(record)) for record in self.records]
@@ -29,6 +31,21 @@ class Captured(logging.Handler):
     def received(self) -> str:
         """Everything a third-party handler could read off the records."""
         return " ".join(f"{record.getMessage()} {record.__dict__}" for record in self.records)
+
+    def everything(self) -> str:
+        """Every way a record can be read: as received, as our JSON, and as a plain handler's text.
+
+        The last is what any handler without our formatter prints, so it carries
+        a record's ``exc_info`` as a traceback, exception message included.
+        """
+        plain = logging.Formatter()
+        return "\n".join(
+            [
+                self.received(),
+                *(self.format(record) for record in self.records),
+                *(plain.format(record) for record in self.records),
+            ]
+        )
 
 
 __all__ = ["Captured"]

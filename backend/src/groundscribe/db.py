@@ -9,6 +9,7 @@ and migration stays trivial.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
@@ -129,10 +130,17 @@ def _is_in_memory_sqlite(url: str) -> bool:
 
 
 def _ensure_sqlite_directory(url: str) -> None:
-    """SQLite creates the database file but not the directory it lives in."""
+    """SQLite creates the database file but not the directory it lives in.
+
+    The file is made here, readable by its owner alone, rather than by SQLite with
+    the process's umask: it holds every password hash and every saved key. SQLite
+    gives the files it keeps beside it (``-wal``, ``-shm``) the same mode.
+    """
     database = make_url(url).database
     if database:
-        Path(database).parent.mkdir(parents=True, exist_ok=True)
+        path = Path(database)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
 
 
 def create_engine(url: str = DEFAULT_URL) -> Engine:
@@ -143,7 +151,11 @@ def create_engine(url: str = DEFAULT_URL) -> Engine:
     all SQLite engines we turn on ``PRAGMA foreign_keys`` so referential
     integrity is enforced exactly as it is on Postgres.
     """
-    kwargs: dict[str, Any] = {"future": True}
+    # An error does not quote the values the statement carried: a password hash, a
+    # session's hash, an encrypted key, and what a person was writing. The message
+    # is logged, stored on a job and printed by the server, none of which keep
+    # values apart from the rows they belong in.
+    kwargs: dict[str, Any] = {"future": True, "hide_parameters": True}
     if _is_sqlite(url):
         kwargs["connect_args"] = {"check_same_thread": False}
         if _is_in_memory_sqlite(url):

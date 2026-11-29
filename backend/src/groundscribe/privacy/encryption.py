@@ -35,6 +35,8 @@ is recommended wherever backups leave the machine.
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import hmac
 import os
 import re
 import tempfile
@@ -51,6 +53,9 @@ BLOBS_KEY_NAME = "blobs"
 SECRETS_KEY_NAME = "secrets"
 
 _KEY_NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
+
+#: Keeps the key of :meth:`SecretBox.digest` from being the key that encrypts.
+_DIGEST_KEY_PURPOSE = b"groundscribe digest key "
 
 
 def key_env(name: str) -> str:
@@ -170,6 +175,16 @@ class SecretBox:
 
     def __init__(self, keys: KeyFileStore) -> None:
         self._fernet = keys.fernet()
+        self._digest_key = hashlib.sha256(_DIGEST_KEY_PURPOSE + keys.keys()[0]).digest()
+
+    def digest(self, text: str) -> str:
+        """A keyed digest of ``text``: the same text always gives the same one.
+
+        For what has to be looked up again but must not be kept as written, such
+        as a name somebody typed, which may be their password. Without the key a
+        digest cannot be checked against guesses, as an unkeyed one can.
+        """
+        return hmac.new(self._digest_key, text.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def encrypt(self, secret: str) -> str:
         """The token to store in place of ``secret``."""

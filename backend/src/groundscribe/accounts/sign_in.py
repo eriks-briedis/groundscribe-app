@@ -35,7 +35,8 @@ def sign_in(
     clock = runtime.clock
     try:
         with runtime.transaction() as session:
-            attempt = SignInThrottle(session, clock=clock).admit(login, client_address)
+            throttle = SignInThrottle(session, clock=clock, secrets=runtime.secrets)
+            attempt = throttle.admit(login, client_address)
             user = UserDirectory(session, clock=clock).by_login(login)
     except TooManyAttempts:
         _log.warning("sign_in.locked", client_address=client_address)
@@ -51,7 +52,7 @@ def sign_in(
     passwords = runtime.passwords
     replacement = passwords.hash(password) if passwords.needs_rehash(stored) else None
     with runtime.transaction() as session:
-        SignInThrottle(session, clock=clock).succeeded(attempt)
+        SignInThrottle(session, clock=clock, secrets=runtime.secrets).succeeded(attempt)
         current = session.get_one(User, user.id)
         if replacement is not None:
             current.password_hash = replacement

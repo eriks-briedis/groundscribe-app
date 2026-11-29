@@ -282,17 +282,20 @@ def test_a_forwarded_address_is_ignored_unless_a_proxy_is_trusted(
         assert session.scalars(select(SignInAttempt.client_address)).all() == ["testclient"]
 
 
-def test_attempts_are_recorded_as_typed_and_old_ones_are_pruned(
+def test_attempts_are_recorded_by_a_digest_of_the_name_and_old_ones_are_pruned(
     admin: Browser, browser: Browser, runtime: Runtime, clock: SteppedClock
 ) -> None:
     _fail(browser, "  Nobody ")
     browser.sign_in("admin", ADMIN_PASSWORD)
-    assert _attempts(runtime) == [("nobody", False), ("admin", True)]
+    assert _attempts(runtime) == [
+        (runtime.secrets.digest("nobody"), False),
+        (runtime.secrets.digest("admin"), True),
+    ]
 
     clock.advance(seconds=RETENTION.total_seconds() + 1)
     browser.sign_in("admin", ADMIN_PASSWORD)
 
-    assert _attempts(runtime) == [("admin", True)]
+    assert _attempts(runtime) == [(runtime.secrets.digest("admin"), True)]
 
 
 def test_a_failed_attempt_is_recorded_although_the_request_is_refused(

@@ -307,8 +307,10 @@ most 300 characters in an error message.
   carries the finish reason and send no `[DONE]`; that stream is complete. One
   that ends with neither is cut off. The last chunk of a complete stream
   carries the stop reason, as a plain call would, and a refusal.
-- An error message never contains the key. Whatever the endpoint sends back is
-  cut to 300 characters first.
+- An error message never contains the key, as the endpoint sends it back as
+  written, JSON-escaped, URL-encoded or in base64 (the key, or `Bearer` and the
+  key), and never the user name or password of an address it redirects to.
+  Whatever the endpoint sends back is cut to 300 characters first.
 
 ## Streamed text
 

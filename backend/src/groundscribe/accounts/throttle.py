@@ -33,6 +33,7 @@ from groundscribe.accounts.errors import TooManyAttempts
 from groundscribe.accounts.models import SignInAttempt
 from groundscribe.accounts.tokens import new_id
 from groundscribe.db import serialise
+from groundscribe.privacy.encryption import SecretBox
 
 LOGIN_FAILURE_LIMIT = 5
 ADDRESS_FAILURE_LIMIT = 20
@@ -41,8 +42,8 @@ WINDOW = timedelta(minutes=15)
 #: Attempts older than this are deleted whenever a new one is recorded.
 RETENTION = timedelta(days=1)
 
-#: How much of a typed sign-in name is kept. Longer than any valid one.
-MAX_RECORDED_LOGIN_LENGTH = 64
+#: How much of a typed sign-in name counts. Longer than any valid one.
+MAX_COUNTED_LOGIN_LENGTH = 64
 
 _LOCK = "sign-in-attempts"
 
@@ -50,9 +51,10 @@ _LOCK = "sign-in-attempts"
 class SignInThrottle:
     """The sign_in_attempts table. Bound to a session and never commits."""
 
-    def __init__(self, session: Session, *, clock: Clock) -> None:
+    def __init__(self, session: Session, *, clock: Clock, secrets: SecretBox) -> None:
         self._session = session
         self._clock = clock
+        self._digest = secrets.digest
 
     def retry_after(self, login: str, client_address: str) -> timedelta | None:
         """How long sign-in is paused for this name or address; ``None`` if it is not."""
@@ -60,14 +62,14 @@ class SignInThrottle:
         window_start = now - WINDOW
         last_success = self._session.scalar(
             select(func.max(SignInAttempt.attempted_at)).where(
-                SignInAttempt.login == _recorded(login),
+                SignInAttempt.login == self._recorded(login),
                 SignInAttempt.succeeded.is_(True),
                 SignInAttempt.attempted_at > window_start,
             )
         )
         pauses = (
             self._pause(
-                SignInAttempt.login == _recorded(login),
+                SignInAttempt.login == self._recorded(login),
                 limit=LOGIN_FAILURE_LIMIT,
                 since=last_success or window_start,
                 now=now,
@@ -98,7 +100,7 @@ class SignInThrottle:
         )
         attempt = SignInAttempt(
             id=new_id(),
-            login=_recorded(login),
+            login=self._recorded(login),
             client_address=client_address,
             succeeded=False,
             attempted_at=now,
@@ -110,6 +112,14 @@ class SignInThrottle:
     def succeeded(self, attempt_id: str) -> None:
         """Record that the attempt's password was right."""
         self._session.get_one(SignInAttempt, attempt_id).succeeded = True
+
+    def _recorded(self, login: str) -> str:
+        """What stands for a typed name in the table: a keyed digest, never the name.
+
+        People type their password into the name field, so the name is a secret
+        until it is known to be an account's.
+        """
+        return self._digest(login[:MAX_COUNTED_LOGIN_LENGTH])
 
     def _pause(
         self, scope: ColumnElement[bool], *, limit: int, since: datetime, now: datetime
@@ -127,14 +137,10 @@ class SignInThrottle:
         return pause
 
 
-def _recorded(login: str) -> str:
-    return login[:MAX_RECORDED_LOGIN_LENGTH]
-
-
 __all__ = [
     "ADDRESS_FAILURE_LIMIT",
     "LOGIN_FAILURE_LIMIT",
-    "MAX_RECORDED_LOGIN_LENGTH",
+    "MAX_COUNTED_LOGIN_LENGTH",
     "RETENTION",
     "WINDOW",
     "SignInThrottle",

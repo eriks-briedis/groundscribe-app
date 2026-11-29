@@ -92,6 +92,9 @@ After 5 failed attempts for one sign-in name within 15 minutes, sign-in for
 that name is paused for 15 minutes. It opens again by itself; nobody has to
 unlock it. Trying again during the pause does not make it longer.
 
+The count is kept against a keyed digest of the name as typed, never the name:
+people type their password into the wrong field.
+
 Failures are also counted per network address: 20 within 15 minutes pause all
 sign-in from that address for 15 minutes.
 

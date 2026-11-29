@@ -32,7 +32,7 @@ def change_password(
     """
     user, clock = identity.user, runtime.clock
     with runtime.transaction() as session:
-        attempt = SignInThrottle(session, clock=clock).admit(
+        attempt = SignInThrottle(session, clock=clock, secrets=runtime.secrets).admit(
             user.login, client_address, field="current_password"
         )
     if not runtime.passwords.verify(user.password_hash, current_password):
@@ -42,7 +42,7 @@ def change_password(
     password_hash = runtime.passwords.hash(new_password)
 
     with runtime.transaction() as session:
-        SignInThrottle(session, clock=clock).succeeded(attempt)
+        SignInThrottle(session, clock=clock, secrets=runtime.secrets).succeeded(attempt)
         directory = UserDirectory(session, clock=clock)
         directory.set_password(directory.get(user.id), password_hash)
         SessionStore(session, settings=runtime.account_settings, clock=clock).revoke_all(

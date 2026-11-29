@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.accounts.passwords import Passwords
 from groundscribe.accounts.settings import AccountSettings
+from groundscribe.privacy.encryption import SecretBox
 
 Clock = Callable[[], datetime]
 
@@ -34,6 +35,9 @@ class AccountRuntime(Protocol):
 
     @property
     def account_settings(self) -> AccountSettings: ...
+
+    @property
+    def secrets(self) -> SecretBox: ...
 
     def transaction(self) -> AbstractContextManager[Session]: ...
 

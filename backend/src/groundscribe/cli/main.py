@@ -63,7 +63,11 @@ NO_CONTRACT_PATH = (
     "Say where to write the contract with --path."
 )
 
-app = typer.Typer(help="GroundScribe administration.", no_args_is_help=True)
+# A crash prints its traceback; with local variables it would print a model key or a
+# database URL held by a function on the way, whatever the installed typer defaults to.
+app = typer.Typer(
+    help="GroundScribe administration.", no_args_is_help=True, pretty_exceptions_show_locals=False
+)
 worker_app = typer.Typer(help="Run the background worker.", no_args_is_help=True)
 contracts_app = typer.Typer(help="Generate the API contract.", no_args_is_help=True)
 db_app = typer.Typer(help="Manage the database schema.", no_args_is_help=True)
