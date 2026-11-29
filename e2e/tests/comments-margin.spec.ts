@@ -67,7 +67,14 @@ test('a button beside the selection opens a box to comment in, and the comments 
       await page.keyboard.press('Enter');
       await page.keyboard.type(PARAGRAPHS[1] ?? '');
       await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
-      await expect(margin).toBeVisible();
+      // With no comment yet the column takes no room.
+      await expect(margin).toBeAttached();
+    });
+
+    await test.step('with no comment, the sheet is in the middle of the work area', async () => {
+      const [sheetBox, canvasBox] = await Promise.all([page.locator('.editor__sheet').boundingBox(), page.locator('.editor__canvas').boundingBox()]);
+      const middle = (box: typeof sheetBox) => (box?.x ?? 0) + (box?.width ?? 0) / 2;
+      expect(Math.abs(middle(sheetBox) - middle(canvasBox))).toBeLessThan(2);
     });
 
     await test.step('selecting text brings up a button beside it, and clearing the selection takes it away', async () => {

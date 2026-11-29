@@ -164,6 +164,19 @@
   align-self: stretch;
 }
 
+/*
+ * With no comment beside the text and none being written, the column takes no room, so the sheet stands
+ * in the middle of the work area. The button at a selection still appears where the column would begin.
+ */
+.editor__margin:not(:has(.comment-margin > *, .selection-comment__box)) {
+  flex-basis: 0;
+  margin-left: -24px;
+}
+
+.editor__margin:not(:has(.comment-margin > *, .selection-comment__box)) .selection-comment__button {
+  left: 32px;
+}
+
 /* What floats at the selection: a button, and the box a comment is written in. */
 .selection-comment {
   position: absolute;
