@@ -2,6 +2,7 @@ import { saveComment, type CommentList, type CommentOut } from '@/api/comments';
 
 import type { Actions } from '../claims/useAction';
 
+import { newCommentId } from './commentId';
 import { notesOf } from './cards';
 
 export interface Notes {
@@ -28,7 +29,7 @@ export function useNotes({ projectId, list, refresh, action }: Inputs): Notes {
   const add = (body: string) =>
     action.run('add-note', async () => {
       // The browser makes the id, as it does for a comment on a passage.
-      await saveComment(projectId, crypto.randomUUID(), { body: body.trim(), scope: 'article' });
+      await saveComment(projectId, newCommentId(), { body: body.trim(), scope: 'article' });
       await refresh();
     });
   return { notes, pending: notes.filter(({ status }) => status === 'pending'), add };

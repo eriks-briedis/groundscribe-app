@@ -9,12 +9,15 @@ import { liveEditor } from '@/test/editorScreen';
 import { refusal } from '@/test/backend';
 import { stubWindowWidth } from '@/test/windowWidth';
 
+import { newCommentId } from './commentId';
+
+vi.mock('./commentId');
+
 beforeEach(() => {
   stubLayout();
   vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
-  const real = globalThis.crypto;
-  vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => real.getRandomValues(array), randomUUID: () => '00000000-0000-4000-8000-000000000001' });
+  vi.mocked(newCommentId).mockReturnValue('00000000-0000-4000-8000-000000000001');
 });
 
 afterEach(() => {

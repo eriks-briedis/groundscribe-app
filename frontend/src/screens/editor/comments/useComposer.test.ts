@@ -6,6 +6,10 @@ import { fakeBackend, refusal } from '@/test/backend';
 
 import { useComposer } from './useComposer';
 
+import { newCommentId } from './commentId';
+
+vi.mock('./commentId');
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -27,7 +31,7 @@ function fakeHandle(selected = 'old index') {
 }
 
 function mount(answer: () => unknown = () => new Response(JSON.stringify({}), { status: 201 }), selected?: string) {
-  vi.spyOn(crypto, 'randomUUID').mockReturnValue(ID);
+  vi.mocked(newCommentId).mockReturnValue(ID);
   const backend = fakeBackend({ [`/projects/p-1/comments/${ID}`]: answer });
   const editor = fakeHandle(selected);
   const onAdded = vi.fn(() => Promise.resolve());

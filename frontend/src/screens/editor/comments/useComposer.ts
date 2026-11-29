@@ -4,6 +4,8 @@ import { saveComment } from '@/api/comments';
 import { ApiError } from '@/api/client';
 import type { EditorHandle } from '@/editor';
 
+import { newCommentId } from './commentId';
+
 /** The longest quote the server keeps. */
 const QUOTE_LIMIT = 2000;
 
@@ -50,7 +52,7 @@ export function useComposer(projectId: string, editor: RefObject<EditorHandle | 
       return;
     }
     // The browser makes the id, so the mark and the row can be made side by side and the mark is in the article at once.
-    const id = crypto.randomUUID();
+    const id = newCommentId();
     if (!handle.addComment(id)) {
       // A selection can reach across a line end and still hold no text a mark could sit on.
       setError('Select some text first.');

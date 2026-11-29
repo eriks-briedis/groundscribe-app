@@ -9,6 +9,10 @@ import { openWithComments } from '@/test/commentsScreen';
 import { lastRevision, revisionDelta, revisionDone, waitingRevision } from '@/test/revision';
 import { liveEditor } from '@/test/editorScreen';
 
+import { newCommentId } from '../comments/commentId';
+
+vi.mock('../comments/commentId');
+
 beforeEach(() => {
   stubLayout();
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -58,8 +62,7 @@ describe('the section for the whole article', () => {
   });
 
   it('adds a note, in place, with the scope named and the id the browser made', async () => {
-    const real = globalThis.crypto;
-    vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => real.getRandomValues(array), randomUUID: () => '00000000-0000-4000-8000-000000000009' });
+    vi.mocked(newCommentId).mockReturnValue('00000000-0000-4000-8000-000000000009');
     const { backend } = await openNotes();
 
     await userEvent.click(section().getByRole('button', { name: 'Add a note on the whole article' }));

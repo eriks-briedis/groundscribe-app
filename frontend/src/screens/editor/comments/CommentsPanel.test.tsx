@@ -10,6 +10,10 @@ import { liveEditor, saves } from '@/test/editorScreen';
 import { stubWindowWidth } from '@/test/windowWidth';
 import { REFRESH_DELAY_MS } from '../useRefreshedList';
 
+import { newCommentId } from './commentId';
+
+vi.mock('./commentId');
+
 beforeEach(() => {
   stubLayout();
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -56,8 +60,7 @@ describe.each([
 ])('writing a comment on the selection, %s', (_place, width) => {
   beforeEach(() => {
     stubWindowWidth(width);
-    const real = globalThis.crypto;
-    vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => real.getRandomValues(array), randomUUID: () => '00000000-0000-4000-8000-000000000001' });
+    vi.mocked(newCommentId).mockReturnValue('00000000-0000-4000-8000-000000000001');
   });
 
   it('opens a text area to write in, with the selected text and a text area to write in', async () => {
