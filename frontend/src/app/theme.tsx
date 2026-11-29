@@ -4,8 +4,7 @@
  * `system` is the default and leaves the root element unmarked, so the
  * stylesheet's `prefers-color-scheme` query answers and follows the OS without
  * a listener. Choosing a theme stamps `data-theme`, which the stylesheet lets
- * win in both directions. The toggle chooses between light and dark; a visitor
- * who never touches it keeps following the system.
+ * win in both directions.
  */
 import {
   createContext,
@@ -17,7 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { Icon } from '@/ui/Icon';
+import { Icon, type IconName } from '@/ui/Icon';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -75,48 +74,31 @@ function useTheme(): ThemeState {
   return useContext(ThemeContext);
 }
 
-const SYSTEM_DARK = '(prefers-color-scheme: dark)';
+const OPTIONS: readonly { theme: Theme; icon: IconName; label: string }[] = [
+  { theme: 'system', icon: 'screen', label: 'Follow the system theme' },
+  { theme: 'light', icon: 'sun', label: 'Light theme' },
+  { theme: 'dark', icon: 'moon', label: 'Dark theme' },
+];
 
-/** Whether the operating system asks for dark, kept current while it is the one deciding. */
-function useSystemDark(): boolean {
-  const [dark, setDark] = useState(() => globalThis.matchMedia?.(SYSTEM_DARK).matches ?? false);
-
-  useEffect(() => {
-    const query = globalThis.matchMedia?.(SYSTEM_DARK);
-    if (!query) return;
-    const update = () => setDark(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-
-  return dark;
-}
-
-/**
- * One switch, sun on one side and moon on the other. It shows what the page
- * looks like now, the system's choice included, and a click picks the other.
- */
+/** Three icons, the chosen one marked: following the system stays one click away. */
 export function ThemeToggle() {
   const { theme, setTheme } = useTheme();
-  const systemDark = useSystemDark();
-  const dark = theme === 'system' ? systemDark : theme === 'dark';
 
   return (
-    <button
-      type="button"
-      role="switch"
-      className="theme-toggle"
-      aria-checked={dark}
-      aria-label="Dark theme"
-      title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'}
-      onClick={() => setTheme(dark ? 'light' : 'dark')}
-    >
-      <span className="theme-toggle__side" data-active={!dark}>
-        <Icon name="sun" size={14} />
-      </span>
-      <span className="theme-toggle__side" data-active={dark}>
-        <Icon name="moon" size={14} />
-      </span>
-    </button>
+    <div className="theme-toggle" role="group" aria-label="Colour theme">
+      {OPTIONS.map((option) => (
+        <button
+          key={option.theme}
+          type="button"
+          className="theme-toggle__option"
+          aria-pressed={theme === option.theme}
+          aria-label={option.label}
+          title={option.label}
+          onClick={() => setTheme(option.theme)}
+        >
+          <Icon name={option.icon} size={14} />
+        </button>
+      ))}
+    </div>
   );
 }

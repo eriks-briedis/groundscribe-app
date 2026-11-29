@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { THEME_KEY, ThemeProvider, ThemeToggle } from './theme';
 
@@ -12,69 +12,54 @@ function mount() {
   );
 }
 
-function systemPrefersDark(matches: boolean) {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn(() => ({ matches, addEventListener: () => undefined, removeEventListener: () => undefined })),
-  );
-}
+const SYSTEM = 'Follow the system theme';
+const LIGHT = 'Light theme';
+const DARK = 'Dark theme';
 
-const toggle = () => screen.getByRole('switch', { name: 'Dark theme' });
+const option = (name: string) => screen.getByRole('button', { name });
 
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe('the colour theme', () => {
   it('defers to the system until somebody says otherwise', () => {
     mount();
 
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
-    expect(toggle()).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('shows the system\'s dark theme as on', () => {
-    systemPrefersDark(true);
-    mount();
-
-    expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
-    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(option(SYSTEM)).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('stamps the choice on the root element, where the stylesheet can win with it', async () => {
     mount();
 
-    await userEvent.click(toggle());
+    await userEvent.click(option(DARK));
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(option(DARK)).toHaveAttribute('aria-pressed', 'true');
+    expect(option(SYSTEM)).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('switches back to light on the next click', async () => {
+  it('hands the decision back to the machine when the system is chosen again', async () => {
     mount();
 
-    await userEvent.click(toggle());
-    await userEvent.click(toggle());
+    await userEvent.click(option(LIGHT));
+    await userEvent.click(option(SYSTEM));
 
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    // The attribute is gone, not set to the theme that happened to be showing.
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
   });
 
-  it('chooses light over a system that prefers dark', async () => {
-    systemPrefersDark(true);
+  it('names every option, since each shows only an icon', () => {
     mount();
 
-    await userEvent.click(toggle());
-
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    for (const name of [SYSTEM, LIGHT, DARK]) expect(option(name)).toHaveAttribute('title', name);
   });
 
   it('remembers the choice for the next visit', async () => {
     const first = mount();
-    await userEvent.click(toggle());
+    await userEvent.click(option(DARK));
     first.unmount();
 
     expect(localStorage.getItem(THEME_KEY)).toBe('dark');
