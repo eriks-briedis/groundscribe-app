@@ -53,6 +53,12 @@ from groundscribe.llm.endpoint import MAX_ERROR_DETAIL, REDACTED_KEY
 from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.llm.generation import StructuredGenerator
 from hostile_endpoints import FAILURES
+from review_helpers import article_to_review, run_review
+from review_helpers import decide as decide_note
+from review_helpers import note as review_note
+from review_helpers import say as say_review
+from review_helpers import state as review_state
+from review_helpers import stop as stop_review
 from revision_helpers import article_with_notes, revise
 from revision_helpers import decide as decide_revision
 from revision_helpers import say as say_revision
@@ -343,6 +349,46 @@ async def test_a_revision_cancelled_while_it_streams_leaves_no_secret(
 
     assert job.status is JobStatus.CANCELLED
     _watched(scene.writer, job.id)
+    assert_nothing_leaked(scene.evidence)
+
+
+# ---------------------------------------------------------------- the editorial review
+
+
+@pytest.mark.parametrize("behaviour", FAILURES)
+async def test_a_review_against_a_failing_endpoint_leaves_no_secret(
+    scene: Scene, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch, behaviour: str
+) -> None:
+    run = article_to_review(scene.writer, check_runtime)
+    saved(scene.writer, api_key=MODEL_KEY)
+    endpoint = _served_by(monkeypatch, FAILURES[behaviour])
+
+    job = await run_review(check_runtime, run, brief="for engineers")
+
+    assert job.status is JobStatus.FAILED
+    assert (job.error_message or "").startswith("The review stopped: ")
+    _told_briefly_and_without_the_key(behaviour, job)
+    _was_sent_the_key(endpoint)
+    _watched(scene.writer, job.id)
+    assert_nothing_leaked(scene.evidence)
+
+
+async def test_a_review_that_is_gone_through_and_decided_leaves_no_secret(
+    scene: Scene, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = article_to_review(scene.writer, check_runtime)
+    saved(scene.writer, api_key=MODEL_KEY)
+    say_review(model, review_note(), review_note("structure", "Lead with the failures.", None))
+
+    job = await run_review(check_runtime, run, brief="for engineers")
+
+    assert job.status is JobStatus.SUCCEEDED
+    _watched(scene.writer, job.id)
+    first, second = review_state(run)["review"]["notes"]
+    decide_note(run, first["id"], "discarded")
+    decide_note(run, first["id"], "reopened")
+    decide_note(run, second["id"], "discarded")
+    assert stop_review(run).status_code == 204
     assert_nothing_leaked(scene.evidence)
 
 

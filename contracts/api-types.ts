@@ -736,6 +736,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review
+         * @description The writer's line for the editor, the review that is waiting or running, and the latest
+         *     review that finished with its notes.
+         */
+        get: operations["get_review"];
+        put?: never;
+        /**
+         * Start Review
+         * @description Ask the saved model to review the saved article, as its editor.
+         *
+         *     Answers 202 with the job to follow. A given `brief` is the writer's line for the editor:
+         *     it is kept for the next review, and an empty one clears it; left out or `null`, the kept
+         *     line is used. Refused with 422 when the article has no text, and when the line is over 500
+         *     characters (`brief`); with 409 when there is no saved model connection (`field: connection`),
+         *     when a review is waiting or running, and when a draft, a revision or a run of edits is; and
+         *     with 429 after five requests in a minute. Nothing is sent to the model until the job runs.
+         */
+        post: operations["start_review"];
+        /**
+         * Cancel Review
+         * @description Stop the review that is waiting or running; nothing is kept of it, and the review the
+         *     project already has stays. Answers 204 when there is none, too.
+         */
+        delete: operations["cancel_review"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/review/notes/{note_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Note
+         * @description Record what the writer did with a note, and answer with the note.
+         *
+         *     `accepted` and `discarded` are for an open note (409 "This note has been decided already.").
+         *     `accepted` names the comment the note became, which must be one of the project's (422,
+         *     `comment_id`), and no other decision names one. `reopened` puts a decided note back to open
+         *     and forgets its comment (409 "Only a note that was decided can be reopened."). The comment
+         *     is neither made nor removed here.
+         */
+        post: operations["decide_review_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/revision": {
         parameters: {
             query?: never;
@@ -2299,6 +2362,27 @@ export interface components {
             name: string | null;
         };
         /**
+         * NoteDecision
+         * @description What the writer's app tells the server about a note.
+         * @enum {string}
+         */
+        NoteDecision: "accepted" | "discarded" | "reopened";
+        /**
+         * NoteDecisionRequest
+         * @description What the writer decided about a note.
+         */
+        NoteDecisionRequest: {
+            /** Comment Id */
+            comment_id?: string | null;
+            decision: components["schemas"]["NoteDecision"];
+        };
+        /**
+         * NoteStatus
+         * @description What the writer did with a note.
+         * @enum {string}
+         */
+        NoteStatus: "open" | "accepted" | "discarded";
+        /**
          * Op
          * @enum {string}
          */
@@ -2479,6 +2563,78 @@ export interface components {
             revision: components["schemas"]["RevisionOut"];
         };
         /**
+         * ReviewNoteKind
+         * @description What a note of the review is about.
+         * @enum {string}
+         */
+        ReviewNoteKind: "structure" | "clarity" | "accuracy" | "style" | "missing" | "cut";
+        /**
+         * ReviewNoteOut
+         * @description One note of a review.
+         */
+        ReviewNoteOut: {
+            /** Body */
+            body: string;
+            /** Comment Id */
+            comment_id: string | null;
+            /** Id */
+            id: string;
+            kind: components["schemas"]["ReviewNoteKind"];
+            /** Quote */
+            quote: string;
+            scope: components["schemas"]["CommentScope"];
+            status: components["schemas"]["NoteStatus"];
+            target: components["schemas"]["EditTargetRange"] | null;
+        };
+        /**
+         * ReviewOut
+         * @description The latest review of the article.
+         */
+        ReviewOut: {
+            /** Brief */
+            brief: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Current Revision Ordinal */
+            current_revision_ordinal: number;
+            /** Id */
+            id: string;
+            /** Notes */
+            notes: components["schemas"]["ReviewNoteOut"][];
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Summary */
+            summary: string;
+            verdict: components["schemas"]["ReviewVerdict"];
+        };
+        /**
+         * ReviewStarted
+         * @description The job to follow, at ``GET /jobs/{job_id}/events``.
+         */
+        ReviewStarted: {
+            /** Job Id */
+            job_id: string;
+        };
+        /**
+         * ReviewState
+         * @description Where the review of the article stands.
+         */
+        ReviewState: {
+            /** Brief */
+            brief: string | null;
+            review: components["schemas"]["ReviewOut"] | null;
+            running: components["schemas"]["RunningReview"] | null;
+        };
+        /**
+         * ReviewVerdict
+         * @description Whether the editor thinks the article can be published.
+         * @enum {string}
+         */
+        ReviewVerdict: "ready" | "nearly_ready" | "not_ready";
+        /**
          * RevisionDecision
          * @description What the writer decided about a revision.
          * @enum {string}
@@ -2593,6 +2749,14 @@ export interface components {
             columns: string[];
             /** Row */
             row: number;
+        };
+        /**
+         * RunningReview
+         * @description A review that is waiting or running.
+         */
+        RunningReview: {
+            /** Job Id */
+            job_id: string;
         };
         /**
          * SaveConflict
@@ -2880,6 +3044,14 @@ export interface components {
         StartArticleRevisionRequest: {
             /** Comment Ids */
             comment_ids?: string[] | null;
+        };
+        /**
+         * StartReviewRequest
+         * @description What the editor is asked to bear in mind.
+         */
+        StartReviewRequest: {
+            /** Brief */
+            brief?: string | null;
         };
         /** StructuredAttemptOut */
         StructuredAttemptOut: {
@@ -4927,6 +5099,209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommentList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewState"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    start_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewStarted"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    cancel_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    decide_review_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewNoteOut"];
                 };
             };
             /** @description The request is not valid. */

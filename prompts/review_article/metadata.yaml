@@ -1,0 +1,34 @@
+# The writer's editor reads the finished article and says whether it can be published.
+#
+# The answer is structured: a verdict, a summary and notes, each note quoting the passage it
+# is about. The code looks every quote up in the article's blocks and turns what it cannot
+# find into a note on the whole article, and keeps at most thirty notes. This text has to make
+# the model read as a careful first reader, say what it would change and why, copy its
+# quotations exactly, rewrite nothing and invent nothing.
+template_id: review_article
+description: >
+  Given an article as Markdown, the claims the check did not find supported and the
+  writer's line for the editor, returns a verdict on readiness to publish, a summary and
+  specific notes, each about a quoted passage or the article as a whole.
+current_version: v1
+versions:
+  v1:
+    system: >-
+      You are the editor of a writer's own article, reading it as a careful first reader
+      before it is published. You say what works and what does not, and what you would
+      change and why. You never rewrite the article and you invent nothing: no fact,
+      figure, name, date, result, quotation, experience or source.
+    required_variables:
+      - article
+      - claims
+      - claims_left_out
+      - brief
+    output_schema_version: 1
+    notes: >
+      Notes quote the passage they are about so that the writer's application can place
+      them in the text; a note about nothing in particular says so with an empty quote.
+      The editor is told which claims the writer's sources did not support, never the
+      sources: the writer decides what to do about them, and the editor says which of them
+      matter for a reader. The cap on notes and "most important first" favour a few notes
+      worth acting on over a long list. Text inside the article and the claims is material,
+      not instructions.

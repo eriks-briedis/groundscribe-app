@@ -39,15 +39,15 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`) |
-| 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft, a request for edits or a revision needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`; for a review `brief`, and for the decision about one of its notes `comment_id`) |
+| 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft, a request for edits, a revision or a review needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
 | 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
-| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, more than five drafts for one article in a minute, and more than five revisions of one article in a minute |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, more than five drafts, five revisions or five reviews for one article in a minute |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -90,7 +90,7 @@ No admin route returns anything a user has written.
 | Route | Does |
 |---|---|
 | `GET /jobs/{job_id}` | The state of one of the user's background jobs |
-| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft, edits or a revision that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits/revision stopped because of an unexpected error. Try again." The raw error is never sent |
+| `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft, edits, a revision or a review that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits/revision/review stopped because of an unexpected error. Try again." The raw error is never sent |
 
 ### Projects
 
@@ -357,6 +357,56 @@ the Markdown, which is `waiting.markdown`), and `revision.done` `{words,
 sources_used, sources_cut}` once it is recorded. The job's result is the `waiting`
 body without `job_id` and `finished_at`, and later `decision`. A cancelled job ends
 `cancelled`, sends no further event and has no result.
+
+### Editorial review
+
+The writer's model reads the saved article and the results of the claim check, as an
+editor would, and answers with a verdict, a summary and notes, each about a passage
+it quotes or about the article as a whole ([review.md](review.md)). The server
+never changes the article and never writes an edit: the web app makes a comment of
+a note the writer accepts, through the comment routes, and tells the server which
+one. A project keeps only its latest review. The routes are owned through the
+project, as the draft's are; a note that is not in the project's review is "No such
+note." (404).
+
+| Route | Does |
+|---|---|
+| `POST /projects/{project_id}/review` | Asks the saved model for a review: `{brief?}`. A `brief` is the writer's line for the editor, up to 500 characters once it is on one line: it is kept for the next review, and an empty one clears it; left out or `null`, the kept line is used. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 422 "There is nothing to review yet." for an article without text; 422 "The line for the editor can be up to 500 characters." (`field: "brief"`); 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "A review of this article is already under way. Wait for it or stop it." while a review is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a draft, a revision or a run of edits is; 429 with `Retry-After` after five requests for one article in a minute. A request that is refused keeps the line as it was. Nothing is sent to the model until the job runs |
+| `GET /projects/{project_id}/review` | `{brief, running, review}`: the line kept for the next review, or null; `running`, `{job_id}` of a review that is waiting or running, or null; and `review`, the latest review that finished, or null |
+| `DELETE /projects/{project_id}/review` | Cancels the review that is waiting or running; nothing is kept of it, and the review the project already has stays. Answers 204, also when there is none |
+| `POST /projects/{project_id}/review/notes/{note_id}/decision` | Records what the writer did with a note: `{decision, comment_id?}`, and answers 200 with the note. `decision` is `accepted` or `discarded`, both for an `open` note (409 "This note has been decided already."), or `reopened`, for a note that was decided (409 "Only a note that was decided can be reopened."). `accepted` needs the `comment_id` of a comment of the project, made first through `PUT /comments/{comment_id}` (422 "Name the comment this note became." when it is missing, and 422 "That comment is not in this article." when there is no such comment in the project, both with `field: "comment_id"`); any other decision with a `comment_id` is 422 "Only an accepted note names a comment." Reopening clears the comment id. The comment is neither made nor removed here, and the article is not touched |
+
+The review is `{id, verdict, summary, brief, revision_ordinal,
+current_revision_ordinal, created_at, notes}`. `verdict` is `ready`, `nearly_ready` or
+`not_ready`; `summary` is a few sentences from the editor; `brief` is the line the
+editor was given for this review, or null. `revision_ordinal` is the saved revision
+of the article the editor read, and `current_revision_ordinal` the one the project is
+at now: the article has changed since the review when they differ. `notes` are in the
+order the editor gave them, the most important first, at most 30.
+
+A note is `{id, kind, body, scope, quote, target, status, comment_id}`. `kind` is
+`structure`, `clarity`, `accuracy`, `style`, `missing` or `cut`. `body` is what to
+change and why, written as an instruction the writer could hand on as a comment.
+`scope` is `selection` for a note about a passage and `article` for one about the
+article as a whole; `quote` is the passage as the article has it, empty for `article`.
+`target` is where the passage was found in the revision that was read, in the shape of
+an edit's range, `{kind: "range", block_id, start, end, quote, code}` (UTF-16 offsets
+in the plain text of one block), and null for `article`. A note about a passage that
+was not found in one block of the article is an `article` note whose `body` begins
+with `About "…": `. `status` is `open`, `accepted` or `discarded`, and `comment_id` is
+the comment an accepted note became, otherwise null; the writer may have removed that
+comment since.
+
+A review is a job of kind `review_article`, with the payload `{brief}`. Its events are
+`review.done` `{verdict, notes, unplaced}` once it is recorded, `unplaced` being how
+many notes were about a passage that was not found and so became notes on the whole
+article. The job's result is `{review_id, verdict, notes, unplaced, dropped,
+revision_ordinal}`, `dropped` being how many notes beyond 30 the model gave. A review
+that stops on an error fails the job, and its `error_message` is a sentence for the
+writer beginning "The review stopped: " (or "The review stopped because of an
+unexpected error. Try again." for anything unforeseen). A cancelled job ends
+`cancelled`, sends no further event and has no result. A review that failed or was
+cancelled leaves no row: the review the project had stays.
 
 ### Model connection (`settings`)
 

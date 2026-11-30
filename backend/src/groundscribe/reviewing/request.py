@@ -1,0 +1,97 @@
+"""What a review is asked to read the article with, and asking for one.
+
+A request carries the writer's line for the editor, or none. It becomes the payload of a
+``review_article`` job, and the line is remembered for the project, so that the next review
+starts from it. One review at a time per article, and none while a draft, a revision or a run
+of edits is being written: each of them is about to change the article, and a review reads it
+as it is saved.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from groundscribe.accounts.context import Clock
+from groundscribe.db import lock_row
+from groundscribe.drafting.brief import draft_key
+from groundscribe.editing.request import edit_key
+from groundscribe.jobs.models import Job
+from groundscribe.jobs.queue import JobQueue
+from groundscribe.projects.models import Project
+from groundscribe.reviewing.errors import BriefTooLong, ReviewInProgress, TooManyReviews
+from groundscribe.reviewing.limits import MAX_BRIEF_CHARS, MAX_REVIEWS_PER_MINUTE
+from groundscribe.revising.errors import SomethingIsBeingWritten
+from groundscribe.revising.waiting import revision_key
+
+REVIEW_ARTICLE = "review_article"
+
+
+def review_key(project_id: str) -> str:
+    """What makes two requests the same work: one live review per project."""
+    return f"review:{project_id}"
+
+
+@dataclass(frozen=True)
+class ReviewRequest:
+    #: The writer's line for the editor; ``None`` when there is none.
+    brief: str | None
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ReviewRequest:
+        return cls(payload["brief"])
+
+    def payload(self) -> dict[str, Any]:
+        return {"brief": self.brief}
+
+
+def clean_brief(brief: str) -> str | None:
+    """The writer's line as it is kept: on one line, with the spaces around it and inside it
+    trimmed to one; ``None`` when nothing is left of it.
+
+    Raises :class:`~groundscribe.reviewing.errors.BriefTooLong`.
+    """
+    line = " ".join(brief.split())
+    if len(line) > MAX_BRIEF_CHARS:
+        raise BriefTooLong()
+    return line or None
+
+
+def enqueue_review(session: Session, project: Project, brief: str | None, *, clock: Clock) -> Job:
+    """Queue a review of the project, and keep ``brief`` as its line for the editor.
+
+    A ``brief`` of ``None`` is the writer's saved line; a given one replaces it, and an empty
+    one clears it. Takes the project's row lock, so a second request made at the same moment
+    waits and then sees what the first did. Refused with :class:`ReviewInProgress` while a
+    review is waiting or running, with
+    :class:`~groundscribe.revising.errors.SomethingIsBeingWritten` while a draft, a revision
+    or a run of edits is, with :class:`~groundscribe.reviewing.errors.BriefTooLong`, and with
+    :class:`TooManyReviews` after ``MAX_REVIEWS_PER_MINUTE`` requests in the last minute.
+    """
+    lock_row(session, project)
+    queue = JobQueue(session, clock=clock)
+    if queue.active(review_key(project.id)) is not None:
+        raise ReviewInProgress()
+    if any(
+        queue.active(key) is not None
+        for key in (revision_key(project.id), draft_key(project.id), edit_key(project.id))
+    ):
+        raise SomethingIsBeingWritten()
+    line = project.review_brief if brief is None else clean_brief(brief)
+    wait = queue.wait_for_room(REVIEW_ARTICLE, project.id, limit=MAX_REVIEWS_PER_MINUTE)
+    if wait is not None:
+        raise TooManyReviews(wait)
+    project.review_brief = line
+    return queue.enqueue(
+        kind=REVIEW_ARTICLE,
+        payload=ReviewRequest(line).payload(),
+        dedupe_key=review_key(project.id),
+        user_id=project.user_id,
+        project_id=project.id,
+    )
+
+
+__all__ = ["REVIEW_ARTICLE", "ReviewRequest", "clean_brief", "enqueue_review", "review_key"]

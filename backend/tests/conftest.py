@@ -28,6 +28,7 @@ import groundscribe.importing.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
+import groundscribe.reviewing.models
 import groundscribe.sources.models  # noqa: F401
 from account_helpers import WRITER_TWO_PASSWORD, Browser, SteppedClock, enrol, make_runtime
 from checking_helpers import serve

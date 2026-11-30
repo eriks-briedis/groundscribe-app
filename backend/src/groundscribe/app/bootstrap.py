@@ -37,6 +37,8 @@ from groundscribe.privacy.encryption import (
     SecretBox,
 )
 from groundscribe.prompts import PromptStore, prompts_root
+from groundscribe.reviewing.job import review_article
+from groundscribe.reviewing.request import REVIEW_ARTICLE
 from groundscribe.revising.job import revise_article
 from groundscribe.revising.waiting import REVISE_ARTICLE
 from groundscribe.sources.extraction_job import EXTRACT_SOURCE, extract_source, fail_extraction
@@ -168,6 +170,11 @@ async def _revise_article(context: JobContext) -> JobOutcome:
     return await revise_article(context, runtime=build_runtime())
 
 
+async def _review_article(context: JobContext) -> JobOutcome:
+    """Reviewing the article, against this process's storage and the owner's saved connection."""
+    return await review_article(context, runtime=build_runtime())
+
+
 async def _propose_edits(context: JobContext) -> JobOutcome:
     """Proposing edits, against this process's storage and the owner's saved connection."""
     return await propose_edits(context, runtime=build_runtime())
@@ -183,6 +190,7 @@ JOB_HANDLERS: dict[str, JobHandler] = {
     DRAFT_ARTICLE: _draft_article,
     PROPOSE_EDITS: _propose_edits,
     REVISE_ARTICLE: _revise_article,
+    REVIEW_ARTICLE: _review_article,
 }
 
 #: What to do when a job of a kind has failed for good, by name.

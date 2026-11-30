@@ -2696,6 +2696,51 @@
         "title": "NameRevisionRequest",
         "type": "object"
       },
+      "NoteDecision": {
+        "description": "What the writer's app tells the server about a note.",
+        "enum": [
+          "accepted",
+          "discarded",
+          "reopened"
+        ],
+        "title": "NoteDecision",
+        "type": "string"
+      },
+      "NoteDecisionRequest": {
+        "description": "What the writer decided about a note.",
+        "properties": {
+          "comment_id": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/NoteDecision"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "NoteDecisionRequest",
+        "type": "object"
+      },
+      "NoteStatus": {
+        "description": "What the writer did with a note.",
+        "enum": [
+          "open",
+          "accepted",
+          "discarded"
+        ],
+        "title": "NoteStatus",
+        "type": "string"
+      },
       "Op": {
         "enum": [
           "equal",
@@ -3103,6 +3148,204 @@
         "title": "RestoredDocument",
         "type": "object"
       },
+      "ReviewNoteKind": {
+        "description": "What a note of the review is about.",
+        "enum": [
+          "structure",
+          "clarity",
+          "accuracy",
+          "style",
+          "missing",
+          "cut"
+        ],
+        "title": "ReviewNoteKind",
+        "type": "string"
+      },
+      "ReviewNoteOut": {
+        "description": "One note of a review.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "comment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReviewNoteKind"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CommentScope"
+          },
+          "status": {
+            "$ref": "#/components/schemas/NoteStatus"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditTargetRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "body",
+          "scope",
+          "quote",
+          "target",
+          "status",
+          "comment_id"
+        ],
+        "title": "ReviewNoteOut",
+        "type": "object"
+      },
+      "ReviewOut": {
+        "description": "The latest review of the article.",
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_revision_ordinal": {
+            "title": "Current Revision Ordinal",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict"
+          }
+        },
+        "required": [
+          "id",
+          "verdict",
+          "summary",
+          "brief",
+          "revision_ordinal",
+          "current_revision_ordinal",
+          "created_at",
+          "notes"
+        ],
+        "title": "ReviewOut",
+        "type": "object"
+      },
+      "ReviewStarted": {
+        "description": "The job to follow, at ``GET /jobs/{job_id}/events``.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "ReviewStarted",
+        "type": "object"
+      },
+      "ReviewState": {
+        "description": "Where the review of the article stands.",
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "brief",
+          "running",
+          "review"
+        ],
+        "title": "ReviewState",
+        "type": "object"
+      },
+      "ReviewVerdict": {
+        "description": "Whether the editor thinks the article can be published.",
+        "enum": [
+          "ready",
+          "nearly_ready",
+          "not_ready"
+        ],
+        "title": "ReviewVerdict",
+        "type": "string"
+      },
       "RevisionDecision": {
         "description": "What the writer decided about a revision.",
         "enum": [
@@ -3355,6 +3598,20 @@
           "columns"
         ],
         "title": "RowLocator",
+        "type": "object"
+      },
+      "RunningReview": {
+        "description": "A review that is waiting or running.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "RunningReview",
         "type": "object"
       },
       "SaveConflict": {
@@ -4080,6 +4337,25 @@
           }
         },
         "title": "StartArticleRevisionRequest",
+        "type": "object"
+      },
+      "StartReviewRequest": {
+        "description": "What the editor is asked to bear in mind.",
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief"
+          }
+        },
+        "title": "StartReviewRequest",
         "type": "object"
       },
       "StructuredAttemptOut": {
@@ -6858,6 +7134,276 @@
         "summary": "Decide Proposals",
         "tags": [
           "comments"
+        ]
+      }
+    },
+    "/projects/{project_id}/review": {
+      "delete": {
+        "description": "Stop the review that is waiting or running; nothing is kept of it, and the review the\nproject already has stays. Answers 204 when there is none, too.",
+        "operationId": "cancel_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Cancel Review",
+        "tags": [
+          "review"
+        ]
+      },
+      "get": {
+        "description": "The writer's line for the editor, the review that is waiting or running, and the latest\nreview that finished with its notes.",
+        "operationId": "get_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Review",
+        "tags": [
+          "review"
+        ]
+      },
+      "post": {
+        "description": "Ask the saved model to review the saved article, as its editor.\n\nAnswers 202 with the job to follow. A given `brief` is the writer's line for the editor:\nit is kept for the next review, and an empty one clears it; left out or `null`, the kept\nline is used. Refused with 422 when the article has no text, and when the line is over 500\ncharacters (`brief`); with 409 when there is no saved model connection (`field: connection`),\nwhen a review is waiting or running, and when a draft, a revision or a run of edits is; and\nwith 429 after five requests in a minute. Nothing is sent to the model until the job runs.",
+        "operationId": "start_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Start Review",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/projects/{project_id}/review/notes/{note_id}/decision": {
+      "post": {
+        "description": "Record what the writer did with a note, and answer with the note.\n\n`accepted` and `discarded` are for an open note (409 \"This note has been decided already.\").\n`accepted` names the comment the note became, which must be one of the project's (422,\n`comment_id`), and no other decision names one. `reopened` puts a decided note back to open\nand forgets its comment (409 \"Only a note that was decided can be reopened.\"). The comment\nis neither made nor removed here.",
+        "operationId": "decide_review_note",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewNoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Decide Note",
+        "tags": [
+          "review"
         ]
       }
     },

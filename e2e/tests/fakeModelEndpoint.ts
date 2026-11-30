@@ -9,7 +9,9 @@
  * It writes a draft too: a short article, in several pieces when streamed,
  * answers a comment's instruction with a rewritten passage, and answers notes
  * on the whole article with the article again, one paragraph at a time, the
- * last paragraph shortened, then a line `===NOTE===` and a sentence.
+ * last paragraph shortened, then a line `===NOTE===` and a sentence. And it plays
+ * the editor of a review: a verdict, a summary and four notes, three of which quote
+ * a passage of the article and one of which is about the article as a whole.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
@@ -45,6 +47,15 @@ const DRAFT_PIECES = [
   'Every multi-hop question failed.\n\n',
   '[TODO: add the number of multi-hop questions]\n',
 ];
+
+/** What the scripted editor says of the article, and what each of its four notes says. */
+export const REVIEW_SUMMARY = 'The article makes its point, but it opens with the setup and hides what went wrong.';
+export const REVIEW_NOTE_BODIES = {
+  clarity: 'Say who this article is for before the first figure.',
+  accuracy: 'Give the source of the pass count.',
+  style: 'Close on what the reader should do next.',
+  structure: 'Open with what went wrong, not with the setup.',
+} as const;
 
 /** The line that ends the revised article and starts the model's note on it. */
 const NOTE_MARKER = '===NOTE===';
@@ -158,9 +169,44 @@ function revisedArticle(prompt: string): readonly string[] {
   return [...paragraphs.map((paragraph) => `${paragraph}\n\n`), `${shortened}\n`, `\n${NOTE_MARKER}\n${REVISION_NOTE}`];
 }
 
-/** What a scripted model answers, or `null` for a call that is neither a check, a draft, an edit nor a revision. */
+/** The first sentence of a paragraph, as it is written in the article. */
+function firstSentence(paragraph: string): string {
+  return /^.*?[.!?](?=\s|$)/s.exec(paragraph)?.[0] ?? paragraph;
+}
+
+/**
+ * The review call: the article of the prompt, read as an editor would.
+ *
+ * It needs an article of at least three paragraphs under the heading. The clarity note quotes the first sentence of the
+ * first paragraph, the accuracy note the pass count if the article states it (else the first sentence of the second
+ * paragraph), the style note the first sentence of the last paragraph, and the structure note is about the whole article.
+ */
+function reviewedArticle(prompt: string): string {
+  const article = /<article>\n([\s\S]*?)\n<\/article>/.exec(prompt)?.[1] ?? '';
+  const paragraphs = article
+    .split(/\n\n+/)
+    .map((block) => block.trim())
+    .filter((block) => block && !block.startsWith('#'));
+  const first = paragraphs[0] ?? '';
+  const last = paragraphs[paragraphs.length - 1] ?? '';
+  const figure = article.includes(SENTENCE) ? SENTENCE : firstSentence(paragraphs[1] ?? first);
+  const note = (kind: string, body: string, quote: string | null) => ({ kind, body, scope: quote === null ? 'article' : 'selection', quote: quote ?? '' });
+  return JSON.stringify({
+    verdict: 'nearly_ready',
+    summary: REVIEW_SUMMARY,
+    notes: [
+      note('clarity', REVIEW_NOTE_BODIES.clarity, firstSentence(first)),
+      note('accuracy', REVIEW_NOTE_BODIES.accuracy, figure),
+      note('style', REVIEW_NOTE_BODIES.style, firstSentence(last)),
+      note('structure', REVIEW_NOTE_BODIES.structure, null),
+    ],
+  });
+}
+
+/** What a scripted model answers, or `null` for a call that is neither a check, a draft, an edit, a revision nor a review. */
 function scriptedAnswer(body: ChatRequest): Answer | null {
   const prompt = promptOf(body);
+  if (prompt.includes('hands it to you, their editor')) return reviewedArticle(prompt);
   if (prompt.includes('Write the first draft of a technical article')) return DRAFT_PIECES;
   if (prompt.includes('Revise the whole article so that it answers')) return revisedArticle(prompt);
   if (prompt.includes('Rewrite the marked passage')) return proposedEdit(prompt);

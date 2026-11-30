@@ -18,6 +18,8 @@ from groundscribe.editing.request import PROPOSE_EDITS
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.stopped import JobStopped
+from groundscribe.reviewing.errors import ReviewStopped
+from groundscribe.reviewing.request import REVIEW_ARTICLE
 from groundscribe.revising.errors import RevisionStopped
 from groundscribe.revising.waiting import REVISE_ARTICLE
 
@@ -26,6 +28,7 @@ _STOPS: dict[str, type[JobStopped]] = {
     PROPOSE_EDITS: EditsStopped,
     DRAFT_ARTICLE: DraftStopped,
     REVISE_ARTICLE: RevisionStopped,
+    REVIEW_ARTICLE: ReviewStopped,
 }
 
 

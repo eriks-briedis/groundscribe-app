@@ -16,11 +16,13 @@ from connection_helpers import KEY, MODEL, Clients, connection, probed, run_test
 from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.app.runtime import Runtime
-from groundscribe.comments.enums import ProposalStatus
+from groundscribe.comments.enums import CommentScope, ProposalStatus
 from groundscribe.comments.models import EditProposal, EditProposalComment
 from groundscribe.connections.models import ConnectionTest, ModelConnection
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
+from groundscribe.reviewing.enums import NoteStatus, ReviewNoteKind, ReviewVerdict
+from groundscribe.reviewing.models import Review, ReviewNote
 from ownership_harness import (
     BODIES,
     BODY_IDS,
@@ -32,11 +34,15 @@ from ownership_harness import (
     OWNER_STATUS,
     PROPOSAL,
     QUERIES,
+    REVIEW_BRIEF,
     assert_cannot_reach,
     send,
 )
 from project_helpers import create_project, open_document
 from source_helpers import read_sources, source, sources, uploaded
+
+#: The id of the note of the review the writer has.
+REVIEW_NOTE = "reviewnote01"
 
 
 @pytest.fixture
@@ -67,8 +73,10 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
     )
     assert made.status_code == 201, made.text
     _suggest(runtime, project["id"], comment_id)
+    _review(runtime, project["id"])
     return {
         "comment_id": comment_id,
+        "note_id": REVIEW_NOTE,
         "job_id": job.id,
         "key_id": key["id"],
         "session_id": own_session["id"],
@@ -77,6 +85,38 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         "claim_id": CLAIM,
         "evidence_id": linked.json()["evidence"][0]["id"],
     }
+
+
+def _review(runtime: Runtime, project_id: str) -> None:
+    """A finished review of the article, with one note that is still open."""
+    with runtime.transaction() as session:
+        session.add(
+            Review(
+                id="review0001",
+                project_id=project_id,
+                job_id="job-2",
+                verdict=ReviewVerdict.NEARLY_READY,
+                summary="It reads well.",
+                brief=None,
+                revision_ordinal=1,
+                created_at=runtime.clock(),
+            )
+        )
+        session.flush()
+        session.add(
+            ReviewNote(
+                id=REVIEW_NOTE,
+                review_id="review0001",
+                project_id=project_id,
+                position=0,
+                kind=ReviewNoteKind.STYLE,
+                body="Tighten the opening.",
+                scope=CommentScope.ARTICLE,
+                quote="",
+                target=None,
+                status=NoteStatus.OPEN,
+            )
+        )
 
 
 def _suggest(runtime: Runtime, project_id: str, comment_id: str) -> None:
@@ -127,6 +167,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     _assert_claim_untouched(writer, writers_rows)
     _assert_draft_untouched(writer, writers_rows["project_id"])
     _assert_comments_untouched(writer, writers_rows)
+    _assert_review_untouched(writer, writers_rows)
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -140,6 +181,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     _assert_claim_untouched(writer, writers_rows)
     _assert_draft_untouched(writer, writers_rows["project_id"])
     _assert_comments_untouched(writer, writers_rows)
+    _assert_review_untouched(writer, writers_rows)
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -186,6 +228,16 @@ def _assert_comments_untouched(writer: Browser, rows: dict[str, str]) -> None:
     ]
     assert [(item["id"], item["status"]) for item in listed["proposals"]] == [(PROPOSAL, "pending")]
     assert listed["run"] == {"running_job_id": None, "last": None}
+
+
+def _assert_review_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither asked for, stopped, given a line, nor decided about by the walk."""
+    shown = writer.get(f"/projects/{rows['project_id']}/review").json()
+    assert (shown["brief"], shown["running"]) == (None, None)
+    assert REVIEW_BRIEF not in str(shown)
+    assert [(item["id"], item["status"]) for item in shown["review"]["notes"]] == [
+        (REVIEW_NOTE, "open")
+    ]
 
 
 def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(

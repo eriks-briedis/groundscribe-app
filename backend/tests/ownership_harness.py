@@ -59,6 +59,10 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/projects/{project_id}/revision"),
     ("DELETE", "/projects/{project_id}/revision"),
     ("POST", "/projects/{project_id}/revision/decision"),
+    ("POST", "/projects/{project_id}/review"),
+    ("GET", "/projects/{project_id}/review"),
+    ("DELETE", "/projects/{project_id}/review"),
+    ("POST", "/projects/{project_id}/review/notes/{note_id}/decision"),
     ("PATCH", "/projects/{project_id}/sources/{source_id}"),
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
@@ -76,6 +80,9 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
 #: The words of the writer's comment in the walk, and the id of the edit suggested for it.
 COMMENT_BODY = "Shorten this."
 PROPOSAL = "proposal0001"
+
+#: The writer's line for the editor that the walk offers, which only its owner may set.
+REVIEW_BRIEF = "Set by whoever asked."
 
 #: What each route that takes a body is sent: a request its owner would have
 #: accepted. A body that failed validation would be refused before the route
@@ -128,6 +135,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/projects/{project_id}/proposals/decisions"): {
         "decisions": [{"proposal_id": PROPOSAL, "decision": "accepted"}]
     },
+    ("POST", "/projects/{project_id}/review"): {"brief": REVIEW_BRIEF},
+    ("POST", "/projects/{project_id}/review/notes/{note_id}/decision"): {"decision": "discarded"},
 }
 
 #: Fields of a body that name a row, and which identifier fills them in.
@@ -157,6 +166,7 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/projects/{project_id}/claims/check"): 202,
     ("POST", "/projects/{project_id}/draft"): 202,
     ("POST", "/projects/{project_id}/comments/fix"): 202,
+    ("POST", "/projects/{project_id}/review"): 202,
     # The owner's article has no note on the whole of it, and no revision waits: refused, but found.
     ("POST", "/projects/{project_id}/revision"): 422,
     ("POST", "/projects/{project_id}/revision/decision"): 409,
@@ -230,6 +240,7 @@ __all__ = [
     "POSITIONS",
     "PROPOSAL",
     "QUERIES",
+    "REVIEW_BRIEF",
     "assert_cannot_reach",
     "send",
 ]

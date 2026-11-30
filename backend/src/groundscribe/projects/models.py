@@ -23,6 +23,8 @@ class Project(Base):
 
     ``title_is_custom`` records that the person named the project themselves.
     Until then the title follows the document's.
+
+    ``review_brief`` is the line the writer asked the editor of a review to keep in mind.
     """
 
     __tablename__ = "projects"
@@ -41,6 +43,8 @@ class Project(Base):
         nullable=True,
     )
     document_etag: Mapped[str] = mapped_column(String, nullable=False)
+    #: The writer's standing line for the editor of a review, kept for the next one.
+    review_brief: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class Revision(Base):

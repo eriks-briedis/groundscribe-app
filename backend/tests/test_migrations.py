@@ -24,6 +24,7 @@ import groundscribe.importing.models
 import groundscribe.jobs.models
 import groundscribe.projects.models
 import groundscribe.provenance.models
+import groundscribe.reviewing.models
 import groundscribe.sources.models
 from groundscribe.db import Base
 
@@ -48,6 +49,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0011_editorial_review",
         "0010_mcp_import",
         "0009_article_notes",
         "0008_comments",
@@ -141,6 +143,7 @@ CONNECTION_TABLES = {"model_connections", "connection_tests"}
 CLAIM_TABLES = {"claims", "claim_evidence", "claim_events"}
 COMMENT_TABLES = {"comments", "edit_proposals", "edit_proposal_comments"}
 MCP_TABLES = {"access_keys", "staged_uploads", "staged_imports"}
+REVIEW_TABLES = {"reviews", "review_notes"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -395,7 +398,8 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
         name
         for name in Base.metadata.tables
         if not name.startswith("source")
-        and name not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES | MCP_TABLES
+        and name
+        not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES | MCP_TABLES | REVIEW_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -530,6 +534,7 @@ def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Pat
         - CLAIM_TABLES
         - COMMENT_TABLES
         - MCP_TABLES
+        - REVIEW_TABLES
     )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
@@ -639,7 +644,9 @@ def test_downgrading_removes_the_claims_and_keeps_the_sources(tmp_path: Path) ->
 
     command.downgrade(cfg, "0005_model_connections")
 
-    assert _tables(engine) == set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES - MCP_TABLES
+    assert _tables(engine) == (
+        set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES - MCP_TABLES - REVIEW_TABLES
+    )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
     engine.dispose()
@@ -823,7 +830,9 @@ def test_downgrading_removes_the_comments_and_keeps_the_claims(tmp_path: Path) -
 
     command.downgrade(cfg, "0007_cited_quote")
 
-    assert _tables(engine) == set(Base.metadata.tables) - COMMENT_TABLES - MCP_TABLES
+    assert _tables(engine) == (
+        set(Base.metadata.tables) - COMMENT_TABLES - MCP_TABLES - REVIEW_TABLES
+    )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-p1"]
     engine.dispose()
@@ -1072,7 +1081,7 @@ def test_downgrading_removes_keys_and_staged_batches_and_the_origins_and_keeps_t
 
     command.downgrade(cfg, "0009_article_notes")
 
-    assert _tables(engine) == set(Base.metadata.tables) - MCP_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - MCP_TABLES - REVIEW_TABLES
     sources = {column["name"] for column in inspect(engine).get_columns("sources")}
     revisions = {column["name"] for column in inspect(engine).get_columns("source_revisions")}
     assert "origin" not in sources
@@ -1210,3 +1219,165 @@ def test_the_migration_for_access_keys_and_origins_is_plain_sql_on_postgresql() 
     assert (
         "DELETE FROM artifact_snapshots WHERE artifact_type = 'staged_import';" in down.getvalue()
     )
+
+
+def _insert_review(connection: Connection, review_id: str, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO reviews (id, project_id, job_id, verdict, summary, revision_ordinal, "
+            f"created_at) VALUES ('{review_id}', '{project_id}', 'job-1', 'nearly_ready', "
+            f"'It reads well.', 1, {_AT})"
+        )
+    )
+
+
+def _insert_review_note(
+    connection: Connection, note_id: str, review_id: str, project_id: str
+) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO review_notes (id, review_id, project_id, position, kind, body, scope, "
+            f"quote, status) VALUES ('{note_id}', '{review_id}', '{project_id}', 0, 'style', "
+            "'Tighten the opening.', 'article', '', 'open')"
+        )
+    )
+
+
+def _project_with_a_review(connection: Connection, project_id: str) -> None:
+    _insert_project_with_a_revision(connection, project_id)
+    _insert_review(connection, f"review-{project_id}", project_id)
+    _insert_review_note(connection, f"note-{project_id}", f"review-{project_id}", project_id)
+
+
+def test_adding_reviews_keeps_the_projects_of_a_database_in_use_without_a_line_for_the_editor(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0010_mcp_import")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, review_brief FROM projects")).all() == [
+            ("p1", None)
+        ]
+        for table in REVIEW_TABLES:
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_downgrading_removes_the_reviews_and_the_line_for_the_editor_and_keeps_the_projects(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_review(connection, "p1")
+        connection.execute(text("UPDATE projects SET review_brief = 'for engineers'"))
+
+    command.downgrade(cfg, "0010_mcp_import")
+
+    assert _tables(engine) == set(Base.metadata.tables) - REVIEW_TABLES
+    assert "review_brief" not in {
+        column["name"] for column in inspect(engine).get_columns("projects")
+    }
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_project_takes_its_reviews_and_their_notes(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        for project_id in ("doomed", "kept"):
+            _project_with_a_review(connection, project_id)
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'doomed'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM reviews")).scalars().all() == ["review-kept"]
+        assert connection.execute(text("SELECT id FROM review_notes")).scalars().all() == [
+            "note-kept"
+        ]
+    engine.dispose()
+
+
+def test_in_a_migrated_database_deleting_a_review_takes_its_notes(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_review(connection, "p1")
+
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM reviews WHERE id = 'review-p1'"))
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM review_notes")).scalar() == 0
+        assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
+    engine.dispose()
+
+
+def test_a_migrated_database_refuses_reviews_and_notes_that_belong_to_nothing(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_review(connection, "p1")
+
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_review(connection, "orphan", "no-such-project")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_review_note(connection, "orphan", "no-such-review", "p1")
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        _insert_review_note(connection, "orphan", "review-p1", "no-such-project")
+    engine.dispose()
+
+
+def test_the_line_for_the_editor_is_held_to_the_length_the_model_is_given(tmp_path: Path) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = create_engine(_url(tmp_path))
+
+    columns = {found["name"]: found for found in inspect(engine).get_columns("projects")}
+
+    assert (str(columns["review_brief"]["type"]), columns["review_brief"]["nullable"]) == (
+        "VARCHAR(500)",
+        True,
+    )
+    engine.dispose()
+
+
+def test_the_migration_for_reviews_is_plain_sql_on_postgresql() -> None:
+    """Written out for PostgreSQL without a connection: new tables and one added column."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    up, down = io.StringIO(), io.StringIO()
+    cfg.output_buffer = up
+    command.upgrade(cfg, "0010_mcp_import:0011_editorial_review", sql=True)
+    cfg.output_buffer = down
+    command.downgrade(cfg, "0011_editorial_review:0010_mcp_import", sql=True)
+
+    written = up.getvalue()
+    assert "CREATE TABLE reviews (" in written and "CREATE TABLE review_notes (" in written
+    assert "CONSTRAINT fk_review_notes_review_id_reviews FOREIGN KEY(review_id)" in written
+    assert "ON DELETE CASCADE" in written
+    assert "target JSON," in written
+    assert "ALTER TABLE projects ADD COLUMN review_brief VARCHAR(500);" in written
+    assert "_alembic_tmp" not in written + down.getvalue()
+    assert "ALTER TABLE projects DROP COLUMN review_brief;" in down.getvalue()
+    for table in ("review_notes", "reviews"):
+        assert f"DROP TABLE {table};" in down.getvalue()

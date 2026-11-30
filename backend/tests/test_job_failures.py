@@ -11,6 +11,8 @@ from groundscribe.editing.errors import EditsStopped
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.stopped import JobStopped
+from groundscribe.reviewing.errors import ReviewStopped
+from groundscribe.revising.errors import RevisionStopped
 
 
 def _job(kind: str, status: JobStatus, error_type: str | None, message: str | None) -> Job:
@@ -19,7 +21,13 @@ def _job(kind: str, status: JobStatus, error_type: str | None, message: str | No
 
 @pytest.mark.parametrize(
     ("stop", "name"),
-    [(CheckStopped, "check"), (EditsStopped, "edits"), (DraftStopped, "draft")],
+    [
+        (CheckStopped, "check"),
+        (EditsStopped, "edits"),
+        (DraftStopped, "draft"),
+        (RevisionStopped, "revision"),
+        (ReviewStopped, "review"),
+    ],
 )
 def test_each_kind_of_stop_words_its_reason_and_its_unexpected_error_the_same_way(
     stop: type[JobStopped], name: str
@@ -37,6 +45,8 @@ def test_each_kind_of_stop_words_its_reason_and_its_unexpected_error_the_same_wa
         ("check_claims", CheckStopped),
         ("propose_edits", EditsStopped),
         ("draft_article", DraftStopped),
+        ("revise_article", RevisionStopped),
+        ("review_article", ReviewStopped),
     ],
 )
 def test_a_job_that_stopped_says_why_and_any_other_failure_says_to_try_again(

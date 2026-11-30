@@ -27,10 +27,11 @@ one build of the web app works in both.
 
 This page describes the code as it is. Accounts, projects and the editor, sources,
 claims and their checking, drafting, comments with proposed edits, version history
-and export are all reachable from the browser. The job queue runs four kinds of
-job: reading a source's text, checking an article's claims, drafting an article and
-proposing edits for the writer's comments. The three that call a model use the
-writer's saved connection and no other. Drafting returns Markdown and an accepted
+and export are all reachable from the browser. The job queue runs six kinds of
+job: reading a source's text, checking an article's claims, drafting an article,
+proposing edits for the writer's comments, revising the whole article and reviewing
+it as an editor. The five that call a model use the writer's saved connection and no
+other. Drafting returns Markdown and an accepted
 edit is a decision the browser reports: the server never changes the article, the
 web app does, and the ordinary save stores it. Export is made in the browser from
 the document and the claims it already has; the server has no export route.
@@ -57,6 +58,7 @@ All under `backend/src/groundscribe/`.
 | `comments` | The writer's comments on selected text and notes on the whole article, and the edits proposed for the comments: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
 | `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
 | `revising` | The `revise_article` job: asking the writer's model for the whole article revised to answer the notes on it, checking the answer, keeping the revision for the writer's decision, without touching the article |
+| `reviewing` | The `review_article` job: asking the writer's model to read the article and the results of the claim check as an editor, keeping its verdict, summary and notes (the latest review of a project only), finding the passage each note quotes in the article's blocks, and recording the writer's decisions about the notes, without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
@@ -654,6 +656,36 @@ deleting a note it answers, a new run, `comments.ledger` calling
 `WaitingRevisions`). Cancelling a run, or starting one, also makes `pending` any note
 a run marked `proposed` and nothing waiting answers, which is how a run that was
 stopped between recording and finishing leaves nothing behind.
+
+### Reviewing
+
+`POST .../review` is the fourth place a model is called, and the one whose answer is
+a judgement of the article, not text for it. It refuses an article without text and a
+missing connection, then takes the project's row lock (`reviewing.request`), refuses
+while a review is waiting or running and while a draft, a revision or a run of edits
+is, applies the writer's line (a given one is kept on the project, `projects.review_brief`;
+an empty one clears it), and enqueues a `review_article` job with the key
+`review:<project_id>`, at most five a minute per project. The handler
+(`reviewing.job`) has the check's shape rather than the draft's, since its answer is
+structured and short: one read transaction (`snapshot`: the head revision's document, the
+claims marked in it, the saved connection), the material without a model (`material`:
+the article as Markdown, and the claims the check did not find supported, most serious
+first; the sources are never read), one provenance operation of kind `review_article`
+around one structured call with no transaction open (`editor`, through the same
+generator and repair ladder as the other structured calls), and a second short
+transaction to record the answer (`apply`).
+
+`verify` decides what is kept of the answer: at most 30 notes, each about a passage that
+`locating` found in one block of the saved document (exactly, then with whitespace,
+quotation marks and Markdown emphasis marks read alike, taking the first place) or else a
+note on the whole article that says which passage it was about. `apply` records it under
+the project's lock and only while the job is still running, deleting the project's
+earlier review and its notes first, so that a review that was cancelled, or that failed,
+changes nothing. The review and its notes are two tables, `reviews` and `review_notes`;
+a note's `target` is the JSON of an edit proposal's range target. Deciding a note
+(`reviewing.ledger`, `POST .../review/notes/{note_id}/decision`) records `accepted`,
+`discarded` or `reopened` and the id of the comment an accepted note became, which the
+web app made first through the comment routes; it changes no comment and no document.
 
 ## Jobs
 
