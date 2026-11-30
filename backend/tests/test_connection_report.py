@@ -5,10 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
+from contextlib import AbstractContextManager
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy.orm import Session
 
 from groundscribe.llm import connection_test as probe
 from groundscribe.llm.capabilities import ALL_STRUCTURED_OUTPUT_MODES
@@ -18,6 +22,7 @@ from groundscribe.llm.connection_test import (
     CheckName,
     CheckStatus,
     ConnectionReport,
+    ProbeTrace,
     StructuredAttemptOutcome,
 )
 from groundscribe.llm.enums import StructuredOutputMode
@@ -41,6 +46,10 @@ from groundscribe.llm.protocol import (
     RetryPolicy,
     StreamChunk,
 )
+from groundscribe.provenance.models import ModelInvocation, Operation
+from groundscribe.provenance.recorder import ProvenanceRecorder
+from groundscribe.storage.blob_store import BlobStore
+from log_helpers import Captured
 
 KEY = "sk-test-0123456789abcdef"
 MODEL = "example-model"
@@ -169,6 +178,73 @@ async def _run(client: ScriptedClient, **kwargs: Any) -> ConnectionReport:
 
 def _statuses(report: ConnectionReport) -> dict[str, str]:
     return {check.name.value: check.status.value for check in report.checks}
+
+
+# ---------------------------------------------------------------- recording the calls
+
+
+class SlowOrBrokenRecorder(ProvenanceRecorder):
+    """A recorder that writes nothing: it takes ``seconds`` on a clock the test holds, or fails."""
+
+    def __init__(self, root: Path, *, now: list[float], seconds: float = 0.0, fails: bool = False):
+        def never_opened() -> AbstractContextManager[Session]:
+            raise AssertionError("nothing is written")
+
+        super().__init__(never_opened, BlobStore(root))
+        self.now = now
+        self.seconds = seconds
+        self.fails = fails
+        self.attempts = 0
+
+    def record_model_invocation(self, *args: Any, **kwargs: Any) -> ModelInvocation:
+        self.attempts += 1
+        self.now[0] += self.seconds
+        if self.fails:
+            raise RuntimeError(f"the database is locked, and the request said {KEY}")
+        return ModelInvocation()
+
+
+def _trace(recorder: ProvenanceRecorder) -> ProbeTrace:
+    operation = Operation(id="operation-1", kind="test_connection", started_at=datetime.now(UTC))
+    return ProbeTrace(recorder, operation, "openai_compatible")
+
+
+async def test_a_record_that_cannot_be_written_changes_nothing_about_the_report(
+    tmp_path: Path, captured: Captured
+) -> None:
+    recorder = SlowOrBrokenRecorder(tmp_path, now=[0.0], fails=True)
+    unrecorded = await _run(ListingClient(_working(), models=(MODEL,)))
+
+    report = await _run(ListingClient(_working(), models=(MODEL,)), trace=_trace(recorder))
+
+    assert recorder.attempts == 3
+    assert report.model_dump(exclude={"total_ms", "checks"}) == unrecorded.model_dump(
+        exclude={"total_ms", "checks"}
+    )
+    assert [(c.name, c.status, c.detail) for c in report.checks] == [
+        (c.name, c.status, c.detail) for c in unrecorded.checks
+    ]
+    lines = [
+        line for line in captured.lines() if line["event"] == "connection_test.recording_failed"
+    ]
+    assert [(line["error_type"], line["operation_id"]) for line in lines] == [
+        ("RuntimeError", "operation-1")
+    ] * 3
+    assert KEY not in json.dumps(lines) and "locked" not in json.dumps(lines)
+
+
+async def test_the_time_a_record_takes_is_in_no_timing_of_the_report(tmp_path: Path) -> None:
+    now = [0.0]
+    recorder = SlowOrBrokenRecorder(tmp_path, now=now, seconds=10.0)
+
+    report = await _run(
+        ListingClient(_working(), models=(MODEL,)), trace=_trace(recorder), clock=lambda: now[0]
+    )
+
+    assert recorder.attempts == 3
+    assert now[0] == 30.0
+    assert report.total_ms == 0
+    assert {check.duration_ms for check in report.checks} <= {0, None}
 
 
 # ---------------------------------------------------------------- everything works

@@ -818,7 +818,9 @@ last row, encoded; ordering is by start time and id, newest first. A payload is 
 **Deleting them** (`provenance.removal`) is the only way they go. It removes the
 operations, their invocations and the snapshot rows of their requests and responses,
 after clearing `revisions.operation_id` (the one foreign key that names an operation) of
-the operations it removes, and keeps an operation whose job is waiting or running. The
+the operations it removes, and keeps an operation that is still marked as running unless it is stale (no call
+recorded, and not started, for `provenance.removal.STALE_AFTER`: a model client's timeout twice
+and the longest backoff, more than a call or a connection test can be silent). The
 blobs are left, as when a project is deleted, for `groundscribe storage prune`.
 
 ## Accounts and access

@@ -24,8 +24,10 @@ request made to the model on its behalf, the ones that failed and the retries in
 | `test_connection` | A model connection test | The few small requests the test makes (a model list is not a call to a model and is not recorded) |
 
 An operation says who started it, which project it worked on (none for a connection test),
-when it started and ended, whether it succeeded, failed or was cancelled, and, when it
-failed, the sentence it stopped with. The web app shows these as "Model calls", for
+when it started and ended, whether it is still running or succeeded or failed, and, when it
+failed, the sentence it stopped with. Work the writer stopped is recorded as `failed`, with
+the sentence "Cancelled by the writer." (or "Cancelled"): no operation has the status
+`cancelled`, though the contract lists it. The web app shows these as "Model calls", for
 a project and, under Settings, for everything.
 
 A **call** says:
@@ -68,8 +70,11 @@ redaction that covers the log. A removed value leaves a marker that says why, fo
 example `[REDACTED:api_key]`, and the rest of the text is left as it was. The following
 never reach the store:
 
-- the model API key of the connection (it is registered with the redactor for every call
-  made through it, so it is removed in whatever form an endpoint quoted it);
+- the model API key of the connection: it is registered with the redactor for every call
+  made through it, as written and in the other forms an endpoint echoes it in (JSON-escaped,
+  URL-escaped, and base64, alone or after `Bearer`), and wherever it is found it is
+  replaced by `[REDACTED:secret]`. A form that is none of these, such as a key an endpoint
+  cut in two or spelled backwards, is not recognised;
 - text that has the shape of a credential: API keys, bearer tokens, `Authorization`
   headers, the password in a URL, cloud access key ids, private key blocks, and the value
   of any `key=value` or `"key": "value"` whose key names a credential (`password`,
@@ -110,8 +115,14 @@ Deleting removes the operations, their calls, and the stored requests and respon
 those calls. It never touches an article, a source, a claim, a comment or a revision.
 Two things stay:
 
-- an operation whose job is still waiting or running, because the job is still recording
-  under it (one left "running" by a worker that stopped is deleted);
+- an operation that is still marked as running, and may still be written to: a connection
+  test in flight, or a job whose handler is still finishing a call after the job was
+  stopped. It is deleted only once it is **stale**: it began, and has had no call recorded
+  under it, for more than 1,230 seconds (about 20 minutes). That is a model client's whole
+  timeout, 600 seconds, twice (a timeout is retried once), and the longest wait between
+  tries, 30 seconds: more than any call, and more than a connection test of at most ten
+  calls, can be silent. What a worker that stopped leaves behind is stale in time and goes
+  with the rest; one that ended in any way goes at once;
 - the stored bytes, until you run `groundscribe storage prune` (below).
 
 A revision that names the operation that produced it keeps the revision and forgets the
@@ -149,7 +160,8 @@ and the browser's back button goes up a level.
 - **The list** has a row for each operation: what it was in plain words (*Draft*, *Claim check*, *Fix
   comments*, *Revise article*, *Review*, *Connection test*; a kind the application does not know is shown as
   stored), when, how long it took, how many calls it made and how many failed, the tokens in and out, and
-  how it ended (with the sentence it stopped with, if it failed). Under Settings a row also says which project
+  how it ended (with the sentence it stopped with, if it failed; a run the writer stopped is *Stopped*, as it is
+  recorded as failed with the error "Cancelled" or "Cancelled by the writer."). Under Settings a row also says which project
   it belonged to, *No project*, or *A deleted project*. Pages of 50 are read with **Load more**. At a phone's
   width the rows are cards.
 - **An operation** lists its calls in order. A call made because another one failed hangs under that one

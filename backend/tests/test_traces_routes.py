@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import timedelta
 from typing import Any
 
@@ -187,7 +188,26 @@ def test_a_page_size_outside_one_to_a_hundred_is_refused(
         assert writer.get(route, params={"limit": limit}).status_code == 422
 
 
-@pytest.mark.parametrize("cursor", ["x", "not base64 at all!", "bm8tYmFy", "MjAyNi0wMy0wMXxh"])
+def _cursor(text: str) -> str:
+    """What a client would hand back if it made up a place in the list, in the form of one."""
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "x",
+        "not base64 at all!",
+        "bm8tYmFy",
+        "MjAyNi0wMy0wMXxh",
+        # Instants whose conversion to UTC is outside the calendar.
+        _cursor("0001-01-01T00:00:00+05:00|x"),
+        _cursor("9999-12-31T23:59:59-05:00|x"),
+        # An identifier no database could be asked about.
+        _cursor("2026-03-01T09:00:00+00:00|a\x00b"),
+        _cursor("2026-03-01T09:00:00+00:00|"),
+    ],
+)
 def test_a_place_in_the_list_that_no_page_gave_is_refused_with_a_sentence(
     writer: Browser, cursor: str
 ) -> None:
@@ -198,6 +218,42 @@ def test_a_place_in_the_list_that_no_page_gave_is_refused_with_a_sentence(
         "detail": "This is not a place in the list. Start again from the top.",
         "field": "before",
     }
+
+
+def test_a_place_the_list_gave_is_accepted_in_any_zone_it_is_written_in(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)["id"]
+    older = trace(runtime, user_id=user_id(writer), project_id=project)
+    newer = trace(
+        runtime, user_id=user_id(writer), project_id=project, at=START + timedelta(hours=1)
+    )
+
+    place = _cursor(f"{newer.operation.started_at.isoformat()}|{newer.operation.id}")
+    zoned = _cursor(f"2026-03-01T12:00:00+02:00|{newer.operation.id}")
+
+    assert ids_of(listed(writer, project, before=place)) == [older.operation.id]
+    assert ids_of(listed(writer, project, before=zoned)) == [older.operation.id]
+
+
+def test_an_identifier_with_a_nul_in_it_names_nothing_and_is_never_asked_of_the_database(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer)["id"]
+    made = trace(runtime, user_id=user_id(writer), project_id=project, job_id="job-1")
+    call = made.calls[0].id
+
+    for route in (base(), base(project)):
+        refused = writer.get(route, params={"job_id": "job-1\x00"})
+        assert (refused.status_code, refused.json()) == (
+            422,
+            {"detail": "This is not the id of a job.", "field": "job_id"},
+        )
+        assert writer.get(f"{route}/%00").status_code == 404
+        assert writer.get(f"{route}/{made.operation.id}%00").status_code == 404
+        assert writer.get(f"{route}/{made.operation.id}/calls/%00").status_code == 404
+        assert writer.get(f"{route}/{made.operation.id}/calls/{call}%00").status_code == 404
+    assert read(writer, made.operation.id, call).status_code == 200
 
 
 def test_the_list_can_be_limited_to_what_ran_for_one_job(writer: Browser, runtime: Runtime) -> None:

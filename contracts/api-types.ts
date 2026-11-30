@@ -1195,8 +1195,8 @@ export interface paths {
          * Delete Project Traces
          * @description Delete the project's operations, their calls and the requests and responses they stored.
          *
-         *     The article, its sources, claims and comments are not touched. A job that is waiting or
-         *     running keeps its operation. The stored bytes stay until `groundscribe storage prune`
+         *     The article, its sources, claims and comments are not touched. An operation that is still being
+         *     written to keeps its record. The stored bytes stay until `groundscribe storage prune`
          *     collects them. Answers 204 when there was nothing to delete, too.
          */
         delete: operations["delete_project_traces"];

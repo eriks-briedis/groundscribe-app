@@ -1,5 +1,5 @@
 /** What the traces say, in the words a writer uses, and numbers set for reading. */
-import type { CallOutcome, OperationStatus, RetryType } from '@/api/traces';
+import type { CallOutcome, OperationStatus, OperationSummary, RetryType } from '@/api/traces';
 
 const KIND_NAMES = new Map<string, string>([
   ['draft_article', 'Draft'],
@@ -21,6 +21,19 @@ export const STATUS_NAMES: Readonly<Record<OperationStatus, string>> = {
   failed: 'Failed',
   cancelled: 'Stopped',
 };
+
+/** What the server records as the error of work the writer stopped: it is recorded as failed, and never as cancelled. */
+const STOPPED_BY_THE_WRITER = new Set(['Cancelled', 'Cancelled by the writer.']);
+
+/** Whether a run that is recorded as failed was in fact stopped by the writer. */
+export function stoppedByTheWriter(operation: Pick<OperationSummary, 'status' | 'error'>): boolean {
+  return operation.status === 'failed' && operation.error !== null && STOPPED_BY_THE_WRITER.has(operation.error);
+}
+
+/** How an operation ended as the writer reads it: a run they stopped is stopped, not failed. */
+export function statusOf(operation: Pick<OperationSummary, 'status' | 'error'>): OperationStatus {
+  return stoppedByTheWriter(operation) ? 'cancelled' : operation.status;
+}
 
 export const OUTCOME_NAMES: Readonly<Record<CallOutcome, string>> = {
   accepted: 'Answered',

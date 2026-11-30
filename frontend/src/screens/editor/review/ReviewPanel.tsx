@@ -34,12 +34,16 @@ function Ask({ review, label }: { review: ProjectReview; label: string }) {
   );
 }
 
-/** The way to the calls of the review that was started or followed in this page's life. A review from before has none to name. */
-function JobCalls({ review }: { review: ProjectReview }) {
-  if (review.run.jobId === null) return null;
+/**
+ * The way to the calls of one run of the review: the one that is going or that failed, or, with `writtenBy`, the one that wrote
+ * the review shown. A run that was stopped wrote nothing and a review from before this page was opened has no job known, so
+ * neither is named under a verdict.
+ */
+function JobCalls({ review, jobId }: { review: ProjectReview; jobId: string | null }) {
+  if (jobId === null) return null;
   return (
     <p className="comments-panel__note">
-      <ModelCallsLink projectId={review.projectId} jobId={review.run.jobId} saving={review.saving} />
+      <ModelCallsLink projectId={review.projectId} jobId={jobId} saving={review.saving} />
     </p>
   );
 }
@@ -59,7 +63,7 @@ function Running({ review }: { review: ProjectReview }) {
         You can keep writing: the editor reads the article as it was saved. Nothing in your article changes.
         {review.review === null ? '' : ' The review you have now is replaced when this one is done.'}
       </p>
-      <JobCalls review={review} />
+      <JobCalls review={review} jobId={run.jobId} />
     </div>
   );
 }
@@ -149,7 +153,7 @@ export function ReviewPanel({ review, returnsToArticle = false }: ReviewPanelPro
             <p className="failure comments-panel__problem" role="alert">
               {run.failure}
             </p>
-            <JobCalls review={review} />
+            <JobCalls review={review} jobId={run.jobId} />
           </>
         ) : null}
         {shown === null && !run.running ? (
@@ -161,7 +165,7 @@ export function ReviewPanel({ review, returnsToArticle = false }: ReviewPanelPro
         {shown !== null ? (
           <>
             <Verdict review={shown} written={relativeTime(shown.created_at, Date.now())} />
-            {run.failure === null ? <JobCalls review={review} /> : null}
+            {run.failure === null ? <JobCalls review={review} jobId={run.writtenBy} /> : null}
             <Ask review={review} label="Review again" />
             <section className="review-notes" aria-labelledby={notesHeadingId}>
               <h2 id={notesHeadingId} className="comments-panel__heading">

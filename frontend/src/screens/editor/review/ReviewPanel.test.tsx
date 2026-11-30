@@ -535,6 +535,20 @@ describe('while the model reads', () => {
     expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
   });
 
+  it('has no link under the old review after a run that was stopped: that run wrote nothing', async () => {
+    const { backend, stream, reviews } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: review() } });
+    await panel().findByText('Reviewing the article…');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+
+    await userEvent.click(panel().getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(reviewRequests(backend).some((command) => command.method === 'DELETE')).toBe(true));
+    reviews.state = { ...reviews.state, running: null };
+    act(() => stream.emit(ended('cancelled')));
+
+    expect(await panel().findByText('Nearly ready: a few things to settle first.')).toBeInTheDocument();
+    expect(panel().queryByRole('link', { name: 'Show model calls' })).not.toBeInTheDocument();
+  });
+
   it('has no link for a review that was written before this page was opened: its job is not known', async () => {
     await openReview({ review: { review: review() } });
 

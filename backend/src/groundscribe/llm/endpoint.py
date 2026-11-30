@@ -293,23 +293,24 @@ def scrub(text: str, key: str) -> str:
     the endpoint echoed back, and from there it reaches a log, a stored record
     and a job row.
     """
-    if not key:
-        return text
-    for spelling in _spellings(key):
+    for spelling in spellings(key):
         text = text.replace(spelling, REDACTED_KEY)
     return text
 
 
-def _spellings(key: str) -> list[str]:
+def spellings(key: str) -> list[str]:
     """Every form a key is echoed back in: raw, JSON-escaped, URL-escaped and base64.
 
     An endpoint that quotes the request it refused quotes it as JSON or as a
     URL, and a key with a quote, a slash or a plus sign in it then no longer
     matches itself. A proxy that keeps a log of the credentials it was sent shows
     them in base64, as the key or as the whole header. Longest first, so no
-    spelling is half-replaced by a shorter one it contains.
+    spelling is half-replaced by a shorter one it contains. A connection with no key has
+    none.
     """
-    spellings = {
+    if not key:
+        return []
+    forms = {
         key,
         json.dumps(key)[1:-1],
         quote(key, safe=""),
@@ -317,7 +318,7 @@ def _spellings(key: str) -> list[str]:
         *_base64_of(key),
         *_base64_of(f"Bearer {key}"),
     }
-    return sorted(spellings, key=len, reverse=True)
+    return sorted(forms, key=len, reverse=True)
 
 
 def _base64_of(text: str) -> list[str]:
@@ -427,6 +428,7 @@ __all__ = [
     "retry_after_seconds",
     "safe_detail",
     "scrub",
+    "spellings",
     "transport_failure",
     "validate_api_key",
     "validate_base_url",

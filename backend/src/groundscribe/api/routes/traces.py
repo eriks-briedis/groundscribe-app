@@ -96,15 +96,17 @@ def get_project_trace_call(
 
 
 @project_router.delete("", operation_id="delete_project_traces", status_code=204)
-def delete_project_traces(project_id: str, user: CurrentUser, session: SessionDep) -> None:
+def delete_project_traces(
+    project_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+) -> None:
     """Delete the project's operations, their calls and the requests and responses they stored.
 
-    The article, its sources, claims and comments are not touched. A job that is waiting or
-    running keeps its operation. The stored bytes stay until `groundscribe storage prune`
+    The article, its sources, claims and comments are not touched. An operation that is still being
+    written to keeps its record. The stored bytes stay until `groundscribe storage prune`
     collects them. Answers 204 when there was nothing to delete, too.
     """
     project = owned_project(session, project_id, user)
-    removed = delete_traces(session, TraceScope(user.id, project.id))
+    removed = delete_traces(session, TraceScope(user.id, project.id), now=runtime.clock())
     _log.info(
         "traces.deleted", Correlation(user_id=user.id, project_id=project.id), operations=removed
     )
@@ -145,12 +147,12 @@ def get_trace_call(
 
 
 @settings_router.delete("", operation_id="delete_traces", status_code=204)
-def delete_all_traces(user: CurrentUser, session: SessionDep) -> None:
+def delete_all_traces(user: CurrentUser, session: SessionDep, runtime: RuntimeDep) -> None:
     """Delete every operation of the signed-in user that has finished, with their calls.
 
     That includes the ones of projects that were deleted since. Nothing else is touched.
     """
-    removed = delete_traces(session, TraceScope(user.id))
+    removed = delete_traces(session, TraceScope(user.id), now=runtime.clock())
     _log.info("traces.deleted", Correlation(user_id=user.id), operations=removed)
 
 

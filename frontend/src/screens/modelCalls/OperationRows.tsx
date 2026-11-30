@@ -7,7 +7,7 @@ import { RelativeTime } from '../shared/RelativeTime';
 
 import { StatusBadge } from './badges';
 import { operationPlace } from './places';
-import { formatCalls, formatDuration, formatTokens, kindName } from './words';
+import { formatCalls, formatDuration, formatTokens, kindName, statusOf, stoppedByTheWriter } from './words';
 
 export interface OperationRowsProps {
   scope: TraceScope;
@@ -35,8 +35,8 @@ function Name({ scope, operation, project }: { scope: TraceScope; operation: Ope
 function Result({ operation }: { operation: OperationSummary }) {
   return (
     <>
-      <StatusBadge status={operation.status} />
-      {operation.error === null ? null : <span className="operation__error">{operation.error}</span>}
+      <StatusBadge status={statusOf(operation)} />
+      {operation.error === null || stoppedByTheWriter(operation) ? null : <span className="operation__error">{operation.error}</span>}
     </>
   );
 }

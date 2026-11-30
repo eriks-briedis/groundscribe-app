@@ -26,7 +26,7 @@ import base64
 import binascii
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
@@ -35,10 +35,19 @@ from sqlalchemy.orm import Session
 from groundscribe.connections.models import ModelConnection
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.provenance.enums import InvocationOutcome
-from groundscribe.provenance.errors import InvalidCursor, NoSuchCall, NoSuchOperation
+from groundscribe.provenance.errors import (
+    InvalidCursor,
+    InvalidJobFilter,
+    NoSuchCall,
+    NoSuchOperation,
+)
 from groundscribe.provenance.models import ModelInvocation, Operation
 from groundscribe.storage.blob_store import BlobStorage
 from groundscribe.storage.snapshot_store import SnapshotStore
+
+#: What no identifier holds and no database stores in text: PostgreSQL refuses it as a value, so an
+#: identifier with one in it is answered as the one that names nothing, before any query.
+NUL = "\x00"
 
 #: The most of one request or response that is returned. A longer one is cut here and
 #: marked, so that a trace of an enormous article stays readable instead of failing.
@@ -125,6 +134,8 @@ class Traces:
         """
         statement = select(Operation).where(*self._scope.conditions())
         if job_id is not None:
+            if NUL in job_id:
+                raise InvalidJobFilter()
             statement = statement.where(Operation.job_id == job_id)
         if before is not None:
             started_at, last_id = _place(before)
@@ -145,9 +156,11 @@ class Traces:
 
     def operation(self, operation_id: str) -> OperationSummary:
         """One operation of the scope; not found when it is not in it."""
-        found = self._session.scalars(
-            select(Operation).where(Operation.id == operation_id, *self._scope.conditions())
-        ).one_or_none()
+        found = None
+        if NUL not in operation_id:
+            found = self._session.scalars(
+                select(Operation).where(Operation.id == operation_id, *self._scope.conditions())
+            ).one_or_none()
         if found is None:
             raise NoSuchOperation()
         return self._summaries([found])[0]
@@ -158,8 +171,14 @@ class Traces:
 
     def call(self, operation: Operation, call_id: str) -> Call:
         """One call of an operation; not found when the operation has no such call."""
-        found = self._calls(
-            operation, ModelInvocation.operation_id == operation.id, ModelInvocation.id == call_id
+        found = (
+            []
+            if NUL in call_id
+            else self._calls(
+                operation,
+                ModelInvocation.operation_id == operation.id,
+                ModelInvocation.id == call_id,
+            )
         )
         if not found:
             raise NoSuchCall()
@@ -232,11 +251,14 @@ def _place(cursor: str) -> tuple[datetime, str]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         stamp, _, operation_id = base64.urlsafe_b64decode(padded).decode().partition("|")
-        started_at = datetime.fromisoformat(stamp)
-    except (ValueError, binascii.Error):
+        parsed = datetime.fromisoformat(stamp)
+        if parsed.tzinfo is None or not operation_id or NUL in operation_id:
+            raise InvalidCursor()
+        # Here, where an instant at the edge of the calendar can still be refused, and not
+        # later when it is bound to a query.
+        started_at = parsed.astimezone(UTC)
+    except (ValueError, OverflowError, binascii.Error):
         raise InvalidCursor() from None
-    if started_at.tzinfo is None or not operation_id:
-        raise InvalidCursor()
     return started_at, operation_id
 
 
@@ -268,6 +290,7 @@ def _cut(content: bytes) -> Payload:
 
 __all__ = [
     "MAX_PAYLOAD_BYTES",
+    "NUL",
     "Call",
     "OperationSummary",
     "Page",

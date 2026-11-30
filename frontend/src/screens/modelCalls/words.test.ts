@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { OUTCOME_NAMES, RETRY_NAMES, STATUS_NAMES, formatCalls, formatDuration, formatTokens, kindName } from './words';
+import { operation } from '@/test/traces';
+
+import { OUTCOME_NAMES, RETRY_NAMES, STATUS_NAMES, formatCalls, formatDuration, formatTokens, kindName, statusOf, stoppedByTheWriter } from './words';
 
 describe('the name of an operation', () => {
   it.each([
@@ -15,6 +17,23 @@ describe('the name of an operation', () => {
   it('shows a kind it does not know as it was stored, even one that is a property of every object', () => {
     expect(kindName('summarise_sources')).toBe('summarise_sources');
     expect(kindName('constructor')).toBe('constructor');
+  });
+});
+
+describe('a run the writer stopped', () => {
+  it.each(['Cancelled', 'Cancelled by the writer.'])('is stopped, not failed, when the server records %s as its error', (error) => {
+    const stopped = operation({ status: 'failed', error });
+
+    expect(stoppedByTheWriter(stopped)).toBe(true);
+    expect(statusOf(stopped)).toBe('cancelled');
+    expect(STATUS_NAMES[statusOf(stopped)]).toBe('Stopped');
+  });
+
+  it('is still a failure when it failed for any other reason, or has not failed', () => {
+    expect(statusOf(operation({ status: 'failed', error: 'The model endpoint did not answer.' }))).toBe('failed');
+    expect(statusOf(operation({ status: 'failed', error: null }))).toBe('failed');
+    expect(statusOf(operation({ status: 'succeeded', error: 'Cancelled' }))).toBe('succeeded');
+    expect(statusOf(operation({ status: 'running' }))).toBe('running');
   });
 });
 

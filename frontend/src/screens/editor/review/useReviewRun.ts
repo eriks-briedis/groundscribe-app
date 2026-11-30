@@ -18,6 +18,11 @@ export interface ReviewRun {
   brief: string;
   /** The latest review that finished, or `null`. */
   review: Review | null;
+  /**
+   * The job that wrote the review shown, when this page saw it end: the last run to succeed since the page was opened.
+   * A run that was stopped or failed wrote nothing, and a review from before the page was opened has no job known.
+   */
+  writtenBy: string | null;
   /** The sentence for a review that stopped while this page was open. A run the writer stopped says nothing. */
   failure: string | null;
   /** The server's reason for not starting, in its own words, or the sentence for a request that did not get through. */
@@ -46,6 +51,8 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
   const [problem, setProblem] = useState<string | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [writtenBy, setWrittenBy] = useState<string | null>(null);
+  const followedJob = useRef<string | null>(null);
   const starting = useRef(false);
   const followed = useRef(new Set<string>());
 
@@ -54,10 +61,14 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
     onEnd: ({ status, message }) => {
       setStopping(false);
       if (status === 'failed') setFailure(message ?? 'The review stopped. Try again.');
+      if (status === 'succeeded') setWrittenBy(followedJob.current);
       void refresh();
     },
   });
   const { follow, running } = job;
+  useEffect(() => {
+    followedJob.current = job.jobId;
+  });
 
   // A review started elsewhere, or before this page was opened, is followed to its end like one started here.
   const runningJobId = state?.running?.job_id ?? null;
@@ -128,6 +139,7 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
     stopping,
     brief: state?.brief ?? '',
     review: state?.review ?? null,
+    writtenBy,
     failure,
     problem,
     waitUntil,

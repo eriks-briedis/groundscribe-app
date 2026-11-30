@@ -29,4 +29,11 @@ class InvalidCursor(InvalidInput):
         )
 
 
-__all__ = ["InvalidCursor", "NoSuchCall", "NoSuchOperation"]
+class InvalidJobFilter(InvalidInput):
+    """The id of a job to filter by cannot be one."""
+
+    def __init__(self) -> None:
+        super().__init__("This is not the id of a job.", field="job_id")
+
+
+__all__ = ["InvalidCursor", "InvalidJobFilter", "NoSuchCall", "NoSuchOperation"]

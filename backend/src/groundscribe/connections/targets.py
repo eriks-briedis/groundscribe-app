@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.store import ConnectionStore
+from groundscribe.llm.endpoint import spellings
 from groundscribe.llm.enums import StructuredOutputMode
 from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.generation import StructuredGenerator
@@ -97,7 +98,8 @@ class SavedConnection:
             structured_output_mode=self.structured_output_mode,
         )
         return PreparedModel(
-            target=target, generator=runtime.generator(redactor=Redactor(secrets=[self.api_key]))
+            target=target,
+            generator=runtime.generator(redactor=Redactor(secrets=spellings(self.api_key))),
         )
 
 

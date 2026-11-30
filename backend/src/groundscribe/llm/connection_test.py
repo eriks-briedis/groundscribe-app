@@ -31,11 +31,13 @@ answers with a matching object anyway, and one that ignores it answers in prose
 and is caught. The weaker modes are then tried in turn, the prompted one through
 the very template a real generation uses.
 
-**It stores nothing but its model calls.** No database, no file, no log line: the
-report is the return value, and what to do with it is the caller's decision. The
-calls themselves are recorded, like those of any other feature, when the caller
-hands in a :class:`ProbeTrace`; a record is written for each, on the thread of a
-short transaction, so the endpoint's slowness is never waited on with one open.
+**It stores nothing but its model calls.** No database, no file: the report is the return
+value, and what to do with it is the caller's decision. The calls themselves are recorded,
+like those of any other feature, when the caller hands in a :class:`ProbeTrace`; a record is
+written for each, in a short transaction of its own, so the endpoint's slowness is never
+waited on with one open. A record that cannot be written is logged, by kind of failure only,
+and the test goes on: the report is the same, and no timing in it includes the time the
+writing took.
 
 **Every sentence in the report is written here.** A detail never quotes what the
 endpoint sent back, so a key the endpoint echoed cannot reach it.
@@ -86,12 +88,15 @@ from groundscribe.llm.protocol import (
     RetryPolicy,
     RuntimeConfig,
 )
+from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.paths import prompts_root
 from groundscribe.prompts import PromptStore
 from groundscribe.provenance import models
 from groundscribe.provenance.enums import InvocationOutcome, RetryType
 from groundscribe.provenance.recorder import ProvenanceRecorder
 from groundscribe.provenance.schemas import EffectiveRequest, Message, TokenUsage
+
+_log = event_logger(__name__)
 
 #: The most model calls one test can make: a plain completion, one attempt per
 #: structured-output mode, and a streamed completion, each tried a second time.
@@ -348,6 +353,8 @@ class _Probe:
         self._prompts = prompts
         self._timeout = timeout
         self._clock = clock
+        #: Time spent writing records so far: left out of every timing the report gives.
+        self._recording = 0.0
         self._sleep = sleep
         self._trace = trace
         self._calls = 0
@@ -357,7 +364,7 @@ class _Probe:
         self._retrying: tuple[models.ModelInvocation, RetryType] | None = None
 
     async def run(self) -> ConnectionReport:
-        started = self._clock()
+        started = self._now()
         attempts: tuple[StructuredAttempt, ...] = ()
         mode: StructuredOutputMode | None = None
         model_ids: tuple[str, ...] = ()
@@ -409,7 +416,7 @@ class _Probe:
         Whatever comes back says whether the endpoint was reached and the key
         accepted; an answer with text in it says the model completes.
         """
-        started = self._clock()
+        started = self._now()
         try:
             response = await self._twice(
                 lambda: self._complete(StructuredOutputMode.NONE, _PLAIN_PROMPT, "completion")
@@ -519,7 +526,7 @@ class _Probe:
         answer in JSON does so whether or not the endpoint enforces anything.
         The prompted mode depends on nothing the endpoint might ignore.
         """
-        started = self._clock()
+        started = self._now()
         attempts: list[StructuredAttempt] = []
         ignored = False
         for mode in self._modes():
@@ -604,7 +611,7 @@ class _Probe:
     # ------------------------------------------------------------------
 
     async def _check_streaming(self) -> None:
-        started = self._clock()
+        started = self._now()
         request = self._request(StructuredOutputMode.NONE, _PLAIN_PROMPT, "streaming")
         try:
             text = await self._twice(lambda: self._streamed(request))
@@ -654,7 +661,7 @@ class _Probe:
     # ------------------------------------------------------------------
 
     async def _check_model_list(self) -> tuple[str, ...]:
-        started = self._clock()
+        started = self._now()
         if not isinstance(self._client, ModelLister):
             self._set(CheckName.MODEL_LIST, CheckStatus.NOT_AVAILABLE, f"Not available. {_BY_HAND}")
             return ()
@@ -817,20 +824,33 @@ class _Probe:
         if trace is None:
             return
         parent, retry_type = self._retrying or (None, None)
-        self._latest = await asyncio.to_thread(
-            trace.recorder.record_model_invocation,
-            trace.operation,
-            request=_effective(request),
-            api_type=trace.api_type,
-            model=self._model,
-            outcome=outcome,
-            raw_response=raw or None,
-            parent=parent,
-            retry_type=retry_type,
-            usage=usage,
-            error_message=error,
-            started_at=started_at,
-        )
+        began = self._clock()
+        try:
+            self._latest = await asyncio.to_thread(
+                trace.recorder.record_model_invocation,
+                trace.operation,
+                request=_effective(request),
+                api_type=trace.api_type,
+                model=self._model,
+                outcome=outcome,
+                raw_response=raw or None,
+                parent=parent,
+                retry_type=retry_type,
+                usage=usage,
+                error_message=error,
+                started_at=started_at,
+            )
+        except Exception as failure:
+            # A record that could not be written is a gap in the trace, never a reason to
+            # lose what the test found. Only the kind of failure is logged: what the
+            # call sent and was answered is not for a log line.
+            _log.error(
+                "connection_test.recording_failed",
+                Correlation(operation_id=trace.operation.id),
+                error_type=type(failure).__name__,
+            )
+        finally:
+            self._recording += self._clock() - began
 
     def _set(
         self, name: CheckName, status: CheckStatus, detail: str, duration_ms: int | None = None
@@ -856,8 +876,12 @@ class _Probe:
         result = self._results.get(name)
         return result is not None and result.status is CheckStatus.WORKS
 
+    def _now(self) -> float:
+        """The clock's reading less the time spent recording, so no timing includes a record."""
+        return self._clock() - self._recording
+
     def _elapsed_ms(self, started: float) -> int:
-        return max(0, round((self._clock() - started) * 1000))
+        return max(0, round((self._now() - started) * 1000))
 
 
 _T = TypeVar("_T")

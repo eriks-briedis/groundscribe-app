@@ -41,6 +41,7 @@ export function useTraceList(scope: TraceScope, jobId: string | null): TraceList
     const query = jobId === null ? {} : { jobId };
     setLoading(true);
     setError(null);
+    setLoadingMore(false);
     setMoreError(null);
     setFirstNew(null);
     listTraces(inScope, query).then(

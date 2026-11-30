@@ -19,9 +19,15 @@ from groundscribe.connections.errors import AlreadyTesting
 from groundscribe.connections.settings_form import Endpoint
 from groundscribe.connections.store import ConnectionStore
 from groundscribe.llm.connection_test import ConnectionReport, ProbeTrace, test_connection
+from groundscribe.llm.endpoint import spellings
 from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.protocol import LLMClient
+from groundscribe.observability.logging import Correlation, event_logger
+from groundscribe.provenance.models import Operation
+from groundscribe.provenance.recorder import ProvenanceRecorder
 from groundscribe.provenance.redaction import Redactor
+
+_log = event_logger(__name__)
 
 #: The kind of the operation a connection test's model calls are recorded under.
 TEST_CONNECTION: Final = "test_connection"
@@ -87,12 +93,24 @@ async def run_connection_test(
 async def _probed(
     runtime: Runtime, user_id: str, tested: Endpoint, client: LLMClient
 ) -> ConnectionReport:
-    """The test of ``client``, with its model calls recorded under an operation of their own."""
-    recorder = runtime.recorder(redactor=Redactor(secrets=[tested.api_key]))
-    operation = await asyncio.to_thread(
-        recorder.start_operation, kind=TEST_CONNECTION, user_id=user_id
-    )
-    failure: str | None = None
+    """The test of ``client``, with its model calls recorded under an operation of their own.
+
+    Recording is a convenience of the test and never a condition of it: an operation that
+    cannot be opened, or closed, is logged by the kind of failure and the test goes on.
+    """
+    recorder = runtime.recorder(redactor=Redactor(secrets=spellings(tested.api_key)))
+    try:
+        operation = await asyncio.to_thread(
+            recorder.start_operation, kind=TEST_CONNECTION, user_id=user_id
+        )
+    except Exception as failure:
+        _log.error(
+            "connection_test.recording_failed",
+            Correlation(user_id=user_id),
+            error_type=type(failure).__name__,
+        )
+        return await test_connection(client, model=tested.model)
+    failure_name: str | None = None
     try:
         return await test_connection(
             client,
@@ -100,16 +118,28 @@ async def _probed(
             trace=ProbeTrace(recorder, operation, tested.api_type.value),
         )
     except asyncio.CancelledError:
-        failure = "Cancelled"
+        failure_name = "Cancelled"
         raise
     except Exception as exc:
-        failure = type(exc).__name__
+        failure_name = type(exc).__name__
         raise
     finally:
+        await _close(recorder, operation, failure_name)
+
+
+async def _close(recorder: ProvenanceRecorder, operation: Operation, failure: str | None) -> None:
+    """End the operation as it ended, without letting a failure to do so replace the result."""
+    try:
         if failure is None:
             await asyncio.to_thread(recorder.finish_operation, operation)
         else:
             await asyncio.to_thread(recorder.fail_operation, operation, error=failure)
+    except Exception as exc:
+        _log.error(
+            "connection_test.recording_failed",
+            Correlation(operation_id=operation.id),
+            error_type=type(exc).__name__,
+        )
 
 
 def _prepare(runtime: Runtime, user_id: str, endpoint: Endpoint, keep_api_key: bool) -> Endpoint:

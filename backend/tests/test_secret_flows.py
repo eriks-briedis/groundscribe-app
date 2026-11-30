@@ -50,7 +50,7 @@ from groundscribe.app.runtime import Runtime
 from groundscribe.document import Document
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
-from groundscribe.llm.endpoint import MAX_ERROR_DETAIL, REDACTED_KEY
+from groundscribe.llm.endpoint import MAX_ERROR_DETAIL, REDACTED_KEY, spellings
 from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.llm.generation import StructuredGenerator
 from hostile_endpoints import FAILURES
@@ -264,6 +264,30 @@ async def test_every_payload_of_a_recorded_call_is_read_back_without_a_secret(
     for call in shown:
         assert call["request"]["messages"] and call["raw_response"] and call["parsed_response"]
         assert call["request"]["redacted"] is True
+    assert_nothing_leaked(scene.evidence)
+
+
+def _echoing_every_spelling(request: httpx.Request) -> httpx.Response:
+    """An endpoint whose answer is the key, written every way a proxy might write it."""
+    forms = " ".join(spellings(MODEL_KEY))
+    return _completion(f"This is not the answer you asked for: {forms}")
+
+
+async def test_a_key_the_endpoint_answers_in_any_spelling_is_not_stored_or_shown(
+    scene: Scene, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved(scene.writer, api_key=MODEL_KEY)
+    run = Article(scene.writer, check_runtime, article())
+    await add_check_source(run)
+    endpoint = _served_by(monkeypatch, _echoing_every_spelling)
+
+    job = await check(check_runtime, run, "open")
+
+    assert job.status is JobStatus.FAILED
+    _was_sent_the_key(endpoint)
+    shown = _read_every_trace(scene.writer)
+    answers = [call["raw_response"] for call in shown if call["raw_response"]]
+    assert answers and all("[REDACTED:secret]" in answer for answer in answers)
     assert_nothing_leaked(scene.evidence)
 
 

@@ -29,6 +29,7 @@ from groundscribe.drafting.brief import DRAFT_ARTICLE
 from groundscribe.editing.request import PROPOSE_EDITS
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
+from groundscribe.provenance.recorder import ProvenanceRecorder
 from groundscribe.reviewing.request import REVIEW_ARTICLE
 from groundscribe.revising.waiting import REVISE_ARTICLE
 from groundscribe.sources.extraction_job import EXTRACT_SOURCE
@@ -249,6 +250,24 @@ def test_a_connection_test_the_endpoint_refuses_is_recorded_with_the_refused_cal
     assert (found["status"], found["call_count"], found["failed_call_count"]) == ("succeeded", 1, 1)
     assert call["outcome"] == "provider_error" and call["has_request"]
     assert call["error_message"]
+
+
+@pytest.mark.parametrize(
+    "failing", ["start_operation", "record_model_invocation", "finish_operation"]
+)
+def test_a_trace_that_cannot_be_written_never_costs_the_person_the_result_of_the_test(
+    failing: str, writer: Browser, clients: Clients, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("the database is locked")
+
+    monkeypatch.setattr(ProvenanceRecorder, failing, broken)
+
+    tested = probed(writer)
+
+    assert tested["report"]["usable"] is True
+    assert tested["test_id"]
+    assert saved(writer, test_id=tested["test_id"])["test_report"] is not None
 
 
 def test_one_user_does_not_see_the_calls_of_anothers_connection_test(

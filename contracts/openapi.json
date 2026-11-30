@@ -9669,7 +9669,7 @@
     },
     "/projects/{project_id}/traces": {
       "delete": {
-        "description": "Delete the project's operations, their calls and the requests and responses they stored.\n\nThe article, its sources, claims and comments are not touched. A job that is waiting or\nrunning keeps its operation. The stored bytes stay until `groundscribe storage prune`\ncollects them. Answers 204 when there was nothing to delete, too.",
+        "description": "Delete the project's operations, their calls and the requests and responses they stored.\n\nThe article, its sources, claims and comments are not touched. An operation that is still being\nwritten to keeps its record. The stored bytes stay until `groundscribe storage prune`\ncollects them. Answers 204 when there was nothing to delete, too.",
         "operationId": "delete_project_traces",
         "parameters": [
           {

@@ -12,7 +12,7 @@ import { callName, callTree, type CallNode } from './callTree';
 import { Facts, type Fact } from './Facts';
 import { Missing } from './Missing';
 import { callPlace, scopeKey } from './places';
-import { RETRY_NAMES, formatCalls, formatCount, formatDuration, formatTokens, kindName } from './words';
+import { RETRY_NAMES, formatCalls, formatCount, formatDuration, formatTokens, kindName, statusOf, stoppedByTheWriter } from './words';
 
 function CallItem({ scope, operationId, node }: { scope: TraceScope; operationId: string; node: CallNode }) {
   const { call } = node;
@@ -70,10 +70,10 @@ function Operation({ scope, operation, reload }: { scope: TraceScope; operation:
       <header className="screen-head">
         <h1 className="page-title">{name}</h1>
         <div>
-          <StatusBadge status={operation.status} />
+          <StatusBadge status={statusOf(operation)} />
         </div>
       </header>
-      {operation.error === null ? null : (
+      {operation.error === null || stoppedByTheWriter(operation) ? null : (
         <Banner tone="error" title="It stopped with an error.">
           {operation.error}
         </Banner>

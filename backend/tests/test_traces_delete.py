@@ -6,19 +6,28 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from account_helpers import Browser
+from account_helpers import Browser, SteppedClock
 from groundscribe.app.runtime import Runtime
 from groundscribe.domain.enums import ArtifactType
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.jobs.queue import JobQueue
+from groundscribe.llm.connection_test import (
+    DEFAULT_TIMEOUT_SECONDS,
+    MAX_MODEL_CALLS,
+    MAX_RETRY_PAUSE_SECONDS,
+)
+from groundscribe.llm.factory import DEFAULT_TIMEOUT_SECONDS as MODEL_TIMEOUT_SECONDS
+from groundscribe.llm.protocol import RetryPolicy
 from groundscribe.projects.models import Revision
-from groundscribe.provenance.enums import OperationStatus
+from groundscribe.provenance.enums import InvocationOutcome
 from groundscribe.provenance.models import ModelInvocation, Operation
+from groundscribe.provenance.recorder import ProvenanceRecorder
+from groundscribe.provenance.removal import STALE_AFTER
 from groundscribe.storage.blob_store import BlobStore
 from groundscribe.storage.prune import delete_unreferenced, unreferenced_blobs
 from log_helpers import Captured
 from project_helpers import create_project, open_document
-from trace_helpers import START, ids_of, listed, read, trace, user_id
+from trace_helpers import START, Ticking, ids_of, listed, read, request, trace, user_id
 
 _RECORDED = (
     ArtifactType.EFFECTIVE_REQUEST,
@@ -140,34 +149,58 @@ def test_a_revision_that_names_a_deleted_operation_stays_and_forgets_the_name(
     assert open_document(writer, project)["revision"]["ordinal"] == 1
 
 
-def test_an_operation_of_a_job_that_is_still_waiting_or_running_is_kept(
+def _running_since(runtime: Runtime, user: str, project: str | None, **ago: float) -> Operation:
+    """An operation still marked as running that began ``ago`` before the runtime's clock."""
+    recorder = ProvenanceRecorder(
+        runtime.transaction, runtime.blobs, clock=Ticking(runtime.clock() - timedelta(**ago))
+    )
+    return recorder.start_operation(kind="check_claims", user_id=user, project_id=project)
+
+
+def _calling(runtime: Runtime, operation: Operation, **ago: float) -> None:
+    """A call recorded under the operation ``ago`` before the runtime's clock."""
+    ProvenanceRecorder(
+        runtime.transaction, runtime.blobs, clock=Ticking(runtime.clock() - timedelta(**ago))
+    ).record_model_invocation(
+        operation,
+        request=request(),
+        api_type="openai_compatible",
+        model="example-model",
+        outcome=InvocationOutcome.ACCEPTED,
+    )
+
+
+def test_an_operation_that_may_still_be_written_to_is_kept_and_its_writer_is_not_hurt(
     writer: Browser, runtime: Runtime
 ) -> None:
     project = create_project(writer)["id"]
     me = user_id(writer)
     with runtime.transaction() as session:
         queue = JobQueue(session)
-        waiting = queue.enqueue(kind="check_claims", user_id=me, project_id=project)
-        running = queue.enqueue(kind="draft_article", user_id=me, project_id=project)
-        queue.claim(worker_id="w1")
-        queue.claim(worker_id="w1")
-    live = trace(
-        runtime, user_id=me, project_id=project, job_id=running.id, status=OperationStatus.RUNNING
-    )
-    queued = trace(
-        runtime,
-        user_id=me,
-        project_id=project,
-        job_id=waiting.id,
-        status=None,
-        at=START + timedelta(minutes=1),
-    )
-    done = trace(runtime, user_id=me, project_id=project, at=START + timedelta(minutes=2))
+        cancelled = queue.enqueue(kind="draft_article", user_id=me, project_id=project)
+        queue.cancel(cancelled)
+    # A connection test in flight: no job, and no call yet.
+    testing = _running_since(runtime, me, None, seconds=30)
+    # A job that was cancelled a moment ago and whose handler is still on its last call.
+    stopped = _running_since(runtime, me, project, minutes=2)
+    # One that began long ago and has been busy since.
+    busy = _running_since(runtime, me, project, seconds=STALE_AFTER.total_seconds() + 600)
+    _calling(runtime, busy, seconds=20)
+    # And one that began long ago and has been silent since: that one is deleted.
+    _running_since(runtime, me, project, seconds=STALE_AFTER.total_seconds() + 600)
+    with runtime.transaction() as session:
+        session.get_one(Operation, stopped.id).job_id = cancelled.id
 
+    assert writer.delete("/settings/traces").status_code == 204
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 
-    assert set(ids_of(listed(writer, project))) == {live.operation.id, queued.operation.id}
-    assert read(writer, done.operation.id).status_code == 404
+    assert set(ids_of(listed(writer))) == {testing.id, stopped.id, busy.id}
+    # What they were doing goes on without an error, and they end as they would have.
+    recorder = runtime.recorder()
+    for operation in (testing, stopped, busy):
+        _calling(runtime, operation, seconds=0)
+        recorder.finish_operation(operation)
+    assert [found["status"] for found in listed(writer)["operations"]] == ["succeeded"] * 3
 
 
 def test_an_operation_a_stopped_worker_left_running_is_deleted_with_the_rest(
@@ -177,23 +210,42 @@ def test_an_operation_a_stopped_worker_left_running_is_deleted_with_the_rest(
     me = user_id(writer)
     with runtime.transaction() as session:
         queue = JobQueue(session)
-        ended = queue.enqueue(kind="check_claims", user_id=me, project_id=project)
-        queue.claim(worker_id="w1")
-        queue.fail(ended.id, worker_id="w1", error_type="Lost", error_message="The worker stopped.")
-    trace(runtime, user_id=me, project_id=project, job_id=ended.id, status=None)
-    trace(runtime, user_id=me, project_id=project, status=None, at=START + timedelta(minutes=1))
-    trace(
-        runtime,
-        user_id=me,
-        project_id=project,
-        job_id="gone",
-        status=None,
-        at=START + timedelta(minutes=2),
-    )
+        waiting = queue.enqueue(kind="check_claims", user_id=me, project_id=project)
+    long_ago = STALE_AFTER.total_seconds() + 10
+    for job_id in (None, waiting.id, "gone"):
+        made = _running_since(runtime, me, project, seconds=long_ago)
+        _calling(runtime, made, seconds=long_ago + 10)
+        with runtime.transaction() as session:
+            session.get_one(Operation, made.id).job_id = job_id
 
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 
     assert _rows(runtime)[0] == 0
+
+
+def test_an_operation_goes_once_it_has_been_silent_for_longer_than_a_call_can_take(
+    writer: Browser, runtime: Runtime, clock: SteppedClock
+) -> None:
+    project = create_project(writer)["id"]
+    quiet = _running_since(runtime, user_id(writer), project, seconds=60)
+    assert writer.delete(f"/projects/{project}/traces").status_code == 204
+    assert ids_of(listed(writer, project)) == [quiet.id]
+
+    clock.advance(seconds=STALE_AFTER.total_seconds() - 60)
+    assert writer.delete(f"/projects/{project}/traces").status_code == 204
+    assert ids_of(listed(writer, project)) == [quiet.id]
+
+    clock.advance(seconds=61)
+    assert writer.delete(f"/projects/{project}/traces").status_code == 204
+    assert listed(writer, project)["operations"] == []
+
+
+def test_the_stale_threshold_is_longer_than_a_call_or_a_connection_test_can_be_silent() -> None:
+    """The threshold is derived from the timeouts, and is longer than either can be silent."""
+    worst_test = MAX_MODEL_CALLS * (DEFAULT_TIMEOUT_SECONDS + MAX_RETRY_PAUSE_SECONDS)
+    one_call = MODEL_TIMEOUT_SECONDS * 2 + RetryPolicy().max_backoff_seconds
+
+    assert STALE_AFTER.total_seconds() >= max(worst_test, one_call)
 
 
 def test_a_deleted_projects_traces_stay_under_settings_until_the_user_deletes_them(
@@ -243,11 +295,14 @@ def test_deleting_traces_is_logged_with_how_many_operations_went(
     )
 
 
-def test_every_operation_goes_whatever_their_number(writer: Browser, runtime: Runtime) -> None:
+def test_every_operation_goes_whatever_their_number(
+    writer: Browser, runtime: Runtime, clock: SteppedClock
+) -> None:
     project = create_project(writer)["id"]
-    recorder = runtime.recorder()
+    recorder = ProvenanceRecorder(runtime.transaction, runtime.blobs, clock=runtime.clock)
     for _ in range(1201):
         recorder.start_operation(kind="check_claims", user_id=user_id(writer), project_id=project)
+    clock.advance(seconds=STALE_AFTER.total_seconds() + 1)
 
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 

@@ -86,6 +86,37 @@ describe('the model calls of a project', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: 'Draft' })).toHaveFocus());
   });
 
+  it('can load more again after a reload overtook a page that was on its way', async () => {
+    let release: (page: unknown) => void = () => undefined;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    let heldOnce = false;
+    const backend = projectTraces(RUNS, {
+      '/projects/p-1/traces': (request: RecordedRequest) => {
+        if (request.query.get('before') === 'page-2' && !heldOnce) {
+          heldOnce = true;
+          return held;
+        }
+        return request.query.get('before') === 'page-2'
+          ? { operations: RUNS.slice(2), next: null }
+          : { operations: RUNS.slice(0, 2), next: 'page-2' };
+      },
+    });
+    openApp('/projects/p-1/model-calls');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    release({ operations: RUNS.slice(2), next: null });
+
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    await waitFor(() => expect(more).not.toHaveAttribute('aria-disabled'));
+    await user.click(more);
+    await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4));
+    expect(backend.requests.filter(({ path }) => path === '/projects/p-1/traces').map(({ query }) => query.get('before'))).toEqual([null, 'page-2', null, 'page-2']);
+  });
+
   it('keeps the rows it has and says why when the next page cannot be read', async () => {
     let calls = 0;
     projectTraces(RUNS, {
@@ -149,6 +180,16 @@ describe('the model calls of one run', () => {
     expect(address()).toBe('/projects/p-1/model-calls');
     expect(await screen.findByRole('link', { name: 'Claim check' })).toBeInTheDocument();
     expect(screen.queryByText(/Showing the model calls of one run\./)).not.toBeInTheDocument();
+  });
+
+  it.each(['Cancelled', 'Cancelled by the writer.'])('reads a run the writer stopped as stopped, not as a failure (%s)', async (error) => {
+    projectTraces([operation({ id: 'op-5', kind: 'draft_article', status: 'failed', error })]);
+    openApp('/projects/p-1/model-calls');
+
+    const row = (await within(await table()).findByRole('link', { name: 'Draft' })).closest('tr');
+    expect(row).toHaveTextContent('Stopped');
+    expect(row).not.toHaveTextContent('Failed');
+    expect(row).not.toHaveTextContent(error);
   });
 
   it('says in a sentence when the run made no model call', async () => {
@@ -266,6 +307,14 @@ describe('one operation', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The model endpoint did not answer.');
     expect(screen.getByText('No calls were recorded for this operation.')).toBeInTheDocument();
+  });
+
+  it('says that a run the writer stopped was stopped, without an error banner', async () => {
+    open(operationWithCalls([call()], { id: 'op-1', status: 'failed', error: 'Cancelled by the writer.' }));
+
+    expect(await screen.findByText('Stopped')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText('It stopped with an error.')).not.toBeInTheDocument();
   });
 
   it('says that a run that is still going may have more calls, and reads it again on request', async () => {

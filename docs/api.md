@@ -432,7 +432,8 @@ completed_at, duration_ms, call_count, failed_call_count, input_tokens, output_t
 error}`. `kind` is what the application named the work: `draft_article`,
 `check_claims`, `propose_edits`, `revise_article`, `review_article` or
 `test_connection`; a kind a later version adds is returned as stored. `status` is
-`running`, `succeeded`, `failed` or `cancelled`. `project_id` is null for work that
+`running`, `succeeded` or `failed`; `cancelled` is in the contract and is not written: work the
+writer stopped is `failed`, with `error` "Cancelled by the writer." or "Cancelled". `project_id` is null for work that
 belongs to no project and after the project was deleted. `job_id` is the job the work ran
 for (the id `POST .../draft`, `.../claims/check`, `.../comments/fix`, `.../revision` and
 `.../review` answer), null for a connection test and for everything recorded before
@@ -472,7 +473,9 @@ its entry in `truncated` is true: an object is then returned as a string, the fi
 2 MB of its JSON text, and a string as its first 2 MB. A payload whose bytes are no longer
 in the store is null.
 
-Deleting never removes an operation whose job is waiting or running, never touches an
+Deleting never removes an operation still marked as running that has had a call recorded, or
+began, in the last 1,230 seconds (it may still be written to; a connection test or a job that was
+just stopped is one), never touches an
 article, source, claim, comment or revision (a revision that names the operation forgets the
 name), and leaves the stored bytes for `groundscribe storage prune`.
 
