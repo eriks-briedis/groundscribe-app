@@ -89,7 +89,7 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
     await test.step('the editor is asked for a review, with a line, and says whether the article is ready', async () => {
       await page.getByRole('button', { name: 'Review article' }).click();
       const form = page.getByRole('dialog', { name: 'Review the article' });
-      await expect(form.getByText('Sends the article, the results of the claim check and this line to your model endpoint. Nothing changes in the article.')).toBeVisible();
+      await expect(form.getByText('Sends the article and this line to your model endpoint. Nothing changes in the article.')).toBeVisible();
       await form.getByRole('textbox', { name: /A line for your editor/ }).fill(LINE);
       await form.getByRole('button', { name: 'Start review' }).click();
 
@@ -99,13 +99,13 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
       await expect(notes.getByText(`Your line for the editor: ${LINE}`)).toBeVisible();
       await expect(reviewTab).toHaveText('Review · 4');
       await expect(notes.getByRole('listitem').filter({ hasText: 'Clarity' })).toContainText(REVIEW_NOTE_BODIES.clarity);
-      await expect(note(REVIEW_NOTE_BODIES.accuracy)).toContainText(`On: ${FIGURE}`);
+      await expect(note(REVIEW_NOTE_BODIES.language)).toContainText(`On: ${FIGURE}`);
       await expect(note(REVIEW_NOTE_BODIES.structure)).toContainText('On the whole article');
       await expect(article(page).locator('.comment-mark')).toHaveCount(0);
     });
 
     await test.step('choosing a passage shows it in the article', async () => {
-      await note(REVIEW_NOTE_BODIES.accuracy).getByRole('button', { name: `On: ${FIGURE}` }).click();
+      await note(REVIEW_NOTE_BODIES.language).getByRole('button', { name: `On: ${FIGURE}` }).click();
 
       await expect(article(page).locator('.passage-flash')).toHaveText(FIGURE);
       await expect(article(page).locator('.passage-flash')).toHaveCount(0, { timeout: 10_000 });
@@ -122,12 +122,12 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
     });
 
     await test.step('an adjusted note is accepted with the writer\'s own words', async () => {
-      await note(REVIEW_NOTE_BODIES.accuracy).getByRole('button', { name: 'Adjust' }).click();
-      const field = note(REVIEW_NOTE_BODIES.accuracy).getByRole('textbox', { name: 'Adjust the accuracy note' });
+      await note(REVIEW_NOTE_BODIES.language).getByRole('button', { name: 'Adjust' }).click();
+      const field = note(REVIEW_NOTE_BODIES.language).getByRole('textbox', { name: 'Adjust the language note' });
       await expect(field).toBeFocused();
-      await page.keyboard.press('End');
+      await page.keyboard.press('Control+End');
       await page.keyboard.type(ADDED);
-      await note(REVIEW_NOTE_BODIES.accuracy).getByRole('button', { name: 'Save' }).click();
+      await note(REVIEW_NOTE_BODIES.language).getByRole('button', { name: 'Save' }).click();
 
       await expect(article(page).locator('.comment-mark', { hasText: FIGURE })).toBeVisible();
       await expect(page.getByRole('tab', { name: /^Comments/ })).toHaveText('Comments · 2');
@@ -155,7 +155,7 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
 
       await page.getByRole('tab', { name: /^Comments/ }).click();
       await expect(commentCard(REVIEW_NOTE_BODIES.clarity)).toContainText('Pending');
-      await expect(commentCard(`${REVIEW_NOTE_BODIES.accuracy}${ADDED}`)).toContainText('Pending');
+      await expect(commentCard(`${REVIEW_NOTE_BODIES.language}${ADDED}`)).toContainText('Pending');
     });
 
     await test.step('a discarded note is taken back', async () => {

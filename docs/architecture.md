@@ -58,7 +58,7 @@ All under `backend/src/groundscribe/`.
 | `comments` | The writer's comments on selected text and notes on the whole article, and the edits proposed for the comments: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
 | `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
 | `revising` | The `revise_article` job: asking the writer's model for the whole article revised to answer the notes on it, checking the answer, keeping the revision for the writer's decision, without touching the article |
-| `reviewing` | The `review_article` job: asking the writer's model to read the article and the results of the claim check as an editor, keeping its verdict, summary and notes (the latest review of a project only), finding the passage each note quotes in the article's blocks, and recording the writer's decisions about the notes, without touching the article |
+| `reviewing` | The `review_article` job: asking the writer's model to read the article as an editor would, as writing and not as a matter of fact (it is not told what the claim check found), keeping its verdict, summary and notes (the latest review of a project only), finding the passage each note quotes in the article's blocks, and recording the writer's decisions about the notes, without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
@@ -668,10 +668,10 @@ is, applies the writer's line (a given one is kept on the project, `projects.rev
 an empty one clears it), and enqueues a `review_article` job with the key
 `review:<project_id>`, at most five a minute per project. The handler
 (`reviewing.job`) has the check's shape rather than the draft's, since its answer is
-structured and short: one read transaction (`snapshot`: the head revision's document, the
-claims marked in it, the saved connection), the material without a model (`material`:
-the article as Markdown, and the claims the check did not find supported, most serious
-first; the sources are never read), one provenance operation of kind `review_article`
+structured and short: one read transaction (`snapshot`: the head revision's document and the
+saved connection), the material without a model (`material`: the article as Markdown and
+the writer's line; neither the sources nor what the claim check found are read, because
+the editor judges the writing and whether the facts hold is the check's business), one provenance operation of kind `review_article`
 around one structured call with no transaction open (`editor`, through the same
 generator and repair ladder as the other structured calls), and a second short
 transaction to record the answer (`apply`).

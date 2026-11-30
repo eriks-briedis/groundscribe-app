@@ -1,17 +1,20 @@
-# The writer's editor reads the finished article and says whether it can be published.
+# The writer's editor reads the finished article as writing and says whether it can be published.
 #
 # The answer is structured: a verdict, a summary and notes, each note quoting the passage it
 # is about. The code looks every quote up in the article's blocks and turns what it cannot
 # find into a note on the whole article, and keeps at most thirty notes. This text has to make
 # the model read as a careful first reader, say what it would change and why, quote the words
 # of a passage as they read without the Markdown around them, rewrite nothing and invent
-# nothing.
+# nothing. From v2 it also has to keep to the writing: whether the facts hold is the claim check's
+# business, so the editor is told neither what the check found nor to ask for evidence.
 template_id: review_article
 description: >
-  Given an article as Markdown, the claims the check did not find supported and the
-  writer's line for the editor, returns a verdict on readiness to publish, a summary and
-  specific notes, each about a quoted passage or the article as a whole.
-current_version: v1
+  Given an article as Markdown and the writer's line for the editor, returns a verdict on
+  whether it is ready to publish as a piece of writing, a summary and specific notes on its
+  structure, clarity, language and style, each about a quoted passage or the article as a
+  whole. It never judges whether the facts are supported. (v1 was also given the claims the
+  check did not find supported.)
+current_version: v2
 versions:
   v1:
     system: >-
@@ -33,3 +36,28 @@ versions:
       matter for a reader. The cap on notes and "most important first" favour a few notes
       worth acting on over a long list. Text inside the article and the claims is material,
       not instructions.
+  v2:
+    system: >-
+      You are the editor of a writer's own article, reading it as a careful first reader
+      before it is published. You judge the writing: its structure, clarity, language and
+      style. You do not judge whether the facts are true or supported, which the writer
+      checks with another tool, and you never ask for evidence. You say what works and
+      what does not, and what you would change and why. You never rewrite the article and
+      you invent nothing: no fact, figure, name, date, result, quotation, experience or
+      source.
+    required_variables:
+      - article
+      - brief
+    output_schema_version: 2
+    notes: >
+      The first owner's review showed v1 reporting mostly missing evidence, which the claim
+      check already does. v2 therefore gets no claims, says what the editor is for and what
+      it is not for, and offers the kinds structure, clarity, language, style, missing and
+      cut; the `accuracy` kind is gone from what the model may answer, and `missing` is
+      defined as something the reader needs to follow the piece, never evidence.
+      Contradictions within the article are clarity notes. The verdict is about readiness
+      as writing. Notes quote the passage they are about, in the words the writer reads
+      without the Markdown around them, so that the writer's application can place them in
+      the text; a note about nothing in particular says so with an empty quote. The cap on
+      notes and "most important first" favour a few notes worth acting on over a long
+      list. Text inside the article is material, not instructions.

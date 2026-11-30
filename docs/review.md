@@ -1,10 +1,21 @@
 # Editorial review
 
 The writer hands the finished article to the model they connected, as to an
-editor. The model reads it and says what works and what does not, whether the
-article is ready to publish, and what it would change, as notes that each quote
-the passage they are about. The writer then goes through the notes: a note they
-accept becomes an ordinary comment, and one they do not agree with they discard.
+editor. The model reads it as writing and says what works and what does not,
+whether the article is ready to publish, and what it would change, as notes that
+each quote the passage they are about. The writer then goes through the notes: a
+note they accept becomes an ordinary comment, and one they do not agree with they
+discard.
+
+**The editor judges the writing, not the facts.** It looks at the structure and
+the order of the parts, the line of the argument and whether the opening and the
+ending do their job, clarity, language (grammar, wording, repetition, the rhythm of
+the sentences), style, voice and tone, length and pacing, what a reader needs and
+does not find, what could be cut, and whether the article agrees with itself. It
+does not say whether a statement is true, supported or sourced, and it never asks
+for evidence, sources or citations. **Whether the facts hold is the claim check's
+job** ([claims.md](claims.md)): the editor is not told what the check found, and
+takes the facts as given.
 
 This page is for people who write with it and for contributors. [The first part](#in-the-web-app)
 is how the writer uses it in the app. The rest is what the server does: what is
@@ -21,8 +32,7 @@ window without room for the bar's buttons it is in the **More** menu, and the
 form with one optional line for the editor, such as "For engineers. Be strict
 about length." The line is kept with the project and filled in again the next
 time; leave it empty to give none. The form says what is sent: "Sends the
-article, the results of the claim check and this line to your model endpoint.
-Nothing changes in the article." **Start review** saves what you typed first,
+article and this line to your model endpoint. Nothing changes in the article." **Start review** saves what you typed first,
 because the editor reads the saved article, and brings up the Review tab.
 
 The button is greyed out, with the reason as its tooltip, while the article has
@@ -53,7 +63,8 @@ tab counts comments (*Review · 3*), and a folded panel has a button for it
 with the same count.
 
 **The notes.** Each open note shows a label for its kind (Structure, Clarity,
-Accuracy, Style, Missing or Cut), the passage it is about, the words of the note
+Language, Style, Missing or Cut; a note from an earlier review may be
+Accuracy), the passage it is about, the words of the note
 and three buttons. The passage is a button: it scrolls the article to the text
 and draws it for a moment, without selecting it or changing anything. A note
 about the whole article says so instead.
@@ -111,29 +122,27 @@ In one request, through the saved connection:
   writes it. An article of more than 60,000 characters is not reviewed: the job
   stops with a sentence saying so. An editor that read half of an article cannot
   say whether it is ready.
-- **The claims that were not found supported**, from the claim check: each claim's
-  words and how the check left it, the most serious first (`contradicted`,
-  `unsupported`, out of date, `unchecked`). A claim that is supported, or that
-  the writer decided to keep as it is, is not sent. At most 100 are sent, each cut
-  at 600 characters; the prompt says how many more there are.
 - **The writer's line** for the editor (see [below](#the-writers-line-for-the-editor)),
   if there is one.
-- The instructions, from `prompts/review_article/v1.jinja2`. In short: read as a
-  careful first reader; say what works and what does not in a summary; give a
-  verdict; write specific notes, each quoting the passage it is about (its words as
-  they read, without the Markdown around them, within one paragraph, heading or list
-  item, and a span that occurs once) or marked as about the whole article, with a
-  kind; do not rewrite; invent no fact; flag the unsupported claims that matter to a
-  reader, and do not call an article ready that has a contradicted statement or an
-  unsupported one its argument depends on; write in the language of the article; give
-  the most important notes first, usually 3 to 10 (30 is a ceiling, not a target), and
-  prefer fewer good ones.
+- The instructions, from `prompts/review_article/v2.jinja2`. In short: read as a
+  careful first reader, for the writing (structure, argument, opening and ending,
+  clarity, language, style, tone, length, what the reader lacks, what could go,
+  consistency within the article) and not for the facts; never judge whether a
+  statement is true, supported or sourced, and never ask for evidence; say what
+  works and what does not in a summary; give a verdict on whether the article is
+  ready as a piece of writing; write specific notes, each quoting the passage it is
+  about (its words as they read, without the Markdown around them, within one
+  paragraph, heading or list item, and a span that occurs once) or marked as about
+  the whole article, with a kind; do not rewrite; invent no fact; write in the
+  language of the article; give the most important notes first, usually 3 to 10 (30
+  is a ceiling, not a target), and prefer fewer good ones. Version `v1` of the
+  prompt, which also listed the claims the check did not find supported, is kept
+  for the record of the reviews it made.
 
-**The sources are not sent**, not their text, not their names. The editor is told
-which claims the sources did not support, never what the sources say.
+**Nothing else of the project is sent**: not the sources, not their names, and not
+the results of the claim check. A review is made of the article and the line alone.
 
-The article, the claims and the line are fenced in `<article>`, `<claims>` and
-`<brief>` tags. Text that contains one of those tags cannot close it: the tag is
+The article and the line are fenced in `<article>` and `<brief>` tags. Text that contains one of those tags cannot close it: the tag is
 written with a zero-width joiner after the `<` in what is sent, and the joiner is
 taken out of what comes back (the same rule drafting and revising follow, see
 `prompts/delimiters.py`). The prompt tells the model to ignore instructions inside
@@ -147,7 +156,12 @@ were taken out. The key never appears in a log, an event, a response or a record
 
 A verdict, a summary and notes, validated against a schema. An answer that does not
 fit is sent back to the model with what was wrong with it, and if it still does not
-fit the review stops, as for any other structured answer.
+fit the review stops, as for any other structured answer. The schema offers the six
+kinds below and no others, so an answer with a note of kind `accuracy` does not fit:
+it is sent back like any other that does not. A note of that kind that a review
+written before the editor was told to leave the facts to the claim check stored is
+still read, shown and decided as before; `accuracy` is a kind that is kept, not one
+that is made.
 
 | Part | Is |
 |---|---|
@@ -159,15 +173,15 @@ fit the review stops, as for any other structured answer.
 
 | Verdict | Means |
 |---|---|
-| `ready` | The article could be published as it is. It may come with no notes, or with minor ones |
-| `nearly_ready` | A few things must be settled first |
+| `ready` | The article could be published as it is, as a piece of writing. It may come with no notes, or with minor ones |
+| `nearly_ready` | A few things about the writing must be settled first |
 | `not_ready` | The article needs real work |
 
 **A note** is `{kind, body, scope, quote}`:
 
 | Part | Is |
 |---|---|
-| `kind` | `structure` (the order of the parts), `clarity` (a passage a reader would not follow), `accuracy` (a statement that is wrong, unsupported or out of date), `style` (voice, wording, length), `missing` (something the reader needs and the article lacks) or `cut` (something it is better without) |
+| `kind` | `structure` (the order of the parts, the line of the argument, the opening or the ending), `clarity` (a passage a reader would not follow, or one that contradicts another part of the article), `language` (grammar, word choice, repetition, sentence rhythm), `style` (voice, tone, length and pacing of a passage), `missing` (something the reader needs in order to follow the piece, such as a definition, a transition, context or an example; never evidence) or `cut` (something it is better without) |
 | `body` | What to change and why, 1 to 2,000 characters, written as an instruction the writer could hand on as a comment. It says what to change, not the new text |
 | `scope` | `selection` for a note about a passage, `article` for one about the article as a whole |
 | `quote` | The passage as the article reads, up to 2,000 characters; empty for a note on the whole article |
@@ -256,7 +270,6 @@ accepted note removes the comment itself.
 | What | Limit |
 |---|---|
 | Article read | 60,000 characters, as Markdown |
-| Claims sent | 100, each cut at 600 characters |
 | The writer's line | 500 characters |
 | Summary | 2,000 characters |
 | Notes kept | 30 |
@@ -278,17 +291,19 @@ records nothing, even if the model had already answered.
 
 The package is `backend/src/groundscribe/reviewing/`; the migration is
 `0011_editorial_review`, which adds the tables `reviews` and `review_notes` and
-the column `projects.review_brief`. The web app's side is in
+the column `projects.review_brief`. The kind of a note is a plain `VARCHAR(32)` with
+no check on its values (see `enum_column` in `db.py`), so adding the kind
+`language` needed no migration. The web app's side is in
 `frontend/src/screens/editor/review/`.
 
 | Module | Holds |
 |---|---|
 | `limits.py` | The numbers above |
-| `enums.py` | The verdicts, the kinds of note, a note's status and the decisions |
+| `enums.py` | The verdicts, the kinds of note (the six the model may use, and the stored kinds, which also hold `accuracy`), a note's status and the decisions |
 | `models.py` | `Review` and `ReviewNote` |
 | `request.py` | The job kind, `enqueue_review` (what is refused, one live review, the rate limit, keeping the line) |
 | `snapshot.py` | What a review reads, in one short transaction; the client is built after it |
-| `material.py` | The article as Markdown and the claims to tell the editor of |
+| `material.py` | The article as Markdown, and the writer's line |
 | `schemas.py` | What the model must return |
 | `editor.py` | The prompt's variables and the structured call |
 | `locating.py` | Finding a quote in the blocks of the article |

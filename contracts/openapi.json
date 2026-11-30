@@ -3662,11 +3662,12 @@
         "type": "string"
       },
       "ReviewNoteKind": {
-        "description": "What a note of the review is about.",
+        "description": "What a stored note of a review is about.",
         "enum": [
           "structure",
           "clarity",
           "accuracy",
+          "language",
           "style",
           "missing",
           "cut"

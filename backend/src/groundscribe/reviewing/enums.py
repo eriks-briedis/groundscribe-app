@@ -13,16 +13,40 @@ class ReviewVerdict(StrEnum):
     NOT_READY = "not_ready"
 
 
+class EditorNoteKind(StrEnum):
+    """What a note the editor writes is about: the writing, never whether the facts hold.
+
+    The model is offered these and no others. The kinds a stored note may have are
+    :class:`ReviewNoteKind`, which also reads the ``accuracy`` of the notes of earlier reviews.
+    """
+
+    #: The order of the parts, the line of the argument, the opening and the ending.
+    STRUCTURE = "structure"
+    #: A passage a reader would not follow, including a contradiction within the article.
+    CLARITY = "clarity"
+    #: Grammar, word choice, repetition, sentence rhythm.
+    LANGUAGE = "language"
+    #: Voice, tone, length and pacing of a passage.
+    STYLE = "style"
+    #: Something the reader needs to follow the piece and the article lacks.
+    MISSING = "missing"
+    #: Something the article is better without.
+    CUT = "cut"
+
+
 class ReviewNoteKind(StrEnum):
-    """What a note of the review is about."""
+    """What a stored note of a review is about."""
 
     #: The order of the parts, or what a part does there.
     STRUCTURE = "structure"
     #: A passage a reader would not follow.
     CLARITY = "clarity"
-    #: A statement that is wrong, unsupported or out of date.
+    #: A statement that is wrong, unsupported or out of date. Only the notes of the reviews
+    #: written before the editor was told to leave the facts to the claim check have it.
     ACCURACY = "accuracy"
-    #: Voice, wording, length of a passage.
+    #: Grammar, word choice, repetition, sentence rhythm.
+    LANGUAGE = "language"
+    #: Voice, tone, wording, length of a passage.
     STYLE = "style"
     #: Something the reader needs and the article lacks.
     MISSING = "missing"
@@ -48,4 +72,4 @@ class NoteDecision(StrEnum):
     REOPENED = "reopened"
 
 
-__all__ = ["NoteDecision", "NoteStatus", "ReviewNoteKind", "ReviewVerdict"]
+__all__ = ["EditorNoteKind", "NoteDecision", "NoteStatus", "ReviewNoteKind", "ReviewVerdict"]

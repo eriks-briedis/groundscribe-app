@@ -14,6 +14,7 @@ export const KIND_LABEL: Record<ReviewNoteKind, string> = {
   structure: 'Structure',
   clarity: 'Clarity',
   accuracy: 'Accuracy',
+  language: 'Language',
   style: 'Style',
   missing: 'Missing',
   cut: 'Cut',

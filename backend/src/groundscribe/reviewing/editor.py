@@ -19,18 +19,13 @@ from groundscribe.reviewing.schemas import EditorReview
 REVIEW_ARTICLE_TEMPLATE = "review_article"
 
 #: The tags the prompt fences the writer's text in.
-QUOTED_TAGS = ("article", "claims", "brief")
+QUOTED_TAGS = ("article", "brief")
 
 
 def prompt_variables(material: Material) -> dict[str, Any]:
-    """What the prompt is written from: the article, the claims and the writer's line."""
+    """What the prompt is written from: the article and the writer's line."""
     return {
         "article": defuse(material.article, *QUOTED_TAGS).strip("\n"),
-        "claims": [
-            {"text": defuse(claim.text, *QUOTED_TAGS), "state": claim.state.value}
-            for claim in material.claims
-        ],
-        "claims_left_out": material.claims_left_out,
         "brief": None if material.brief is None else defuse(material.brief, *QUOTED_TAGS),
     }
 

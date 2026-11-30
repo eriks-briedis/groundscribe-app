@@ -385,7 +385,7 @@ at now: the article has changed since the review when they differ. `notes` are i
 order the editor gave them, the most important first, at most 30.
 
 A note is `{id, kind, body, scope, quote, target, status, comment_id}`. `kind` is
-`structure`, `clarity`, `accuracy`, `style`, `missing` or `cut`. `body` is what to
+`structure`, `clarity`, `language`, `style`, `missing` or `cut`, or `accuracy` for a note that a review written before the editor was told to leave the facts to the claim check stored (the model is no longer offered it). `body` is what to
 change and why, written as an instruction the writer could hand on as a comment.
 `scope` is `selection` for a note about a passage and `article` for one about the
 article as a whole; `quote` is the passage as the article has it, empty for `article`.

@@ -1,10 +1,10 @@
 """Everything a review reads, taken in one short transaction.
 
 The model is called for as long as it takes, and no transaction is open meanwhile, so the
-review is written from this picture of the article and its claims, and says which saved
-revision of the article it was taken at. Whatever changed afterwards is the business of
-:mod:`groundscribe.reviewing.apply`. The sources are not read: the editor is told what the
-claim check found, not what the sources say.
+review is written from this picture of the article, and says which saved revision of the
+article it was taken at. Whatever changed afterwards is the business of
+:mod:`groundscribe.reviewing.apply`. Neither the sources nor the claim check are read: the
+editor reads the writing, and whether the facts hold is the claim check's business.
 """
 
 from __future__ import annotations
@@ -14,20 +14,10 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from groundscribe.app.runtime import Runtime
-from groundscribe.claims.enums import ClaimState
-from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.connections.targets import SavedConnection, read_connection
 from groundscribe.document import Document
 from groundscribe.projects.models import Project
 from groundscribe.projects.revisions import RevisionLog
-
-
-@dataclass(frozen=True)
-class ClaimView:
-    """A claim of the article as the review read it."""
-
-    text: str
-    state: ClaimState
 
 
 @dataclass(frozen=True)
@@ -37,8 +27,6 @@ class Snapshot:
     #: The saved revision of the article that is read.
     revision_ordinal: int
     document: Document
-    #: The claims marked in the article, oldest first.
-    claims: tuple[ClaimView, ...]
     #: The saved connection as stored. The client is built from it when the snapshot is done
     #: with, so that no transaction is open while the endpoint's host name is resolved.
     connection: SavedConnection
@@ -64,13 +52,8 @@ def take_snapshot(
         project_id=project.id,
         revision_ordinal=head.ordinal,
         document=revisions.document(head),
-        claims=tuple(
-            ClaimView(claim.text, claim.state)
-            for claim in ClaimLedger(session).listing(project)
-            if claim.attached
-        ),
         connection=read_connection(session, runtime, user_id),
     )
 
 
-__all__ = ["ClaimView", "Snapshot", "take_snapshot"]
+__all__ = ["Snapshot", "take_snapshot"]

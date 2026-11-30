@@ -6,11 +6,6 @@ from __future__ import annotations
 #: so this is bounded by what the model can read, not by what it can write.
 MAX_ARTICLE_CHARS = 60_000
 
-#: Claims that are not supported which are told to the model, the most serious first, and the
-#: most characters of one of them.
-MAX_CLAIMS = 100
-MAX_CLAIM_CHARS = 600
-
 #: Characters of the writer's line for the editor.
 MAX_BRIEF_CHARS = 500
 

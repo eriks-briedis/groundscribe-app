@@ -27,7 +27,7 @@ export const review = (overrides: Partial<Review> = {}): Review => ({
   revision_ordinal: 3,
   current_revision_ordinal: 3,
   created_at: MOMENT,
-  notes: [reviewNote(), reviewNote({ id: 'v-2', kind: 'accuracy', body: 'Give the source of the pass count.', quote: 'The old index passed 8 of 10.', target: { kind: 'range', block_id: 'next', start: 0, end: 29, quote: 'The old index passed 8 of 10.', code: false } }), articleNote()],
+  notes: [reviewNote(), reviewNote({ id: 'v-2', kind: 'language', body: 'Cut the repeated word.', quote: 'The old index passed 8 of 10.', target: { kind: 'range', block_id: 'next', start: 0, end: 29, quote: 'The old index passed 8 of 10.', code: false } }), articleNote()],
   ...overrides,
 });
 

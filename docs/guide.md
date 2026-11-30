@@ -25,7 +25,7 @@ while you type, save or export.
 | Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other projects |
 | Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other projects, other people's work |
 | Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other projects, other people's work |
-| Review the article | The article as last saved, as Markdown (up to 60,000 characters); the claims the check did not find supported, with how it left each; your line for the editor | The text of your sources, your earlier drafts, other projects, other people's work |
+| Review the article | The article as last saved, as Markdown (up to 60,000 characters); your line for the editor | The text and names of your sources, what the claim check found, your earlier drafts, other projects, other people's work |
 
 What is sent goes to whoever runs the endpoint. If it is a hosted service, that
 service sees it. A model on your own machine or network keeps it there.
@@ -568,15 +568,22 @@ review) and press **Start review**. It needs a model connection and an article w
 text, and it waits while a draft, a revision or a run of edits is being written.
 What you typed is saved first, and you can keep writing while the editor reads.
 
-**What is sent.** The article as last saved, as Markdown, and the claims that
-the check did not find supported, each with how the check left it, and your line.
-The sources are not sent. Nothing changes in the article. If the article is longer
+**What the editor does.** It reads the article as writing: structure and order,
+the line of the argument, the opening and the ending, clarity, language, style and
+tone, length, what a reader needs and does not find, what could be cut, and whether
+the article agrees with itself. It does not judge whether your statements are true
+or supported, and it never asks for evidence or sources: that is what the claim
+check ([section 6](#6-claims)) is for, and the editor is not told what the check
+found.
+
+**What is sent.** The article as last saved, as Markdown, and your line. The
+sources and the results of the claim check are not sent. Nothing changes in the article. If the article is longer
 than 60,000 characters it is not reviewed, and the review says so.
 
 **What comes back.** The **Review** tab (the Review sheet on a window without
 room for it) gives a verdict as a sentence (*Ready to publish.*, *Nearly ready: a
-few things to settle first.* or *Not ready yet.*), a summary and up to 30 notes,
-the most important first. Each note has a label (Structure, Clarity, Accuracy,
+few things to settle first.* or *Not ready yet.*) about the writing, a summary and up to 30 notes,
+the most important first. Each note has a label (Structure, Clarity, Language,
 Style, Missing or Cut), the passage it is about, and what to change and why. Press
 the passage to see it in the article. If you have saved the article since, the
 tab says *The article has changed since this review.*

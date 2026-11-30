@@ -1,6 +1,6 @@
 """A project's editorial review: ask for one, read where it stands, stop it, decide its notes.
 
-The model reads the saved article and the results of the claim check in a background job and
+The model reads the saved article, and nothing of the claim check, in a background job and
 writes a verdict, a summary and notes. Nothing here, and nothing in the job, changes the
 article or writes an edit: the web app makes a comment of a note the writer accepts, through
 the comment routes, and tells the server which one.

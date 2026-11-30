@@ -278,7 +278,7 @@ describe('discarding a note', () => {
 
     await userEvent.click(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Discard' }));
 
-    await waitFor(() => expect(within(noteCard('Give the source of the pass count.')).getAllByRole('button')[0]).toHaveFocus());
+    await waitFor(() => expect(within(noteCard('Cut the repeated word.')).getAllByRole('button')[0]).toHaveFocus());
   });
 });
 
@@ -333,6 +333,25 @@ describe('the notes that were decided', () => {
     expect(backend.commands.some((command) => command.method === 'DELETE')).toBe(false);
   });
 
+  it('still names the kind of a note an earlier review stored as accuracy, and an open one is acted on as any other', async () => {
+    const { backend } = await openReview({ review: { review: review({ notes: [reviewNote({ kind: 'accuracy', body: 'Give the source of the pass count.' })] }) } });
+
+    const card = within(noteCard('Give the source of the pass count.'));
+    expect(card.getByText('Accuracy')).toBeInTheDocument();
+    await userEvent.click(card.getByRole('button', { name: 'Discard' }));
+
+    await waitFor(() => expect(decisions(backend)).toHaveLength(1));
+    await userEvent.click(await panel().findByRole('button', { name: '1 discarded' }));
+    expect(within(panel().getByRole('list', { name: 'Decided notes' })).getByText('Accuracy')).toBeInTheDocument();
+  });
+
+  it('names the kind of a note about the language as Language', async () => {
+    await openReview({ review: { review: review({ notes: [reviewNote({ kind: 'language', body: 'Cut the repeated word.' })] }) } });
+
+    await panel().findByText('Cut the repeated word.');
+    expect(within(noteCard('Cut the repeated word.')).getByText('Language')).toBeInTheDocument();
+  });
+
   it('opens a discarded note again', async () => {
     const { backend } = await openReview({ review: { review: decided() } });
     await userEvent.click(await panel().findByRole('button', { name: '1 accepted, 1 discarded' }));
@@ -381,7 +400,7 @@ describe('asking for a review', () => {
 
     const dialog = within(await screen.findByRole('dialog', { name: 'Review the article' }));
     expect(dialog.getByRole('textbox', { name: /A line for your editor/ })).toHaveValue('For engineers.');
-    expect(dialog.getByText('Sends the article, the results of the claim check and this line to your model endpoint. Nothing changes in the article.')).toBeInTheDocument();
+    expect(dialog.getByText('Sends the article and this line to your model endpoint. Nothing changes in the article.')).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Start review' })).toBeEnabled();
   });
 
@@ -771,7 +790,7 @@ describe('where the keyboard is', () => {
 
     await userEvent.keyboard('{Enter}');
 
-    await waitFor(() => expect(within(noteCard('Give the source of the pass count.')).getAllByRole('button')[0]).toHaveFocus());
+    await waitFor(() => expect(within(noteCard('Cut the repeated word.')).getAllByRole('button')[0]).toHaveFocus());
   });
 });
 

@@ -52,7 +52,7 @@ const DRAFT_PIECES = [
 export const REVIEW_SUMMARY = 'The article makes its point, but it opens with the setup and hides what went wrong.';
 export const REVIEW_NOTE_BODIES = {
   clarity: 'Say who this article is for before the first figure.',
-  accuracy: 'Give the source of the pass count.',
+  language: 'Use the same word for the run each time.',
   style: 'Close on what the reader should do next.',
   structure: 'Open with what went wrong, not with the setup.',
 } as const;
@@ -178,7 +178,7 @@ function firstSentence(paragraph: string): string {
  * The review call: the article of the prompt, read as an editor would.
  *
  * It needs an article of at least three paragraphs under the heading. The clarity note quotes the first sentence of the
- * first paragraph, the accuracy note the pass count if the article states it (else the first sentence of the second
+ * first paragraph, the language note the pass count if the article states it (else the first sentence of the second
  * paragraph), the style note the first sentence of the last paragraph, and the structure note is about the whole article.
  */
 function reviewedArticle(prompt: string): string {
@@ -196,7 +196,7 @@ function reviewedArticle(prompt: string): string {
     summary: REVIEW_SUMMARY,
     notes: [
       note('clarity', REVIEW_NOTE_BODIES.clarity, firstSentence(first)),
-      note('accuracy', REVIEW_NOTE_BODIES.accuracy, figure),
+      note('language', REVIEW_NOTE_BODIES.language, figure),
       note('style', REVIEW_NOTE_BODIES.style, firstSentence(last)),
       note('structure', REVIEW_NOTE_BODIES.structure, null),
     ],

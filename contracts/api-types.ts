@@ -2886,10 +2886,10 @@ export interface components {
         RetryType: "network" | "rate_limit" | "provider_error" | "invalid_schema" | "content_repair";
         /**
          * ReviewNoteKind
-         * @description What a note of the review is about.
+         * @description What a stored note of a review is about.
          * @enum {string}
          */
-        ReviewNoteKind: "structure" | "clarity" | "accuracy" | "style" | "missing" | "cut";
+        ReviewNoteKind: "structure" | "clarity" | "accuracy" | "language" | "style" | "missing" | "cut";
         /**
          * ReviewNoteOut
          * @description One note of a review.

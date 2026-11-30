@@ -8,7 +8,7 @@ from pydantic import BaseModel, StringConstraints
 
 from groundscribe.comments.enums import CommentScope
 from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_QUOTE_CHARS
-from groundscribe.reviewing.enums import ReviewNoteKind, ReviewVerdict
+from groundscribe.reviewing.enums import EditorNoteKind, ReviewVerdict
 from groundscribe.reviewing.limits import MAX_SUMMARY_CHARS
 
 #: Trimmed before its length is judged, so a reply of spaces is refused as empty.
@@ -24,7 +24,7 @@ Quote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_Q
 class EditorNote(BaseModel):
     """One thing to change: what and why, about a passage or the whole article."""
 
-    kind: ReviewNoteKind
+    kind: EditorNoteKind
     #: Written as an instruction the writer could hand on as a comment.
     body: Body
     scope: CommentScope

@@ -11,7 +11,7 @@ import { MissingConnection } from '../claims/MissingConnection';
 import { REVIEW_BLOCK_SENTENCE } from './reviewBlock';
 import type { ProjectReview } from './useProjectReview';
 
-const SENT = 'Sends the article, the results of the claim check and this line to your model endpoint. Nothing changes in the article.';
+const SENT = 'Sends the article and this line to your model endpoint. Nothing changes in the article.';
 const REPLACES = 'The notes of the last review are replaced when this one is done. The comments you made from them stay.';
 
 /** An example, and no more than that: it shows the kind of line the editor can be given. */

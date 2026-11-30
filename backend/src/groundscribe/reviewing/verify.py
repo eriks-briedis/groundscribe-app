@@ -69,13 +69,14 @@ def _place(note: EditorNote, article: list[Block]) -> tuple[PlacedNote, bool]:
     whole article to begin with."""
     body = _restored(note.body)
     quote = _restored(note.quote)
+    kind = ReviewNoteKind(note.kind.value)
     if note.scope is CommentScope.ARTICLE or not quote:
-        return PlacedNote(note.kind, body, CommentScope.ARTICLE, "", None), True
+        return PlacedNote(kind, body, CommentScope.ARTICLE, "", None), True
     target = locate(article, quote)
     if target is not None:
-        return PlacedNote(note.kind, body, CommentScope.SELECTION, target["quote"], target), True
+        return PlacedNote(kind, body, CommentScope.SELECTION, target["quote"], target), True
     words = _with_context(quote, body)
-    return PlacedNote(note.kind, words, CommentScope.ARTICLE, "", None), False
+    return PlacedNote(kind, words, CommentScope.ARTICLE, "", None), False
 
 
 def _with_context(quote: str, body: str) -> str:

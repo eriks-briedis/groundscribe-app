@@ -1384,6 +1384,47 @@ def test_the_migration_for_reviews_is_plain_sql_on_postgresql() -> None:
         assert f"DROP TABLE {table};" in down.getvalue()
 
 
+def test_a_migrated_database_keeps_the_kind_of_a_note_as_plain_text_so_a_new_kind_needs_none(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_review(connection, "r1", "p1")
+        for number, kind in enumerate(("accuracy", "language")):
+            connection.execute(
+                text(
+                    "INSERT INTO review_notes (id, review_id, project_id, position, kind, body, "
+                    f"scope, quote, status) VALUES ('n{number}', 'r1', 'p1', {number}, '{kind}', "
+                    "'Words.', 'article', '', 'open')"
+                )
+            )
+
+    columns = {found["name"]: found for found in inspect(engine).get_columns("review_notes")}
+
+    assert str(columns["kind"]["type"]) == "VARCHAR(32)"
+    assert inspect(engine).get_check_constraints("review_notes") == []
+    with engine.connect() as connection:
+        kinds = connection.execute(text("SELECT kind FROM review_notes ORDER BY position"))
+        assert kinds.scalars().all() == ["accuracy", "language"]
+    engine.dispose()
+
+
+def test_the_kind_of_a_note_is_plain_text_on_postgresql_too() -> None:
+    """Written out for PostgreSQL without a connection: a VARCHAR with no check on its values."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    written = io.StringIO()
+    cfg.output_buffer = written
+    command.upgrade(cfg, "0010_mcp_import:head", sql=True)
+
+    table = written.getvalue().split("CREATE TABLE review_notes (")[1].split(");")[0]
+    assert "kind VARCHAR(32) NOT NULL," in table
+    assert "CHECK" not in table.upper()
+
+
 def test_adding_the_job_of_an_operation_keeps_the_operations_of_a_database_in_use(
     tmp_path: Path,
 ) -> None:
