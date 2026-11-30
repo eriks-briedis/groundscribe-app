@@ -125,6 +125,15 @@ test('a button beside the selection opens a box to comment in, and the comments 
       await expect(page.getByRole('tab', { name: /^Comments/ })).toHaveText('Comments · 1');
     });
 
+    await test.step('with a comment beside it, the sheet is still in the middle of the work area', async () => {
+      await page.getByRole('button', { name: 'Collapse evidence and comments' }).click();
+      const [sheetBox, canvasBox] = await Promise.all([page.locator('.editor__sheet').boundingBox(), page.locator('.editor__canvas').boundingBox()]);
+      const middle = (box: typeof sheetBox) => (box?.x ?? 0) + (box?.width ?? 0) / 2;
+      expect(Math.abs(middle(sheetBox) - middle(canvasBox))).toBeLessThan(2);
+      await expect(card('Lead with what went wrong.')).toBeVisible();
+      await page.getByRole('button', { name: 'Expand evidence and comments' }).click();
+    });
+
     await test.step('a second comment is added from the toolbar, and its card is below the first, level with its text', async () => {
       await select(page, SECOND);
       await page.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Comment on selection' }).click();

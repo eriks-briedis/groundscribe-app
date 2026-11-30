@@ -177,6 +177,16 @@
   left: 32px;
 }
 
+/*
+ * With comments beside the text, as much room is kept free on the left as the column takes on the right, so
+ * the sheet stays in the middle. Where the work area is too narrow for both, this room is given up first.
+ */
+.editor__page:has(.editor__margin .comment-margin > *, .editor__margin .selection-comment__box)::before {
+  content: '';
+  flex: 0 100000 calc(var(--margin-width, 280px) + 24px);
+  margin-right: -24px;
+}
+
 /* What floats at the selection: a button, and the box a comment is written in. */
 .selection-comment {
   position: absolute;
