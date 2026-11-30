@@ -14,6 +14,7 @@ import { DraftScreen } from '@/screens/draft/DraftScreen';
 import { EditorScreen } from '@/screens/editor/EditorScreen';
 import { OpenLastProject } from '@/screens/editor/OpenLastProject';
 import { ExportScreen } from '@/screens/export/ExportScreen';
+import { AccountModelCalls, ProjectModelCalls } from '@/screens/modelCalls/ModelCallsScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
 import { AccountsScreen } from '@/screens/settings/accounts/AccountsScreen';
 import { AccessKeysScreen } from '@/screens/settings/keys/AccessKeysScreen';
@@ -107,11 +108,45 @@ export const routes: readonly Route[] = [
     title: 'Export',
     render: ({ projectId }) => guarded('user', <ExportScreen key={projectId} projectId={projectId ?? ''} />),
   },
+  {
+    path: '/projects/:projectId/model-calls',
+    name: 'model-calls',
+    title: 'Model calls',
+    render: ({ projectId }) => guarded('user', <ProjectModelCalls key={projectId} projectId={projectId ?? ''} page={{ name: 'list' }} />),
+  },
+  {
+    path: '/projects/:projectId/model-calls/:operationId',
+    name: 'model-calls-operation',
+    title: 'Model calls',
+    render: ({ projectId, operationId }) =>
+      guarded('user', <ProjectModelCalls key={projectId} projectId={projectId ?? ''} page={{ name: 'operation', operationId: operationId ?? '' }} />),
+  },
+  {
+    path: '/projects/:projectId/model-calls/:operationId/calls/:callId',
+    name: 'model-calls-call',
+    title: 'Model calls',
+    render: ({ projectId, operationId, callId }) =>
+      guarded('user', <ProjectModelCalls key={projectId} projectId={projectId ?? ''} page={{ name: 'call', operationId: operationId ?? '', callId: callId ?? '' }} />),
+  },
 
   { path: '/settings/model', name: 'model-connection', title: 'Model connection', render: () => guarded('user', <ModelConnectionScreen />) },
   { path: '/settings/password', name: 'password', title: 'Password', render: () => guarded('user', <PasswordScreen />) },
   { path: '/settings/sessions', name: 'sessions', title: 'Active sessions', render: () => guarded('user', <SessionsScreen />) },
   { path: '/settings/access-keys', name: 'access-keys', title: 'Access keys', render: () => guarded('user', <AccessKeysScreen />) },
+  { path: '/settings/model-calls', name: 'settings-model-calls', title: 'Model calls', render: () => guarded('user', <AccountModelCalls page={{ name: 'list' }} />) },
+  {
+    path: '/settings/model-calls/:operationId',
+    name: 'settings-model-calls-operation',
+    title: 'Model calls',
+    render: ({ operationId }) => guarded('user', <AccountModelCalls page={{ name: 'operation', operationId: operationId ?? '' }} />),
+  },
+  {
+    path: '/settings/model-calls/:operationId/calls/:callId',
+    name: 'settings-model-calls-call',
+    title: 'Model calls',
+    render: ({ operationId, callId }) =>
+      guarded('user', <AccountModelCalls page={{ name: 'call', operationId: operationId ?? '', callId: callId ?? '' }} />),
+  },
   { path: '/settings/accounts', name: 'accounts', title: 'Accounts', render: () => guarded('admin', <AccountsScreen />) },
 
   ...devRoutes,

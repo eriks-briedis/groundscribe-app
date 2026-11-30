@@ -77,6 +77,13 @@ describe('the banner over the article', () => {
     expect(paragraphs()[0]).toBe('We moved the suite. 6 of 10 tests passed.');
   });
 
+  it('links to the model calls of the revision that was written', async () => {
+    await waiting();
+
+    const banner = screen.getByText('A revision of the article is ready.').closest('[role="status"]') as HTMLElement;
+    expect(within(banner).getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-1');
+  });
+
   it('is there for a revision that finished while the page was closed, and is not there when none waits', async () => {
     await openWithComments({ article: ARTICLE });
     expect(screen.queryByText('A revision of the article is ready.')).not.toBeInTheDocument();

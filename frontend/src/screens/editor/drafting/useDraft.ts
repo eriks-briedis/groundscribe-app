@@ -34,8 +34,8 @@ export interface ReadyDraft {
 
 export type DraftNotice =
   | ({ kind: 'ready' } & ReadyDraft)
-  | { kind: 'placed'; how: 'empty' | 'replaced' | 'added'; words: number; sourcesCut: boolean }
-  | { kind: 'failed'; message: string };
+  | { kind: 'placed'; how: 'empty' | 'replaced' | 'added'; words: number; sourcesCut: boolean; jobId: string }
+  | { kind: 'failed'; message: string; jobId: string };
 
 export interface ProjectDraft {
   running: boolean;
@@ -92,7 +92,7 @@ async function readyFromServer(projectId: string, jobId: string): Promise<ReadyD
 function noticeForFound(projectId: string, last: FinishedDraft): DraftNotice | null {
   if (last.error !== null) {
     rememberHandledDraft(projectId, last.job_id);
-    return { kind: 'failed', message: last.error };
+    return { kind: 'failed', message: last.error, jobId: last.job_id };
   }
   const ready = readyFromLast(last);
   return ready === null ? null : { kind: 'ready', ...ready };
@@ -120,7 +120,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
         const document = markdownToDocument(draft.markdown);
         if (how === 'added') handle.appendDocument(document);
         else handle.setDocument(document, { history: 'undoable' });
-        setNotice({ kind: 'placed', how, words: draft.words, sourcesCut: draft.sourcesCut });
+        setNotice({ kind: 'placed', how, words: draft.words, sourcesCut: draft.sourcesCut, jobId: draft.jobId });
         await checkpoint();
         await checkClaims();
       } finally {
@@ -137,7 +137,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
       const handle = editor.current;
       if (handle === null) return;
       if (ready === null) {
-        setNotice({ kind: 'failed', message: 'The draft was written, but its text could not be read back.' });
+        setNotice({ kind: 'failed', message: 'The draft was written, but its text could not be read back.', jobId });
         return;
       }
       if (isEmptyArticle(handle.getDocument() as unknown as StoredDocument)) await place('empty', ready);
@@ -151,7 +151,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
       if (end.kind === 'succeeded') void finish(end.jobId, end.result);
       else if (end.kind === 'failed') {
         rememberHandledDraft(projectId, end.jobId);
-        setNotice({ kind: 'failed', message: end.message });
+        setNotice({ kind: 'failed', message: end.message, jobId: end.jobId });
       }
     },
     [finish, projectId],

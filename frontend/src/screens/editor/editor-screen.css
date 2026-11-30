@@ -204,3 +204,18 @@ a.sources-rail__name:hover {
   display: flex;
   gap: 8px;
 }
+
+/* The way from the editor to the project's model calls, and to the calls of one run. */
+.rail-link {
+  padding: 0 8px;
+  font-size: var(--text-sm);
+}
+
+.model-calls-link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.banner__message .model-calls-link {
+  margin-left: 8px;
+}

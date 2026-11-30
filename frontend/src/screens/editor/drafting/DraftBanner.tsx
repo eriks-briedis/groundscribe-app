@@ -2,6 +2,8 @@ import { buildPath } from '@/app/router';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 
+import type { LeavingSaving } from '../LeavingLink';
+import { ModelCallsLink } from '../ModelCallsLink';
 import { sourcesCutSentence } from '../sourcesCut';
 
 import { DraftWriting } from './DraftWriting';
@@ -19,7 +21,7 @@ const PLACED: Record<'empty' | 'replaced' | 'added', string> = {
 
 const placedTitle = (how: 'empty' | 'replaced' | 'added') => (how === 'added' ? 'Draft added below.' : 'Draft inserted.');
 
-function Notice({ draft, notice, projectId }: { draft: ProjectDraft; notice: DraftNotice; projectId: string }) {
+function Notice({ draft, notice, projectId, saving }: { draft: ProjectDraft; notice: DraftNotice; projectId: string; saving: LeavingSaving }) {
   if (notice.kind === 'failed') {
     return (
       <Banner
@@ -34,6 +36,7 @@ function Notice({ draft, notice, projectId }: { draft: ProjectDraft; notice: Dra
         onDismiss={draft.dismiss}
       >
         {notice.message}
+        <ModelCallsLink projectId={projectId} jobId={notice.jobId} saving={saving} />
       </Banner>
     );
   }
@@ -42,6 +45,7 @@ function Notice({ draft, notice, projectId }: { draft: ProjectDraft; notice: Dra
       <Banner tone="info" title={placedTitle(notice.how)} className="draft-banner" onDismiss={draft.dismiss}>
         {`${notice.words} words. ${PLACED[notice.how]}`}
         {notice.sourcesCut ? ` ${CUT_WARNING}` : ''}
+        <ModelCallsLink projectId={projectId} jobId={notice.jobId} saving={saving} />
       </Banner>
     );
   }
@@ -65,16 +69,17 @@ function Notice({ draft, notice, projectId }: { draft: ProjectDraft; notice: Dra
       }
     >
       {`Your article is not changed until you choose.${notice.sourcesCut ? ` ${CUT_WARNING}` : ''}`}
+      <ModelCallsLink projectId={projectId} jobId={notice.jobId} saving={saving} />
     </Banner>
   );
 }
 
 /** Above the article: the draft being written, or what became of it. */
-export function DraftBanner({ draft, projectId }: { draft: ProjectDraft; projectId: string }) {
+export function DraftBanner({ draft, projectId, saving }: { draft: ProjectDraft; projectId: string; saving: LeavingSaving }) {
   return (
     <>
       {draft.running ? <DraftWriting draft={draft} /> : null}
-      {draft.notice ? <Notice draft={draft} notice={draft.notice} projectId={projectId} /> : null}
+      {draft.notice ? <Notice draft={draft} notice={draft.notice} projectId={projectId} saving={saving} /> : null}
     </>
   );
 }

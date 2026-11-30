@@ -29,6 +29,18 @@ describe('following a job', () => {
     expect(stream.url()).toMatch(/\/jobs\/job-1\/events$/);
   });
 
+  it('names the job it follows, and still does once the job is over', () => {
+    const { result, stream } = mount();
+    expect(result.current.jobId).toBeNull();
+
+    act(() => result.current.follow('job-1'));
+    expect(result.current.jobId).toBe('job-1');
+    act(() => stream.emit(finished('succeeded')));
+
+    expect(result.current.running).toBe(false);
+    expect(result.current.jobId).toBe('job-1');
+  });
+
   it('reports how far it is, and hands the frame on', () => {
     const { result, stream, onFrame } = mount('edits.progress');
     act(() => result.current.follow('job-1'));

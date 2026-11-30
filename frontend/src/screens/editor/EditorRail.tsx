@@ -1,12 +1,14 @@
 import { Icon } from '@/ui/Icon';
 import { IconButton } from '@/ui/IconButton';
 
+import { listPlace } from '../modelCalls/places';
 import type { ProjectSources } from '../sources/useProjectSources';
 
 import { CheckStatus } from './claims/CheckStatus';
 import { ClaimsRail } from './claims/ClaimsRail';
 import { STATUS_META } from './claims/stateNames';
 import type { ProjectClaimsState } from './claims/useProjectClaims';
+import { LeavingTextLink, type LeavingSaving } from './LeavingLink';
 import { SourcesRail } from './SourcesRail';
 
 export interface RailCollapse {
@@ -35,6 +37,17 @@ function Attention({ claims }: { claims: ProjectClaimsState }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The way to everything the project asked a model for. */
+function ModelCallsRailLink({ projectId, saving }: { projectId: string; saving: LeavingSaving }) {
+  return (
+    <div className="rail-link">
+      <LeavingTextLink to={listPlace({ kind: 'project', projectId })} saving={saving}>
+        Model calls
+      </LeavingTextLink>
+    </div>
   );
 }
 
@@ -68,7 +81,8 @@ export function EditorRail({ projectId, claims, sources, collapse }: EditorRailP
         <>
           <ClaimsRail claims={claims} />
           <SourcesRail projectId={projectId} sources={sources} saving={claims.saving} />
-          <CheckStatus claims={claims} />
+          <CheckStatus claims={claims} projectId={projectId} />
+          <ModelCallsRailLink projectId={projectId} saving={claims.saving} />
         </>
       )}
     </>

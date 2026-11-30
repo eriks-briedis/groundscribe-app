@@ -137,7 +137,7 @@ describe('a draft that is done, in an empty article', () => {
 
     await emit(stream, done({ words: 42 }), ended('succeeded'));
 
-    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'placed', how: 'empty', words: 42, sourcesCut: false }));
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'placed', how: 'empty', words: 42, sourcesCut: false, jobId: 'job-1' }));
     expect(handle.setDocument).toHaveBeenCalledTimes(1);
     const [inserted, options] = handle.setDocument.mock.calls[0] as unknown as [DocumentJSON, { history: string }];
     expect(options).toEqual({ history: 'undoable' });
@@ -293,7 +293,7 @@ describe('a draft that failed or was cancelled', () => {
 
     await emit(stream, ended('failed', 'The model connection refused the request.'));
 
-    expect(result.current.notice).toEqual({ kind: 'failed', message: 'The model connection refused the request.' });
+    expect(result.current.notice).toEqual({ kind: 'failed', message: 'The model connection refused the request.', jobId: 'job-1' });
     expect(result.current.running).toBe(false);
     expect(handle.setDocument).not.toHaveBeenCalled();
     expect(handledDraft('p-1')).toBe('job-1');
@@ -348,7 +348,7 @@ describe('a draft that finished while the editor was closed', () => {
     const state = draftState({ last: failedDraft('The draft stopped because the model sent nothing.', { finished_at: RECENTLY }) });
     const first = mount({ state });
 
-    await waitFor(() => expect(first.result.current.notice).toEqual({ kind: 'failed', message: 'The draft stopped because the model sent nothing.' }));
+    await waitFor(() => expect(first.result.current.notice).toEqual({ kind: 'failed', message: 'The draft stopped because the model sent nothing.', jobId: 'job-draft-1' }));
     expect(localStorage.getItem(KEY)).toBe('job-draft-1');
     first.unmount();
 

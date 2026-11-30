@@ -101,8 +101,9 @@ describe('signed in', () => {
     expect(screen.getByText('Writer')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
     const menu = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link');
-    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys']);
+    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys', 'Model calls']);
     expect(menu[3]).toHaveAttribute('href', '/settings/access-keys');
+    expect(menu[4]).toHaveAttribute('href', '/settings/model-calls');
   });
 
   it('shows the role to an administrator, and Accounts as the last item of the settings menu only', async () => {
@@ -113,8 +114,8 @@ describe('signed in', () => {
     expect(screen.getByText('Admin · Administrator')).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Accounts' })).not.toBeInTheDocument();
     const menu = within(screen.getByRole('navigation', { name: 'Settings' })).getAllByRole('link');
-    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys', 'Accounts']);
-    expect(menu[4]).toHaveAttribute('href', '/settings/accounts');
+    expect(menu.map((link) => link.textContent)).toEqual(['Model connection', 'Password', 'Active sessions', 'Access keys', 'Model calls', 'Accounts']);
+    expect(menu[5]).toHaveAttribute('href', '/settings/accounts');
   });
 
   it('marks Settings as the current place of the header on the accounts page', async () => {

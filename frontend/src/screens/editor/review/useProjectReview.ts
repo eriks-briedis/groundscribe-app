@@ -18,6 +18,7 @@ import { useNoteDecisions, type NoteDecisions } from './useNoteDecisions';
 import type { ReviewRun } from './useReviewRun';
 
 export interface ProjectReview {
+  projectId: string;
   run: ReviewRun;
   decisions: NoteDecisions;
   /** The article's saving, for links that leave the editor and wait for it. */
@@ -87,6 +88,7 @@ export function useProjectReview({ projectId, editor, saving, run, comments, dra
   };
 
   return {
+    projectId,
     run,
     decisions,
     saving,

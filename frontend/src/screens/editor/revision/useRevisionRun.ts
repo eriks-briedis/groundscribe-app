@@ -13,6 +13,8 @@ export interface RevisionRun {
   /** The first look at where revising stands has been made. */
   loaded: boolean;
   running: boolean;
+  /** The run that is going, or the one that ran last since this page was opened; `null` before the first. */
+  jobId: string | null;
   /** The article as the model has written it so far. */
   text: string;
   words: number;
@@ -123,6 +125,7 @@ export function useRevisionRun({ projectId, saving, onNoConnection, onEnded }: I
   return {
     loaded: state !== null,
     running,
+    jobId: job.jobId,
     text: streamed.text,
     words: streamed.words,
     stopping,

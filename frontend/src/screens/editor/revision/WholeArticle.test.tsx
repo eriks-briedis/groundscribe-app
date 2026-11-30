@@ -269,6 +269,17 @@ describe('a revision being written', () => {
     expect(section().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('links to the model calls of the revision while it is written, and of the one that stopped', async () => {
+    const { stream, revisions: server } = await openNotes({ list: one(), revision: { running_job_id: 'job-rev-9' } });
+    expect(await section().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-9');
+    server.state = { running_job_id: null, waiting: null, last: lastRevision({ job_id: 'job-rev-9', status: 'failed', error: 'The revision stopped: your model endpoint refused the request.' }) };
+
+    act(() => stream.emit(ended('failed', 'The revision stopped.')));
+
+    expect(await section().findByText('The revision stopped: your model endpoint refused the request.')).toBeInTheDocument();
+    expect(section().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-9');
+  });
+
   it('shows the error of the last run when the page is opened, until a note changes', async () => {
     await openNotes({
       list: commentList([note({ updated_at: '2026-03-01T09:00:00Z' })]),

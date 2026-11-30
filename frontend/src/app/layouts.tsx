@@ -110,6 +110,7 @@ const SETTINGS_NAV: readonly NavTabItem[] = [
   { to: '/settings/password', label: 'Password' },
   { to: '/settings/sessions', label: 'Active sessions' },
   { to: '/settings/access-keys', label: 'Access keys' },
+  { to: '/settings/model-calls', label: 'Model calls' },
 ];
 
 const ACCOUNTS_NAV: NavTabItem = { to: '/settings/accounts', label: 'Accounts' };

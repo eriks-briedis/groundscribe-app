@@ -125,6 +125,12 @@ describe('a draft that is done when the article has text', () => {
     return opened;
   }
 
+  it('links to the model calls of the draft that was written', async () => {
+    await readyDraft();
+
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-/));
+  });
+
   it('is offered with three choices and does not change the article by itself', async () => {
     await readyDraft();
 
@@ -179,6 +185,7 @@ describe('a draft that stopped', () => {
     expect(await screen.findByText('The model connection refused the request.')).toBeInTheDocument();
     expect(screen.getByText('No draft was written.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/projects/p-1/draft');
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-/));
   });
 });
 

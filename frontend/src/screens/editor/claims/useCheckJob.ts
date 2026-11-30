@@ -15,6 +15,8 @@ interface CheckJob {
   /** The sentence the server gave for a check that stopped. */
   error: string | null;
   notice: DiscardNotice | null;
+  /** The job followed last, which is the one running if any does; `null` before the first. */
+  jobId: string | null;
   /** Follows a job to its end. A job already being followed is let go. */
   follow: (jobId: string) => void;
   /** A check that could not be started. */
@@ -58,5 +60,5 @@ export function useCheckJob({ onProgress, onEnd }: Handlers): CheckJob {
     [followJob],
   );
 
-  return { running: job.running, progress: job.progress, error, notice, follow, fail: setError };
+  return { running: job.running, progress: job.progress, error, notice, jobId: job.jobId, follow, fail: setError };
 }

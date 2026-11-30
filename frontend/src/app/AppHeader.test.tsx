@@ -93,7 +93,7 @@ describe('SettingsLayout', () => {
     );
 
     const menu = screen.getByRole('navigation', { name: 'Settings' });
-    expect(menu).toHaveTextContent('Model connectionPasswordActive sessionsAccess keys');
+    expect(menu).toHaveTextContent('Model connectionPasswordActive sessionsAccess keysModel calls');
     expect(screen.getByRole('main')).toHaveTextContent('Password');
     expect(screen.getByRole('complementary')).toHaveTextContent('What gets sent');
   });
@@ -164,7 +164,7 @@ describe('AppHeader on a phone', () => {
 
     await userEvent.click(more());
 
-    expect(itemsOf()).toEqual(['Sources', 'Editor', 'Draft', 'Versions', 'Export', 'Comments · 2', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+    expect(itemsOf()).toEqual(['Sources', 'Editor', 'Draft', 'Versions', 'Export', 'Model calls', 'Comments · 2', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
     expect(screen.getByRole('menuitem', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('menuitem', { name: 'Sources' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('menuitemradio', { name: 'System theme' })).toHaveAttribute('aria-checked', 'true');
@@ -228,7 +228,7 @@ describe('AppHeader on a tablet', () => {
     expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('SourcesEditor');
     expect(screen.queryByText('GroundScribe')).not.toBeInTheDocument();
     await userEvent.click(more());
-    expect(itemsOf()).toEqual(['Draft', 'Versions', 'Export', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+    expect(itemsOf()).toEqual(['Draft', 'Versions', 'Export', 'Model calls', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
   });
 
   it('keeps the main tabs outside a project', () => {

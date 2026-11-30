@@ -6,6 +6,7 @@ import { Spinner } from '@/ui/Spinner';
 
 import { absoluteTime, relativeTime } from '../../shared/relativeTime';
 import { MissingConnection } from '../claims/MissingConnection';
+import { ModelCallsLink } from '../ModelCallsLink';
 
 import { DecidedNotes } from './DecidedNotes';
 import { VERDICT_SENTENCE } from './notes';
@@ -33,6 +34,16 @@ function Ask({ review, label }: { review: ProjectReview; label: string }) {
   );
 }
 
+/** The way to the calls of the review that was started or followed in this page's life. A review from before has none to name. */
+function JobCalls({ review }: { review: ProjectReview }) {
+  if (review.run.jobId === null) return null;
+  return (
+    <p className="comments-panel__note">
+      <ModelCallsLink projectId={review.projectId} jobId={review.run.jobId} saving={review.saving} />
+    </p>
+  );
+}
+
 /** While the model reads: that it does, with a way to stop it. */
 function Running({ review }: { review: ProjectReview }) {
   const { run } = review;
@@ -48,6 +59,7 @@ function Running({ review }: { review: ProjectReview }) {
         You can keep writing: the editor reads the article as it was saved. Nothing in your article changes.
         {review.review === null ? '' : ' The review you have now is replaced when this one is done.'}
       </p>
+      <JobCalls review={review} />
     </div>
   );
 }
@@ -133,9 +145,12 @@ export function ReviewPanel({ review, returnsToArticle = false }: ReviewPanelPro
         ) : null}
         {run.running ? <Running review={review} /> : null}
         {!run.running && run.failure !== null ? (
-          <p className="failure comments-panel__problem" role="alert">
-            {run.failure}
-          </p>
+          <>
+            <p className="failure comments-panel__problem" role="alert">
+              {run.failure}
+            </p>
+            <JobCalls review={review} />
+          </>
         ) : null}
         {shown === null && !run.running ? (
           <>
@@ -146,6 +161,7 @@ export function ReviewPanel({ review, returnsToArticle = false }: ReviewPanelPro
         {shown !== null ? (
           <>
             <Verdict review={shown} written={relativeTime(shown.created_at, Date.now())} />
+            {run.failure === null ? <JobCalls review={review} /> : null}
             <Ask review={review} label="Review again" />
             <section className="review-notes" aria-labelledby={notesHeadingId}>
               <h2 id={notesHeadingId} className="comments-panel__heading">

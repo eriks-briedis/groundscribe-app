@@ -138,20 +138,48 @@ A file written or used in the last hour is always kept, so it is safe to run whi
 application is running, and a file that another row still names is kept. A person who
 wants a trace gone from the disk deletes it, waits an hour and prunes.
 
-## Reading them
+## In the web app
 
-"Model calls" is in the editor's left rail and under Settings. A list shows one row for each
-operation: what it was, when, how long, how many calls (and how many failed), tokens, and
-how it ended. An operation shows its calls in order, with each retry under the call it
-retries. A call shows the request as messages, the response as text and as parsed data, each
-with a Copy button and a raw JSON view. A payload larger than 2 MB is cut and says so.
+**Model calls** is in two places: at the foot of the editor's left panel (and in the **More** menu of a
+project's screens on a narrow window or a phone), for one project; and under Settings,
+**Model calls**, for everything the person owns. The addresses are `/projects/{id}/model-calls` and
+`/settings/model-calls`, and each operation and call has an address of its own, so that one can be linked to
+and the browser's back button goes up a level.
 
-The links "Show model calls" next to a draft, a claim check, a fix, a revision or a review
-open the project's list for that job. A job's calls are found by its id: every job that calls
-a model has exactly one operation for each time it ran (`job_id` on the operation is the id
-the job routes give). Jobs of other kinds, such as reading a source, call no model and have
-none; a check that has nothing to judge and nothing to find calls none either. What was
-recorded before this feature existed has no job id, so it is listed but not linked.
+- **The list** has a row for each operation: what it was in plain words (*Draft*, *Claim check*, *Fix
+  comments*, *Revise article*, *Review*, *Connection test*; a kind the application does not know is shown as
+  stored), when, how long it took, how many calls it made and how many failed, the tokens in and out, and
+  how it ended (with the sentence it stopped with, if it failed). Under Settings a row also says which project
+  it belonged to, *No project*, or *A deleted project*. Pages of 50 are read with **Load more**. At a phone's
+  width the rows are cards.
+- **An operation** lists its calls in order. A call made because another one failed hangs under that one
+  with the reason in words.
+- **A call** shows the model, the connection (or that it was removed since), the prompt template and its
+  version, the tokens (and the cached and reasoning ones where the endpoint says), the time and the outcome.
+  The request is drawn as the messages with their roles; the output schema, the settings and the template
+  variables are behind buttons. The response is the text, and the data read from it. A request stored in some
+  other shape (an older one, or one cut at 2 MB) is shown as the text or the JSON it is. Each block has
+  **Copy** (over plain HTTP, where the browser will not write to the clipboard, the text is selected and the
+  page asks for the copy shortcut) and, where it shows something other than the JSON, **Raw JSON**. Long text
+  wraps and scrolls inside its own box; no syntax highlighting is applied, so a payload of megabytes does not
+  freeze the page. A cut payload says so, and so does one with a `[REDACTED:...]` marker in it.
+- **Delete traces** (on the project's page) and **Delete all traces** (under Settings) ask first, and say that
+  the article, sources, claims and comments are not touched and that work still running keeps its record.
+
+The links **Show model calls** next to a draft, a claim check, a fix, a revision or a review open the
+project's list kept to that run (`/projects/{id}/model-calls?job={job id}`), under a line that says so, with
+**Show all** to leave it. A job's calls are found by its id: every job that calls a model has exactly one
+operation for each time it ran (`job_id` on the operation is the id the job routes give). Jobs of other kinds,
+such as reading a source, call no model and have none; a check that has nothing to judge and nothing to find
+calls none either. When the list for a job is empty the page says that in a sentence. What was recorded
+before this feature existed has no job id, so it is listed but not linked.
+
+The links are where a job's id is known to the page: beside a draft that is ready, placed or failed; at the
+foot of the left panel for the claim check that is running or ran last since the page was opened; under the
+comments for a run of fixes that has ended; under the notes on the whole article while a revision is written
+or after it stopped, and on the banner for one that is ready; and in the Review tab for the review that was
+started or followed since the page was opened. The server does not say which job wrote a review that finished
+before the page was opened, so that review has no link; it is in the list.
 
 ## Routes
 

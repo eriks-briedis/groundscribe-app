@@ -2,6 +2,7 @@ import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
 import { useCountdown } from '../../auth/useCountdown';
+import { ModelCallsLink } from '../ModelCallsLink';
 
 import { MissingConnection } from './MissingConnection';
 import type { ProjectClaimsState } from './useProjectClaims';
@@ -52,7 +53,7 @@ function Lines({ claims }: { claims: ProjectClaimsState }) {
 }
 
 /** Where checking stands, and the button to start one: the main action of the rail while claims wait for a check. Marking the article's claims needs no source. */
-export function CheckStatus({ claims }: { claims: ProjectClaimsState }) {
+export function CheckStatus({ claims, projectId }: { claims: ProjectClaimsState; projectId: string }) {
   const waiting = useCountdown(claims.check.waitUntil);
   return (
     <section className="check-status" aria-label="Checking">
@@ -70,6 +71,7 @@ export function CheckStatus({ claims }: { claims: ProjectClaimsState }) {
       >
         Check now
       </Button>
+      {claims.checkJobId === null ? null : <ModelCallsLink projectId={projectId} jobId={claims.checkJobId} saving={claims.saving} />}
       {/* A timer, which a screen reader does not read out every second. */}
       {waiting > 0 ? <p className="muted check-status__line" role="timer">{`Try again in ${waiting}s`}</p> : null}
     </section>

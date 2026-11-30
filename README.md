@@ -50,6 +50,10 @@ not a guarantee that it is true.
   it says whether the article is ready to publish and gives notes, each quoting
   the passage it is about. You accept a note as a comment, adjust its words or
   discard it; the review never changes the article.
+- **Model calls.** Every call to a model is kept: what was sent, word for word,
+  what came back, the retries, the tokens and the time. Read it per project or
+  under Settings, from a link beside a draft, a check, a fix, a revision or a
+  review; delete it when you like. Only you can see it.
 - **Export.** Markdown, to download or copy, optionally with a footnote naming
   the source of each evidence-linked claim.
 - **Sources from your coding assistant.** An access key lets an assistant that
@@ -163,6 +167,7 @@ every setting and covers backup, upgrades, HTTPS and PostgreSQL.
 - [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
 - [Comments and proposed edits](docs/comments.md): what a comment covers, what the model is sent, what is verified, the decisions.
 - [Model connections](docs/models.md): the three API types and the connection test.
+- [Model calls](docs/traces.md): what is kept of every call to a model, what is removed, and how to delete it.
 - [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.
 - [API](docs/api.md): a tour of the HTTP routes.
 - [Architecture](docs/architecture.md): how the parts fit together.

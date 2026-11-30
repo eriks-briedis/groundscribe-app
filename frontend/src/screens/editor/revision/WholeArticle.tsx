@@ -57,7 +57,7 @@ export function WholeArticle({ comments }: { comments: ProjectComments }) {
           {reason ? <p className="muted comments-panel__note">{reason}</p> : null}
         </div>
       ) : null}
-      <RevisionStatus revision={revision} newestNote={newestNote} />
+      <RevisionStatus revision={revision} newestNote={newestNote} projectId={comments.projectId} saving={comments.saving} />
     </section>
   );
 }

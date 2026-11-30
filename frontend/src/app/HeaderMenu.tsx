@@ -51,6 +51,7 @@ function useMenuItems({ onSignOut, projectId, showsProjectTabs = false, extra = 
           projectPlace('draft', 'Draft', 'draft'),
           projectPlace('versions', 'Versions', 'versions'),
           projectPlace('export', 'Export', 'export'),
+          projectPlace('model-calls', 'Model calls', 'model-calls'),
         ];
 
   return [

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +15,7 @@ function Rail({ state }: { state: ProjectClaimsState }) {
   return (
     <>
       <ClaimsRail claims={state} />
-      <CheckStatus claims={state} />
+      <CheckStatus claims={state} projectId="p-1" />
     </>
   );
 }
@@ -136,6 +136,16 @@ describe('where checking stands', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Checking…');
     expect(screen.queryByText(/^\d+ of \d+$/)).not.toBeInTheDocument();
+  });
+
+  it('links to the model calls of the check that ran, once there was one', () => {
+    show(claimsState(MIXED, { checkJobId: null }));
+    expect(screen.queryByRole('link', { name: 'Show model calls' })).not.toBeInTheDocument();
+    cleanup();
+
+    show(claimsState(MIXED, { checkJobId: 'job-check-3' }));
+
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-check-3');
   });
 
   it('shows the sentence of a check that failed, as a failure', () => {

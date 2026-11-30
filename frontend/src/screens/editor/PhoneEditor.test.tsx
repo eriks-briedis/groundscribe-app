@@ -64,6 +64,7 @@ describe('the editor on a phone', () => {
       'Draft',
       'Versions',
       'Export',
+      'Model calls',
       'Add sources',
       'Paste text',
       'Comments · 0',

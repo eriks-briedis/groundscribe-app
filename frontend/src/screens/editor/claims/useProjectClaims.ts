@@ -44,6 +44,8 @@ export interface ProjectClaimsState extends ClaimActions {
   /** The editor's name for each claim's state. */
   claimStates: Readonly<Record<string, EditorClaimState>>;
   check: CheckView;
+  /** The check that is running, or the one that ran last since this page was opened; `null` before the first. */
+  checkJobId: string | null;
   connection: ConnectionState;
   /** Something found out there is no model connection after all. */
   markConnectionMissing: () => void;
@@ -200,6 +202,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
     byId,
     claimStates,
     check: { running: job.running, progress: job.progress, last, error: job.error ?? last?.error ?? null, waitUntil },
+    checkJobId: job.jobId,
     connection,
     markConnectionMissing: markMissing,
     draftSources,

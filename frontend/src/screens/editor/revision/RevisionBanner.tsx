@@ -1,11 +1,14 @@
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 
+import type { LeavingSaving } from '../LeavingLink';
+import { ModelCallsLink } from '../ModelCallsLink';
+
 import type { ArticleRevision } from './useArticleRevision';
 import { BEFORE_REVISION } from './useRevisionUse';
 
 /** Over the article: a revision that is ready to review, or that was just used and can still be undone, or that the server was not told about. */
-export function RevisionBanner({ revision }: { revision: ArticleRevision }) {
+export function RevisionBanner({ revision, projectId, saving }: { revision: ArticleRevision; projectId: string; saving: LeavingSaving }) {
   const { ready, decisions } = revision;
   const { used, unsent, problem } = decisions;
 
@@ -52,6 +55,7 @@ export function RevisionBanner({ revision }: { revision: ArticleRevision }) {
           }
         >
           Your article is not changed until you use it.
+          <ModelCallsLink projectId={projectId} jobId={ready.job_id} saving={saving} />
         </Banner>
       ) : null}
       {problem !== null && !decisions.reviewing ? (

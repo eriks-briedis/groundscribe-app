@@ -523,6 +523,25 @@ describe('while the model reads', () => {
     expect(screen.getByRole('tab', { name: 'Review · 3' })).toBeInTheDocument();
   });
 
+  it('links to the model calls of the review that is being read, and of the one that has just ended', async () => {
+    const { stream, reviews } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: null } });
+    await panel().findByText('Reviewing the article…');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+
+    reviews.state = reviewState({ review: review({ verdict: 'not_ready' }) });
+    act(() => stream.emit(ended('succeeded')));
+
+    expect(await panel().findByText('Not ready yet.')).toBeInTheDocument();
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+  });
+
+  it('has no link for a review that was written before this page was opened: its job is not known', async () => {
+    await openReview({ review: { review: review() } });
+
+    expect(await panel().findByText('Nearly ready: a few things to settle first.')).toBeInTheDocument();
+    expect(panel().queryByRole('link', { name: 'Show model calls' })).not.toBeInTheDocument();
+  });
+
   it('says why it stopped, in the server\'s sentence, while the page is open', async () => {
     const { stream } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: null } });
     await panel().findByText('Reviewing the article…');
@@ -531,6 +550,7 @@ describe('while the model reads', () => {
 
     expect(await panel().findByText('The review stopped: your model endpoint refused the request.')).toBeInTheDocument();
     expect(panel().getByRole('button', { name: 'Review article' })).toBeEnabled();
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
   });
 });
 

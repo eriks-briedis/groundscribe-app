@@ -46,7 +46,7 @@ Details: [models.md](models.md#what-is-sent-and-when),
 
 The bar at the top shows the project you are in with its screens: **Sources**
 and **Editor**. The editor's own bar has **Draft**, **Review article**,
-**Versions** and **Export**. **Settings** (model connection, password, sessions, access keys) is at the top
+**Versions** and **Export**. **Settings** (model connection, password, sessions, access keys, model calls) is at the top
 right, and its menu lists **Accounts** last for administrators. The theme switch
 beside it offers Auto, Light and Dark.
 
@@ -64,6 +64,10 @@ panel, or Alt+Enter on a claim or on a comment that is not beside the text,
 opens it. The browser remembers your choice for each panel, for all projects. On
 a window without room for the right panel as a column, the evidence and comments
 open in a dialog and there is nothing to fold.
+
+The foot of the left panel has **Model calls**, which opens everything the project
+asked a model for ([section 10](#10-model-calls)); on a narrow window or a phone it is
+in the **More** menu.
 
 **On a phone.** The header is one row with a **More** menu that leads to the same
 places, with the page you are on marked. The editor's menu also has **Add
@@ -615,6 +619,45 @@ editor. It is for your information. Export is never blocked.
 Markdown cannot keep empty paragraphs or a line break at the very end of a
 paragraph, so those are left out. The mapping is in
 [document-format.md](document-format.md#markdown).
+
+## 10. Model calls
+
+Every time GroundScribe asks a model for something (a draft, a claim check, a fix for
+comments, a revision of the article, a review, a test of the connection) it keeps what it
+asked, what the model answered and what that cost. **Model calls** shows it: in the
+left panel of the editor for one project, and under Settings, **Model calls**, for
+everything you have done, including work that belongs to no project and projects you
+have deleted. Only you can read them.
+
+- **The list** has a row for each piece of work: what it was (*Draft*, *Claim check*,
+  *Fix comments*, *Revise article*, *Review*, *Connection test*), when, how long it
+  took, how many calls it made and how many of those failed, the tokens in and out,
+  and how it ended. **Load more** shows older ones.
+- **Show model calls** beside a draft, a claim check, a fix, a revision or a review
+  opens the list for that one run. A claim check that had nothing to judge asks no
+  model and has none, and work from before this was kept is not linked. A review
+  from an earlier visit has no link: find it in the list.
+- **An operation** shows its calls in order. A call that was made because an earlier
+  one failed is under it, with the reason in words: the network failed, the
+  endpoint asked to slow down, it returned an error, or the answer did not fit and
+  the model was asked again.
+- **A call** shows the model, the connection, the prompt template and its version,
+  the tokens, the time, and how it ended. The **request** is shown as the messages
+  the model was sent, in order, with the output schema, the settings and the
+  template variables behind buttons; the **response** is the text the model wrote
+  and, where it was asked for data, the data read from it. Each block has **Copy**,
+  and the request and the text have **Raw JSON**, which shows the value as it was
+  stored. Long text scrolls inside its own box. A payload over 2 MB is cut, and says
+  so.
+- **Secrets are removed before anything is stored.** A marker such as
+  `[REDACTED:api_key]` stands where one was, and the page says so. Your article, your
+  sources and your comments are part of what was sent, and so are shown.
+- **Delete traces** on a project's page, or **Delete all traces** under Settings,
+  removes them after asking. It never touches an article, a source, a claim or a
+  comment, and work that is still running keeps its record until it ends. Nothing
+  deletes them otherwise.
+
+Details: [traces.md](traces.md).
 
 ## Your account
 

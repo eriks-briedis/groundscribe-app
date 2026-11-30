@@ -31,6 +31,8 @@ interface Handlers {
 
 export interface FollowedJob {
   running: boolean;
+  /** The job followed last, which is the one running if any is; `null` before the first. */
+  jobId: string | null;
   progress: JobProgress | null;
   /** Follows a job to its end. A job already being followed is let go. */
   follow: (jobId: string) => void;
@@ -49,6 +51,7 @@ function payloadOf(event: JobEvent): Record<string, unknown> {
 export function useFollowedJob({ progressEvent, onFrame, onEnd }: Handlers): FollowedJob {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<JobProgress | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const handlers = useRef({ progressEvent, onFrame, onEnd });
   useEffect(() => {
@@ -63,11 +66,12 @@ export function useFollowedJob({ progressEvent, onFrame, onEnd }: Handlers): Fol
   }, []);
 
   const follow = useCallback(
-    (jobId: string) => {
+    (id: string) => {
       release();
       setRunning(true);
+      setJobId(id);
       let open = true;
-      const unsubscribe = subscribeToJob(jobId, (event: JobEvent) => {
+      const unsubscribe = subscribeToJob(id, (event: JobEvent) => {
         // Frames that were already on their way when the job was let go are not for anyone.
         if (!open) return;
         if (event.event === 'job.status') {
@@ -91,5 +95,5 @@ export function useFollowedJob({ progressEvent, onFrame, onEnd }: Handlers): Fol
 
   useEffect(() => release, [release]);
 
-  return { running, progress, follow, release };
+  return { running, jobId, progress, follow, release };
 }

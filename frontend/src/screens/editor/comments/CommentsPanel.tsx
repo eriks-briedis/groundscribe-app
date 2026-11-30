@@ -49,7 +49,7 @@ export function CommentsPanel({ comments, returnsToArticle = false }: CommentsPa
           <h2 className="comments-panel__heading">
             Comments on the text
           </h2>
-          <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} />
+          <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} projectId={comments.projectId} saving={comments.saving} />
           {comments.toReview.length > 0 ? <ReviewNote proposals={comments.toReview} /> : null}
           {loadFailed ? (
             <div className="comments-panel__problem">

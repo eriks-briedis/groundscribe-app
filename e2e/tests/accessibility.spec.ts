@@ -203,6 +203,27 @@ for (const scheme of ['light', 'dark'] as const) {
           await expectAccessible(page);
         });
 
+        await test.step('the model calls of the project: the list, an operation with its calls, a call, and the list under Settings', async () => {
+          await page.goto(`/projects/${projectId}/model-calls`);
+          await expect(page.getByRole('heading', { name: 'Model calls', level: 1 })).toBeVisible();
+          await expect(page.getByRole('table', { name: 'Model calls' })).toBeVisible();
+          await expectAccessible(page);
+
+          await page.getByRole('table', { name: 'Model calls' }).getByRole('link', { name: 'Review' }).first().click();
+          await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible();
+          await expectAccessible(page);
+
+          await page.getByRole('link', { name: 'Call 1' }).click();
+          await expect(page.getByRole('heading', { name: 'Call 1', level: 1 })).toBeVisible();
+          await expect(page.getByRole('list', { name: 'Messages sent' })).toBeVisible();
+          await page.getByRole('button', { name: /Settings the call was made under/ }).click();
+          await expectAccessible(page);
+
+          await page.goto('/settings/model-calls');
+          await expect(page.getByRole('table', { name: 'Model calls' })).toBeVisible();
+          await expectAccessible(page);
+        });
+
         for (const [name, path, heading] of [
           ['Sources', 'sources', 'Sources'],
           ['the brief for a draft', 'draft', 'Draft from your sources'],
@@ -292,6 +313,17 @@ for (const scheme of ['light', 'dark'] as const) {
         await test.step('Sources', async () => {
           await page.goto(`/projects/${projectId}/sources`);
           await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible();
+          await expectAccessible(page);
+        });
+
+        await test.step('the model calls of the project, which has none, and under Settings, where the runs of the earlier tests are cards', async () => {
+          await page.goto(`/projects/${projectId}/model-calls`);
+          await expect(page.getByRole('heading', { name: 'No model calls yet' })).toBeVisible();
+          await expectAccessible(page);
+
+          await page.goto('/settings/model-calls');
+          await expect(page.getByRole('heading', { name: 'Model calls', level: 1 })).toBeVisible();
+          await expect(page.getByRole('list', { name: 'Model calls' }).or(page.getByRole('heading', { name: 'No model calls yet' }))).toBeVisible();
           await expectAccessible(page);
         });
       } finally {

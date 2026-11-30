@@ -404,6 +404,19 @@ describe('fixing comments', () => {
     expect(await panel().findByText('1 comment could not be answered. Each card says why.')).toBeInTheDocument();
   });
 
+  it('links to the model calls of the run that ended, and to nothing before one has', async () => {
+    const { server, stream } = await openWithComments({ list: commentList([comment()]) });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
+    expect(panel().queryByRole('link', { name: 'Show model calls' })).not.toBeInTheDocument();
+    await userEvent.click(await panel().findByRole('button', { name: 'Fix this' }));
+    await panel().findByText('Writing edits…');
+    server.list.run.last = lastRun({ job_id: 'job-edit-4' });
+
+    act(() => stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true, error_message: null } }));
+
+    expect(await panel().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-edit-4');
+  });
+
   it('follows a run that was already going when the page was opened, to its end', async () => {
     const { server, stream } = await openWithComments({ list: commentList([comment()], [], { running_job_id: 'job-edit-9' }) });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));

@@ -32,6 +32,7 @@ export interface ProjectComments {
   /** The first read of the list did not work; `reload` tries again. */
   loadFailed: boolean;
   reload: () => void;
+  projectId: string;
   /** The article's saving, for links that leave the editor and wait for it. */
   saving: DocumentSaving;
   connection: ProjectClaimsState['connection'];
@@ -250,6 +251,7 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     loaded: list !== null,
     loadFailed: list === null && failed,
     reload: () => void refresh(),
+    projectId,
     saving,
     connection: claims.connection,
     composer,

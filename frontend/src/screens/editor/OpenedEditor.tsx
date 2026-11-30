@@ -253,8 +253,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           onDeleteCopy={deleteCopy}
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
-        <DraftBanner draft={draft} projectId={project.id} />
-        <RevisionBanner revision={comments.revision} />
+        <DraftBanner draft={draft} projectId={project.id} saving={saving} />
+        <RevisionBanner revision={comments.revision} projectId={project.id} saving={saving} />
         <ArticleFrame ref={frame} projectId={project.id} saving={saving} empty={article.empty}>
           <EditorErrorBoundary document={asDocument(shown)}>
             <Editor

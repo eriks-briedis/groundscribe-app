@@ -10,6 +10,8 @@ import { useRefreshedList } from '../useRefreshedList';
 
 export interface ReviewRun {
   running: boolean;
+  /** The review that is going, or the one that ran last since this page was opened; `null` before the first. */
+  jobId: string | null;
   /** A request to stop the review is out. */
   stopping: boolean;
   /** The writer's line for the editor, as the server keeps it. */
@@ -122,6 +124,7 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
 
   return {
     running,
+    jobId: job.jobId,
     stopping,
     brief: state?.brief ?? '',
     review: state?.review ?? null,

@@ -38,6 +38,12 @@ describe('the rail, open', () => {
     expect(fold).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('leads to the model calls of the project', () => {
+    render(<Rail state={claimsState(PROBLEMS)} />);
+
+    expect(screen.getByRole('link', { name: 'Model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls');
+  });
+
   it('has no fold button where it is a sheet, which closes instead', () => {
     render(<EditorRail projectId="p-1" claims={claimsState(PROBLEMS)} sources={sources} />);
 
@@ -60,6 +66,12 @@ describe('the rail, folded', () => {
     render(<Rail state={claimsState([claim({ id: 'c-1', state: 'unchecked' }), claim({ id: 'c-2', state: 'needs_rechecking' })])} startFolded />);
 
     expect(screen.getByText('2 waiting for a check')).toBeInTheDocument();
+  });
+
+  it('leaves the link to the model calls for when it is open', () => {
+    render(<Rail state={claimsState(PROBLEMS)} startFolded />);
+
+    expect(screen.queryByRole('link', { name: 'Model calls' })).not.toBeInTheDocument();
   });
 
   it('lists only what needs attention, and says so for a screen reader when nothing does', () => {
