@@ -69,6 +69,7 @@ from groundscribe.api.routes import (
     revisions,
     setup,
     sources,
+    traces,
 )
 from groundscribe.api.schemas import REFUSALS
 from groundscribe.app.runtime import RuntimeFactory
@@ -196,6 +197,8 @@ def create_app(
         draft.router,
         revision.router,
         review.router,
+        traces.project_router,
+        traces.settings_router,
         connections.router,
         access_keys.router,
         mcp_uploads.router,

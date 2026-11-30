@@ -88,13 +88,19 @@ class ProvenanceRecorder:
         kind: str,
         user_id: str | None = None,
         project_id: str | None = None,
+        job_id: str | None = None,
     ) -> models.Operation:
-        """Open an operation: the thing every model call made for it hangs from."""
+        """Open an operation: the thing every model call made for it hangs from.
+
+        ``job_id`` names the background job it is run for, so that the calls of a
+        job can be found from the job.
+        """
         operation = models.Operation(
             id=self._new_id(),
             kind=kind,
             user_id=user_id,
             project_id=project_id,
+            job_id=job_id,
             status=OperationStatus.RUNNING,
             started_at=self._clock(),
         )

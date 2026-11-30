@@ -205,7 +205,7 @@ class _Streamed:
 
 
 @dataclass(frozen=True)
-class _Transport:
+class Transport:
     """How one transport failure is classified into the record vocabulary."""
 
     outcome: InvocationOutcome
@@ -215,11 +215,11 @@ class _Transport:
 #: Checked in order; the first matching exception type wins. A network failure
 #: records as a provider error because the outcome vocabulary has no network
 #: member — the *retry* type keeps the distinction that matters.
-_TRANSPORT_CLASSES: tuple[tuple[type[LLMError], _Transport], ...] = (
-    (LLMTimeoutError, _Transport(InvocationOutcome.TIMEOUT, RetryType.NETWORK)),
-    (LLMRateLimitError, _Transport(InvocationOutcome.RATE_LIMITED, RetryType.RATE_LIMIT)),
-    (LLMNetworkError, _Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.NETWORK)),
-    (LLMProviderError, _Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.PROVIDER_ERROR)),
+_TRANSPORT_CLASSES: tuple[tuple[type[LLMError], Transport], ...] = (
+    (LLMTimeoutError, Transport(InvocationOutcome.TIMEOUT, RetryType.NETWORK)),
+    (LLMRateLimitError, Transport(InvocationOutcome.RATE_LIMITED, RetryType.RATE_LIMIT)),
+    (LLMNetworkError, Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.NETWORK)),
+    (LLMProviderError, Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.PROVIDER_ERROR)),
 )
 
 
@@ -485,7 +485,7 @@ class StructuredGenerator:
                 )
                 raise
             except LLMError as exc:
-                transport = _classify_transport(exc)
+                transport = classify_transport(exc)
                 invocation = await self._record(
                     call, request, transport.outcome, "", str(exc), started_at=started_at
                 )
@@ -793,12 +793,12 @@ def _streaming_refused(exc: BaseException | None) -> bool:
     )
 
 
-def _classify_transport(exc: LLMError) -> _Transport:
+def classify_transport(exc: LLMError) -> Transport:
     """Map a provider-neutral failure onto the record vocabulary."""
     for error_type, transport in _TRANSPORT_CLASSES:
         if isinstance(exc, error_type):
             return transport
-    return _Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.PROVIDER_ERROR)
+    return Transport(InvocationOutcome.PROVIDER_ERROR, RetryType.PROVIDER_ERROR)
 
 
 #: What a person is told when an answer did not fit in the room the model had to answer.
@@ -935,7 +935,9 @@ __all__ = [
     "RepairRung",
     "StructuredGenerator",
     "TextResult",
+    "Transport",
     "append_schema_instructions",
+    "classify_transport",
     "format_validation_errors",
     "render_schema_instructions",
     "strip_code_fence",

@@ -80,7 +80,10 @@ async def _run(context: JobContext, runtime: Runtime, brief: Brief) -> JobOutcom
 
     recorder = runtime.recorder()
     operation = recorder.start_operation(
-        kind=DRAFT_ARTICLE, user_id=snapshot.user_id, project_id=snapshot.project_id
+        kind=DRAFT_ARTICLE,
+        user_id=snapshot.user_id,
+        project_id=snapshot.project_id,
+        job_id=context.job.id,
     )
     try:
         result = await _write(context, model, brief, material, operation)

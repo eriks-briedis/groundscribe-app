@@ -1173,6 +1173,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Project Traces
+         * @description The operations that worked on the project, newest first, with what their calls add up to.
+         *
+         *     A page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of
+         *     the page after it, `null` on the last. `job_id` keeps the operations that ran for that job.
+         *     Refused with 422 (`before`) when `before` is not a `next` this list gave.
+         */
+        get: operations["list_project_traces"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Project Traces
+         * @description Delete the project's operations, their calls and the requests and responses they stored.
+         *
+         *     The article, its sources, claims and comments are not touched. A job that is waiting or
+         *     running keeps its operation. The stored bytes stay until `groundscribe storage prune`
+         *     collects them. Answers 204 when there was nothing to delete, too.
+         */
+        delete: operations["delete_project_traces"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/traces/{operation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Trace
+         * @description One operation of the project with its calls in the order they were made.
+         */
+        get: operations["get_project_trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/traces/{operation_id}/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Trace Call
+         * @description One call with the request it sent and the response it got, as stored.
+         */
+        get: operations["get_project_trace_call"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/access-keys": {
         parameters: {
             query?: never;
@@ -1291,6 +1363,74 @@ export interface paths {
          *     no database transaction while the endpoint is called.
          */
         post: operations["test_model_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Traces
+         * @description The signed-in user's operations in every project, and the work that belongs to none.
+         *
+         *     Paged and filtered as the project's are.
+         */
+        get: operations["list_traces"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete All Traces
+         * @description Delete every operation of the signed-in user that has finished, with their calls.
+         *
+         *     That includes the ones of projects that were deleted since. Nothing else is touched.
+         */
+        delete: operations["delete_traces"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/traces/{operation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trace
+         * @description One of the signed-in user's operations with its calls in the order they were made.
+         */
+        get: operations["get_trace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/traces/{operation_id}/calls/{call_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trace Call
+         * @description One call with the request it sent and the response it got, as stored.
+         */
+        get: operations["get_trace_call"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1514,6 +1654,73 @@ export interface components {
             file: string;
             /** @default source */
             role: components["schemas"]["SourceRole"];
+        };
+        /**
+         * CallDetail
+         * @description One call with what it sent and what came back, as stored.
+         *
+         *     Secrets were removed before anything was stored, and a ``[REDACTED:...]`` marker stands
+         *     where one was. A payload over 2 MB is cut, and its ``truncated`` is ``true``: an object
+         *     or a list is then returned as the first part of its JSON text, a string as its first part.
+         */
+        CallDetail: {
+            call: components["schemas"]["CallOut"];
+            /** Parsed Response */
+            parsed_response: unknown | null;
+            /** Raw Response */
+            raw_response: unknown | null;
+            /** Request */
+            request: unknown | null;
+            truncated: components["schemas"]["Truncated"];
+        };
+        /**
+         * CallOut
+         * @description One call to a model, including each attempt that failed.
+         */
+        CallOut: {
+            /** Api Type */
+            api_type: string;
+            /** Attempt Ordinal */
+            attempt_ordinal: number;
+            /** Cached Input Tokens */
+            cached_input_tokens: number | null;
+            /** Completed At */
+            completed_at: string | null;
+            /** Connection Name */
+            connection_name: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Has Parsed Response */
+            has_parsed_response: boolean;
+            /** Has Raw Response */
+            has_raw_response: boolean;
+            /** Has Request */
+            has_request: boolean;
+            /** Id */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            outcome: components["schemas"]["InvocationOutcome"];
+            /** Output Tokens */
+            output_tokens: number;
+            /** Parent Call Id */
+            parent_call_id: string | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number | null;
+            retry_type: components["schemas"]["RetryType"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Template Id */
+            template_id: string;
+            /** Template Version */
+            template_version: string;
         };
         /**
          * Change
@@ -2161,6 +2368,21 @@ export interface components {
             field?: string | null;
         };
         /**
+         * InvocationOutcome
+         * @description How a single model invocation ended.
+         *
+         *     ``INVALID_JSON`` and ``INVALID_SCHEMA`` are separate because a response can
+         *     be useful yet unparseable, or parseable yet non-conforming; both are
+         *     preserved alongside their repaired successor rather than discarded.
+         *
+         *     ``TRUNCATED`` is separate from both for the same reason and a sharper one: a
+         *     body the provider stopped mid-value parses as neither, and it is the only
+         *     content outcome no retry can fix. The model did not answer badly — it was cut
+         *     off — so the remedy is the output budget, not another attempt.
+         * @enum {string}
+         */
+        InvocationOutcome: "accepted" | "invalid_json" | "invalid_schema" | "truncated" | "refused" | "timeout" | "provider_error" | "rate_limited" | "cancelled";
+        /**
          * IssuedSetupToken
          * @description A one-time link token. This response is the only place it ever appears.
          */
@@ -2402,6 +2624,96 @@ export interface components {
             revision: components["schemas"]["RevisionOut"];
         };
         /**
+         * OperationDetail
+         * @description An operation with its calls, in the order they were made.
+         */
+        OperationDetail: {
+            /** Call Count */
+            call_count: number;
+            /** Calls */
+            calls: components["schemas"]["CallOut"][];
+            /** Completed At */
+            completed_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Failed Call Count */
+            failed_call_count: number;
+            /** Id */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Job Id */
+            job_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Project Id */
+            project_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["OperationStatus"];
+        };
+        /**
+         * OperationList
+         * @description A page of operations, newest first.
+         */
+        OperationList: {
+            /** Next */
+            next: string | null;
+            /** Operations */
+            operations: components["schemas"]["OperationSummaryOut"][];
+        };
+        /**
+         * OperationStatus
+         * @description Lifecycle of an operation.
+         *
+         *     ``FAILED`` and ``CANCELLED`` are deliberately distinct: one is the system
+         *     giving up, the other a human stopping the work. Both keep whatever was
+         *     recorded beneath them.
+         * @enum {string}
+         */
+        OperationStatus: "running" | "succeeded" | "failed" | "cancelled";
+        /**
+         * OperationSummaryOut
+         * @description One operation, such as a draft or a claim check, and what its calls add up to.
+         */
+        OperationSummaryOut: {
+            /** Call Count */
+            call_count: number;
+            /** Completed At */
+            completed_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Error */
+            error: string | null;
+            /** Failed Call Count */
+            failed_call_count: number;
+            /** Id */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Job Id */
+            job_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Project Id */
+            project_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["OperationStatus"];
+        };
+        /**
          * PageLocator
          * @description A passage of a PDF: its page, and which paragraph of the page, counted from 1.
          */
@@ -2562,6 +2874,16 @@ export interface components {
             project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
         };
+        /**
+         * RetryType
+         * @description Why a follow-up model invocation was made.
+         *
+         *     Retries are *typed*: a bare attempt count cannot distinguish "the provider
+         *     was rate-limiting us" from "the model kept emitting an invalid enum", and
+         *     those demand different fixes.
+         * @enum {string}
+         */
+        RetryType: "network" | "rate_limit" | "provider_error" | "invalid_schema" | "content_repair";
         /**
          * ReviewNoteKind
          * @description What a note of the review is about.
@@ -3081,6 +3403,18 @@ export interface components {
          * @enum {string}
          */
         TokenPurpose: "setup" | "reset";
+        /**
+         * Truncated
+         * @description Which of a call's payloads were cut because they were too long.
+         */
+        Truncated: {
+            /** Parsed Response */
+            parsed_response: boolean;
+            /** Raw Response */
+            raw_response: boolean;
+            /** Request */
+            request: boolean;
+        };
         /**
          * UnreadableSource
          * @description A current revision that has no text, which can still be linked by hand.
@@ -6475,6 +6809,207 @@ export interface operations {
             };
         };
     };
+    list_project_traces: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+                job_id?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    delete_project_traces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_project_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                operation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_project_trace_call: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                operation_id: string;
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     list_access_keys: {
         parameters: {
             query?: never;
@@ -6830,6 +7365,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConnectionTestOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_traces: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                limit?: number;
+                job_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    delete_traces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_trace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_trace_call: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation_id: string;
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDetail"];
                 };
             };
             /** @description The request is not valid. */

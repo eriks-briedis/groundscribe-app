@@ -10,6 +10,7 @@ words through unscrubbed would show it.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -121,6 +122,23 @@ def _told_briefly_and_without_the_key(behaviour: str, job: Job) -> None:
         assert REDACTED_KEY in sentence
 
 
+def _read_every_trace(writer: Browser) -> list[dict[str, Any]]:
+    """Every call the writer has, as the trace pages show it: the call, its request and answers.
+
+    What each response holds is searched for secrets with the rest of the evidence, because
+    the browser's history is part of it.
+    """
+    page = writer.get("/settings/traces", params={"limit": 100})
+    assert page.status_code == 200
+    shown = []
+    for operation in page.json()["operations"]:
+        for call in writer.get(f"/settings/traces/{operation['id']}").json()["calls"]:
+            response = writer.get(f"/settings/traces/{operation['id']}/calls/{call['id']}")
+            assert response.status_code == 200
+            shown.append(response.json())
+    return shown
+
+
 def _watched(writer: Browser, job_id: str) -> None:
     """The job as a browser reads it: its state, and its events as a stream."""
     assert writer.get(f"/jobs/{job_id}").status_code == 200
@@ -147,6 +165,7 @@ def test_testing_and_saving_a_connection_leaves_no_secret_whatever_the_endpoint_
     scene.writer.get("/settings/model-connection")
 
     _was_sent_the_key(clients)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -158,6 +177,7 @@ def test_a_working_endpoint_leaves_no_secret_either(scene: Scene, clients: Clien
     scene.writer.get("/settings/model-connection")
 
     _was_sent_the_key(clients)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -182,6 +202,7 @@ def test_an_address_with_credentials_that_an_endpoint_redirects_to_is_not_repeat
 
     details = " ".join(check["detail"] for check in report["checks"])
     assert "redirect" in details
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -205,6 +226,7 @@ async def test_a_check_against_a_failing_endpoint_leaves_no_secret(
     _was_sent_the_key(endpoint)
     _watched(scene.writer, job.id)
     assert run.claims()["check"]["last"]["error"] == job.error_message
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -222,6 +244,26 @@ async def test_a_check_by_a_working_model_leaves_no_secret(
     assert job.status is JobStatus.SUCCEEDED
     _watched(scene.writer, job.id)
     run.claims()
+    _read_every_trace(scene.writer)
+    assert_nothing_leaked(scene.evidence)
+
+
+async def test_every_payload_of_a_recorded_call_is_read_back_without_a_secret(
+    scene: Scene, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    saved(scene.writer, api_key=MODEL_KEY)
+    run = Article(scene.writer, check_runtime, article())
+    await add_check_source(run)
+    nothing_new(model)
+    check_answer(model, supports("C1"))
+    await check(check_runtime, run, "open")
+
+    shown = _read_every_trace(scene.writer)
+
+    assert shown
+    for call in shown:
+        assert call["request"]["messages"] and call["raw_response"] and call["parsed_response"]
+        assert call["request"]["redacted"] is True
     assert_nothing_leaked(scene.evidence)
 
 
@@ -247,6 +289,7 @@ async def test_a_draft_against_a_failing_endpoint_leaves_no_secret(
     assert scene.writer.get(f"/projects/{project}/draft").json()["last"]["error"] == (
         job.error_message
     )
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -263,6 +306,7 @@ async def test_a_streamed_draft_leaves_no_secret(
     assert job.status is JobStatus.SUCCEEDED
     _watched(scene.writer, job.id)
     scene.writer.get(f"/projects/{project}/draft")
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -287,6 +331,7 @@ async def test_a_draft_cancelled_while_it_streams_leaves_no_secret(
 
     assert job.status is JobStatus.CANCELLED
     _watched(scene.writer, job.id)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -309,6 +354,7 @@ async def test_a_revision_against_a_failing_endpoint_leaves_no_secret(
     _was_sent_the_key(endpoint)
     _watched(scene.writer, job.id)
     assert revision_state(run)["last"]["error"] == job.error_message
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -325,6 +371,7 @@ async def test_a_streamed_revision_leaves_no_secret(
     _watched(scene.writer, job.id)
     revision_state(run)
     decide_revision(run, job.id, "accepted")
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -349,6 +396,7 @@ async def test_a_revision_cancelled_while_it_streams_leaves_no_secret(
 
     assert job.status is JobStatus.CANCELLED
     _watched(scene.writer, job.id)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -370,6 +418,7 @@ async def test_a_review_against_a_failing_endpoint_leaves_no_secret(
     _told_briefly_and_without_the_key(behaviour, job)
     _was_sent_the_key(endpoint)
     _watched(scene.writer, job.id)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -389,6 +438,7 @@ async def test_a_review_that_is_gone_through_and_decided_leaves_no_secret(
     decide_note(run, first["id"], "reopened")
     decide_note(run, second["id"], "discarded")
     assert stop_review(run).status_code == 204
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -429,6 +479,7 @@ async def test_fixing_comments_against_a_failing_endpoint_leaves_no_secret(
     _was_sent_the_key(endpoint)
     _watched(scene.writer, job.id)
     assert listing(run)["run"]["last"]["error"] == job.error_message
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -453,6 +504,7 @@ async def test_an_endpoint_that_fails_after_answering_one_group_leaves_no_secret
     assert [item["status"] for item in listing(run)["comments"]].count("proposed") >= 1
     _told_briefly_and_without_the_key("server error", job)
     _watched(scene.writer, job.id)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
 
@@ -469,4 +521,5 @@ async def test_a_group_the_model_could_not_answer_leaves_no_secret(
     assert job.status is JobStatus.SUCCEEDED
     _watched(scene.writer, job.id)
     listing(run)
+    _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)

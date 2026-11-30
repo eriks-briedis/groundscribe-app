@@ -63,6 +63,11 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/projects/{project_id}/review"),
     ("DELETE", "/projects/{project_id}/review"),
     ("POST", "/projects/{project_id}/review/notes/{note_id}/decision"),
+    ("GET", "/projects/{project_id}/traces"),
+    ("GET", "/projects/{project_id}/traces/{operation_id}"),
+    ("GET", "/projects/{project_id}/traces/{operation_id}/calls/{call_id}"),
+    ("GET", "/settings/traces/{operation_id}"),
+    ("GET", "/settings/traces/{operation_id}/calls/{call_id}"),
     ("PATCH", "/projects/{project_id}/sources/{source_id}"),
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"),
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"),
@@ -71,6 +76,7 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/text"),
     ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/original"),
     ("DELETE", "/projects/{project_id}/sources/{source_id}"),
+    ("DELETE", "/projects/{project_id}/traces"),
     ("PATCH", "/projects/{project_id}"),
     ("DELETE", "/projects/{project_id}"),
     ("DELETE", "/settings/access-keys/{key_id}"),
@@ -179,7 +185,12 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
 POSITIONS: dict[str, str] = {"ordinal": "1"}
 
 #: Routes that list the signed-in user's rows. None may mention another user's.
-LISTING_ROUTES: tuple[str, ...] = ("/auth/sessions", "/projects", "/settings/access-keys")
+LISTING_ROUTES: tuple[str, ...] = (
+    "/auth/sessions",
+    "/projects",
+    "/settings/access-keys",
+    "/settings/traces",
+)
 
 #: Routes with a path parameter that are deliberately not owner-scoped, and why.
 EXEMPT_ROUTES: dict[tuple[str, str], str] = {

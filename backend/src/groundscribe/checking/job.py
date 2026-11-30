@@ -66,7 +66,10 @@ async def check_claims(context: JobContext, *, runtime: Runtime) -> JobOutcome:
 
     recorder = runtime.recorder()
     operation = recorder.start_operation(
-        kind=CHECK_CLAIMS, user_id=snapshot.user_id, project_id=snapshot.project_id
+        kind=CHECK_CLAIMS,
+        user_id=snapshot.user_id,
+        project_id=snapshot.project_id,
+        job_id=context.job.id,
     )
     # What the operation ends as, whatever ends the job, a cancellation included.
     failure: str | None = None

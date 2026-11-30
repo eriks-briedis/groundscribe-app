@@ -49,6 +49,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0012_operation_job",
         "0011_editorial_review",
         "0010_mcp_import",
         "0009_article_notes",
@@ -1381,3 +1382,69 @@ def test_the_migration_for_reviews_is_plain_sql_on_postgresql() -> None:
     assert "ALTER TABLE projects DROP COLUMN review_brief;" in down.getvalue()
     for table in ("review_notes", "reviews"):
         assert f"DROP TABLE {table};" in down.getvalue()
+
+
+def test_adding_the_job_of_an_operation_keeps_the_operations_of_a_database_in_use(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0011_editorial_review")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_operation(connection, "o1", "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id, project_id, job_id FROM operations")).all() == [
+            ("o1", "p1", None)
+        ]
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    indexes = {
+        found["name"]: found["column_names"] for found in inspect(engine).get_indexes("operations")
+    }
+    assert indexes["ix_operations_job_id"] == ["job_id"]
+    engine.dispose()
+
+
+def test_downgrading_removes_the_job_of_an_operation_and_keeps_the_operation(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_operation(connection, "o1", "p1")
+        connection.execute(text("UPDATE operations SET job_id = 'job-1'"))
+
+    command.downgrade(cfg, "0011_editorial_review")
+
+    assert "job_id" not in {column["name"] for column in inspect(engine).get_columns("operations")}
+    assert "ix_operations_job_id" not in {
+        found["name"] for found in inspect(engine).get_indexes("operations")
+    }
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM operations")).scalars().all() == ["o1"]
+    engine.dispose()
+
+
+def test_the_migration_for_the_job_of_an_operation_is_plain_sql_on_postgresql() -> None:
+    """Written out for PostgreSQL without a connection: one added column and its index."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    up, down = io.StringIO(), io.StringIO()
+    cfg.output_buffer = up
+    command.upgrade(cfg, "0011_editorial_review:0012_operation_job", sql=True)
+    cfg.output_buffer = down
+    command.downgrade(cfg, "0012_operation_job:0011_editorial_review", sql=True)
+
+    written = up.getvalue()
+    assert "ALTER TABLE operations ADD COLUMN job_id VARCHAR;" in written
+    assert "CREATE INDEX ix_operations_job_id ON operations (job_id);" in written
+    assert "_alembic_tmp" not in written + down.getvalue()
+    assert "DROP INDEX ix_operations_job_id;" in down.getvalue()
+    assert "ALTER TABLE operations DROP COLUMN job_id;" in down.getvalue()

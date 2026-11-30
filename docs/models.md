@@ -34,6 +34,10 @@ sent while you write, save or export.
   target, so you can enter that address if it is the right one.
 - **Only the documented API.** Each client sends the provider's public request
   format with the key in the documented header, and nothing else.
+- **What was sent can be read.** Every request to a model is kept with the
+  answer it got and what it cost, and shown under Model calls, for the project
+  and in Settings. The key is never in what is kept. See
+  [traces.md](traces.md).
 
 ## API types
 
@@ -135,9 +139,12 @@ structured output and one streamed completion. The most it can make is ten:
 a plain completion, up to three structured-output modes and a streamed
 completion, each with a second try (see below). Reading the model list is one
 more request, or two, that calls no model. Each request has a
-60-second limit and the client does not retry it. The test itself stores
-nothing; what the API does with its result is described under
-[how a connection is stored](#how-a-connection-is-stored-and-used).
+60-second limit and the client does not retry it. The test keeps no result of
+its own; what the API does with its result is described under
+[how a connection is stored](#how-a-connection-is-stored-and-used). Its model
+calls are recorded like those of any other feature, under an operation of
+kind `test_connection`, so what each probe sent and what the endpoint answered
+can be read under Settings, Model calls ([traces.md](traces.md)).
 
 A rate limit, an overloaded or failing server (5xx, 529), a timeout and a
 connection that broke off say nothing about what the endpoint supports. Each

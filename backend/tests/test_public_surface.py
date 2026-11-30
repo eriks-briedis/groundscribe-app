@@ -195,8 +195,14 @@ def test_no_route_answers_with_a_password_a_hash_a_key_or_a_cookie() -> None:
     # A model key is answered as whether there is one. A link token is answered once, to the
     # administrator who made it, and an access key once, to the user who made it. A content
     # hash names a file's bytes, which is what makes two versions of a source tell apart: it
-    # opens nothing.
+    # opens nothing. The tokens a model call used are counts of them, not tokens that open anything.
     assert answered == {
+        *(
+            (name, field)
+            for name in ("CallOut", "OperationSummaryOut", "OperationDetail")
+            for field in ("input_tokens", "output_tokens")
+        ),
+        *(("CallOut", field) for field in ("cached_input_tokens", "reasoning_tokens")),
         ("ModelConnectionOut", "has_api_key"),
         ("IssuedSetupToken", "setup_token"),
         ("CreatedAccessKey", "key"),

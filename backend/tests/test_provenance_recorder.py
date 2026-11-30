@@ -47,6 +47,16 @@ def test_an_operation_is_opened_running_and_attributed(harness: Harness) -> None
     assert stored.completed_at is None
 
 
+def test_an_operation_names_the_job_it_ran_for_when_there_was_one(harness: Harness) -> None:
+    for_a_job = harness.recorder.start_operation(kind="check_claims", job_id="job-1")
+    for_none = harness.recorder.start_operation(kind="check_claims")
+
+    with harness.transaction() as session:
+        assert session.get_one(models.Operation, for_a_job.id).job_id == "job-1"
+        assert session.get_one(models.Operation, for_none.id).job_id is None
+    assert harness.operation.job_id is None
+
+
 def test_finishing_an_operation_stamps_its_end(harness: Harness) -> None:
     finished = harness.recorder.finish_operation(harness.operation)
 

@@ -39,7 +39,7 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`; for a review `brief`, and for the decision about one of its notes `comment_id`) |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`; for a review `brief`, and for the decision about one of its notes `comment_id`; for a page of traces `before`) |
 | 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft, a request for edits, a revision or a review needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
@@ -228,7 +228,7 @@ project." (404).
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`: the article is asked to have 400 to 600, 900 to 1,200 or 1,500 to 2,000 words, the larger number being a limit. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered |
+| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`: the article is asked to have 400 to 600, 900 to 1,200 or 1,500 to 2,000 words, the larger number being a limit. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered. Otherwise 409 "Something is still being written for this article. Wait for it or stop it." while a review is waiting or running |
 | `GET /projects/{project_id}/draft` | `{running_job_id, last}`: the id of a draft that is waiting or running, or null, and `last`, the newest draft that succeeded or failed (a cancelled one is skipped), `{job_id, finished_at, brief, error, markdown, words, sources_used, sources_cut}`, or null. `brief` has the shape of the request, as stored. `error` is the sentence it stopped with, else null; `markdown` is the article, null on failure; `words` is 0 on failure; `sources_used` is how many sources had text sent; `sources_cut` says that not all the text of the sources fitted |
 | `DELETE /projects/{project_id}/draft` | Cancels the draft that is waiting or running. Answers 204, also when there is none |
 
@@ -260,7 +260,7 @@ routes are all under `/projects/{project_id}`.
 | `GET /comments` | `{comments, proposals, run}`. `comments` are those whose mark is in the current document, oldest first. `proposals` are the edits that are `pending`, `accepted` or `stale` and whose comments are all in the document, oldest first; a rejected edit is not listed. `run` is `{running_job_id, last}`: the id of a run that is waiting or running, or null, and `last`, the newest run that ended, or null |
 | `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote?, scope?}`. Answers 201 when it was made and 200 when it was there, with the comment. `scope` is `selection` (the default) or `article`, a note on the whole article, see [below](#notes-on-the-whole-article-and-their-revision): its `quote` must be empty or left out (422 "A note on the whole article has no quoted text.", `field: "quote"`), and the scope of a comment cannot change (409 "A note on the whole article cannot become a comment on a passage, or the reverse. Add a new one instead."). `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments: those whose marks are in it, and the notes on the whole article (409 "An article can hold 200 comments. Remove one to add another."). A project keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead.", and for a note whose revision was accepted 409 "The revision for this note was accepted. Add a new note instead." |
 | `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits that answered it alone are deleted, whatever became of them; one shared with other comments stays for them. A revision of the article that was waiting to answer a note is discarded |
-| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. Notes on the whole article are never taken: without names they are left out, and a named one is 422 "A note on the whole article is answered by revising the article." with `field: "comment_ids"`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
+| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. Notes on the whole article are never taken: without names they are left out, and a named one is 422 "A note on the whole article is answered by revising the article." with `field: "comment_ids"`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a review is; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
 | `DELETE /comments/fix` | Cancels the run that is waiting or running; edits it already stored stay. Answers 204, also when there is none |
 | `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the project's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
 
@@ -326,7 +326,7 @@ and replaces it. The routes are owned through the project, as the draft's are.
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/revision` | Asks for a revision by the saved model: `{comment_ids}`, a list of notes (up to 50, 16,000 characters of words together) or null for every note that is `pending` (the oldest that fit). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named id must be a `pending` note on the whole article, else 422 "Only notes on the whole article that are waiting for an answer can be revised." and more than the limits 422 "A revision can answer up to 50 notes, 16,000 characters together. Name fewer.", both with `field: "comment_ids"`; with no such note, or `[]`, 422 "There are no notes on the whole article."; an article without text 422 "There is nothing to revise yet."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Something is still being written for this article. Wait for it or stop it." while a revision, a draft or a run of edits is waiting or running; 429 with `Retry-After` after five requests for one article in a minute. A finished revision still waiting for the writer is discarded first, its notes `pending` again, and the notes asked for are taken after that. Nothing is sent to the model until the job runs |
+| `POST /projects/{project_id}/revision` | Asks for a revision by the saved model: `{comment_ids}`, a list of notes (up to 50, 16,000 characters of words together) or null for every note that is `pending` (the oldest that fit). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named id must be a `pending` note on the whole article, else 422 "Only notes on the whole article that are waiting for an answer can be revised." and more than the limits 422 "A revision can answer up to 50 notes, 16,000 characters together. Name fewer.", both with `field: "comment_ids"`; with no such note, or `[]`, 422 "There are no notes on the whole article."; an article without text 422 "There is nothing to revise yet."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Something is still being written for this article. Wait for it or stop it." while a revision, a draft, a run of edits or a review is waiting or running; 429 with `Retry-After` after five requests for one article in a minute. A finished revision still waiting for the writer is discarded first, its notes `pending` again, and the notes asked for are taken after that. Nothing is sent to the model until the job runs |
 | `GET /projects/{project_id}/revision` | `{running_job_id, waiting, last}`: the id of a revision that is waiting or running, or null; `waiting`, the finished revision the writer has not decided on, or null; and `last`, the newest revision that ended, or null |
 | `DELETE /projects/{project_id}/revision` | Cancels the revision that is waiting or running; nothing is kept of it, and a finished revision that waits for the writer is not touched. Answers 204, also when there is none |
 | `POST /projects/{project_id}/revision/decision` | Records what the writer did with the revision that waits: `{job_id, decision}`, `decision` being `accepted` (its notes become `applied`) or `discarded` (its notes are `pending` again). Either way it stops waiting. Answers 200 with the same body as `GET /comments`. 409 "That revision is no longer waiting." when `job_id` is not the revision that waits (it was decided, discarded by a new request or by changing a note, or never existed) |
@@ -407,6 +407,74 @@ writer beginning "The review stopped: " (or "The review stopped because of an
 unexpected error. Try again." for anything unforeseen). A cancelled job ends
 `cancelled`, sends no further event and has no result. A review that failed or was
 cancelled leaves no row: the review the project had stays.
+
+### Traces of model calls (`traces`)
+
+What was sent to the model, what came back and what it cost, for every operation that
+called one ([traces.md](traces.md)). Only the user who started the work reads it: an
+operation that belongs to somebody else, to nobody, or to another of the user's projects
+(on a project's route) is "No such operation." (404), and a call that is not one of the
+operation's is "No such model call." (404). An administrator is no exception. The project's
+routes and the settings' routes answer in the same shapes; the settings' list covers
+every operation of the user, including the ones that belong to no project.
+
+| Route | Does |
+|---|---|
+| `GET /projects/{project_id}/traces?before=&limit=&job_id=` | `{operations, next}`: the project's operations, newest first. `limit` is 1 to 100, 50 by default (422 otherwise). `next` is the `before` to ask for the page after this one, or null on the last. A `before` that is not a `next` this list gave is 422 "This is not a place in the list. Start again from the top." (`field: "before"`). `job_id` keeps the operations that ran for that job |
+| `GET /projects/{project_id}/traces/{operation_id}` | The operation with `calls`, in the order they were made |
+| `GET /projects/{project_id}/traces/{operation_id}/calls/{call_id}` | `{call, request, raw_response, parsed_response, truncated}` |
+| `DELETE /projects/{project_id}/traces` | Deletes the project's operations and calls and the requests and responses they stored. 204, also when there were none |
+| `GET /settings/traces?before=&limit=&job_id=`, `GET /settings/traces/{operation_id}`, `GET /settings/traces/{operation_id}/calls/{call_id}` | The same three, over every operation of the user |
+| `DELETE /settings/traces` | Deletes all of the user's traces: the projects' that exist, the deleted projects' and what belongs to no project. 204 |
+
+An operation in a list is `{id, kind, status, project_id, job_id, started_at,
+completed_at, duration_ms, call_count, failed_call_count, input_tokens, output_tokens,
+error}`. `kind` is what the application named the work: `draft_article`,
+`check_claims`, `propose_edits`, `revise_article`, `review_article` or
+`test_connection`; a kind a later version adds is returned as stored. `status` is
+`running`, `succeeded`, `failed` or `cancelled`. `project_id` is null for work that
+belongs to no project and after the project was deleted. `job_id` is the job the work ran
+for (the id `POST .../draft`, `.../claims/check`, `.../comments/fix`, `.../revision` and
+`.../review` answer), null for a connection test and for everything recorded before
+the column existed. `completed_at` and `duration_ms` are null while it runs (and for work a
+stopped worker left unfinished). `call_count` counts every call, `failed_call_count` those
+that did not end `accepted`, and the tokens add up all of them, the failed ones included; all
+are computed in the database, so a page costs the same however long the list. `error` is the
+sentence it failed with, else null.
+
+An operation's detail is that and `calls`, each `{id, parent_call_id, attempt_ordinal,
+retry_type, outcome, api_type, model, connection_name, template_id, template_version,
+input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, started_at,
+completed_at, duration_ms, error_message, has_request, has_raw_response,
+has_parsed_response}`. `parent_call_id` and `retry_type` are set on a call made because an
+earlier one failed (`network`, `rate_limit`, `provider_error`, `invalid_schema` or
+`content_repair`) and null on a first attempt; `attempt_ordinal` counts from 1.
+`outcome` is `accepted`, `invalid_json`, `invalid_schema`, `truncated`, `refused`,
+`timeout`, `provider_error`, `rate_limited` or `cancelled`. `connection_name` is null when
+the connection has been removed since, and for the calls of a test of settings that were
+never saved. `cached_input_tokens` and `reasoning_tokens` are null when the endpoint did not
+say, and are parts of the two totals, not additions to them.
+
+`request` is the request as GroundScribe built it, before an adapter turned it into a body
+for its endpoint, so it has one shape for every API type: `{template_id, template_version,
+rendered_prompt, template_variables, messages, output_schema, output_schema_version,
+provider_config, redacted}`. `messages` is `[{role, content}]` with `role` `system`,
+`user` or `assistant`, the last one being the `user` message that carries
+`rendered_prompt`; `output_schema` is the JSON schema the answer was asked to follow, null for
+prose; `provider_config` is the settings the call was made under (`provider`, `model`,
+`structured_output_mode`, `max_output_tokens`, `timeout_seconds`, the retry policy and the rest of what shaped the call);
+`redacted` is always true. `raw_response` is a string: the text the model answered, as it
+came. `parsed_response` is the object a structured answer was read into, null for prose and
+for a call whose answer did not parse. Each is null when it was not recorded (a call that
+failed before an answer came has a request only), and `has_*` says which. Secrets were
+removed before storing, and `[REDACTED:...]` marks where. A payload over 2 MB is cut and
+its entry in `truncated` is true: an object is then returned as a string, the first
+2 MB of its JSON text, and a string as its first 2 MB. A payload whose bytes are no longer
+in the store is null.
+
+Deleting never removes an operation whose job is waiting or running, never touches an
+article, source, claim, comment or revision (a revision that names the operation forgets the
+name), and leaves the stored bytes for `groundscribe storage prune`.
 
 ### Model connection (`settings`)
 

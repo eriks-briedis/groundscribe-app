@@ -120,7 +120,10 @@ async def _ask(
     """
     recorder = runtime.recorder()
     operation = recorder.start_operation(
-        kind=REVISE_ARTICLE, user_id=snapshot.user_id, project_id=snapshot.project_id
+        kind=REVISE_ARTICLE,
+        user_id=snapshot.user_id,
+        project_id=snapshot.project_id,
+        job_id=context.job.id,
     )
     failure: str | None = None
     try:

@@ -31,8 +31,11 @@ answers with a matching object anyway, and one that ignores it answers in prose
 and is caught. The weaker modes are then tried in turn, the prompted one through
 the very template a real generation uses.
 
-**It stores nothing.** No database, no file, no log line: the report is the
-return value, and what to do with it is the caller's decision.
+**It stores nothing but its model calls.** No database, no file, no log line: the
+report is the return value, and what to do with it is the caller's decision. The
+calls themselves are recorded, like those of any other feature, when the caller
+hands in a :class:`ProbeTrace`; a record is written for each, on the thread of a
+short transaction, so the endpoint's slowness is never waited on with one open.
 
 **Every sentence in the report is written here.** A detail never quotes what the
 endpoint sent back, so a key the endpoint echoed cannot reach it.
@@ -44,6 +47,8 @@ import asyncio
 import json
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Final, TypeVar
 
@@ -70,6 +75,7 @@ from groundscribe.llm.errors import (
 )
 from groundscribe.llm.generation import (
     append_schema_instructions,
+    classify_transport,
     render_schema_instructions,
     strip_code_fence,
 )
@@ -82,6 +88,10 @@ from groundscribe.llm.protocol import (
 )
 from groundscribe.paths import prompts_root
 from groundscribe.prompts import PromptStore
+from groundscribe.provenance import models
+from groundscribe.provenance.enums import InvocationOutcome, RetryType
+from groundscribe.provenance.recorder import ProvenanceRecorder
+from groundscribe.provenance.schemas import EffectiveRequest, Message, TokenUsage
 
 #: The most model calls one test can make: a plain completion, one attempt per
 #: structured-output mode, and a streamed completion, each tried a second time.
@@ -109,6 +119,10 @@ DEFAULT_TIMEOUT_SECONDS: Final = 60.0
 #: budget of a few dozen tokens such a model returns an empty reply, and a
 #: working connection would be reported as broken.
 PROBE_MAX_OUTPUT_TOKENS: Final = 1024
+
+#: The version every probe is recorded under: a probe is written in this module, not rendered
+#: from a template, and its words change only with the code.
+PROBE_VERSION: Final = "1"
 
 _PLAIN_PROMPT: Final = "This is a connection test. Reply with the single word: ready"
 
@@ -241,6 +255,19 @@ class ConnectionReport(BaseModel):
         return next(result for result in self.checks if result.name is name)
 
 
+@dataclass(frozen=True)
+class ProbeTrace:
+    """Where the calls of a test are recorded: the operation they belong to, and the endpoint.
+
+    ``api_type`` is the wire dialect the connection speaks, as a call of a saved
+    connection records it. There is no connection id: what is tested may not be saved.
+    """
+
+    recorder: ProvenanceRecorder
+    operation: models.Operation
+    api_type: str
+
+
 _NEEDED_FOR: Final = {
     CheckName.REACHABLE: "Everything that uses a model.",
     CheckName.COMPLETION: "Drafts and requested edits.",
@@ -275,13 +302,15 @@ async def test_connection(
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] | None = None,
+    trace: ProbeTrace | None = None,
 ) -> ConnectionReport:
     """Probe ``client`` with ``model`` and report what works.
 
     Never raises for anything the endpoint does: every failure becomes a row.
     ``prompts`` is where the prompted-mode instructions are rendered from and
     defaults to the shipped templates; ``clock`` and ``sleep`` exist so tests
-    get stable timings and do not wait.
+    get stable timings and do not wait. With a ``trace``, each model call made
+    is recorded under its operation.
     """
     probe = _Probe(
         client=client,
@@ -290,6 +319,7 @@ async def test_connection(
         timeout=timeout_seconds,
         clock=clock,
         sleep=sleep or asyncio.sleep,
+        trace=trace,
     )
     return await probe.run()
 
@@ -311,6 +341,7 @@ class _Probe:
         timeout: float,
         clock: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]],
+        trace: ProbeTrace | None,
     ) -> None:
         self._client = client
         self._model = model
@@ -318,8 +349,12 @@ class _Probe:
         self._timeout = timeout
         self._clock = clock
         self._sleep = sleep
+        self._trace = trace
         self._calls = 0
         self._results: dict[CheckName, CheckResult] = {}
+        #: The call recorded last, and what a second try is the retry of, with why.
+        self._latest: models.ModelInvocation | None = None
+        self._retrying: tuple[models.ModelInvocation, RetryType] | None = None
 
     async def run(self) -> ConnectionReport:
         started = self._clock()
@@ -596,13 +631,22 @@ class _Probe:
     async def _streamed(self, request: LLMRequest) -> str:
         """The text of one counted streamed call, held to the test's own timeout."""
         self._calls += 1
+        started_at = self._started()
         text = ""
+        usage: TokenUsage | None = None
         try:
             async with asyncio.timeout(self._timeout):
                 async for chunk in self._client.stream(request):
                     text += chunk.text
+                    usage = chunk.usage or usage
         except TimeoutError:
-            raise LLMTimeoutError("the connection test timed out") from None
+            failure = LLMTimeoutError("the connection test timed out")
+            await self._record_failure(request, started_at, failure)
+            raise failure from None
+        except LLMError as failure:
+            await self._record_failure(request, started_at, failure)
+            raise
+        await self._record(request, started_at, InvocationOutcome.ACCEPTED, text, usage)
         return text
 
     # ------------------------------------------------------------------
@@ -667,6 +711,8 @@ class _Probe:
         except LLMError as first:
             if not _passes(first):
                 raise
+            if self._latest is not None:
+                self._retrying = (self._latest, classify_transport(first).retry_type)
             await self._sleep(_pause(first))
         try:
             return await attempt()
@@ -674,6 +720,8 @@ class _Probe:
             if _passes(second):
                 raise _NoAnswer from None
             raise
+        finally:
+            self._retrying = None
 
     def _request(
         self,
@@ -715,11 +763,74 @@ class _Probe:
         """
         self._calls += 1
         request = self._request(mode, prompt, label, output_schema=output_schema)
+        started_at = self._started()
         try:
             async with asyncio.timeout(self._timeout):
-                return await self._client.complete(request)
+                response = await self._client.complete(request)
         except TimeoutError:
-            raise LLMTimeoutError("the connection test timed out") from None
+            failure = LLMTimeoutError("the connection test timed out")
+            await self._record_failure(request, started_at, failure)
+            raise failure from None
+        except LLMError as failure:
+            await self._record_failure(request, started_at, failure)
+            raise
+        await self._record(
+            request,
+            started_at,
+            _outcome_of(response),
+            response.raw_text,
+            response.usage,
+            response.refusal,
+        )
+        return response
+
+    def _started(self) -> datetime | None:
+        """When a call is sent, by the recorder's clock; ``None`` where nothing is recorded."""
+        return self._trace.recorder.clock() if self._trace is not None else None
+
+    async def _record_failure(
+        self, request: LLMRequest, started_at: datetime | None, failure: LLMError
+    ) -> None:
+        await self._record(
+            request,
+            started_at,
+            classify_transport(failure).outcome,
+            "",
+            None,
+            str(failure),
+        )
+
+    async def _record(
+        self,
+        request: LLMRequest,
+        started_at: datetime | None,
+        outcome: InvocationOutcome,
+        raw: str,
+        usage: TokenUsage | None,
+        error: str | None = None,
+    ) -> None:
+        """Write one call under the test's operation, if the caller asked for that.
+
+        In a thread: the write waits for the database, and the loop must not.
+        """
+        trace = self._trace
+        if trace is None:
+            return
+        parent, retry_type = self._retrying or (None, None)
+        self._latest = await asyncio.to_thread(
+            trace.recorder.record_model_invocation,
+            trace.operation,
+            request=_effective(request),
+            api_type=trace.api_type,
+            model=self._model,
+            outcome=outcome,
+            raw_response=raw or None,
+            parent=parent,
+            retry_type=retry_type,
+            usage=usage,
+            error_message=error,
+            started_at=started_at,
+        )
 
     def _set(
         self, name: CheckName, status: CheckStatus, detail: str, duration_ms: int | None = None
@@ -797,6 +908,28 @@ _NETWORK_DETAILS: Final = {
 }
 
 
+def _effective(request: LLMRequest) -> EffectiveRequest:
+    """A probe as it is recorded: the call's label as the template, and the words it was sent."""
+    runtime = request.runtime
+    return EffectiveRequest(
+        template_id=request.call_key,
+        template_version=PROBE_VERSION,
+        rendered_prompt=request.prompt,
+        messages=[Message(role="user", content=request.prompt)],
+        output_schema=request.output_schema,
+        provider_config=runtime.as_provider_config() if runtime is not None else {},
+    )
+
+
+def _outcome_of(response: LLMResponse) -> InvocationOutcome:
+    """How a reply that arrived ended, as far as the endpoint is concerned."""
+    if response.refusal is not None:
+        return InvocationOutcome.REFUSED
+    if response.truncated:
+        return InvocationOutcome.TRUNCATED
+    return InvocationOutcome.ACCEPTED
+
+
 def _fits(raw: str) -> bool:
     """Whether a reply is a JSON object that validates as the probe's schema.
 
@@ -853,12 +986,14 @@ __all__ = [
     "MAX_MODEL_CALLS",
     "MAX_RETRY_PAUSE_SECONDS",
     "PROBE_MAX_OUTPUT_TOKENS",
+    "PROBE_VERSION",
     "RETRY_PAUSE_SECONDS",
     "CheckName",
     "CheckResult",
     "CheckStatus",
     "ConnectionProbe",
     "ConnectionReport",
+    "ProbeTrace",
     "StructuredAttempt",
     "StructuredAttemptOutcome",
     "test_connection",

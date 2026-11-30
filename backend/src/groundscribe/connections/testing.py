@@ -2,22 +2,29 @@
 
 The test can take up to a minute of waiting on someone else's server, so no
 database transaction is open while it runs: what it needs is read in one short
-transaction and what it found is written in another.
+transaction and what it found is written in another. Its model calls are recorded
+as the operation ``test_connection``, each in a transaction of its own, so that
+what was sent and what the endpoint answered can be read afterwards like any other
+call. The key being tested is registered with the redactor that stores them.
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Final, Protocol
 
 from groundscribe.app.runtime import Runtime
 from groundscribe.connections.errors import AlreadyTesting
 from groundscribe.connections.settings_form import Endpoint
 from groundscribe.connections.store import ConnectionStore
-from groundscribe.llm.connection_test import ConnectionReport, test_connection
+from groundscribe.llm.connection_test import ConnectionReport, ProbeTrace, test_connection
 from groundscribe.llm.factory import ApiType, build_client
 from groundscribe.llm.protocol import LLMClient
+from groundscribe.provenance.redaction import Redactor
+
+#: The kind of the operation a connection test's model calls are recorded under.
+TEST_CONNECTION: Final = "test_connection"
 
 
 class ClientBuilder(Protocol):
@@ -70,11 +77,39 @@ async def run_connection_test(
             model=tested.model,
             api_key=tested.api_key or None,
         )
-        report = await test_connection(client, model=tested.model)
+        report = await _probed(runtime, user_id, tested, client)
         test_id = await asyncio.to_thread(_record, runtime, user_id, tested, report)
     finally:
         _testing.discard(user_id)
     return ConnectionTestRun(test_id=test_id, report=report)
+
+
+async def _probed(
+    runtime: Runtime, user_id: str, tested: Endpoint, client: LLMClient
+) -> ConnectionReport:
+    """The test of ``client``, with its model calls recorded under an operation of their own."""
+    recorder = runtime.recorder(redactor=Redactor(secrets=[tested.api_key]))
+    operation = await asyncio.to_thread(
+        recorder.start_operation, kind=TEST_CONNECTION, user_id=user_id
+    )
+    failure: str | None = None
+    try:
+        return await test_connection(
+            client,
+            model=tested.model,
+            trace=ProbeTrace(recorder, operation, tested.api_type.value),
+        )
+    except asyncio.CancelledError:
+        failure = "Cancelled"
+        raise
+    except Exception as exc:
+        failure = type(exc).__name__
+        raise
+    finally:
+        if failure is None:
+            await asyncio.to_thread(recorder.finish_operation, operation)
+        else:
+            await asyncio.to_thread(recorder.fail_operation, operation, error=failure)
 
 
 def _prepare(runtime: Runtime, user_id: str, endpoint: Endpoint, keep_api_key: bool) -> Endpoint:
@@ -90,4 +125,4 @@ def _record(runtime: Runtime, user_id: str, endpoint: Endpoint, report: Connecti
         return store.record_test(user_id, endpoint, report).id
 
 
-__all__ = ["ClientBuilder", "ConnectionTestRun", "run_connection_test"]
+__all__ = ["TEST_CONNECTION", "ClientBuilder", "ConnectionTestRun", "run_connection_test"]

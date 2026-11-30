@@ -119,7 +119,10 @@ async def _run(context: JobContext, runtime: Runtime, request: EditRequest) -> J
 
     recorder = runtime.recorder()
     operation = recorder.start_operation(
-        kind=PROPOSE_EDITS, user_id=snapshot.user_id, project_id=snapshot.project_id
+        kind=PROPOSE_EDITS,
+        user_id=snapshot.user_id,
+        project_id=snapshot.project_id,
+        job_id=context.job.id,
     )
     # What the operation ends as, whatever ends the job, a cancellation included.
     failure: str | None = None

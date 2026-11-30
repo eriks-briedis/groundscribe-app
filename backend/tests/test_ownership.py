@@ -40,6 +40,7 @@ from ownership_harness import (
 )
 from project_helpers import create_project, open_document
 from source_helpers import read_sources, source, sources, uploaded
+from trace_helpers import trace
 
 #: The id of the note of the review the writer has.
 REVIEW_NOTE = "reviewnote01"
@@ -74,7 +75,10 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
     assert made.status_code == 201, made.text
     _suggest(runtime, project["id"], comment_id)
     _review(runtime, project["id"])
+    traced = trace(runtime, user_id=me["id"], project_id=project["id"])
     return {
+        "operation_id": traced.operation.id,
+        "call_id": traced.calls[0].id,
         "comment_id": comment_id,
         "note_id": REVIEW_NOTE,
         "job_id": job.id,
@@ -168,6 +172,7 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
     _assert_draft_untouched(writer, writers_rows["project_id"])
     _assert_comments_untouched(writer, writers_rows)
     _assert_review_untouched(writer, writers_rows)
+    _assert_traces_untouched(writer, writers_rows)
 
 
 def test_an_administrator_cannot_reach_a_users_rows_either(
@@ -182,6 +187,7 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     _assert_draft_untouched(writer, writers_rows["project_id"])
     _assert_comments_untouched(writer, writers_rows)
     _assert_review_untouched(writer, writers_rows)
+    _assert_traces_untouched(writer, writers_rows)
 
 
 def _assert_project_untouched(writer: Browser, project_id: str) -> None:
@@ -238,6 +244,14 @@ def _assert_review_untouched(writer: Browser, rows: dict[str, str]) -> None:
     assert [(item["id"], item["status"]) for item in shown["review"]["notes"]] == [
         (REVIEW_NOTE, "open")
     ]
+
+
+def _assert_traces_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither deleted nor read by the walk: the operation and its call are still there."""
+    listed = writer.get(f"/projects/{rows['project_id']}/traces").json()
+    assert [item["id"] for item in listed["operations"]] == [rows["operation_id"]]
+    call = writer.get(f"/settings/traces/{rows['operation_id']}/calls/{rows['call_id']}")
+    assert call.status_code == 200
 
 
 def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(

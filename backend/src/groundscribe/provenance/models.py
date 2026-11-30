@@ -35,6 +35,10 @@ class Operation(Base):
     ``user_id`` is the owner, empty when the operation was not started for a
     person. ``project_id`` is the project it worked on, when there was one;
     deleting the project clears it and keeps the record of the model calls.
+
+    ``job_id`` is the background job the operation ran for, when there was one. A
+    plain string, as it is wherever else a job is named: the job's row is not what
+    this record depends on. Operations written before the column existed have none.
     """
 
     __tablename__ = "operations"
@@ -49,6 +53,7 @@ class Operation(Base):
         nullable=True,
         index=True,
     )
+    job_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     status: Mapped[OperationStatus] = mapped_column(
         enum_column(OperationStatus), default=OperationStatus.RUNNING, nullable=False
     )

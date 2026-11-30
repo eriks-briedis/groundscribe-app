@@ -443,6 +443,223 @@
         "title": "Body_upload_source",
         "type": "object"
       },
+      "CallDetail": {
+        "description": "One call with what it sent and what came back, as stored.\n\nSecrets were removed before anything was stored, and a ``[REDACTED:...]`` marker stands\nwhere one was. A payload over 2 MB is cut, and its ``truncated`` is ``true``: an object\nor a list is then returned as the first part of its JSON text, a string as its first part.",
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/CallOut"
+          },
+          "parsed_response": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parsed Response"
+          },
+          "raw_response": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Response"
+          },
+          "request": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request"
+          },
+          "truncated": {
+            "$ref": "#/components/schemas/Truncated"
+          }
+        },
+        "required": [
+          "call",
+          "request",
+          "raw_response",
+          "parsed_response",
+          "truncated"
+        ],
+        "title": "CallDetail",
+        "type": "object"
+      },
+      "CallOut": {
+        "description": "One call to a model, including each attempt that failed.",
+        "properties": {
+          "api_type": {
+            "title": "Api Type",
+            "type": "string"
+          },
+          "attempt_ordinal": {
+            "title": "Attempt Ordinal",
+            "type": "integer"
+          },
+          "cached_input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Tokens"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "connection_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Name"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "has_parsed_response": {
+            "title": "Has Parsed Response",
+            "type": "boolean"
+          },
+          "has_raw_response": {
+            "title": "Has Raw Response",
+            "type": "boolean"
+          },
+          "has_request": {
+            "title": "Has Request",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/InvocationOutcome"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "parent_call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Call Id"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "retry_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "string"
+          },
+          "template_version": {
+            "title": "Template Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parent_call_id",
+          "attempt_ordinal",
+          "retry_type",
+          "outcome",
+          "api_type",
+          "model",
+          "connection_name",
+          "template_id",
+          "template_version",
+          "input_tokens",
+          "output_tokens",
+          "cached_input_tokens",
+          "reasoning_tokens",
+          "started_at",
+          "completed_at",
+          "duration_ms",
+          "error_message",
+          "has_request",
+          "has_raw_response",
+          "has_parsed_response"
+        ],
+        "title": "CallOut",
+        "type": "object"
+      },
       "Change": {
         "enum": [
           "unchanged",
@@ -2200,6 +2417,22 @@
         "title": "InvalidRequest",
         "type": "object"
       },
+      "InvocationOutcome": {
+        "description": "How a single model invocation ended.\n\n``INVALID_JSON`` and ``INVALID_SCHEMA`` are separate because a response can\nbe useful yet unparseable, or parseable yet non-conforming; both are\npreserved alongside their repaired successor rather than discarded.\n\n``TRUNCATED`` is separate from both for the same reason and a sharper one: a\nbody the provider stopped mid-value parses as neither, and it is the only\ncontent outcome no retry can fix. The model did not answer badly \u2014 it was cut\noff \u2014 so the remedy is the output budget, not another attempt.",
+        "enum": [
+          "accepted",
+          "invalid_json",
+          "invalid_schema",
+          "truncated",
+          "refused",
+          "timeout",
+          "provider_error",
+          "rate_limited",
+          "cancelled"
+        ],
+        "title": "InvocationOutcome",
+        "type": "string"
+      },
       "IssuedSetupToken": {
         "description": "A one-time link token. This response is the only place it ever appears.",
         "properties": {
@@ -2778,6 +3011,274 @@
         "title": "OpenedDocument",
         "type": "object"
       },
+      "OperationDetail": {
+        "description": "An operation with its calls, in the order they were made.",
+        "properties": {
+          "call_count": {
+            "title": "Call Count",
+            "type": "integer"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/CallOut"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_call_count": {
+            "title": "Failed Call Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OperationStatus"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "project_id",
+          "job_id",
+          "started_at",
+          "completed_at",
+          "duration_ms",
+          "call_count",
+          "failed_call_count",
+          "input_tokens",
+          "output_tokens",
+          "error",
+          "calls"
+        ],
+        "title": "OperationDetail",
+        "type": "object"
+      },
+      "OperationList": {
+        "description": "A page of operations, newest first.",
+        "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/OperationSummaryOut"
+            },
+            "title": "Operations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operations",
+          "next"
+        ],
+        "title": "OperationList",
+        "type": "object"
+      },
+      "OperationStatus": {
+        "description": "Lifecycle of an operation.\n\n``FAILED`` and ``CANCELLED`` are deliberately distinct: one is the system\ngiving up, the other a human stopping the work. Both keep whatever was\nrecorded beneath them.",
+        "enum": [
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled"
+        ],
+        "title": "OperationStatus",
+        "type": "string"
+      },
+      "OperationSummaryOut": {
+        "description": "One operation, such as a draft or a claim check, and what its calls add up to.",
+        "properties": {
+          "call_count": {
+            "title": "Call Count",
+            "type": "integer"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_call_count": {
+            "title": "Failed Call Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OperationStatus"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "project_id",
+          "job_id",
+          "started_at",
+          "completed_at",
+          "duration_ms",
+          "call_count",
+          "failed_call_count",
+          "input_tokens",
+          "output_tokens",
+          "error"
+        ],
+        "title": "OperationSummaryOut",
+        "type": "object"
+      },
       "PageLocator": {
         "additionalProperties": false,
         "description": "A passage of a PDF: its page, and which paragraph of the page, counted from 1.",
@@ -3147,6 +3648,18 @@
         ],
         "title": "RestoredDocument",
         "type": "object"
+      },
+      "RetryType": {
+        "description": "Why a follow-up model invocation was made.\n\nRetries are *typed*: a bare attempt count cannot distinguish \"the provider\nwas rate-limiting us\" from \"the model kept emitting an invalid enum\", and\nthose demand different fixes.",
+        "enum": [
+          "network",
+          "rate_limit",
+          "provider_error",
+          "invalid_schema",
+          "content_repair"
+        ],
+        "title": "RetryType",
+        "type": "string"
       },
       "ReviewNoteKind": {
         "description": "What a note of the review is about.",
@@ -4405,6 +4918,30 @@
         ],
         "title": "TokenPurpose",
         "type": "string"
+      },
+      "Truncated": {
+        "description": "Which of a call's payloads were cut because they were too long.",
+        "properties": {
+          "parsed_response": {
+            "title": "Parsed Response",
+            "type": "boolean"
+          },
+          "raw_response": {
+            "title": "Raw Response",
+            "type": "boolean"
+          },
+          "request": {
+            "title": "Request",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request",
+          "raw_response",
+          "parsed_response"
+        ],
+        "title": "Truncated",
+        "type": "object"
       },
       "UnreadableSource": {
         "description": "A current revision that has no text, which can still be linked by hand.",
@@ -9130,6 +9667,322 @@
         ]
       }
     },
+    "/projects/{project_id}/traces": {
+      "delete": {
+        "description": "Delete the project's operations, their calls and the requests and responses they stored.\n\nThe article, its sources, claims and comments are not touched. A job that is waiting or\nrunning keeps its operation. The stored bytes stay until `groundscribe storage prune`\ncollects them. Answers 204 when there was nothing to delete, too.",
+        "operationId": "delete_project_traces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete Project Traces",
+        "tags": [
+          "traces"
+        ]
+      },
+      "get": {
+        "description": "The operations that worked on the project, newest first, with what their calls add up to.\n\nA page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of\nthe page after it, `null` on the last. `job_id` keeps the operations that ran for that job.\nRefused with 422 (`before`) when `before` is not a `next` this list gave.",
+        "operationId": "list_project_traces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Project Traces",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/projects/{project_id}/traces/{operation_id}": {
+      "get": {
+        "description": "One operation of the project with its calls in the order they were made.",
+        "operationId": "get_project_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Project Trace",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/projects/{project_id}/traces/{operation_id}/calls/{call_id}": {
+      "get": {
+        "description": "One call with the request it sent and the response it got, as stored.",
+        "operationId": "get_project_trace_call",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Project Trace Call",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
     "/settings/access-keys": {
       "get": {
         "description": "The user's access keys, oldest first. None of them shows more than its first characters.",
@@ -9568,6 +10421,284 @@
         "summary": "Test Model Connection",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/settings/traces": {
+      "delete": {
+        "description": "Delete every operation of the signed-in user that has finished, with their calls.\n\nThat includes the ones of projects that were deleted since. Nothing else is touched.",
+        "operationId": "delete_traces",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete All Traces",
+        "tags": [
+          "traces"
+        ]
+      },
+      "get": {
+        "description": "The signed-in user's operations in every project, and the work that belongs to none.\n\nPaged and filtered as the project's are.",
+        "operationId": "list_traces",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Traces",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/settings/traces/{operation_id}": {
+      "get": {
+        "description": "One of the signed-in user's operations with its calls in the order they were made.",
+        "operationId": "get_trace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Trace",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/settings/traces/{operation_id}/calls/{call_id}": {
+      "get": {
+        "description": "One call with the request it sent and the response it got, as stored.",
+        "operationId": "get_trace_call",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Trace Call",
+        "tags": [
+          "traces"
         ]
       }
     },

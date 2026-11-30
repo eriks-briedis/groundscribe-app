@@ -62,7 +62,7 @@ All under `backend/src/groundscribe/`.
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
-| `provenance` | Record of each operation and every model call it made |
+| `provenance` | Record of each operation and every model call it made, redacted on the way in; reading them back for their owner (`traces`) and deleting them by hand (`removal`) |
 | `privacy` | Encryption at rest for stored content and secrets |
 | `observability` | Structured, redacted logging |
 | `api` | HTTP application, dependencies, contract export |
@@ -228,7 +228,8 @@ Opening a document only reads: it writes nothing and does not wait for a
 writer.
 
 **Deleting** a project deletes its revisions. Jobs and operations that named
-the project stay, with the project cleared. Stored bytes are content-addressed
+the project stay, with the project cleared (its traces stay readable, under
+Settings, until the user deletes them: [traces.md](traces.md)). Stored bytes are content-addressed
 and may be shared, so they are left in place until someone runs
 `groundscribe storage prune`.
 
@@ -752,7 +753,10 @@ Listing models is optional and lives in its own protocol
 
 `llm.connection_test.test_connection` probes a client with at most ten small
 model calls and reports, per capability, whether drafting, structured output,
-streaming and the model list work. It stores nothing.
+streaming and the model list work. It stores nothing itself; given a
+`ProbeTrace` (which `connections.testing` always hands it) it records each model
+call under an operation of kind `test_connection`, so its calls are traced like
+every other.
 
 `llm.generation.StructuredGenerator` turns a prompt template plus a Pydantic
 schema into a validated object. It supports three structured-output modes,
@@ -786,11 +790,36 @@ drafting and proposing edits do. Saving never contacts the endpoint.
 
 ## Provenance
 
-Every piece of model-assisted work is an `operation` (who, which project, what
-kind, outcome). Each attempt at a model call is a `model_invocation` linked to
-it, with the template id and version, the model, token usage, and snapshots of
-the exact request and response. Requests and responses pass through a redactor
-first, so keys and bearer tokens are never stored.
+Every piece of model-assisted work is an `operation` (who, which project, which
+job, what kind, outcome). Each attempt at a model call is a `model_invocation`
+linked to it, with the template id and version, the model, token usage, and
+snapshots of the exact request and response. Requests and responses pass through a
+redactor first, so keys and bearer tokens are never stored.
+
+**Every call is recorded.** The one path to a model is `StructuredGenerator`, which
+records each attempt, failed ones and retries included, through the
+`ProvenanceRecorder`; the connection test is the only other code that asks a client for
+an answer, and records its calls the same way. A test (`test_traces_audit`) runs each
+kind of job that calls a model and fails when a job kind is added that is not decided
+one way or the other, or when another module asks a client for an answer. A job is
+linked to its operations by `operations.job_id`, written where the operation is
+started (a plain string, as the other tables name a job; operations that predate it
+have none). A job that calls a model makes one operation each time it runs.
+
+**Reading them** is `provenance.traces`: a `Traces` object bound to a session, the blob
+store and a `TraceScope` (a user, and optionally a project). Every query is limited to the
+scope's user, so an operation of somebody else, or one with no user, is not found; the routes
+(`api.routes.traces`) differ only in the scope they build, for a project and for the user's
+Settings. A page of operations is read in one query and its calls counted and summed in a
+second, grouped in the database. The page's `before` cursor is the start time and id of the
+last row, encoded; ordering is by start time and id, newest first. A payload is read through
+`SnapshotStore` and returned as the JSON that was stored, cut at 2 MB with a flag.
+
+**Deleting them** (`provenance.removal`) is the only way they go. It removes the
+operations, their invocations and the snapshot rows of their requests and responses,
+after clearing `revisions.operation_id` (the one foreign key that names an operation) of
+the operations it removes, and keeps an operation whose job is waiting or running. The
+blobs are left, as when a project is deleted, for `groundscribe storage prune`.
 
 ## Accounts and access
 
