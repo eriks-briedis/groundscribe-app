@@ -6,6 +6,7 @@ const MOMENT = '2026-03-01T10:00:00Z';
 export const reviewNote = (overrides: Partial<ReviewNote> = {}): ReviewNote => ({
   id: 'v-1',
   kind: 'clarity',
+  weight: 'must',
   body: 'Say who this is for before the first figure.',
   scope: 'selection',
   quote: 'We moved the suite.',
@@ -21,6 +22,7 @@ export const articleNote = (overrides: Partial<ReviewNote> = {}): ReviewNote =>
 
 export const review = (overrides: Partial<Review> = {}): Review => ({
   id: 'review-1',
+  round: 1,
   verdict: 'nearly_ready',
   summary: 'The article makes its point, but it opens with the setup.',
   brief: null,

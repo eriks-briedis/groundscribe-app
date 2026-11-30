@@ -51,6 +51,9 @@ not a guarantee that it is true.
   structure, clarity, language and style, each quoting the passage it is about.
   Whether the facts hold is left to the claim check. You accept a note as a
   comment, adjust its words or discard it; the review never changes the article.
+  Ask again and the editor is told what it found before and what you did about
+  each note, weighs its notes as ones to settle or optional, and says the article
+  can be published when nothing that matters is left.
 - **Model calls.** Every call to a model is kept: what was sent, word for word,
   what came back, the retries, the tokens and the time. Read it per project or
   under Settings, from a link beside a draft, a check, a fix, a revision or a

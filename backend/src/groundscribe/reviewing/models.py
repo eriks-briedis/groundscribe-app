@@ -12,16 +12,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 from groundscribe.comments.enums import CommentScope
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.projects.models import Project
-from groundscribe.reviewing.enums import NoteStatus, ReviewNoteKind, ReviewVerdict
+from groundscribe.reviewing.enums import NoteStatus, NoteWeight, ReviewNoteKind, ReviewVerdict
 
 
 class Review(Base):
     """What the editor made of the article, kept for the writer to go through.
 
-    A row exists only for a review that finished, and a project keeps only the latest one:
-    finishing a new review deletes the older ones with their notes. ``job_id`` is the run
-    that made it, ``revision_ordinal`` the saved revision of the article it read, and
-    ``brief`` the line the writer gave the editor, if any.
+    A row exists only for a review that finished. A project keeps its latest reviews, the
+    newest ``MAX_KEPT_ROUNDS``, so that the editor can be told what it found before and what the
+    writer did about it. ``round`` counts them from 1; a review the writer started over
+    deletes the earlier ones and is round 1 again. ``job_id`` is the run that made it,
+    ``revision_ordinal`` the saved revision of the article it read, and ``brief`` the line the
+    writer gave the editor, if any.
     """
 
     __tablename__ = "reviews"
@@ -33,6 +35,8 @@ class Review(Base):
         index=True,
     )
     job_id: Mapped[str] = mapped_column(String, nullable=False)
+    #: A review made before rounds were kept is the first.
+    round: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     verdict: Mapped[ReviewVerdict] = mapped_column(enum_column(ReviewVerdict), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     brief: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -65,6 +69,14 @@ class ReviewNote(Base):
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[ReviewNoteKind] = mapped_column(enum_column(ReviewNoteKind), nullable=False)
+    #: A note written before notes were weighed reads as one the article can be published
+    #: without: nobody judged that it should hold publication back.
+    weight: Mapped[NoteWeight] = mapped_column(
+        enum_column(NoteWeight),
+        nullable=False,
+        default=NoteWeight.COULD,
+        server_default=NoteWeight.COULD.value,
+    )
     body: Mapped[str] = mapped_column(Text, nullable=False)
     scope: Mapped[CommentScope] = mapped_column(enum_column(CommentScope), nullable=False)
     quote: Mapped[str] = mapped_column(Text, nullable=False)

@@ -12,7 +12,7 @@ import type { EditorHandle } from '@/editor';
 import type { DocumentSaving } from '../useDocumentSaving';
 import type { ProjectComments } from '../comments/useProjectComments';
 
-import { decidedNotes, openNotes } from './notes';
+import { decidedNotes, isUnweighed, openNotes, optional, toSettle } from './notes';
 import { reviewBlock, type ReviewBlock } from './reviewBlock';
 import { useNoteDecisions, type NoteDecisions } from './useNoteDecisions';
 import type { ReviewRun } from './useReviewRun';
@@ -26,7 +26,16 @@ export interface ProjectReview {
   review: Review | null;
   /** The notes that wait for a decision, in the order the editor gave them. */
   open: readonly ReviewNote[];
-  /** How many wait, for the tab and the menu; `null` while a review is being written, which replaces them. */
+  /** The open notes that publication should wait for. */
+  mustSettle: readonly ReviewNote[];
+  /** The open notes that are polish: the article can be published without them. */
+  optionalNotes: readonly ReviewNote[];
+  /** The review was made before notes were weighed: it has no must and no optional notes to tell apart. */
+  unweighed: boolean;
+  /**
+   * What the tab and the menu count: the open notes to settle before publishing. `null`, so that no number is shown, while a
+   * review is being written and while only optional notes are open.
+   */
   waiting: number | null;
   decided: readonly ReviewNote[];
   /** The article has been saved since the review was written. */
@@ -37,8 +46,11 @@ export interface ProjectReview {
   formOpen: boolean;
   openForm: () => void;
   closeForm: () => void;
-  /** Starts the review from the form with the line the writer wrote, or with none given (`null`), and brings the panel up when it has started. */
-  begin: (brief: string | null) => Promise<void>;
+  /**
+   * Starts the review from the form with the line the writer wrote, or with none given (`null`), over again or not, and
+   * brings the panel up when it has started.
+   */
+  begin: (brief: string | null, fresh: boolean) => Promise<void>;
   /** Escape in the panel: focus goes back to the article. */
   returnToArticle: () => void;
 }
@@ -75,14 +87,17 @@ export function useProjectReview({ projectId, editor, saving, run, comments, dra
 
   const open = useMemo(() => (review ? openNotes(review) : NONE), [review]);
   const decided = useMemo(() => (review ? decidedNotes(review) : NONE), [review]);
+  const unweighed = review !== null && isUnweighed(review);
+  const mustSettle = useMemo(() => (unweighed ? open : toSettle(open)), [open, unweighed]);
+  const optionalNotes = useMemo(() => (unweighed ? NONE : optional(open)), [open, unweighed]);
 
   const closeForm = () => {
     setFormOpen(false);
     run.clearProblem();
   };
 
-  const begin = async (brief: string | null) => {
-    if (!(await run.start(brief))) return;
+  const begin = async (brief: string | null, fresh: boolean) => {
+    if (!(await run.start(brief, fresh))) return;
     setFormOpen(false);
     showPanel();
   };
@@ -94,7 +109,10 @@ export function useProjectReview({ projectId, editor, saving, run, comments, dra
     saving,
     review,
     open,
-    waiting: run.running ? null : open.length,
+    mustSettle,
+    optionalNotes,
+    unweighed,
+    waiting: run.running || (mustSettle.length === 0 && optionalNotes.length > 0) ? null : mustSettle.length,
     decided,
     changedSince: review !== null && review.current_revision_ordinal !== review.revision_ordinal,
     blocked,

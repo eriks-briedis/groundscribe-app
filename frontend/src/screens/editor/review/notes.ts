@@ -28,6 +28,16 @@ export function anchorOf(note: ReviewNote): Anchor | null {
 }
 
 export const openNotes = (review: Review): ReviewNote[] => review.notes.filter(({ status }) => status === 'open');
+
+/**
+ * A review made before notes were weighed: its notes all read as optional, and its verdict still asks for something to be
+ * settled. It is shown as it was, in one group, rather than as a verdict that contradicts a list of optional notes.
+ */
+export const isUnweighed = (review: Review): boolean => review.verdict !== 'ready' && !review.notes.some(({ weight }) => weight === 'must');
+
+/** The open notes that publication should wait for, and the open ones it need not, each in the order the editor gave them. */
+export const toSettle = (open: readonly ReviewNote[]): ReviewNote[] => open.filter(({ weight }) => weight === 'must');
+export const optional = (open: readonly ReviewNote[]): ReviewNote[] => open.filter(({ weight }) => weight === 'could');
 export const decidedNotes = (review: Review): ReviewNote[] => review.notes.filter(({ status }) => status !== 'open');
 
 /** "3 accepted, 2 discarded": what the writer has decided, in the words of the line that opens the decided notes. */

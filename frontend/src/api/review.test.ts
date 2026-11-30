@@ -33,7 +33,18 @@ describe('starting a review', () => {
     await startReview('p-1', '');
     await startReview('p-1', null);
 
-    expect(backend.commands.map(({ body }) => body)).toEqual([{ brief: '' }, { brief: null }]);
+    expect(backend.commands.map(({ body }) => body)).toEqual([
+      { brief: '', fresh: false },
+      { brief: null, fresh: false },
+    ]);
+  });
+
+  it('sends that the writer starts over, so that the editor is not told of the earlier rounds', async () => {
+    const backend = fakeBackend({ [PATH]: () => new Response(JSON.stringify({ job_id: 'job-v-9' }), { status: 202 }) });
+
+    await startReview('p-1', null, true);
+
+    expect(backend.commands[0]?.body).toEqual({ brief: null, fresh: true });
   });
 
   it('says when there is no model connection', async () => {

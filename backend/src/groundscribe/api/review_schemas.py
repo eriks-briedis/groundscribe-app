@@ -8,7 +8,13 @@ from pydantic import BaseModel
 
 from groundscribe.api.comment_schemas import EditTargetRange, Entered
 from groundscribe.comments.enums import CommentScope
-from groundscribe.reviewing.enums import NoteDecision, NoteStatus, ReviewNoteKind, ReviewVerdict
+from groundscribe.reviewing.enums import (
+    NoteDecision,
+    NoteStatus,
+    NoteWeight,
+    ReviewNoteKind,
+    ReviewVerdict,
+)
 
 
 class StartReviewRequest(BaseModel):
@@ -17,6 +23,9 @@ class StartReviewRequest(BaseModel):
     #: The writer's line for the editor, kept for the next review. Left out or ``null``: the
     #: line that was kept is used. An empty one clears it.
     brief: Entered | None = None
+    #: Start over: the editor is not told of the earlier rounds, and this review replaces them as
+    #: round 1, once it is made.
+    fresh: bool = False
 
 
 class ReviewStarted(BaseModel):
@@ -36,6 +45,9 @@ class ReviewNoteOut(BaseModel):
 
     id: str
     kind: ReviewNoteKind
+    #: Whether publication should wait for the note. A note of a review made before notes were
+    #: weighed is ``could``.
+    weight: NoteWeight
     #: What to change and why, as an instruction the writer could hand on as a comment.
     body: str
     scope: CommentScope
@@ -53,6 +65,8 @@ class ReviewOut(BaseModel):
     """The latest review of the article."""
 
     id: str
+    #: Which round of the writer's work with the editor this review is: 1, 2, 3 and so on.
+    round: int
     verdict: ReviewVerdict
     summary: str
     #: The line the writer gave the editor for this review, if any.

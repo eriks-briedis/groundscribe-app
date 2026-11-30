@@ -18,6 +18,7 @@ def note_out(note: ReviewNote) -> ReviewNoteOut:
     return ReviewNoteOut(
         id=note.id,
         kind=note.kind,
+        weight=note.weight,
         body=note.body,
         scope=note.scope,
         quote=note.quote,
@@ -30,6 +31,7 @@ def note_out(note: ReviewNote) -> ReviewNoteOut:
 def review_out(ledger: ReviewLedger, review: Review, current_revision_ordinal: int) -> ReviewOut:
     return ReviewOut(
         id=review.id,
+        round=review.round,
         verdict=review.verdict,
         summary=review.summary,
         brief=review.brief,

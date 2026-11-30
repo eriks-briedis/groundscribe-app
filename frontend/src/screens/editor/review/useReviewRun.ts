@@ -29,8 +29,11 @@ export interface ReviewRun {
   problem: string | null;
   /** When reviewing was asked to slow down until, in milliseconds since the epoch. */
   waitUntil: number | null;
-  /** Starts a review with this line for the editor; an empty one clears the kept line, and `null` uses the one that is kept. Whether it started. */
-  start: (brief: string | null) => Promise<boolean>;
+  /**
+   * Starts a review with this line for the editor; an empty one clears the kept line, and `null` uses the one that is kept.
+   * With `fresh` the editor is not told of the earlier rounds. Whether it started.
+   */
+  start: (brief: string | null, fresh: boolean) => Promise<boolean>;
   stop: () => Promise<void>;
   /** Reads where the review stands again. */
   refresh: () => Promise<void>;
@@ -87,7 +90,7 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
   }, [hasReview, saving.status, refreshSoon]);
 
   const start = useCallback(
-    async (brief: string | null) => {
+    async (brief: string | null, fresh: boolean) => {
       if (starting.current || running) return false;
       starting.current = true;
       setProblem(null);
@@ -95,7 +98,7 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
       try {
         // The review reads the saved article, so what was typed a moment ago is sent first.
         await saving.saveBeforeLeaving();
-        const outcome = await startReview(projectId, brief === null ? null : brief.trim());
+        const outcome = await startReview(projectId, brief === null ? null : brief.trim(), fresh);
         if (outcome.status === 'started') {
           setFailure(null);
           followed.current.add(outcome.jobId);

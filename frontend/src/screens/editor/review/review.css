@@ -259,3 +259,29 @@
   margin: 0;
   font-size: var(--text-sm);
 }
+
+/* The round, and the groups of notes */
+
+.review-verdict__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.review-verdict__round {
+  font-size: var(--text-sm);
+}
+
+.review-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-group__heading {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}

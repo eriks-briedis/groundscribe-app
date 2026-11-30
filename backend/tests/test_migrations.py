@@ -49,6 +49,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0013_review_rounds",
         "0012_operation_job",
         "0011_editorial_review",
         "0010_mcp_import",
@@ -1489,3 +1490,110 @@ def test_the_migration_for_the_job_of_an_operation_is_plain_sql_on_postgresql() 
     assert "_alembic_tmp" not in written + down.getvalue()
     assert "DROP INDEX ix_operations_job_id;" in down.getvalue()
     assert "ALTER TABLE operations DROP COLUMN job_id;" in down.getvalue()
+
+
+def test_adding_rounds_makes_the_review_there_is_the_first_and_its_notes_ones_that_could_be_left(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    engine = create_engine(_url(tmp_path))
+    command.upgrade(cfg, "0012_operation_job")
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_review(connection, "p1")
+
+    command.upgrade(cfg, "head")
+
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT round FROM reviews")).scalars().all() == [1]
+        assert connection.execute(text("SELECT weight FROM review_notes")).scalars().all() == [
+            "could"
+        ]
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    columns = {found["name"]: found for found in inspect(engine).get_columns("review_notes")}
+    assert (str(columns["weight"]["type"]), columns["weight"]["nullable"]) == ("VARCHAR(32)", False)
+    assert inspect(engine).get_check_constraints("review_notes") == []
+    engine.dispose()
+
+
+def test_a_migrated_database_numbers_a_review_as_the_first_and_weighs_a_note_as_optional(
+    tmp_path: Path,
+) -> None:
+    command.upgrade(_config(_url(tmp_path)), "head")
+    engine = create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _project_with_a_review(connection, "p1")
+        connection.execute(
+            text(
+                "INSERT INTO review_notes (id, review_id, project_id, position, kind, weight, "
+                "body, scope, quote, status) VALUES ('n2', 'review-p1', 'p1', 1, 'language', "
+                "'must', 'Cut it.', 'article', '', 'open')"
+            )
+        )
+
+    with engine.connect() as connection:
+        found = connection.execute(text("SELECT id, weight FROM review_notes ORDER BY position"))
+        assert found.all() == [("note-p1", "could"), ("n2", "must")]
+        assert connection.execute(text("SELECT round FROM reviews")).scalars().all() == [1]
+    engine.dispose()
+
+
+def test_downgrading_keeps_only_the_latest_review_of_each_project_without_its_rounds(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(_url(tmp_path))
+    command.upgrade(cfg, "head")
+    engine = groundscribe.db.create_engine(_url(tmp_path))
+    with engine.begin() as connection:
+        _insert_user(connection, "writer")
+        _insert_project_with_a_revision(connection, "p1")
+        _insert_project_with_a_revision(connection, "p2")
+        for project in ("p1", "p2"):
+            for number in (1, 2, 3):
+                review_id = f"{project}-r{number}"
+                _insert_review(connection, review_id, project)
+                connection.execute(
+                    text(f"UPDATE reviews SET round = {number} WHERE id = '{review_id}'")
+                )
+                _insert_review_note(connection, f"{review_id}-n", review_id, project)
+        connection.execute(text("DELETE FROM reviews WHERE id = 'p2-r2'"))
+
+    command.downgrade(cfg, "0012_operation_job")
+
+    reviews = {column["name"] for column in inspect(engine).get_columns("reviews")}
+    notes = {column["name"] for column in inspect(engine).get_columns("review_notes")}
+    assert "round" not in reviews and "weight" not in notes
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM reviews ORDER BY id")).scalars().all() == [
+            "p1-r3",
+            "p2-r3",
+        ]
+        assert connection.execute(
+            text("SELECT id FROM review_notes ORDER BY id")
+        ).scalars().all() == ["p1-r3-n", "p2-r3-n"]
+        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+    engine.dispose()
+
+
+def test_the_migration_for_rounds_is_plain_sql_on_postgresql() -> None:
+    """Written out for PostgreSQL without a connection: two added columns, and a downgrade."""
+    cfg = _config("postgresql+psycopg://writer@localhost/groundscribe")
+
+    up, down = io.StringIO(), io.StringIO()
+    cfg.output_buffer = up
+    command.upgrade(cfg, "0012_operation_job:0013_review_rounds", sql=True)
+    cfg.output_buffer = down
+    command.downgrade(cfg, "0013_review_rounds:0012_operation_job", sql=True)
+
+    written = up.getvalue()
+    assert "ALTER TABLE reviews ADD COLUMN round INTEGER DEFAULT '1' NOT NULL;" in written
+    assert (
+        "ALTER TABLE review_notes ADD COLUMN weight VARCHAR(32) DEFAULT 'could' NOT NULL;"
+        in written
+    )
+    assert "CHECK" not in written.upper()
+    assert "_alembic_tmp" not in written + down.getvalue()
+    assert "DELETE FROM review_notes WHERE review_id IN" in down.getvalue()
+    assert "ALTER TABLE review_notes DROP COLUMN weight;" in down.getvalue()
+    assert "ALTER TABLE reviews DROP COLUMN round;" in down.getvalue()

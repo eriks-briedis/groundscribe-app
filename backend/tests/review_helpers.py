@@ -29,11 +29,13 @@ def note(
     kind: str = "clarity",
     body: str = "Say what multi-hop means.",
     quote: str | None = SECOND,
+    weight: str = "must",
     **extra: Any,
 ) -> dict[str, Any]:
     """One note as the model returns it: about ``quote``, or about the whole article without one."""
     return {
         "kind": kind,
+        "weight": weight,
         "body": body,
         "scope": "article" if quote is None else "selection",
         "quote": quote or "",
@@ -41,9 +43,12 @@ def note(
 
 
 def review(
-    *notes: dict[str, Any], verdict: str = "nearly_ready", summary: str = SUMMARY
+    *notes: dict[str, Any], verdict: str | None = None, summary: str = SUMMARY
 ) -> dict[str, Any]:
-    """What the model returns for a review."""
+    """What the model returns for a review. Unless told, the verdict is the one the notes ask
+    for: ``nearly_ready`` when one of them holds publication back, ``ready`` when none does."""
+    blocking = any(each["weight"] == "must" for each in notes)
+    verdict = verdict or ("nearly_ready" if blocking else "ready")
     return {"verdict": verdict, "summary": summary, "notes": list(notes)}
 
 

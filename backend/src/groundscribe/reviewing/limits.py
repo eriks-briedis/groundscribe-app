@@ -20,6 +20,17 @@ MAX_SUMMARY_CHARS = 2_000
 #: passage it was about could not be found.
 MAX_CONTEXT_CHARS = 200
 
+#: Reviews, the rounds of the writer's work with the editor, a project keeps: the newest.
+MAX_KEPT_ROUNDS = 10
+
+#: The earlier rounds the editor is told of, the newest, and in each round the most notes and the
+#: most characters of a note's passage and of its words. A note the editor wrote is at most
+#: ``MAX_NOTES`` and ``MAX_BODY_CHARS`` long; what is told is shorter.
+MAX_EARLIER_ROUNDS = 3
+MAX_EARLIER_NOTES = 30
+MAX_EARLIER_QUOTE_CHARS = 200
+MAX_EARLIER_BODY_CHARS = 400
+
 MAX_REVIEWS_PER_MINUTE = 5
 
 #: The output budget of the call: the notes, several times over because a model that thinks

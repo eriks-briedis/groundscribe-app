@@ -18,9 +18,10 @@ from groundscribe.comments.models import RangeTarget
 from groundscribe.document import Block, Document, blocks
 from groundscribe.prompts.delimiters import restore
 from groundscribe.reviewing.editor import QUOTED_TAGS
-from groundscribe.reviewing.enums import ReviewNoteKind, ReviewVerdict
+from groundscribe.reviewing.enums import NoteWeight, ReviewNoteKind, ReviewVerdict
 from groundscribe.reviewing.limits import MAX_CONTEXT_CHARS, MAX_NOTES
 from groundscribe.reviewing.locating import locate
+from groundscribe.reviewing.repeats import Decided, without_repeats
 from groundscribe.reviewing.schemas import EditorNote, EditorReview
 
 
@@ -29,6 +30,7 @@ class PlacedNote:
     """A note as it is kept."""
 
     kind: ReviewNoteKind
+    weight: NoteWeight
     body: str
     scope: CommentScope
     #: The passage as the article has it; empty for a note on the whole article.
@@ -49,18 +51,25 @@ class Verified:
     unplaced: int
     #: Notes the model gave beyond ``MAX_NOTES``.
     dropped: int
+    #: Notes about a passage the writer had decided against, which were left out.
+    repeated: int
 
 
-def verify(review: EditorReview, document: Document) -> Verified:
-    """The review as it is kept, with each note placed in the blocks of ``document``."""
+def verify(review: EditorReview, document: Document, decided: Decided | None = None) -> Verified:
+    """The review as it is kept, with each note placed in the blocks of ``document``.
+
+    A note the writer already decided against (``decided``) is left out and counted.
+    """
     article = blocks(document)
-    placed = [_place(note, article) for note in review.notes[:MAX_NOTES]]
+    wanted, repeats = without_repeats(review.notes[:MAX_NOTES], decided or Decided(()))
+    placed = [_place(note, article) for note in wanted]
     return Verified(
         verdict=review.verdict,
         summary=_restored(review.summary),
         notes=tuple(note for note, _ in placed),
         unplaced=sum(1 for _, found in placed if not found),
         dropped=max(0, len(review.notes) - MAX_NOTES),
+        repeated=len(repeats),
     )
 
 
@@ -71,12 +80,14 @@ def _place(note: EditorNote, article: list[Block]) -> tuple[PlacedNote, bool]:
     quote = _restored(note.quote)
     kind = ReviewNoteKind(note.kind.value)
     if note.scope is CommentScope.ARTICLE or not quote:
-        return PlacedNote(kind, body, CommentScope.ARTICLE, "", None), True
+        return PlacedNote(kind, note.weight, body, CommentScope.ARTICLE, "", None), True
     target = locate(article, quote)
     if target is not None:
-        return PlacedNote(kind, body, CommentScope.SELECTION, target["quote"], target), True
+        return PlacedNote(
+            kind, note.weight, body, CommentScope.SELECTION, target["quote"], target
+        ), True
     words = _with_context(quote, body)
-    return PlacedNote(kind, words, CommentScope.ARTICLE, "", None), False
+    return PlacedNote(kind, note.weight, words, CommentScope.ARTICLE, "", None), False
 
 
 def _with_context(quote: str, body: str) -> str:

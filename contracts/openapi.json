@@ -2974,6 +2974,15 @@
         "title": "NoteStatus",
         "type": "string"
       },
+      "NoteWeight": {
+        "description": "How much a note matters to publishing.",
+        "enum": [
+          "must",
+          "could"
+        ],
+        "title": "NoteWeight",
+        "type": "string"
+      },
       "Op": {
         "enum": [
           "equal",
@@ -3719,11 +3728,15 @@
                 "type": "null"
               }
             ]
+          },
+          "weight": {
+            "$ref": "#/components/schemas/NoteWeight"
           }
         },
         "required": [
           "id",
           "kind",
+          "weight",
           "body",
           "scope",
           "quote",
@@ -3772,6 +3785,10 @@
             "title": "Revision Ordinal",
             "type": "integer"
           },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -3782,6 +3799,7 @@
         },
         "required": [
           "id",
+          "round",
           "verdict",
           "summary",
           "brief",
@@ -4867,6 +4885,11 @@
               }
             ],
             "title": "Brief"
+          },
+          "fresh": {
+            "default": false,
+            "title": "Fresh",
+            "type": "boolean"
           }
         },
         "title": "StartReviewRequest",
@@ -7792,7 +7815,7 @@
         ]
       },
       "post": {
-        "description": "Ask the saved model to review the saved article, as its editor.\n\nAnswers 202 with the job to follow. A given `brief` is the writer's line for the editor:\nit is kept for the next review, and an empty one clears it; left out or `null`, the kept\nline is used. Refused with 422 when the article has no text, and when the line is over 500\ncharacters (`brief`); with 409 when there is no saved model connection (`field: connection`),\nwhen a review is waiting or running, and when a draft, a revision or a run of edits is; and\nwith 429 after five requests in a minute. Nothing is sent to the model until the job runs.",
+        "description": "Ask the saved model to review the saved article, as its editor.\n\nAnswers 202 with the job to follow. A given `brief` is the writer's line for the editor:\nit is kept for the next review, and an empty one clears it; left out or `null`, the kept\nline is used. The editor is told what it found in the last rounds and what the writer did\nabout it; with `fresh: true` it is not, and this review replaces the earlier rounds as round 1\nonce it is made (a review that fails leaves them as they were). Refused with 422 when the\narticle has no text, and when the line is over 500 characters (`brief`); with 409 when there\nis no saved model connection (`field: connection`), when a review is waiting or running, and\nwhen a draft, a revision or a run of edits is; and with 429 after five requests in a minute.\nNothing is sent to the model until the job runs.",
         "operationId": "start_review",
         "parameters": [
           {

@@ -4,13 +4,16 @@
  * a line and asks for a review. The verdict and four notes come back. The writer accepts one note (which becomes a
  * comment on its passage, beside the text and in the Comments tab), adjusts another before accepting it, discards a
  * third, finds all of it kept over a reload, takes the discard back, and asks for a fix for the accepted comment, which
- * the model answers with a proposal that the article does not take until it is accepted.
+ * the model answers with a proposal that the article does not take until it is accepted. Two of the four notes are ones the
+ * article should not be published without, and the tab counts only those. Once every note is decided the writer asks again:
+ * the editor is told the first round and what was decided, and answers that the article can be published, round 2, with
+ * one optional note; the model calls show what it was told.
  */
 import type { Server } from 'node:http';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { REVIEW_NOTE_BODIES, REVIEW_SUMMARY, startFakeModelEndpoint } from './fakeModelEndpoint';
+import { REVIEW_NOTE_BODIES, REVIEW_NOTE_LATER, REVIEW_SUMMARY, REVIEW_SUMMARY_LATER, startFakeModelEndpoint } from './fakeModelEndpoint';
 import { article, saveStatus, signedIn } from './helpers';
 
 const PORT = 8076;
@@ -97,11 +100,14 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
       await expect(notes.getByText('Nearly ready: a few things to settle first.')).toBeVisible({ timeout: 60_000 });
       await expect(notes.getByText(REVIEW_SUMMARY)).toBeVisible();
       await expect(notes.getByText(`Your line for the editor: ${LINE}`)).toBeVisible();
-      await expect(reviewTab).toHaveText('Review · 4');
+      await expect(reviewTab).toHaveText('Review · 2');
       await expect(notes.getByRole('listitem').filter({ hasText: 'Clarity' })).toContainText(REVIEW_NOTE_BODIES.clarity);
       await expect(note(REVIEW_NOTE_BODIES.language)).toContainText(`On: ${FIGURE}`);
       await expect(note(REVIEW_NOTE_BODIES.structure)).toContainText('On the whole article');
       await expect(article(page).locator('.comment-mark')).toHaveCount(0);
+      await expect(notes.getByText('Round 1')).toBeVisible();
+      await expect(notes.getByRole('region', { name: 'To settle before publishing (2)' })).toContainText(REVIEW_NOTE_BODIES.structure);
+      await expect(notes.getByRole('region', { name: 'Optional (2)' })).toContainText(REVIEW_NOTE_BODIES.style);
     });
 
     await test.step('choosing a passage shows it in the article', async () => {
@@ -116,7 +122,7 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
 
       await expect(article(page).locator('.comment-mark')).toHaveText(FIRST);
       await expect(page.getByRole('tab', { name: /^Comments/ })).toHaveText('Comments · 1');
-      await expect(reviewTab).toHaveText('Review · 3');
+      await expect(reviewTab).toHaveText('Review · 1');
       await expect(notes.getByRole('button', { name: '1 accepted' })).toBeVisible();
       await expect(note(REVIEW_NOTE_BODIES.clarity)).toHaveCount(0);
     });
@@ -164,7 +170,7 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
       await decided.getByRole('listitem').filter({ hasText: REVIEW_NOTE_BODIES.style }).getByRole('button', { name: 'Undo' }).click();
 
       await expect(note(REVIEW_NOTE_BODIES.style).getByRole('button', { name: 'Accept' })).toBeVisible();
-      await expect(reviewTab).toHaveText('Review · 2');
+      await expect(reviewTab).toHaveText('Review · 1');
       await expect(notes.getByRole('button', { name: '2 accepted' })).toBeVisible();
     });
 
@@ -177,6 +183,39 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
       await expect(article(page).locator('ins.proposal__added')).toHaveText(SHORTENED);
       await expect(saveStatus(page)).toContainText('1 proposal not yet applied');
       await expect(article(page)).toContainText(FIRST);
+    });
+
+    await test.step('every note of the first round is decided, and the editor, asked again, is told the round and answers that the article can be published', async () => {
+      await reviewTab.click();
+      await note(REVIEW_NOTE_BODIES.style).getByRole('button', { name: 'Discard' }).click();
+      await note(REVIEW_NOTE_BODIES.structure).getByRole('button', { name: 'Accept' }).click();
+      await expect(notes.getByText('Every note has been decided.')).toBeVisible();
+      await expect(reviewTab).toHaveText('Review · 0');
+
+      await notes.getByRole('button', { name: 'Review again' }).click();
+      const form = page.getByRole('dialog', { name: 'Review the article' });
+      await expect(form.getByText(/The editor is told what it noted before and what you did with it/)).toBeVisible();
+      await expect(form.getByRole('checkbox', { name: 'Start over, without the earlier rounds' })).not.toBeChecked();
+      await form.getByRole('button', { name: 'Start review' }).click();
+
+      await expect(notes.getByText('Ready to publish.')).toBeVisible({ timeout: 60_000 });
+      await expect(notes.getByText('Round 2')).toBeVisible();
+      await expect(notes.getByText(REVIEW_SUMMARY_LATER)).toBeVisible();
+      await expect(notes.getByText('The notes below are optional.')).toBeVisible();
+      await expect(notes.getByRole('region', { name: 'Optional (1)' })).toContainText(REVIEW_NOTE_LATER);
+      await expect(notes.getByRole('region', { name: /^To settle/ })).toHaveCount(0);
+      await expect(reviewTab).toHaveText('Review');
+    });
+
+    await test.step('the model calls show that the editor was told the first round and what the writer did about its notes', async () => {
+      await notes.getByRole('link', { name: 'Show model calls' }).click();
+      await page.getByRole('link', { name: 'Review', exact: true }).first().click();
+      await page.getByRole('link', { name: 'Call 1' }).click();
+
+      const messages = page.getByRole('list', { name: 'Messages sent' });
+      await expect(messages).toContainText('Round 1, verdict "nearly_ready"');
+      await expect(messages).toContainText('the writer decided against this');
+      await expect(messages).toContainText('the writer took this up and has not changed the text yet');
     });
   } finally {
     await cleanUp(page, projectId);

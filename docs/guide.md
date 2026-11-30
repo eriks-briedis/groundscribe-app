@@ -25,7 +25,7 @@ while you type, save or export.
 | Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other projects |
 | Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other projects, other people's work |
 | Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other projects, other people's work |
-| Review the article | The article as last saved, as Markdown (up to 60,000 characters); your line for the editor | The text and names of your sources, what the claim check found, your earlier drafts, other projects, other people's work |
+| Review the article | The article as last saved, as Markdown (up to 60,000 characters); your line for the editor; from the second round on, what the editor noted in the last three rounds and what you did about each note | The text and names of your sources, what the claim check found, your earlier drafts, other projects, other people's work |
 
 What is sent goes to whoever runs the endpoint. If it is a hosted service, that
 service sees it. A model on your own machine or network keeps it there.
@@ -576,9 +576,21 @@ or supported, and it never asks for evidence or sources: that is what the claim
 check ([section 6](#6-claims)) is for, and the editor is not told what the check
 found.
 
-**What is sent.** The article as last saved, as Markdown, and your line. The
-sources and the results of the claim check are not sent. Nothing changes in the article. If the article is longer
-than 60,000 characters it is not reviewed, and the review says so.
+**What is sent.** The article as last saved, as Markdown, and your line. From the
+second round on, also what the editor noted in the last three rounds and what you
+did about each note (that you decided against it, changed the text for it, took it
+up and have not changed the text yet, took it up and removed it, or left it
+undecided). The sources and the results of the claim check are not sent. Nothing
+changes in the article. If the article is longer than 60,000 characters it is not
+reviewed, and the review says so.
+
+**Rounds.** Each review is a round (*Round 1*, *Round 2*), and the newest ten are
+kept. On a later round the editor is asked not to raise again what you decided
+against, nor what you changed, and not to look for new small things: when what had
+to be settled is settled, it says *Ready to publish.* Ticking **Start over, without
+the earlier rounds** in the form tells it nothing of the rounds; the new review is
+round 1 and replaces the earlier ones once it is done (a review that fails changes
+nothing).
 
 **What comes back.** The **Review** tab (the Review sheet on a window without
 room for it) gives a verdict as a sentence (*Ready to publish.*, *Nearly ready: a
@@ -586,7 +598,11 @@ few things to settle first.* or *Not ready yet.*) about the writing, a summary a
 the most important first. Each note has a label (Structure, Clarity, Language,
 Style, Missing or Cut), the passage it is about, and what to change and why. Press
 the passage to see it in the article. If you have saved the article since, the
-tab says *The article has changed since this review.*
+tab says *The article has changed since this review.* The editor weighs every
+note. The open notes are in **To settle before publishing**, the ones publication
+should wait for, and **Optional**, polish the article can be published without; a
+*Ready to publish.* verdict has no note of the first kind, and then says that the
+notes below are optional. The tab counts only the notes to settle before publishing.
 
 **Deciding.** **Accept** makes a comment of the note, marked on its passage in the
 article, which then works like any comment: **Fix this** answers it with a proposed
@@ -595,8 +611,8 @@ text. **Adjust** lets you change the words, and **Save** accepts the note with t
 **Discard** sets the note aside. **Accept all** accepts every open note; a note whose
 passage is no longer in the article is left open, and offers **Keep as a note on
 the whole article** or **Discard**. Decided notes fold into one line (*3 accepted, 2
-discarded*) where each has **Undo**. **Review again** replaces the last review; the
-comments you made from it stay.
+discarded*) where each has **Undo**. **Review again** asks for the next round; you decide only
+about the notes of the latest round, and the comments you made stay.
 
 Details: [review.md](review.md).
 

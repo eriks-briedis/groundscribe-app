@@ -73,6 +73,17 @@ def locate(blocks: Sequence[Block], quote: str) -> RangeTarget | None:
     return None
 
 
+def passage_key(text: str, *, from_markdown: bool) -> str:
+    """``text`` as passages are compared, so that two quotes of the same words are the same.
+
+    A quote the model wrote is read as Markdown first (``from_markdown``); a passage the article
+    had is its own text, which has none to undo. Both then have their whitespace, quotation
+    marks and emphasis marks read alike, as in :func:`locate`.
+    """
+    words = _plain(text.strip(), strip_marks=True) if from_markdown else text
+    return _folded(words)[0].strip()
+
+
 def _plain(quote: str, *, strip_marks: bool) -> str:
     """``quote`` as the text of the article would show it: the Markdown that is not part of the
     words taken out. The text of a block has none of it, so this is done to the quote only."""
@@ -126,4 +137,4 @@ def _in_word(text: str, index: int) -> bool:
     return 0 < index < len(text) - 1 and text[index - 1].isalnum() and text[index + 1].isalnum()
 
 
-__all__ = ["locate"]
+__all__ = ["locate", "passage_key"]

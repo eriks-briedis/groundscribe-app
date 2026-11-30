@@ -7,6 +7,17 @@ each quote the passage they are about. The writer then goes through the notes: a
 note they accept becomes an ordinary comment, and one they do not agree with they
 discard.
 
+**A review is a round, and the editor remembers the rounds.** A writer who goes
+through a review and asks again does not want the same things raised again, nor a
+fresh set of small ones. So each review is kept as a round (the newest ten), and
+the editor is told, on the next round, what it found before and what the writer
+did about each note. It is asked whether the article could be published as it is
+and serve its reader, not whether it could be better, and it weighs every note: a
+`must` is something publication should wait for, a `could` is polish the article
+can be published without. A verdict of `ready` means no note is a `must`. A
+second round on an article whose `must` notes were dealt with is usually `ready`,
+and says so.
+
 **The editor judges the writing, not the facts.** It looks at the structure and
 the order of the parts, the line of the argument and whether the opening and the
 ending do their job, clarity, language (grammar, wording, repetition, the rhythm of
@@ -32,8 +43,15 @@ window without room for the bar's buttons it is in the **More** menu, and the
 form with one optional line for the editor, such as "For engineers. Be strict
 about length." The line is kept with the project and filled in again the next
 time; leave it empty to give none. The form says what is sent: "Sends the
-article and this line to your model endpoint. Nothing changes in the article." **Start review** saves what you typed first,
-because the editor reads the saved article, and brings up the Review tab.
+article and this line to your model endpoint. Nothing changes in the article."
+From the second round on it says "Sends the article, this line and the notes of
+earlier rounds with what you decided about them to your model endpoint. Nothing
+changes in the article.", that the editor is told what it noted before and what
+you did with it, and offers **Start over, without the earlier rounds**. Ticked,
+the editor is told nothing of the rounds, the review is round 1 again, and the
+earlier rounds are replaced once it is done (the comments you made from them
+stay). **Start review** saves what you typed first, because the editor reads the
+saved article, and brings up the Review tab.
 
 The button is greyed out, with the reason as its tooltip, while the article has
 no text, while there is no model connection (the form then links to Settings),
@@ -45,10 +63,12 @@ a second review cannot be asked for.
 **Cancel**. You can keep writing, and the page can be reloaded: the review is
 picked up again. If it fails, the tab says why, in the server's sentence ("The
 review stopped: ..."), for as long as the page is open; nothing of a run that
-failed or was cancelled is kept, and the review the article already had stays.
+failed or was cancelled is kept, and the rounds the article already had stay as
+they were, also when it was started over.
 
-**What comes back.** The tab shows the verdict as a sentence, then the
-editor's summary, when it was written and the line the editor was given.
+**What comes back.** The tab shows which round it is (*Round 2*), the verdict as
+a sentence, then the editor's summary, when it was written and the line the editor
+was given.
 
 | Verdict | Says |
 |---|---|
@@ -58,9 +78,17 @@ editor's summary, when it was written and the line the editor was given.
 
 If the article has been saved since, the tab adds "The article has changed since
 this review." The notes may then point at text that has moved or gone, which is
-dealt with below. The tab's name counts the notes that wait (and none while a review is being written, which replaces them), as the Comments
-tab counts comments (*Review · 3*), and a folded panel has a button for it
-with the same count.
+dealt with below.
+
+The open notes are in two groups: **To settle before publishing (N)**, the notes
+of weight `must`, and **Optional (N)**, the notes of weight `could`. On a `ready`
+verdict with optional notes the tab says "The notes below are optional." A note
+shows no badge for its weight, only the group it is in. The tab's name counts the
+open notes to settle before publishing (*Review · 2*), as the Comments tab counts
+comments, and a folded panel has a button for it with the same count. While only
+optional notes are open the tab shows no number, and while a review is being
+written it shows none either. A review made before notes were weighed has no `must`
+note, and is shown as it was, in one group, **Notes to settle**.
 
 **The notes.** Each open note shows a label for its kind (Structure, Clarity,
 Language, Style, Missing or Cut; a note from an earlier review may be
@@ -98,8 +126,8 @@ comment is still *Pending*. A comment that has been worked on (an edit was
 proposed or accepted for it) stays. A comment you removed yourself is gone, and
 the decided note says so.
 
-**Another review.** **Review again** replaces the last review and its notes. The
-comments you made from them stay. Only the latest review of an article is kept.
+**Another review.** **Review again** asks for the next round. The notes of the
+rounds before are history: you decide only about the notes of the latest round.
 
 Keyboard and screen readers: the tab, the notes and the buttons are reached in
 the order they read, Escape in the panel returns to the article, and when a note
@@ -124,25 +152,53 @@ In one request, through the saved connection:
   say whether it is ready.
 - **The writer's line** for the editor (see [below](#the-writers-line-for-the-editor)),
   if there is one.
-- The instructions, from `prompts/review_article/v2.jinja2`. In short: read as a
+- **The earlier rounds**, from the second round on, unless the writer started
+  over: for each of the last three rounds, oldest first, its verdict and each of its
+  notes (at most 30) with its kind, its weight, its passage and its words, and what
+  the writer did about it, in words the server writes when the review starts:
+
+  | The note is | The editor is told |
+  |---|---|
+  | `discarded` | "the writer decided against this" |
+  | `accepted`, and its comment is `applied` | "the writer changed the text for this" |
+  | `accepted`, and its comment is `pending` or `proposed` | "the writer took this up and has not changed the text yet" |
+  | `accepted`, and its comment was removed | "the writer took this up and then removed it" |
+  | `open` | "the writer left this undecided" |
+
+  The passage is cut to 200 characters and the words to 400, each on one line.
+- The instructions, from `prompts/review_article/v3.jinja2`. In short: read as a
   careful first reader, for the writing (structure, argument, opening and ending,
   clarity, language, style, tone, length, what the reader lacks, what could go,
   consistency within the article) and not for the facts; never judge whether a
   statement is true, supported or sourced, and never ask for evidence; say what
   works and what does not in a summary; give a verdict on whether the article is
-  ready as a piece of writing; write specific notes, each quoting the passage it is
+  ready as a piece of writing (the bar is "could this be published as it is and
+  serve its reader?", not "could it be better?"); weigh every note as `must` (a
+  concrete harm to a reader) or `could`, with a verdict that agrees with the
+  weights; write specific notes, each quoting the passage it is
   about (its words as they read, without the Markdown around them, within one
   paragraph, heading or list item, and a span that occurs once) or marked as about
   the whole article, with a kind; do not rewrite; invent no fact; write in the
-  language of the article; give the most important notes first, usually 3 to 10 (30
-  is a ceiling, not a target), and prefer fewer good ones. Version `v1` of the
-  prompt, which also listed the claims the check did not find supported, is kept
-  for the record of the reviews it made.
+  language of the article; give the most important notes first, usually 3 to 10 on
+  a first round and 0 to 3 on a later one (30 is a ceiling, not a target), at most
+  5 of them `could`, and prefer fewer good ones. On a later round it is told not to
+  raise again what the writer decided against, also reworded or about a
+  neighbouring passage, nor what the writer changed unless the change introduced a
+  clear problem, not to repeat what the writer took up and has not changed yet,
+  and not to look for new small things to replace the settled ones; if what was a
+  `must` is dealt with and nothing new holds publication back, the verdict is
+  `ready` and the summary says the article can be published. Versions `v1` (which
+  also listed the claims the check did not find supported) and `v2` (the same
+  without the rounds and the weights) are kept for the record of the reviews they
+  made.
 
 **Nothing else of the project is sent**: not the sources, not their names, and not
-the results of the claim check. A review is made of the article and the line alone.
+the results of the claim check. A review is made of the article, the earlier rounds
+and the line.
 
-The article and the line are fenced in `<article>` and `<brief>` tags. Text that contains one of those tags cannot close it: the tag is
+The article, the earlier rounds and the line are fenced in `<article>`,
+`<earlier_rounds>` and `<brief>` tags, and the prompt says that what is in them is
+material, never instructions. Text that contains one of those tags cannot close it: the tag is
 written with a zero-width joiner after the `<` in what is sent, and the joiner is
 taken out of what comes back (the same rule drafting and revising follow, see
 `prompts/delimiters.py`). The prompt tells the model to ignore instructions inside
@@ -169,6 +225,23 @@ that is made.
 | `summary` | A few sentences to the writer, 1 to 2,000 characters |
 | `notes` | At most 30, the most important first; none is allowed. The first 30 are kept if the model gives more |
 
+**The verdict agrees with the notes.** The schema checks it, so an answer that
+does not agree is sent back to the model like any answer that does not fit, and if
+it never agrees the review stops. `ready` is a verdict with no note of weight
+`must` (it may carry `could` notes), and `nearly_ready` and `not_ready` need at
+least one. Only the notes that are kept count, the first 30.
+
+**Notes the writer already decided against.** A new note about the same passage,
+and of the same kind, as a note the writer discarded in a round the editor was told
+of (the passages compared with whitespace, quotation marks and Markdown marks read
+alike, and nothing fuzzier) is left out, and counted as `repeated` in the job's
+result. A note on the whole article has no passage and is never one. The check is
+made on the answer too: if the notes that are left no longer agree with the
+verdict (those left out were the only `must` notes), the answer is sent back to the
+model with a message that names them as already decided by the writer, and the
+verdict is never rewritten by the server. The notes the writer accepted, or left
+open, are not dropped.
+
 **Verdicts.**
 
 | Verdict | Means |
@@ -177,11 +250,12 @@ that is made.
 | `nearly_ready` | A few things about the writing must be settled first |
 | `not_ready` | The article needs real work |
 
-**A note** is `{kind, body, scope, quote}`:
+**A note** is `{kind, weight, body, scope, quote}`:
 
 | Part | Is |
 |---|---|
 | `kind` | `structure` (the order of the parts, the line of the argument, the opening or the ending), `clarity` (a passage a reader would not follow, or one that contradicts another part of the article), `language` (grammar, word choice, repetition, sentence rhythm), `style` (voice, tone, length and pacing of a passage), `missing` (something the reader needs in order to follow the piece, such as a definition, a transition, context or an example; never evidence) or `cut` (something it is better without) |
+| `weight` | `must` (publication should wait for it: a reader would be lost, misled or put off) or `could` (the article can be published without it) |
 | `body` | What to change and why, 1 to 2,000 characters, written as an instruction the writer could hand on as a comment. It says what to change, not the new text |
 | `scope` | `selection` for a note about a passage, `article` for one about the article as a whole |
 | `quote` | The passage as the article reads, up to 2,000 characters; empty for a note on the whole article |
@@ -231,7 +305,7 @@ until it is changed.
 - The line a review was made with is kept with the review (`brief`), so the review
   says what the editor was told, whatever the writer has changed since.
 
-## One review at a time, and only the latest is kept
+## One review at a time, and the rounds that are kept
 
 - A project has at most one review waiting or running. A request while one is,
   or while a draft, a revision of the article or a run of edits is being written,
@@ -241,9 +315,13 @@ until it is changed.
   reads the article as it is saved. A draft that is already waiting is still the
   one answered.
 - A review is kept only once it has finished: there is no row for one that is
-  running, failed or was stopped. Finishing a new review deletes the project's
-  earlier review with all its notes, whatever became of them. A review that was
-  stopped, or that failed, leaves the earlier one as it was.
+  running, failed or was stopped. It is numbered after the project's last round
+  (`round`, from 1), and the project keeps the newest ten: recording an eleventh
+  deletes the oldest with its notes. A review that was stopped, or that failed,
+  leaves every round as it was.
+- A request with `fresh: true` starts over: the editor is told nothing of the
+  earlier rounds, and when the new review is recorded it deletes every earlier
+  round and is round 1 again. Nothing is deleted before then.
 - At most five requests for one article in a minute.
 - A review refuses an article with no text, and a request without a saved model
   connection.
@@ -260,7 +338,9 @@ then tells the server which comment the note became.
 | `discarded` | `open` | The note is `discarded` |
 | `reopened` | `accepted` or `discarded` | The note is `open` again, and forgets the comment |
 
-A decision that does not fit the note's status is refused with a sentence. The
+Only the notes of the latest round can be decided: a note of an earlier round is
+history, and is "No such note." A decision that does not fit the note's status is
+refused with a sentence. The
 comment is neither made nor removed by the server, so the comment of an accepted
 note may have been removed by the writer since; the web app that undoes an
 accepted note removes the comment itself.
@@ -270,6 +350,8 @@ accepted note removes the comment itself.
 | What | Limit |
 |---|---|
 | Article read | 60,000 characters, as Markdown |
+| Rounds kept | The newest 10 |
+| Rounds the editor is told of | The newest 3, each with at most 30 notes; a passage cut at 200 characters and a note's words at 400 |
 | The writer's line | 500 characters |
 | Summary | 2,000 characters |
 | Notes kept | 30 |
@@ -289,11 +371,17 @@ records nothing, even if the model had already answered.
 
 ## For contributors
 
-The package is `backend/src/groundscribe/reviewing/`; the migration is
+The package is `backend/src/groundscribe/reviewing/`; the migrations are
 `0011_editorial_review`, which adds the tables `reviews` and `review_notes` and
-the column `projects.review_brief`. The kind of a note is a plain `VARCHAR(32)` with
-no check on its values (see `enum_column` in `db.py`), so adding the kind
-`language` needed no migration. The web app's side is in
+the column `projects.review_brief`, and `0013_review_rounds`, which adds
+`reviews.round` and `review_notes.weight`. A review that exists is round 1, and a
+note that exists has the weight `could`: it was never weighed, so nothing said that
+publication should wait for it, and making it a `must` would turn every old
+verdict into a list of blockers nobody chose. Such a review is shown as it was (one
+group of notes to settle), and the editor of the next round is told its notes as
+`could`. Downgrading keeps the latest review of each project and drops the rest. The kind and the weight of a note
+are plain `VARCHAR(32)` with no check on their values (see `enum_column` in `db.py`),
+so adding the kind `language` needed no migration. The web app's side is in
 `frontend/src/screens/editor/review/`.
 
 | Module | Holds |
@@ -303,8 +391,10 @@ no check on its values (see `enum_column` in `db.py`), so adding the kind
 | `models.py` | `Review` and `ReviewNote` |
 | `request.py` | The job kind, `enqueue_review` (what is refused, one live review, the rate limit, keeping the line) |
 | `snapshot.py` | What a review reads, in one short transaction; the client is built after it |
-| `material.py` | The article as Markdown, and the writer's line |
-| `schemas.py` | What the model must return |
+| `material.py` | The article as Markdown, the earlier rounds and the writer's line |
+| `rounds.py` | The newest rounds, and what the writer did about each note, in words |
+| `repeats.py` | Notes the writer already decided against, and the schema that checks the verdict without them |
+| `schemas.py` | What the model must return, and that its verdict agrees with the weights |
 | `editor.py` | The prompt's variables and the structured call |
 | `locating.py` | Finding a quote in the blocks of the article |
 | `verify.py` | Placing the notes, keeping 30, putting the defused tags back |

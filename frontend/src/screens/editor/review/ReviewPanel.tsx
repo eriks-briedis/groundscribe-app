@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 
-import type { Review } from '@/api/review';
+import type { Review, ReviewNote } from '@/api/review';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
@@ -61,22 +61,25 @@ function Running({ review }: { review: ProjectReview }) {
       </div>
       <p className="muted comments-panel__note">
         You can keep writing: the editor reads the article as it was saved. Nothing in your article changes.
-        {review.review === null ? '' : ' The review you have now is replaced when this one is done.'}
       </p>
       <JobCalls review={review} jobId={run.jobId} />
     </div>
   );
 }
 
-/** What the editor made of the article: whether it is ready, in a few sentences, and when it was written. */
-function Verdict({ review, written }: { review: Review; written: string }) {
+/** What the editor made of the article: which round this is, whether it is ready, in a few sentences, and when it was written. */
+function Verdict({ review, written, optionalOpen }: { review: Review; written: string; optionalOpen: boolean }) {
   const headingId = useId();
   return (
     <section className="review-verdict" aria-labelledby={headingId}>
-      <h2 id={headingId} className="comments-panel__heading review-verdict__heading" tabIndex={-1}>
-        The editor&rsquo;s verdict
-      </h2>
+      <div className="review-verdict__top">
+        <h2 id={headingId} className="comments-panel__heading review-verdict__heading" tabIndex={-1}>
+          The editor&rsquo;s verdict
+        </h2>
+        <span className="muted review-verdict__round">{`Round ${review.round}`}</span>
+      </div>
       <p className={`review-verdict__sentence review-verdict__sentence--${review.verdict}`}>{VERDICT_SENTENCE[review.verdict]}</p>
+      {review.verdict === 'ready' && optionalOpen ? <p className="muted comments-panel__note">The notes below are optional.</p> : null}
       <p className="review-verdict__summary">{review.summary}</p>
       <p className="muted comments-panel__note">
         <time dateTime={review.created_at} title={absoluteTime(review.created_at)}>
@@ -85,6 +88,22 @@ function Verdict({ review, written }: { review: Review; written: string }) {
         {review.revision_ordinal === review.current_revision_ordinal ? '' : ' The article has changed since this review.'}
         {review.brief === null || review.brief === '' ? '' : ` Your line for the editor: ${review.brief}`}
       </p>
+    </section>
+  );
+}
+
+/** One group of open notes: those to settle before publishing, or the optional ones. */
+function NoteGroup({ title, notes, review }: { title: string; notes: readonly ReviewNote[]; review: ProjectReview }) {
+  const headingId = useId();
+  if (notes.length === 0) return null;
+  return (
+    <section className="review-group" aria-labelledby={headingId}>
+      <h3 id={headingId} className="review-group__heading">{`${title} (${notes.length})`}</h3>
+      <ul className="review-list">
+        {notes.map((note) => (
+          <ReviewNoteCard key={note.id} note={note} review={review} />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -164,22 +183,17 @@ export function ReviewPanel({ review, returnsToArticle = false }: ReviewPanelPro
         ) : null}
         {shown !== null ? (
           <>
-            <Verdict review={shown} written={relativeTime(shown.created_at, Date.now())} />
+            <Verdict review={shown} written={relativeTime(shown.created_at, Date.now())} optionalOpen={review.optionalNotes.length > 0} />
             {run.failure === null ? <JobCalls review={review} jobId={run.writtenBy} /> : null}
             <Ask review={review} label="Review again" />
             <section className="review-notes" aria-labelledby={notesHeadingId}>
               <h2 id={notesHeadingId} className="comments-panel__heading">
-                {shown.notes.length === 0 ? 'No notes' : `Notes to settle (${open.length})`}
+                {shown.notes.length === 0 ? 'No notes' : 'Notes'}
               </h2>
               {shown.notes.length === 0 ? <p className="muted comments-panel__note">The editor had nothing to change.</p> : null}
               {shown.notes.length > 0 && open.length === 0 ? <p className="muted comments-panel__note">Every note has been decided.</p> : null}
-              {open.length > 0 ? (
-                <ul className="review-list">
-                  {open.map((note) => (
-                    <ReviewNoteCard key={note.id} note={note} review={review} />
-                  ))}
-                </ul>
-              ) : null}
+              <NoteGroup title={review.unweighed ? 'Notes to settle' : 'To settle before publishing'} notes={review.mustSettle} review={review} />
+              <NoteGroup title="Optional" notes={review.optionalNotes} review={review} />
               <DecidedNotes review={review} />
             </section>
           </>

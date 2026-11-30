@@ -54,6 +54,15 @@ class ReviewNoteKind(StrEnum):
     CUT = "cut"
 
 
+class NoteWeight(StrEnum):
+    """How much a note matters to publishing."""
+
+    #: Publication should wait for it: a reader would be lost, misled or put off.
+    MUST = "must"
+    #: Polish the article can be published without.
+    COULD = "could"
+
+
 class NoteStatus(StrEnum):
     """What the writer did with a note."""
 
@@ -72,4 +81,11 @@ class NoteDecision(StrEnum):
     REOPENED = "reopened"
 
 
-__all__ = ["EditorNoteKind", "NoteDecision", "NoteStatus", "ReviewNoteKind", "ReviewVerdict"]
+__all__ = [
+    "EditorNoteKind",
+    "NoteDecision",
+    "NoteStatus",
+    "NoteWeight",
+    "ReviewNoteKind",
+    "ReviewVerdict",
+]

@@ -1,4 +1,4 @@
-"""The latest review of a project, and what the writer's decisions do to its notes.
+"""The reviews of a project, the latest of them, and what the writer's decisions do to its notes.
 
 Bound to a session; never commits. Whoever decides a note takes the project's row lock first,
 as the recording of a review does, so a decision cannot interleave with the review that
@@ -42,9 +42,19 @@ class ReviewLedger:
         return self._session.scalars(
             select(Review)
             .where(Review.project_id == project.id)
-            .order_by(Review.created_at.desc(), Review.id)
+            .order_by(Review.round.desc(), Review.created_at.desc(), Review.id)
             .limit(1)
         ).first()
+
+    def reviews(self, project: Project) -> list[Review]:
+        """The reviews the project keeps, the newest first."""
+        return list(
+            self._session.scalars(
+                select(Review)
+                .where(Review.project_id == project.id)
+                .order_by(Review.round.desc(), Review.created_at.desc(), Review.id)
+            )
+        )
 
     def notes(self, review: Review) -> list[ReviewNote]:
         """The notes of the review, in the order the editor gave them."""
@@ -57,8 +67,13 @@ class ReviewLedger:
         )
 
     def note(self, project: Project, note_id: str) -> ReviewNote:
+        """A note of the latest review. The notes of the rounds before are history: they are
+        told to the editor, and the writer decides about no more of them."""
         found = self._session.get(ReviewNote, note_id)
-        if found is None or found.project_id != project.id:
+        latest = self.latest(project)
+        if found is None or found.project_id != project.id or latest is None:
+            raise NoSuchNote()
+        if found.review_id != latest.id:
             raise NoSuchNote()
         return found
 

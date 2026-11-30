@@ -41,16 +41,19 @@ def start_review(
 
     Answers 202 with the job to follow. A given `brief` is the writer's line for the editor:
     it is kept for the next review, and an empty one clears it; left out or `null`, the kept
-    line is used. Refused with 422 when the article has no text, and when the line is over 500
-    characters (`brief`); with 409 when there is no saved model connection (`field: connection`),
-    when a review is waiting or running, and when a draft, a revision or a run of edits is; and
-    with 429 after five requests in a minute. Nothing is sent to the model until the job runs.
+    line is used. The editor is told what it found in the last rounds and what the writer did
+    about it; with `fresh: true` it is not, and this review replaces the earlier rounds as round 1
+    once it is made (a review that fails leaves them as they were). Refused with 422 when the
+    article has no text, and when the line is over 500 characters (`brief`); with 409 when there
+    is no saved model connection (`field: connection`), when a review is waiting or running, and
+    when a draft, a revision or a run of edits is; and with 429 after five requests in a minute.
+    Nothing is sent to the model until the job runs.
     """
     project = owned_project(session, project_id, user)
     if revision_log(session, runtime).head(project).word_count == 0:
         raise NothingToReview()
     ConnectionStore(session, secrets=runtime.secrets, clock=runtime.clock).required(user.id)
-    job = enqueue_review(session, project, body.brief, clock=runtime.clock)
+    job = enqueue_review(session, project, body.brief, fresh=body.fresh, clock=runtime.clock)
     return ReviewStarted(job_id=job.id)
 
 

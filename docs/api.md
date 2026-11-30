@@ -360,31 +360,31 @@ body without `job_id` and `finished_at`, and later `decision`. A cancelled job e
 
 ### Editorial review
 
-The writer's model reads the saved article and the results of the claim check, as an
-editor would, and answers with a verdict, a summary and notes, each about a passage
+The writer's model reads the saved article, as an editor would (and what it noted in the
+rounds before, with what the writer did about each note, but nothing of the claim check), and answers with a verdict, a summary and notes, each about a passage
 it quotes or about the article as a whole ([review.md](review.md)). The server
 never changes the article and never writes an edit: the web app makes a comment of
 a note the writer accepts, through the comment routes, and tells the server which
-one. A project keeps only its latest review. The routes are owned through the
-project, as the draft's are; a note that is not in the project's review is "No such
+one. A project keeps its newest ten reviews, each a round. The routes are owned through the
+project, as the draft's are; a note that is not in the project's latest review is "No such
 note." (404).
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/review` | Asks the saved model for a review: `{brief?}`. A `brief` is the writer's line for the editor, up to 500 characters once it is on one line: it is kept for the next review, and an empty one clears it; left out or `null`, the kept line is used. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 422 "There is nothing to review yet." for an article without text; 422 "The line for the editor can be up to 500 characters." (`field: "brief"`); 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "A review of this article is already under way. Wait for it or stop it." while a review is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a draft, a revision or a run of edits is; 429 with `Retry-After` after five requests for one article in a minute. A request that is refused keeps the line as it was. Nothing is sent to the model until the job runs |
-| `GET /projects/{project_id}/review` | `{brief, running, review}`: the line kept for the next review, or null; `running`, `{job_id}` of a review that is waiting or running, or null; and `review`, the latest review that finished, or null |
-| `DELETE /projects/{project_id}/review` | Cancels the review that is waiting or running; nothing is kept of it, and the review the project already has stays. Answers 204, also when there is none |
+| `POST /projects/{project_id}/review` | Asks the saved model for a review: `{brief?, fresh?}`. With `fresh: true` (default false) the editor is not told of the earlier rounds, and the new review replaces them as round 1 once it is recorded (a review that fails or is cancelled leaves them). A `brief` is the writer's line for the editor, up to 500 characters once it is on one line: it is kept for the next review, and an empty one clears it; left out or `null`, the kept line is used. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 422 "There is nothing to review yet." for an article without text; 422 "The line for the editor can be up to 500 characters." (`field: "brief"`); 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "A review of this article is already under way. Wait for it or stop it." while a review is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a draft, a revision or a run of edits is; 429 with `Retry-After` after five requests for one article in a minute. A request that is refused keeps the line as it was. Nothing is sent to the model until the job runs |
+| `GET /projects/{project_id}/review` | `{brief, running, review}`: the line kept for the next review, or null; `running`, `{job_id}` of a review that is waiting or running, or null; and `review`, the latest review that finished (the highest round), or null |
+| `DELETE /projects/{project_id}/review` | Cancels the review that is waiting or running; nothing is kept of it, and the rounds the project already has stay. Answers 204, also when there is none |
 | `POST /projects/{project_id}/review/notes/{note_id}/decision` | Records what the writer did with a note: `{decision, comment_id?}`, and answers 200 with the note. `decision` is `accepted` or `discarded`, both for an `open` note (409 "This note has been decided already."), or `reopened`, for a note that was decided (409 "Only a note that was decided can be reopened."). `accepted` needs the `comment_id` of a comment of the project, made first through `PUT /comments/{comment_id}` (422 "Name the comment this note became." when it is missing, and 422 "That comment is not in this article." when there is no such comment in the project, both with `field: "comment_id"`); any other decision with a `comment_id` is 422 "Only an accepted note names a comment." Reopening clears the comment id. The comment is neither made nor removed here, and the article is not touched |
 
-The review is `{id, verdict, summary, brief, revision_ordinal,
-current_revision_ordinal, created_at, notes}`. `verdict` is `ready`, `nearly_ready` or
-`not_ready`; `summary` is a few sentences from the editor; `brief` is the line the
+The review is `{id, round, verdict, summary, brief, revision_ordinal,
+current_revision_ordinal, created_at, notes}`. `round` is 1, 2, 3 and so on: which round of the writer's work with the editor it is. `verdict` is `ready`, `nearly_ready` or
+`not_ready`, and agrees with the weights of the notes (`ready` when none is `must`); `summary` is a few sentences from the editor; `brief` is the line the
 editor was given for this review, or null. `revision_ordinal` is the saved revision
 of the article the editor read, and `current_revision_ordinal` the one the project is
 at now: the article has changed since the review when they differ. `notes` are in the
 order the editor gave them, the most important first, at most 30.
 
-A note is `{id, kind, body, scope, quote, target, status, comment_id}`. `kind` is
+A note is `{id, kind, weight, body, scope, quote, target, status, comment_id}`. `weight` is `must` (publication should wait for it) or `could` (the article can be published without it); a note stored before notes were weighed is `could`. `kind` is
 `structure`, `clarity`, `language`, `style`, `missing` or `cut`, or `accuracy` for a note that a review written before the editor was told to leave the facts to the claim check stored (the model is no longer offered it). `body` is what to
 change and why, written as an instruction the writer could hand on as a comment.
 `scope` is `selection` for a note about a passage and `article` for one about the
@@ -397,16 +397,17 @@ with `About "…": `. `status` is `open`, `accepted` or `discarded`, and `commen
 the comment an accepted note became, otherwise null; the writer may have removed that
 comment since.
 
-A review is a job of kind `review_article`, with the payload `{brief}`. Its events are
+A review is a job of kind `review_article`, with the payload `{brief, fresh}`. Its events are
 `review.done` `{verdict, notes, unplaced}` once it is recorded, `unplaced` being how
 many notes were about a passage that was not found and so became notes on the whole
-article. The job's result is `{review_id, verdict, notes, unplaced, dropped,
-revision_ordinal}`, `dropped` being how many notes beyond 30 the model gave. A review
+article. The job's result is `{review_id, round, verdict, notes, unplaced, dropped,
+repeated, revision_ordinal}`, `dropped` being how many notes beyond 30 the model gave and
+`repeated` how many it gave about a passage the writer had already decided against (they are left out). A review
 that stops on an error fails the job, and its `error_message` is a sentence for the
 writer beginning "The review stopped: " (or "The review stopped because of an
 unexpected error. Try again." for anything unforeseen). A cancelled job ends
 `cancelled`, sends no further event and has no result. A review that failed or was
-cancelled leaves no row: the review the project had stays.
+cancelled leaves no row: the rounds the project had stay.
 
 ### Traces of model calls (`traces`)
 

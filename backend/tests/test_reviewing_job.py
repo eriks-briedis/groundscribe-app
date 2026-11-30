@@ -72,10 +72,12 @@ async def test_a_review_is_kept_with_its_verdict_its_summary_and_its_notes_place
     kept = state(run)["review"]
     assert job.result == {
         "review_id": kept["id"],
+        "round": 1,
         "verdict": "nearly_ready",
         "notes": 3,
         "unplaced": 0,
         "dropped": 0,
+        "repeated": 0,
         "revision_ordinal": 1,
     }
     assert (kept["verdict"], kept["summary"], kept["brief"]) == ("nearly_ready", SUMMARY, None)
@@ -158,7 +160,7 @@ async def test_the_model_is_called_with_the_article_the_line_and_the_budget_and_
     assert request.output_schema is not None
 
 
-async def test_the_prompt_is_the_second_version_of_the_editors_prompt(
+async def test_the_prompt_is_the_third_version_of_the_editors_prompt(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = article_to_review(writer, check_runtime)
@@ -168,7 +170,7 @@ async def test_the_prompt_is_the_second_version_of_the_editors_prompt(
 
     with check_runtime.read_transaction() as session:
         (invocation,) = session.scalars(select(ModelInvocation)).all()
-    assert (invocation.template_id, invocation.template_version) == ("review_article", "v2")
+    assert (invocation.template_id, invocation.template_version) == ("review_article", "v3")
 
 
 async def test_a_prompt_without_a_line_has_no_line(
@@ -330,6 +332,7 @@ async def test_the_tags_the_prompt_defused_are_put_back_in_what_the_model_copied
 
 def _snapshot() -> Snapshot:
     return Snapshot(
+        earlier=(),
         user_id="u",
         project_id="p",
         revision_ordinal=1,
@@ -338,14 +341,20 @@ def _snapshot() -> Snapshot:
     )
 
 
-def test_the_material_is_the_article_and_the_line_and_nothing_else() -> None:
+def test_the_material_is_the_article_the_rounds_before_and_the_line_and_nothing_else() -> None:
     prepared = material.prepare(_snapshot(), "a line")
 
-    assert prepared == material.Material(article="# A title\n\nSome words.\n", brief="a line")
+    assert prepared == material.Material(
+        article="# A title\n\nSome words.\n", earlier=(), brief="a line"
+    )
 
 
-def test_the_variables_of_the_prompt_are_the_article_and_the_line() -> None:
-    assert set(prompt_variables(material.prepare(_snapshot(), None))) == {"article", "brief"}
+def test_the_variables_of_the_prompt_are_the_article_the_rounds_before_and_the_line() -> None:
+    assert set(prompt_variables(material.prepare(_snapshot(), None))) == {
+        "article",
+        "earlier_rounds",
+        "brief",
+    }
 
 
 # ---------------------------------------------------------------- the model's answer
@@ -613,7 +622,7 @@ async def test_a_review_cancelled_while_the_model_wrote_records_nothing_and_keep
 # ---------------------------------------------------------------- the latest review only
 
 
-async def test_finishing_a_review_deletes_the_earlier_one_with_its_notes(
+async def test_finishing_a_review_keeps_the_earlier_one_as_the_round_before(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = article_to_review(writer, check_runtime)
@@ -624,13 +633,19 @@ async def test_finishing_a_review_deletes_the_earlier_one_with_its_notes(
     await run_review(check_runtime, run)
 
     kept = state(run)["review"]
-    assert (kept["summary"], [item["body"] for item in kept["notes"]]) == (
+    assert (kept["round"], kept["summary"], [item["body"] for item in kept["notes"]]) == (
+        2,
         "The second review.",
         ["Cut it."],
     )
     with check_runtime.read_transaction() as session:
-        assert len(session.scalars(select(Review)).all()) == 1
-        assert len(session.scalars(select(ReviewNote)).all()) == 1
+        assert [
+            (r.round, r.summary) for r in session.scalars(select(Review).order_by(Review.round))
+        ] == [
+            (1, "The first review."),
+            (2, "The second review."),
+        ]
+        assert len(session.scalars(select(ReviewNote)).all()) == 3
 
 
 async def test_another_projects_review_is_not_touched_by_this_ones(
@@ -659,7 +674,7 @@ async def test_the_line_given_is_used_kept_and_shown_with_the_review(
 
     job = await run_review(check_runtime, run, brief="for engineers")
 
-    assert job.payload == {"brief": "for engineers"}
+    assert job.payload == {"brief": "for engineers", "fresh": False}
     kept = state(run)
     assert (kept["brief"], kept["review"]["brief"]) == ("for engineers", "for engineers")
 

@@ -13,6 +13,7 @@ export type ReviewNote = Schemas['ReviewNoteOut'];
 export type ReviewVerdict = Schemas['ReviewVerdict'];
 export type ReviewNoteKind = Schemas['ReviewNoteKind'];
 export type NoteDecision = Schemas['NoteDecision'];
+export type NoteWeight = Schemas['NoteWeight'];
 
 /** The longest line the server keeps for the editor. */
 export const BRIEF_LIMIT = 500;
@@ -35,11 +36,13 @@ export async function getReview(projectId: string): Promise<ReviewState> {
 
 /**
  * Starts a review of the saved article. A line for the editor is kept for the next review, an empty one clears it, and
- * `null` uses the one that was kept. A refusal the writer can act on comes back as a result.
+ * `null` uses the one that was kept. The editor is told what it found in the rounds before and what the writer did
+ * about it, unless the writer starts over (`fresh`), which makes the new review round 1 once it is made. A refusal the
+ * writer can act on comes back as a result.
  */
-export async function startReview(projectId: string, brief: string | null): Promise<ReviewStart> {
+export async function startReview(projectId: string, brief: string | null, fresh = false): Promise<ReviewStart> {
   try {
-    const started = unwrap(await api.POST('/projects/{project_id}/review', { ...at(projectId), body: { brief } }));
+    const started = unwrap(await api.POST('/projects/{project_id}/review', { ...at(projectId), body: { brief, fresh } }));
     return { status: 'started', jobId: started.job_id };
   } catch (failure) {
     if (!(failure instanceof ApiError)) throw failure;

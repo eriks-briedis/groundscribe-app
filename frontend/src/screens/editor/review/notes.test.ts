@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { articleNote, review, reviewNote } from '@/test/review';
 
-import { acceptedSummary, anchorOf, decidedNotes, decidedSummary, openNotes, withContext } from './notes';
+import { acceptedSummary, anchorOf, decidedNotes, decidedSummary, isUnweighed, openNotes, optional, toSettle, withContext } from './notes';
 
 describe('where a note points', () => {
   it('is the block, the range in it and the quote, for a note about a passage', () => {
@@ -65,5 +65,23 @@ describe('the words of a note kept on the whole article', () => {
     const body = 'x'.repeat(1990);
     expect(withContext('Gone words.', body)).toBe(body);
     expect(Array.from(withContext('a'.repeat(300), 'x'.repeat(1700))).length).toBeLessThanOrEqual(2000);
+  });
+});
+
+describe('the weight of a note', () => {
+  const notes = [reviewNote({ id: 'a', weight: 'must' }), reviewNote({ id: 'b', weight: 'could' }), reviewNote({ id: 'c', weight: 'must' })];
+
+  it('divides the open notes into those to settle and the optional ones, in the order given', () => {
+    expect(toSettle(notes).map(({ id }) => id)).toEqual(['a', 'c']);
+    expect(optional(notes).map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('is unweighed in a review that asks for something to be settled and has no note that must be', () => {
+    const optionalOnly = [reviewNote({ weight: 'could' })];
+
+    expect(isUnweighed(review({ verdict: 'nearly_ready', notes: optionalOnly }))).toBe(true);
+    expect(isUnweighed(review({ verdict: 'not_ready', notes: optionalOnly }))).toBe(true);
+    expect(isUnweighed(review({ verdict: 'ready', notes: optionalOnly }))).toBe(false);
+    expect(isUnweighed(review({ verdict: 'nearly_ready', notes }))).toBe(false);
   });
 });

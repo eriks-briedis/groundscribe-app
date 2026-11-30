@@ -22,7 +22,9 @@ from groundscribe.reviewing.apply import record
 from groundscribe.reviewing.editor import ask_editor
 from groundscribe.reviewing.errors import ReviewStopped
 from groundscribe.reviewing.material import Material, prepare
+from groundscribe.reviewing.repeats import Decided
 from groundscribe.reviewing.request import REVIEW_ARTICLE, ReviewRequest
+from groundscribe.reviewing.rounds import decided_against
 from groundscribe.reviewing.schemas import EditorReview
 from groundscribe.reviewing.snapshot import Snapshot, take_snapshot
 from groundscribe.reviewing.verify import verify
@@ -58,7 +60,7 @@ async def review_article(context: JobContext, *, runtime: Runtime) -> JobOutcome
 
 async def _run(context: JobContext, runtime: Runtime, request: ReviewRequest) -> JobOutcome:
     try:
-        snapshot = await asyncio.to_thread(_snapshot, context, runtime)
+        snapshot = await asyncio.to_thread(_snapshot, context, runtime, request.fresh)
     except (NoModelConnection, KeyUnreadable) as refusal:
         raise ReviewStopped.because(str(refusal)) from refusal
     if snapshot is None:
@@ -75,7 +77,7 @@ async def _run(context: JobContext, runtime: Runtime, request: ReviewRequest) ->
     answer = await _ask(context, runtime, snapshot, model, material)
     if answer is None:
         return JobOutcome(result={"cancelled": True})
-    verified = verify(answer, snapshot.document)
+    verified = verify(answer, snapshot.document, Decided(decided_against(snapshot.earlier)))
     with context.transaction() as session:
         result = record(
             session,
@@ -83,6 +85,7 @@ async def _run(context: JobContext, runtime: Runtime, request: ReviewRequest) ->
             job_id=context.job.id,
             review=verified,
             brief=request.brief,
+            fresh=request.fresh,
             now=runtime.clock(),
         )
     if result is None:
@@ -140,13 +143,15 @@ async def _ask(
             recorder.fail_operation(operation, error=failure)
 
 
-def _snapshot(context: JobContext, runtime: Runtime) -> Snapshot | None:
+def _snapshot(context: JobContext, runtime: Runtime, fresh: bool) -> Snapshot | None:
     job = context.job
     if job.user_id is None:
         return None
     # A read transaction: it needs no write lock, so it never makes a writer wait.
     with runtime.read_transaction() as session:
-        return take_snapshot(session, runtime, user_id=job.user_id, project_id=job.project_id)
+        return take_snapshot(
+            session, runtime, user_id=job.user_id, project_id=job.project_id, fresh=fresh
+        )
 
 
 __all__ = ["REVIEW_ARTICLE", "ReviewStopped", "review_article"]

@@ -50,6 +50,9 @@ const DRAFT_PIECES = [
 
 /** What the scripted editor says of the article, and what each of its four notes says. */
 export const REVIEW_SUMMARY = 'The article makes its point, but it opens with the setup and hides what went wrong.';
+/** What it says on a later round, when it has been told what it found before: that the article can be published. */
+export const REVIEW_SUMMARY_LATER = 'The changes settled what mattered. The article can be published.';
+export const REVIEW_NOTE_LATER = 'Trim the second sentence if you want a shorter opening.';
 export const REVIEW_NOTE_BODIES = {
   clarity: 'Say who this article is for before the first figure.',
   language: 'Use the same word for the run each time.',
@@ -180,6 +183,10 @@ function firstSentence(paragraph: string): string {
  * It needs an article of at least three paragraphs under the heading. The clarity note quotes the first sentence of the
  * first paragraph, the language note the pass count if the article states it (else the first sentence of the second
  * paragraph), the style note the first sentence of the last paragraph, and the structure note is about the whole article.
+ * The clarity and structure notes must be settled and the others could be left, so the verdict is "nearly_ready".
+ *
+ * Told of earlier rounds (its prompt has an `<earlier_rounds>` block) it says the article can be published: the verdict is
+ * "ready", and its one note, about the first sentence of the second paragraph, could be left.
  */
 function reviewedArticle(prompt: string): string {
   const article = /<article>\n([\s\S]*?)\n<\/article>/.exec(prompt)?.[1] ?? '';
@@ -190,15 +197,28 @@ function reviewedArticle(prompt: string): string {
   const first = paragraphs[0] ?? '';
   const last = paragraphs[paragraphs.length - 1] ?? '';
   const figure = article.includes(SENTENCE) ? SENTENCE : firstSentence(paragraphs[1] ?? first);
-  const note = (kind: string, body: string, quote: string | null) => ({ kind, body, scope: quote === null ? 'article' : 'selection', quote: quote ?? '' });
+  const note = (kind: string, weight: 'must' | 'could', body: string, quote: string | null) => ({
+    kind,
+    weight,
+    body,
+    scope: quote === null ? 'article' : 'selection',
+    quote: quote ?? '',
+  });
+  if (prompt.includes('<earlier_rounds>')) {
+    return JSON.stringify({
+      verdict: 'ready',
+      summary: REVIEW_SUMMARY_LATER,
+      notes: [note('cut', 'could', REVIEW_NOTE_LATER, firstSentence(paragraphs[1] ?? first))],
+    });
+  }
   return JSON.stringify({
     verdict: 'nearly_ready',
     summary: REVIEW_SUMMARY,
     notes: [
-      note('clarity', REVIEW_NOTE_BODIES.clarity, firstSentence(first)),
-      note('language', REVIEW_NOTE_BODIES.language, figure),
-      note('style', REVIEW_NOTE_BODIES.style, firstSentence(last)),
-      note('structure', REVIEW_NOTE_BODIES.structure, null),
+      note('clarity', 'must', REVIEW_NOTE_BODIES.clarity, firstSentence(first)),
+      note('language', 'could', REVIEW_NOTE_BODIES.language, figure),
+      note('style', 'could', REVIEW_NOTE_BODIES.style, firstSentence(last)),
+      note('structure', 'must', REVIEW_NOTE_BODIES.structure, null),
     ],
   });
 }

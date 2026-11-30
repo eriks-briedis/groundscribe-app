@@ -756,10 +756,13 @@ export interface paths {
          *
          *     Answers 202 with the job to follow. A given `brief` is the writer's line for the editor:
          *     it is kept for the next review, and an empty one clears it; left out or `null`, the kept
-         *     line is used. Refused with 422 when the article has no text, and when the line is over 500
-         *     characters (`brief`); with 409 when there is no saved model connection (`field: connection`),
-         *     when a review is waiting or running, and when a draft, a revision or a run of edits is; and
-         *     with 429 after five requests in a minute. Nothing is sent to the model until the job runs.
+         *     line is used. The editor is told what it found in the last rounds and what the writer did
+         *     about it; with `fresh: true` it is not, and this review replaces the earlier rounds as round 1
+         *     once it is made (a review that fails leaves them as they were). Refused with 422 when the
+         *     article has no text, and when the line is over 500 characters (`brief`); with 409 when there
+         *     is no saved model connection (`field: connection`), when a review is waiting or running, and
+         *     when a draft, a revision or a run of edits is; and with 429 after five requests in a minute.
+         *     Nothing is sent to the model until the job runs.
          */
         post: operations["start_review"];
         /**
@@ -2605,6 +2608,12 @@ export interface components {
          */
         NoteStatus: "open" | "accepted" | "discarded";
         /**
+         * NoteWeight
+         * @description How much a note matters to publishing.
+         * @enum {string}
+         */
+        NoteWeight: "must" | "could";
+        /**
          * Op
          * @enum {string}
          */
@@ -2907,6 +2916,7 @@ export interface components {
             scope: components["schemas"]["CommentScope"];
             status: components["schemas"]["NoteStatus"];
             target: components["schemas"]["EditTargetRange"] | null;
+            weight: components["schemas"]["NoteWeight"];
         };
         /**
          * ReviewOut
@@ -2928,6 +2938,8 @@ export interface components {
             notes: components["schemas"]["ReviewNoteOut"][];
             /** Revision Ordinal */
             revision_ordinal: number;
+            /** Round */
+            round: number;
             /** Summary */
             summary: string;
             verdict: components["schemas"]["ReviewVerdict"];
@@ -3374,6 +3386,11 @@ export interface components {
         StartReviewRequest: {
             /** Brief */
             brief?: string | null;
+            /**
+             * Fresh
+             * @default false
+             */
+            fresh: boolean;
         };
         /** StructuredAttemptOut */
         StructuredAttemptOut: {

@@ -89,7 +89,7 @@ async def test_a_review_is_queued_for_the_owner_and_the_article_and_answers_with
         JobStatus.PENDING,
     )
     assert (job.user_id, job.project_id, job.dedupe_key) == (me["id"], run.id, f"review:{run.id}")
-    assert job.payload == {"brief": None}
+    assert job.payload == {"brief": None, "fresh": False}
     assert writer.get(f"/jobs/{job.id}").json()["status"] == "pending"
     assert state(run) == {"brief": None, "running": {"job_id": job.id}, "review": None}
 
@@ -241,7 +241,7 @@ async def test_the_line_is_kept_on_one_line_for_the_next_review(
     assert ask(run, brief="  for engineers,\n  be strict   about length ").status_code == 202
 
     (job,) = review_jobs(check_runtime, run.id)
-    assert job.payload == {"brief": "for engineers, be strict about length"}
+    assert job.payload == {"brief": "for engineers, be strict about length", "fresh": False}
     assert state(run)["brief"] == "for engineers, be strict about length"
 
 
@@ -257,7 +257,7 @@ async def test_a_request_without_a_line_or_with_a_null_one_keeps_the_line_there_
     assert ask(run, brief=None).status_code == 202
 
     assert [job.payload for job in review_jobs(check_runtime, run.id)] == [
-        {"brief": "for engineers"}
+        {"brief": "for engineers", "fresh": False}
     ] * 3
     assert state(run)["brief"] == "for engineers"
 
@@ -272,7 +272,7 @@ async def test_an_empty_line_clears_the_one_there_is(
     asked = ask(run, brief="   ")
 
     assert asked.status_code == 202
-    assert job_of(check_runtime, asked.json()["job_id"]).payload == {"brief": None}
+    assert job_of(check_runtime, asked.json()["job_id"]).payload == {"brief": None, "fresh": False}
     assert state(run)["brief"] is None
 
 
@@ -318,6 +318,7 @@ async def test_the_state_is_the_line_the_review_that_runs_and_the_latest_that_fi
     assert shown["running"] == {"job_id": asked.json()["job_id"]}
     assert set(shown["review"]) == {
         "id",
+        "round",
         "verdict",
         "summary",
         "brief",
@@ -327,7 +328,7 @@ async def test_the_state_is_the_line_the_review_that_runs_and_the_latest_that_fi
         "notes",
     }
     assert [set(item) for item in notes] == [
-        {"id", "kind", "body", "scope", "quote", "target", "status", "comment_id"}
+        {"id", "kind", "weight", "body", "scope", "quote", "target", "status", "comment_id"}
     ] * 3
 
 

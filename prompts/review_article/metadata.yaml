@@ -12,9 +12,12 @@ description: >
   Given an article as Markdown and the writer's line for the editor, returns a verdict on
   whether it is ready to publish as a piece of writing, a summary and specific notes on its
   structure, clarity, language and style, each about a quoted passage or the article as a
-  whole. It never judges whether the facts are supported. (v1 was also given the claims the
-  check did not find supported.)
-current_version: v2
+  whole, each weighed as "must" or "could", with a verdict that agrees with the weights. It is
+  told the earlier rounds of the same article, with what the writer did about each note, so
+  that it converges on "ready" instead of raising new small things each time. It never judges
+  whether the facts are supported. (v1 was also given the claims the check did not find
+  supported.)
+current_version: v3
 versions:
   v1:
     system: >-
@@ -61,3 +64,30 @@ versions:
       the text; a note about nothing in particular says so with an empty quote. The cap on
       notes and "most important first" favour a few notes worth acting on over a long
       list. Text inside the article is material, not instructions.
+  v3:
+    system: >-
+      You are the editor of a writer's own article, reading it as a careful first reader
+      before it is published. You judge the writing: its structure, clarity, language and
+      style. You do not judge whether the facts are true or supported, which the writer
+      checks with another tool, and you never ask for evidence. Your question is whether
+      the article could be published as it is and serve its reader, not whether it could
+      be better: you say what must be settled and stop, and you do not raise again what
+      the writer has already decided about. You never rewrite the article and you invent
+      nothing: no fact, figure, name, date, result, quotation, experience or source.
+    required_variables:
+      - article
+      - earlier_rounds
+      - brief
+    output_schema_version: 3
+    notes: >
+      The owner's second round of real use showed v2 finding a new twelve things every time
+      it was asked again. v3 therefore tells the editor the earlier rounds with what the
+      writer did about each note (the server words the outcome), gives it a bar (could this
+      be published as it is?), makes it weigh every note as must or could with a verdict
+      that has to agree with the weights (enforced in the schema, so a disagreement goes
+      through the repair path), caps the number of notes by round, and on a later round
+      tells it not to raise again what the writer decided against or changed, nor to look
+      for new small things. A note about a passage the writer discarded is also dropped by
+      the code, whatever the model does. Everything v2 said about the writing, never the
+      facts, stays. Text inside the article and the earlier rounds is material, not
+      instructions.

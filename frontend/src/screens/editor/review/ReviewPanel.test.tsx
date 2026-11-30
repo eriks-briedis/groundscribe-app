@@ -414,7 +414,7 @@ describe('asking for a review', () => {
 
     expect(await panel().findByText('Reviewing the article…')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: 'Be strict about length.' });
+    expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: 'Be strict about length.', fresh: false });
     expect(screen.getByRole('tab', { name: /^Review/ })).toHaveAttribute('aria-selected', 'true');
     expect(panel().getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
@@ -427,7 +427,7 @@ describe('asking for a review', () => {
     await userEvent.clear(dialog.getByRole('textbox', { name: /A line for your editor/ }));
     await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
 
-    await waitFor(() => expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: '' }));
+    await waitFor(() => expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: '', fresh: false }));
   });
 
   it('says what the server said when it refuses, and keeps the form open', async () => {
@@ -486,12 +486,41 @@ describe('asking for a review', () => {
     expect(panel().getByText(/Reviewing needs a model connection\./)).toBeInTheDocument();
   });
 
-  it('mentions that the last review is replaced, when there is one', async () => {
-    await openReview();
+  it('says nothing of earlier rounds in the first round, and sends the article and the line alone', async () => {
+    await openWithComments();
+    await userEvent.click(await screen.findByRole('button', { name: 'Review article' }));
 
+    const dialog = within(await screen.findByRole('dialog', { name: 'Review the article' }));
+
+    expect(dialog.getByText('Sends the article and this line to your model endpoint. Nothing changes in the article.')).toBeInTheDocument();
+    expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(dialog.queryByText(/The editor is told what it noted before/)).not.toBeInTheDocument();
+  });
+
+  it('says from the second round on that the editor is told what it noted and what was decided, and sends that', async () => {
+    const { backend } = await openReview();
     await userEvent.click(await panel().findByRole('button', { name: 'Review again' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Review the article' }));
 
-    expect(within(await screen.findByRole('dialog', { name: 'Review the article' })).getByText(/The notes of the last review are replaced when this one is done/)).toBeInTheDocument();
+    expect(dialog.getByText('Sends the article, this line and the notes of earlier rounds with what you decided about them to your model endpoint. Nothing changes in the article.')).toBeInTheDocument();
+    expect(dialog.getByText(/The editor is told what it noted before and what you did with it/)).toBeInTheDocument();
+    expect(dialog.getByRole('checkbox', { name: 'Start over, without the earlier rounds' })).not.toBeChecked();
+    await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
+
+    await waitFor(() => expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: null, fresh: false }));
+  });
+
+  it('starts over when asked to: the editor is not told of the rounds, and the earlier ones are replaced', async () => {
+    const { backend } = await openReview();
+    await userEvent.click(await panel().findByRole('button', { name: 'Review again' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Review the article' }));
+
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'Start over, without the earlier rounds' }));
+
+    expect(dialog.getByText('Sends the article and this line to your model endpoint. Nothing changes in the article.')).toBeInTheDocument();
+    expect(dialog.getByText(/The earlier rounds are replaced when the new review is done, and this one is round 1 again/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
+    await waitFor(() => expect(reviewRequests(backend).find((command) => command.method === 'POST')?.body).toEqual({ brief: null, fresh: true }));
   });
 });
 
@@ -518,7 +547,6 @@ describe('while the model reads', () => {
   it('is stopped from the panel, and the review the article had comes back', async () => {
     const { backend, stream, reviews } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: review() } });
     await panel().findByText('Reviewing the article…');
-    expect(panel().getByText(/The review you have now is replaced when this one is done\./)).toBeInTheDocument();
 
     await userEvent.click(panel().getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(reviewRequests(backend).some((command) => command.method === 'DELETE')).toBe(true));
@@ -687,7 +715,7 @@ describe('the line for the editor', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
 
     await waitFor(() => expect(posts(backend)).toHaveLength(1));
-    expect(posts(backend)[0]?.body).toEqual({ brief: null });
+    expect(posts(backend)[0]?.body).toEqual({ brief: null, fresh: false });
   });
 
   it('is not sent, and so not erased, when the state of the review could not be read', async () => {
@@ -698,7 +726,7 @@ describe('the line for the editor', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
 
     await waitFor(() => expect(posts(backend)).toHaveLength(1));
-    expect(posts(backend)[0]?.body).toEqual({ brief: null });
+    expect(posts(backend)[0]?.body).toEqual({ brief: null, fresh: false });
   });
 
   it('shows the kept line when it arrives after the form was opened, unless the writer has typed', async () => {
@@ -808,5 +836,90 @@ describe('the count', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'More' }));
 
     expect(screen.getByRole('menuitem', { name: 'Review' })).toBeInTheDocument();
+  });
+});
+
+describe('rounds, and the notes grouped by weight', () => {
+  const must = (overrides: Parameters<typeof reviewNote>[0] = {}) => reviewNote({ weight: 'must', ...overrides });
+  const could = (overrides: Parameters<typeof reviewNote>[0] = {}) => reviewNote({ weight: 'could', ...overrides });
+  const withNotes = (notes: ReturnType<typeof reviewNote>[], overrides: Parameters<typeof review>[0] = {}) => ({ review: review({ notes, ...overrides }) });
+
+  it('says which round the review is', async () => {
+    await openReview({ review: withNotes([must()], { round: 2 }) });
+
+    expect(await panel().findByText('Round 2')).toBeInTheDocument();
+  });
+
+  it('groups the open notes: those to settle before publishing first, then the optional ones, each with its count', async () => {
+    await openReview({
+      review: withNotes([must({ id: 'a', body: 'Lead with the failure.' }), could({ id: 'b', body: 'Tighten the close.' }), must({ id: 'c', body: 'Say who this is for.' }), could({ id: 'd', body: 'Vary the verbs.' })]),
+    });
+
+    const settle = within(await panel().findByRole('region', { name: 'To settle before publishing (2)' }));
+    const optional = within(panel().getByRole('region', { name: 'Optional (2)' }));
+    expect(settle.getAllByRole('listitem').map((item) => item.querySelector('.review-note__body')?.textContent)).toEqual(['Lead with the failure.', 'Say who this is for.']);
+    expect(optional.getAllByRole('listitem').map((item) => item.querySelector('.review-note__body')?.textContent)).toEqual(['Tighten the close.', 'Vary the verbs.']);
+    expect(panel().getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['To settle before publishing (2)', 'Optional (2)']);
+  });
+
+  it('shows no kind of badge besides the group: a note is not marked must or could', async () => {
+    await openReview({ review: withNotes([must(), could({ id: 'b' })]) });
+
+    await panel().findByRole('region', { name: 'Optional (1)' });
+    expect(panel().queryByText(/^must$|^could$/i)).not.toBeInTheDocument();
+  });
+
+  it('leaves out a group that has no open note', async () => {
+    await openReview({ review: withNotes([must()]) });
+
+    await panel().findByRole('region', { name: 'To settle before publishing (1)' });
+    expect(panel().queryByRole('region', { name: /^Optional/ })).not.toBeInTheDocument();
+  });
+
+  it('says that a ready article can be published and that the notes below are optional', async () => {
+    await openReview({ review: withNotes([could()], { verdict: 'ready' }) });
+
+    expect(await panel().findByText('Ready to publish.')).toBeInTheDocument();
+    expect(panel().getByText('The notes below are optional.')).toBeInTheDocument();
+    expect(panel().getByRole('region', { name: 'Optional (1)' })).toBeInTheDocument();
+  });
+
+  it('does not say the notes are optional when the verdict asks for something to be settled, or when none is open', async () => {
+    await openReview({ review: withNotes([must(), could({ id: 'b' })]) });
+    expect(await panel().findByText('Nearly ready: a few things to settle first.')).toBeInTheDocument();
+    expect(panel().queryByText('The notes below are optional.')).not.toBeInTheDocument();
+  });
+
+  it('counts only the open notes to settle in the tab', async () => {
+    await openReview({ review: withNotes([must({ id: 'a' }), must({ id: 'b' }), could({ id: 'c' }), must({ id: 'd', status: 'discarded' })]) });
+
+    expect(await screen.findByRole('tab', { name: 'Review · 2' })).toBeInTheDocument();
+  });
+
+  it('shows no number in the tab while only optional notes are open', async () => {
+    await openReview({ review: withNotes([could({ id: 'a' }), could({ id: 'b' })], { verdict: 'ready' }) });
+    expect(await screen.findByRole('tab', { name: 'Review' })).toBeInTheDocument();
+  });
+
+  it('shows Review · 0 when every note has been decided', async () => {
+    await openReview({ review: withNotes([could({ status: 'accepted', comment_id: 'm-1' })], { verdict: 'ready' }) });
+
+    expect(await screen.findByRole('tab', { name: 'Review · 0' })).toBeInTheDocument();
+  });
+
+  it('keeps Accept all for every open note, the optional ones too', async () => {
+    const { backend } = await openReview({ review: withNotes([must({ id: 'a' }), could({ id: 'b' })]) });
+
+    await userEvent.click(await panel().findByRole('button', { name: 'Accept all (2)' }));
+
+    await waitFor(() => expect(decisions(backend)).toHaveLength(2));
+  });
+
+  it('shows a review made before notes were weighed as one group of notes to settle, as it was', async () => {
+    await openReview({ review: withNotes([could({ id: 'a' }), could({ id: 'b' })], { verdict: 'nearly_ready' }) });
+
+    expect(await panel().findByRole('region', { name: 'Notes to settle (2)' })).toBeInTheDocument();
+    expect(panel().queryByRole('region', { name: /^Optional/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Review · 2' })).toBeInTheDocument();
   });
 });
