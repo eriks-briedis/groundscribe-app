@@ -18,6 +18,7 @@ import {
   BLOCK_SEPARATOR,
   commentRanges,
   inCode,
+  locatePassage,
   resolveAnchor,
   resolveBlocks,
   resolveRange,
@@ -29,6 +30,7 @@ import {
 import { ensureBlockIds } from './blockIds';
 import { markdownToDocument, splitEdgeSpaces } from './markdown';
 import { currentPresentation, presentAnnotations } from './plugins/annotationView';
+import { flashPassage } from './plugins/passageFlash';
 import { currentProposals, presentProposals, PROPOSAL_DOM_ATTRIBUTE } from './plugins/proposalView';
 import { ANNOTATION_DOM_ATTRIBUTE, ANNOTATION_ID_ATTRIBUTE } from './schema/annotations';
 import { alignBlocks, mergeRevision, type AlignmentCounts } from './revisionDiff';
@@ -145,6 +147,26 @@ export function addComment(editor: Editor, commentId: string): boolean {
   const transaction = state.tr.addMark(from, to, annotationMark(editor, 'comment', commentId));
   if (empty || !transaction.docChanged) return false;
   view.dispatch(transaction);
+  return true;
+}
+
+/**
+ * Marks a passage as the text of a comment, where the anchor's text is now: at the recorded range, else in its block, else
+ * elsewhere in the article. The answer is the text that was marked, or `null` when the article no longer has it.
+ */
+export function addCommentAt(editor: Editor, commentId: string, anchor: Anchor): string | null {
+  const { state, view } = editor;
+  const span = locatePassage(state.doc, anchor);
+  if (!span) return null;
+  view.dispatch(state.tr.addMark(span.from, span.to, annotationMark(editor, 'comment', commentId)));
+  return state.doc.textBetween(span.from, span.to, '\n', '\n');
+}
+
+/** Draws the passage for a moment and scrolls to it. False when the article no longer has its text. */
+export function showPassage(editor: Editor, anchor: Anchor): boolean {
+  const span = locatePassage(editor.state.doc, anchor);
+  if (!span) return false;
+  flashPassage(editor.view, span);
   return true;
 }
 

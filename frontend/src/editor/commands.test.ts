@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { anchorFromRange, extractAnnotations, type Anchor } from './anchors';
-import { addComment, appendDocument, applyClaims, getSelection, removeAnnotation, replaceAnchor, scrollToAnnotation, setDocument } from './commands';
+import { addComment, addCommentAt, appendDocument, applyClaims, getSelection, removeAnnotation, replaceAnchor, scrollToAnnotation, setDocument, showPassage } from './commands';
 import { documentToMarkdown } from './markdown';
 import { presentAnnotations } from './plugins/annotationView';
 import {
@@ -308,5 +308,80 @@ describe('annotations after commands', () => {
     const editor = createTestEditor(article());
     replaceAnchor(editor, anchorOf(editor, 'We moved the suite. '), '');
     expect(extractAnnotations(editor.state.doc)[0]).toEqual({ id: 'c1', kind: 'claim', blockId: 'intro', start: 0, end: 20, text: '6 of 10 tests passed' });
+  });
+});
+
+describe('addCommentAt', () => {
+  it('marks the passage where the anchor points, and answers with the text it marked', () => {
+    const editor = createTestEditor(article());
+
+    expect(addCommentAt(editor, 'm2', anchorOf(editor, 'The old index'))).toBe('The old index');
+
+    expect(annotatedText(editor)).toContain('The old index{m2}');
+  });
+
+  it('marks the quote where it has moved to, in its block or another', () => {
+    const editor = createTestEditor(article());
+    const anchor = anchorOf(editor, 'The old index');
+
+    expect(addCommentAt(editor, 'm2', { ...anchor, start: 3, end: 16 })).toBe('The old index');
+    expect(addCommentAt(editor, 'm3', { ...anchor, blockId: 'intro' })).toBe('The old index');
+
+    expect(annotatedText(editor).filter((run) => run.includes('{m'))).toContain('The old index{m2,m3}');
+  });
+
+  it('marks nothing when the article no longer has the quote', () => {
+    const editor = createTestEditor(article());
+
+    expect(addCommentAt(editor, 'm2', { blockId: 'next', start: 0, end: 4, quote: 'Gone' })).toBeNull();
+
+    expect(extractAnnotations(editor.state.doc).map(({ id }) => id)).toEqual(['c1', 'm1']);
+  });
+
+  it('can be undone as one step', () => {
+    const editor = createTestEditor(article());
+    addCommentAt(editor, 'm2', anchorOf(editor, 'The old index'));
+
+    editor.commands.undo();
+
+    expect(extractAnnotations(editor.state.doc).map(({ id }) => id)).toEqual(['c1', 'm1']);
+  });
+});
+
+describe('showPassage', () => {
+  it('draws the passage for a moment without changing the document, selecting it or touching its history', () => {
+    vi.useFakeTimers();
+    const editor = createTestEditor(article());
+    const before = JSON.stringify(editor.getJSON());
+
+    expect(showPassage(editor, anchorOf(editor, 'The old index'))).toBe(true);
+
+    expect(editor.view.dom.querySelector('.passage-flash')?.textContent).toBe('The old index');
+    expect(JSON.stringify(editor.getJSON())).toBe(before);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.can().undo()).toBe(false);
+    vi.advanceTimersByTime(3000);
+    expect(editor.view.dom.querySelector('.passage-flash')).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('moves the drawing when it is asked again, and it follows the text through an edit', () => {
+    vi.useFakeTimers();
+    const editor = createTestEditor(article());
+    showPassage(editor, anchorOf(editor, 'We moved'));
+
+    showPassage(editor, anchorOf(editor, 'The old index'));
+    editor.commands.insertContentAt(1, 'Before. ');
+
+    const drawn = editor.view.dom.querySelectorAll('.passage-flash');
+    expect([...drawn].map((element) => element.textContent)).toEqual(['The old index']);
+    vi.useRealTimers();
+  });
+
+  it('draws nothing, and says so, when the article no longer has the passage', () => {
+    const editor = createTestEditor(article());
+
+    expect(showPassage(editor, { blockId: 'next', start: 0, end: 4, quote: 'Gone' })).toBe(false);
+    expect(editor.view.dom.querySelector('.passage-flash')).toBeNull();
   });
 });

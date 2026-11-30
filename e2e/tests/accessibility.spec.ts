@@ -185,6 +185,24 @@ for (const scheme of ['light', 'dark'] as const) {
           await page.setViewportSize({ width: 1280, height: 720 });
         });
 
+        await test.step('the review: the form that asks for one, the verdict and the notes, and the notes that were decided', async () => {
+          await page.getByRole('button', { name: 'Review article' }).click();
+          const form = page.getByRole('dialog', { name: 'Review the article' });
+          await expect(form).toBeVisible();
+          await expectAccessible(page);
+
+          await form.getByRole('textbox', { name: /A line for your editor/ }).fill('For engineers.');
+          await form.getByRole('button', { name: 'Start review' }).click();
+          const notes = page.getByRole('region', { name: 'Notes from the editor' });
+          await expect(notes.getByText('Nearly ready: a few things to settle first.')).toBeVisible({ timeout: 60_000 });
+          await expectAccessible(page);
+
+          await notes.getByRole('listitem').first().getByRole('button', { name: 'Discard' }).click();
+          await notes.getByRole('button', { name: '1 discarded' }).click();
+          await expect(notes.getByRole('list', { name: 'Decided notes' })).toBeVisible();
+          await expectAccessible(page);
+        });
+
         for (const [name, path, heading] of [
           ['Sources', 'sources', 'Sources'],
           ['the brief for a draft', 'draft', 'Draft from your sources'],

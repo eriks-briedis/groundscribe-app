@@ -1,0 +1,261 @@
+/* The editor's review: the verdict, and the notes to settle ----------------- */
+
+.review-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.review-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog .review-panel__body {
+  overflow-y: visible;
+  padding: 0;
+}
+
+.review-ask,
+.review-running {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.review-ask .comments-panel__note,
+.review-running .comments-panel__note {
+  max-width: 100%;
+}
+
+.review-running__line {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* What the editor made of the article */
+
+.review-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-verdict__heading:focus-visible {
+  outline-offset: 2px;
+}
+
+.review-verdict__sentence {
+  margin: 0;
+  padding: 8px 12px;
+  font-weight: 600;
+  border-left: 4px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.review-verdict__sentence--ready {
+  border-left-color: var(--primary);
+  background: var(--primary-tint);
+}
+
+.review-verdict__sentence--nearly_ready {
+  border-left-color: var(--secondary);
+  background: var(--secondary-tint);
+  color: var(--text);
+}
+
+.review-verdict__sentence--not_ready {
+  border-left-color: var(--danger);
+  background: var(--danger-tint);
+}
+
+.review-verdict__summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-verdict .comments-panel__note {
+  overflow-wrap: anywhere;
+}
+
+/* The notes to settle */
+
+.review-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.review-note > * {
+  max-width: 100%;
+}
+
+.review-note--selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.review-note__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-note__passage {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.review-note__passage:hover {
+  color: var(--text);
+}
+
+.review-note__body {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.review-note .comment-card__edit {
+  align-self: stretch;
+}
+
+/* The notes that were decided */
+
+.review-decided {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-decided__toggle {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.review-decided__toggle:hover {
+  color: var(--text);
+}
+
+.review-decided__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-decided__note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.review-decided__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-decided__status {
+  font-size: var(--text-sm);
+}
+
+.review-decided__body {
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* What can be done with them all */
+
+.review-footer {
+  flex: none;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.dialog .review-footer {
+  padding: 14px 0 0;
+}
+
+.review-footer__note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* The form that asks for a review */
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-form__note {
+  margin: 0;
+  font-size: var(--text-sm);
+}

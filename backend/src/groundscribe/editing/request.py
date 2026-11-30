@@ -1,9 +1,9 @@
 """Which comments an edit run covers, and asking for one.
 
 A request names comments, or none to mean every comment that is waiting. It
-becomes the payload of a ``propose_edits`` job. One run at a time per article:
-the proposals of a run are made against the text as it was read, and a second
-run over the same comments would answer them twice.
+becomes the payload of a ``propose_edits`` job. One run at a time per article, and
+none while a review is being written: the proposals of a run are made against the text
+as it was read, and a second run over the same comments would answer them twice.
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ from groundscribe.editing.limits import MAX_EDIT_REQUESTS_PER_MINUTE
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
+from groundscribe.reviewing.keys import review_key
+from groundscribe.revising.errors import SomethingIsBeingWritten
 
 PROPOSE_EDITS = "propose_edits"
 
@@ -90,13 +92,16 @@ def enqueue_edits(session: Session, project: Project, request: EditRequest, *, c
     """Queue the run for the project.
 
     Called after :func:`choose_comments`, under the lock it took. Refused with
-    :class:`EditsRunning` while a run is waiting or running, and with
+    :class:`EditsRunning` while a run is waiting or running, with
+    :class:`~groundscribe.revising.errors.SomethingIsBeingWritten` while a review is, and with
     :class:`TooManyEditRequests` after ``MAX_EDIT_REQUESTS_PER_MINUTE`` requests
     in the last minute.
     """
     queue = JobQueue(session, clock=clock)
     if queue.active(edit_key(project.id)) is not None:
         raise EditsRunning()
+    if queue.active(review_key(project.id)) is not None:
+        raise SomethingIsBeingWritten()
     wait = queue.wait_for_room(PROPOSE_EDITS, project.id, limit=MAX_EDIT_REQUESTS_PER_MINUTE)
     if wait is not None:
         raise TooManyEditRequests(wait)

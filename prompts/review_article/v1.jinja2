@@ -38,13 +38,17 @@ What to give back:
 
 1. "verdict": "ready" if the article could be published as it is, "nearly_ready" if a few things must be settled first, "not_ready" if it needs real work. Be honest: do not call an article ready because it is fluent.
 2. "summary": a few plain sentences to the writer, saying what works and what does not, and why you gave that verdict. Write to the writer, in the second person. No headings, no lists.
-3. "notes": the specific things you would change, the most important first, at most 30. Fewer good notes beat many weak ones. An article that is ready may come with none.
+3. "notes": the specific things you would change, the most important first. Most articles need between 3 and 10 notes. 30 is a ceiling, not a target: fewer good notes beat many weak ones, and an article that is ready may come with none.
+
+Write the summary and the notes in the language the article is written in.
+
+Let the verdict follow the claims. An article with a statement the sources contradict, or with an unsupported statement that its argument depends on, is not "ready".
 
 For each note:
 - "kind": structure (the order of the parts, or what a part does where it is), clarity (a passage a reader would not follow), accuracy (a statement that is wrong, unsupported or out of date), style (voice, wording or length of a passage), missing (something the reader needs and the article lacks) or cut (something the article is better without).
 - "body": what to change and why, in one to three sentences, written as an instruction the writer could hand on as a comment ("Say who the reader is before the first figure."). Say what you would change, not the new text: you do not rewrite the article. Where a note needs a fact that the article does not give, say that the writer must supply it. Never supply one yourself.
 - "scope": "selection" if the note is about one passage, "article" if it is about the article as a whole or about no passage in particular.
-- "quote": for a selection note, the passage the note is about, copied EXACTLY, character for character, from ONE paragraph, heading or list item of the article as the writer reads it: without the Markdown marks around it (no "#", "-", "*" or backticks) and without paraphrase. Take the shortest span that makes the passage unmistakable, usually one sentence or one clause. It must occur in the article. For an article note, an empty string.
+- "quote": for a selection note, the passage the note is about. Copy its words exactly as the writer reads them, with no paraphrase, and leave out the Markdown marks: "#" and list markers at the start of a line, "*" and "_" around words, backticks, backslashes, and the syntax of a link (give the link's text only, not the address). The quote must lie within ONE paragraph, heading or list item. Choose a span that occurs only once in the article and is long enough to be unambiguous, but not a whole paragraph when a sentence will do: usually one sentence or one clause. For an article note, an empty string.
 
 Flag the unsupported statements that matter to a reader, as accuracy notes quoting the statement. Leave out the ones that do not.
 

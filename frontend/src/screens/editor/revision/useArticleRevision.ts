@@ -13,7 +13,7 @@ import { useRevisionRun, type RevisionRun } from './useRevisionRun';
 import { useRevisionUse, type RevisionDecisions } from './useRevisionUse';
 
 /** What stops a revision from being started now, in words for the writer; `null` when nothing does. */
-export type RevisionBlock = 'revising' | 'waiting' | 'edits' | 'draft' | 'connection' | 'no-notes';
+export type RevisionBlock = 'revising' | 'waiting' | 'edits' | 'draft' | 'reviewing' | 'connection' | 'no-notes';
 
 export interface ArticleRevision {
   run: RevisionRun;
@@ -38,13 +38,15 @@ interface Inputs {
   fixing: boolean;
   /** A draft is being written. */
   drafting: boolean;
+  /** The editor is reading the article. */
+  reviewing: boolean;
   adopt: (list: CommentList) => void;
   refreshComments: () => Promise<void>;
   afterUse: () => Promise<void>;
   undoDepth: number;
 }
 
-export function useArticleRevision({ projectId, editor, saving, claims, pending, fixing, drafting, adopt, refreshComments, afterUse, undoDepth }: Inputs): ArticleRevision {
+export function useArticleRevision({ projectId, editor, saving, claims, pending, fixing, drafting, reviewing, adopt, refreshComments, afterUse, undoDepth }: Inputs): ArticleRevision {
   const run = useRevisionRun({ projectId, saving, onNoConnection: claims.markConnectionMissing, onEnded: () => void refreshComments() });
   const { nameSaved } = useCheckpoint(saving, claims);
   const decisions = useRevisionUse({ projectId, editor, waiting: run.waiting, nameSaved, adopt, refreshComments, refreshRevision: run.refresh, afterUse, undoDepth });
@@ -55,6 +57,7 @@ export function useArticleRevision({ projectId, editor, saving, claims, pending,
     if (ready !== null) return 'waiting';
     if (fixing) return 'edits';
     if (drafting) return 'draft';
+    if (reviewing) return 'reviewing';
     if (claims.connection === 'none') return 'connection';
     return pending.length === 0 ? 'no-notes' : null;
   })();

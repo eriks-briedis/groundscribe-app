@@ -80,8 +80,8 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
   const waiting = comments.busy !== null;
   // Another run cannot start while one is going, and nothing is sent without a connection.
   // A run that this very button started must not take the focus away from it.
-  // Edits are not written while the whole article is being revised either: both read the saved article.
-  const fixWaiting = waiting || fixing.running || comments.revision.run.running;
+  // Edits are not written while the whole article is being revised or reviewed either: all of them read the saved article.
+  const fixWaiting = waiting || fixing.running || comments.revision.run.running || comments.reviewing;
   const noConnection = comments.connection === 'none';
 
   if (kind === 'proposed' && proposal) {

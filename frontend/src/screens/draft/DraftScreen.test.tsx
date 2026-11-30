@@ -388,6 +388,15 @@ describe('when the server will not take it', () => {
     expect(posts(backend)).toHaveLength(1);
   });
 
+  it('says what the server said when a review of the article is being written, and stays on the brief', async () => {
+    server({ post: () => refusal(409, 'Something is still being written for this article. Wait for it or stop it.') });
+    await openBrief();
+    await send();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something is still being written for this article. Wait for it or stop it.');
+    expect(address()).toBe('/projects/p-1/draft');
+  });
+
   it('shows any other refusal above the buttons', async () => {
     server({ post: () => refusal(500, 'The server broke.') });
     await openBrief();

@@ -11,6 +11,11 @@ structure, the voice, the style. The model answers the notes with a revision of
 the whole article, which the writer takes entirely or not at all
 ([below](#notes-on-the-whole-article)).
 
+The writer can also have the model read the finished article as an editor would.
+Each note of that review that the writer accepts becomes a comment, on its
+passage or on the whole article, and is answered like any other
+([review.md](review.md)).
+
 This page is for people who use comments and for contributors. The routes are in
 [api.md](api.md#comments); the model connection is in [models.md](models.md);
 how the pieces fit is in [architecture.md](architecture.md#comments-and-edits).

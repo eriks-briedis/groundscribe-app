@@ -15,6 +15,7 @@ const WHY_NOT: Partial<Record<RevisionBlock, string>> = {
   waiting: 'A revision is waiting for you. Use it or discard it before asking for another.',
   edits: 'Edits are being written for your comments. Revise the article when they are done.',
   draft: 'A draft is being written. Revise the article when it is done.',
+  reviewing: 'The article is being reviewed. Revise it when that is done.',
 };
 
 const notesCount = (count: number) => (count === 0 ? '' : ` (${count} ${count === 1 ? 'note' : 'notes'})`);

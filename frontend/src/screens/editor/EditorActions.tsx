@@ -3,6 +3,7 @@ import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
 
 import { LeavingLink } from './LeavingLink';
+import { reviewBlockTitle, type ReviewBlock } from './review/reviewBlock';
 import { SaveStatus } from './SaveStatus';
 import type { DocumentSaving } from './useDocumentSaving';
 
@@ -17,17 +18,22 @@ interface EditorActionsProps {
   unapplied: number;
   /** The whole article is being revised, so a draft would be written against text that is about to change. */
   revising: boolean;
+  /** The editor is reading the article. */
+  reviewing: boolean;
+  /** Asking the model for an editorial review. */
+  review: { blocked: ReviewBlock | null; onOpen: () => void };
 }
 
 /** The right-hand side of the wide header: where saving stands, undo and redo, and the ways on. */
-export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied, revising }: EditorActionsProps) {
+export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied, revising, reviewing, review }: EditorActionsProps) {
+  const busyWith = revising ? 'revised' : reviewing ? 'reviewed' : null;
   return (
     <>
       <SaveStatus saving={saving} unapplied={unapplied} />
       <IconButton icon="undo" label="Undo" disabled={!canUndo} onClick={onUndo} />
       <IconButton icon="redo" label="Redo" disabled={!canRedo} onClick={onRedo} />
-      {revising ? (
-        <Button variant="secondary" disabled title="The article is being revised. A draft can be written when that is over.">
+      {busyWith !== null ? (
+        <Button variant="secondary" disabled title={`The article is being ${busyWith}. A draft can be written when that is over.`}>
           Draft
         </Button>
       ) : (
@@ -35,6 +41,9 @@ export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onR
           Draft
         </LeavingLink>
       )}
+      <Button variant="secondary" disabled={review.blocked !== null} title={reviewBlockTitle(review.blocked)} onClick={review.onOpen}>
+        Review article
+      </Button>
       <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
         Versions
       </LeavingLink>

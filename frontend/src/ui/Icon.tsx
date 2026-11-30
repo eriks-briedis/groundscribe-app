@@ -167,6 +167,14 @@ const GLYPHS = {
   comment: {
     body: <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" />,
   },
+  review: {
+    body: (
+      <>
+        <path d="M6 3.5h8l4 4v13H6z" />
+        <path d="M14 3.5v4h4M9 14l2 2 4-4.5" />
+      </>
+    ),
+  },
   'panel-collapse': {
     body: (
       <>

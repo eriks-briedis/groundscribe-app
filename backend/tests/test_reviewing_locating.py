@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from document_helpers import doc, heading, paragraph
-from groundscribe.document import blocks
+from typing import Any
+
+from document_helpers import doc, heading, paragraph, text
+from groundscribe.document import Document, blocks
+from groundscribe.document.markdown import document_markdown
 from groundscribe.reviewing.locating import locate
 
 #: A space that does not break a line, which a model writes as an ordinary one.
@@ -99,3 +102,114 @@ def test_a_quote_of_nothing_is_not_found() -> None:
     assert locate(ARTICLE, "") is None
     assert locate(ARTICLE, "  ") is None
     assert locate(ARTICLE, "**") is None
+
+
+ITALIC = {"type": "italic"}
+BOLD = {"type": "bold"}
+CODE_MARK = {"type": "code"}
+
+
+def link(href: str) -> dict[str, Any]:
+    return {"type": "link", "attrs": {"href": href}}
+
+
+#: What the exporter writes of marked text, which is what the model is shown and quotes from.
+MARKED = doc(
+    paragraph(1, "and a_b ", text("em", ITALIC), " and ", text("strong", BOLD), " words"),
+    paragraph(2, "for 5 * 3 and a_b and [brackets] here"),
+    paragraph(
+        3,
+        "See the ",
+        text("release notes", link("https://example.org/x")),
+        " for details, and ",
+        text("a link in bold", link("https://example.org/a_(b)"), BOLD),
+        ".",
+    ),
+    paragraph(4, "line one", {"type": "hardBreak"}, text("bold start", BOLD), " then more"),
+    paragraph(
+        5,
+        "Call ",
+        text("retrieve(query, k=5)", CODE_MARK),
+        " once; ",
+        text("snake_case", CODE_MARK),
+        ".",
+    ),
+    paragraph(6, "Price: $5 & 1 &amp; more <tag> and snake_case_name"),
+    paragraph(7, "Ship it now."),
+)
+
+
+def found(document: Document, written: str) -> str | None:
+    """What of the article the quote is found as: a stretch of the exporter's Markdown."""
+    assert written in document_markdown(document)
+    target = locate(blocks(document), written)
+    return None if target is None else target["quote"]
+
+
+def test_a_quote_with_the_emphasis_the_exporter_writes_is_found_in_the_plain_text() -> None:
+    assert found(MARKED, "and a_b _em_ and **strong** words") == "and a_b em and strong words"
+    assert found(MARKED, "a_b _em_") == "a_b em"
+
+
+def test_a_quote_with_escaped_characters_is_found_as_they_read() -> None:
+    assert found(MARKED, r"for 5 \* 3 and") == "for 5 * 3 and"
+    assert found(MARKED, r"\[brackets\] here") == "[brackets] here"
+    assert found(MARKED, r"a_b and \[brackets\]") == "a_b and [brackets]"
+    assert found(MARKED, r"1 \&amp; more \<tag>") == "1 &amp; more <tag>"
+
+
+def test_a_quote_the_model_wrote_with_escapes_and_emphasis_together_is_found() -> None:
+    assert locate(blocks(MARKED), r"and a\_b *em*") is not None
+    assert locate(blocks(MARKED), r"and a\_b *em*") == locate(blocks(MARKED), "and a_b em")
+
+
+def test_a_link_is_read_as_its_text() -> None:
+    assert (
+        found(MARKED, "See the [release notes](https://example.org/x) for")
+        == "See the release notes for"
+    )
+    assert found(MARKED, r"[**a link in bold**](https://example.org/a_\(b\)).") == "a link in bold."
+
+
+def test_a_hard_break_followed_by_emphasis_is_a_line_break_in_the_text() -> None:
+    target = locate(blocks(MARKED), "line one\\\n**bold start** then")
+
+    assert target is not None
+    assert target["quote"] == "line one\nbold start then"
+
+
+def test_inline_code_is_read_as_its_text() -> None:
+    assert (
+        found(MARKED, "Call `retrieve(query, k=5)` once; `snake_case`.")
+        == "Call retrieve(query, k=5) once; snake_case."
+    )
+
+
+def test_a_character_reference_is_the_character() -> None:
+    assert locate(blocks(MARKED), "Ship&#x20;it&#32;now.") is not None
+
+
+def test_the_mark_of_a_heading_a_list_item_or_a_quotation_is_left_out() -> None:
+    assert found(MARKED, "Ship it now.") == "Ship it now."
+    for written in ("- Ship it now.", "1. Ship it now.", "> Ship it now.", "* Ship it now."):
+        target = locate(blocks(MARKED), written)
+        assert target is not None and target["quote"] == "Ship it now."
+    document = doc(heading(1, "Notes on a failed eval"))
+    target = locate(blocks(document), "## Notes on a failed eval")
+    assert target is not None and target["quote"] == "Notes on a failed eval"
+
+
+def test_an_underscore_between_letters_is_a_letter_of_the_word() -> None:
+    assert found(MARKED, "and snake_case_name") == "and snake_case_name"
+    assert locate(blocks(MARKED), "snakecasename") is None
+    assert locate(blocks(MARKED), "snake case name") is None
+
+
+def test_the_offsets_after_markdown_was_read_away_count_utf16_units() -> None:
+    document = doc(paragraph(1, "A 😀 and ", text("em", ITALIC), " here"))
+
+    target = locate(blocks(document), "and _em_ here")
+
+    assert target is not None
+    assert (target["start"], target["end"]) == (5, 16)
+    assert target["quote"] == "and em here"

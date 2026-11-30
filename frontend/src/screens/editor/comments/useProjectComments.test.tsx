@@ -26,7 +26,7 @@ function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second
   const showPanel = vi.fn();
   const claims = claimsState();
   const editor = { current: handle as unknown as EditorHandle };
-  const hook = renderHook(() => useProjectComments('p-1', { editor, saving: fakeSaving(), claims, showPanel, placement, drafting: false, undoDepth: 0 }));
+  const hook = renderHook(() => useProjectComments('p-1', { editor, saving: fakeSaving(), claims, showPanel, placement, drafting: false, reviewing: false, undoDepth: 0 }));
   return { ...hook, handle, showPanel, claims };
 }
 

@@ -2,7 +2,7 @@
 
 This guide is for the people who write in GroundScribe. It follows the order
 of a normal piece of work: a project, its sources, a model connection, a first
-draft, writing, checking claims, comments, and export. For each task it says
+draft, writing, checking claims, comments, an editorial review and export. For each task it says
 what happens and what, if anything, is sent to your model.
 
 For setting GroundScribe up, see [installation.md](installation.md). For how
@@ -11,8 +11,8 @@ the page that has the detail.
 
 ## What is sent to the model
 
-A model is called in five situations: testing the connection, drafting,
-checking claims, fixing comments and revising the whole article. You press a button for each, except that
+A model is called in six situations: testing the connection, drafting,
+checking claims, fixing comments, revising the whole article and reviewing it as an editor would. You press a button for each, except that
 the claim check can also run by itself after a pause ([section 6](#6-claims)). Everything
 goes to the endpoint of **your** connection and to no other. Nothing is sent
 while you type, save or export.
@@ -25,6 +25,7 @@ while you type, save or export.
 | Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other projects |
 | Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other projects, other people's work |
 | Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other projects, other people's work |
+| Review the article | The article as last saved, as Markdown (up to 60,000 characters); the claims the check did not find supported, with how it left each; your line for the editor | The text of your sources, your earlier drafts, other projects, other people's work |
 
 What is sent goes to whoever runs the endpoint. If it is a hosted service, that
 service sees it. A model on your own machine or network keeps it there.
@@ -37,14 +38,15 @@ these records, and they belong to your account.
 
 Details: [models.md](models.md#what-is-sent-and-when),
 [drafting.md](drafting.md#what-is-sent-to-the-model),
-[claims.md](claims.md#how-checking-works) and
-[comments.md](comments.md#what-is-sent-to-the-model).
+[claims.md](claims.md#how-checking-works),
+[comments.md](comments.md#what-is-sent-to-the-model) and
+[review.md](review.md#what-is-sent-to-the-model).
 
 ## Moving around
 
 The bar at the top shows the project you are in with its screens: **Sources**
-and **Editor**. The editor's own bar has **Draft**, **Versions** and
-**Export**. **Settings** (model connection, password, sessions, access keys) is at the top
+and **Editor**. The editor's own bar has **Draft**, **Review article**,
+**Versions** and **Export**. **Settings** (model connection, password, sessions, access keys) is at the top
 right, and its menu lists **Accounts** last for administrators. The theme switch
 beside it offers Auto, Light and Dark.
 
@@ -54,9 +56,9 @@ claims by state, your sources and where checking stands. The button at its top,
 article the room; the same button opens it again. The strip still shows how many
 claims are contradicted, potentially unsupported or waiting for a check, so a
 problem is not hidden by folding the panel away. The panel on the right, with the
-evidence and the comments, folds the same way with **Collapse evidence and
-comments**. Its strip has a button for the evidence and one for the comments,
-with their number, and either opens the panel on that tab. While it is folded, a
+evidence, the comments and the editor's review, folds the same way with **Collapse evidence and
+comments**. Its strip has a button for the evidence, one for the comments and one
+for the review, the last two with their number, and each opens the panel on that tab. While it is folded, a
 click or the cursor in the article leaves it folded; choosing a state in the left
 panel, or Alt+Enter on a claim or on a comment that is not beside the text,
 opens it. The browser remembers your choice for each panel, for all projects. On
@@ -65,13 +67,14 @@ open in a dialog and there is nothing to fold.
 
 **On a phone.** The header is one row with a **More** menu that leads to the same
 places, with the page you are on marked. The editor's menu also has **Add
-sources**, **Paste text**, **Comments** and **Claims and sources**: the last two
-open as sheets over the article, because there is no room for the panels beside
-it. The formatting bar scrolls sideways, its buttons are the size of a
+sources**, **Paste text**, **Comments**, **Claims and sources**, **Review** and
+**Review article**: the panels open as sheets over the article, because there is
+no room for them beside it. The formatting bar scrolls sideways, its buttons are the size of a
 fingertip, and the page itself never scrolls sideways. Comments and notes work
-in the Comments sheet, and the review of a revision fills the screen. On a
-window between a phone and a desktop the left panel stays, and the comments and
-the evidence open in a dialog.
+in the Comments sheet, the editor's notes in the Review sheet, and the review of a
+revision fills the screen. On a window between a phone and a desktop the left panel
+stays, and the comments, the editor's review and the evidence open in a dialog; the
+menu has **Review** and **Review article** there too.
 
 ## 1. Projects
 
@@ -246,7 +249,7 @@ asked for, the draft leaves the point out or puts a marker such as
 `[TODO: how many tests ran]` in its place. It is a visible gap for you to fill
 or delete, not a fact. Search the article for `TODO` before you publish. The
 export option for TODO markers does not remove this bracketed form (see
-[section 8](#8-export)).
+[section 9](#9-export)).
 
 **When it finishes.** In an empty article the draft goes in at once, and Undo
 brings the empty page back. In an article that has text, nothing changes until
@@ -513,9 +516,9 @@ as last saved and your sources (see the table at the top), and writes the whole
 article again. While it works the section shows *Revising the article...*, about
 how many words have arrived, the text itself if you open it, and **Stop**. You can
 keep writing, and the page can be reloaded: the run is picked up again. Nothing in
-the article changes. While a revision, a draft or a run of edits is being written
-**Fix this**, **Fix selected**, **Fix all pending** and **Draft** wait, and **Revise
-the article** waits while edits or a draft are being written.
+the article changes. While a revision, a draft, a review or a run of edits is being written
+**Fix this**, **Fix selected**, **Fix all pending**, **Draft** and **Review article** wait, and **Revise
+the article** waits while edits, a draft or a review are being written.
 
 If the revision fails, the section says why and offers **Try again**; the notes
 stay pending. A revision that changes nothing is not offered: the model's note is
@@ -552,7 +555,41 @@ it answers words that no longer stand.
 
 Details: [comments.md](comments.md#notes-on-the-whole-article).
 
-## 8. Export
+## 8. Editorial review
+
+When you have finished, you can hand the article to your model as to an editor.
+Press **Review article** in the editor's bar, give it one line if you like (for
+example "For engineers. Be strict about length."; the line is kept for the next
+review) and press **Start review**. It needs a model connection and an article with
+text, and it waits while a draft, a revision or a run of edits is being written.
+What you typed is saved first, and you can keep writing while the editor reads.
+
+**What is sent.** The article as last saved, as Markdown, and the claims that
+the check did not find supported, each with how the check left it, and your line.
+The sources are not sent. Nothing changes in the article. If the article is longer
+than 60,000 characters it is not reviewed, and the review says so.
+
+**What comes back.** The **Review** tab (the Review sheet on a window without
+room for it) gives a verdict as a sentence (*Ready to publish.*, *Nearly ready: a
+few things to settle first.* or *Not ready yet.*), a summary and up to 30 notes,
+the most important first. Each note has a label (Structure, Clarity, Accuracy,
+Style, Missing or Cut), the passage it is about, and what to change and why. Press
+the passage to see it in the article. If you have saved the article since, the
+tab says *The article has changed since this review.*
+
+**Deciding.** **Accept** makes a comment of the note, marked on its passage in the
+article, which then works like any comment: **Fix this** answers it with a proposed
+edit ([section 7](#7-comments-and-proposed-edits)). Accepting never changes the
+text. **Adjust** lets you change the words, and **Save** accepts the note with them.
+**Discard** sets the note aside. **Accept all** accepts every open note; a note whose
+passage is no longer in the article is left open, and offers **Keep as a note on
+the whole article** or **Discard**. Decided notes fold into one line (*3 accepted, 2
+discarded*) where each has **Undo**. **Review again** replaces the last review; the
+comments you made from it stay.
+
+Details: [review.md](review.md).
+
+## 9. Export
 
 **Export** makes a Markdown file of the saved article, with no model call, no
 score and no approval step. If this browser holds text that was not saved, a

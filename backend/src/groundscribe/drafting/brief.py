@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
+from groundscribe.db import lock_row
 from groundscribe.drafting.errors import NothingToDraftFrom, TooManyDrafts, UnknownSource
 from groundscribe.drafting.limits import (
     MAX_DRAFTS_PER_MINUTE,
@@ -23,6 +24,8 @@ from groundscribe.drafting.limits import (
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
+from groundscribe.reviewing.keys import review_key
+from groundscribe.revising.errors import SomethingIsBeingWritten
 from groundscribe.sources.passages import any_unknown, has_source_text
 
 DRAFT_ARTICLE = "draft_article"
@@ -107,16 +110,21 @@ def enqueue_draft(session: Session, project: Project, brief: Brief, *, clock: Cl
     source has text to draw on. A draft already live is returned as it is: it
     is not replaced, and does not count towards the limit. Refused with
     :class:`TooManyDrafts` after ``MAX_DRAFTS_PER_MINUTE`` requests in the last
-    minute.
+    minute, and with :class:`~groundscribe.revising.errors.SomethingIsBeingWritten` while a
+    review is waiting or running (unless a draft is: that one is handed back). Takes the
+    project's row lock, so that a review asked for at the same moment sees the draft.
     """
     if brief.source_ids and any_unknown(session, project.id, brief.source_ids):
         raise UnknownSource()
     if brief.is_blank and not has_source_text(session, project.id, brief.source_ids):
         raise NothingToDraftFrom()
+    lock_row(session, project)
     queue = JobQueue(session, clock=clock)
     live = queue.active(draft_key(project.id))
     if live is not None:
         return live
+    if queue.active(review_key(project.id)) is not None:
+        raise SomethingIsBeingWritten()
     wait = queue.wait_for_room(DRAFT_ARTICLE, project.id, limit=MAX_DRAFTS_PER_MINUTE)
     if wait is not None:
         raise TooManyDrafts(wait)

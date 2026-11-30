@@ -8,6 +8,7 @@ import { claim, claimList, detail, evidence } from '@/test/claims';
 import { comment, commentList } from '@/test/comments';
 import { openWithComments } from '@/test/commentsScreen';
 import { OPENED, liveEditor } from '@/test/editorScreen';
+import { review } from '@/test/review';
 import { stubMarginLayout } from '@/test/margin';
 import { stubWindowWidth } from '@/test/windowWidth';
 
@@ -113,6 +114,30 @@ describe('folding the side panel in the editor', () => {
 });
 
 describe('the folded side panel', () => {
+  it('has a button for the review, that says how many notes wait', async () => {
+    await openWithComments({ article: ARTICLE, review: { review: review() } });
+    await screen.findByRole('tab', { name: 'Review · 3' });
+
+    await userEvent.click(fold());
+
+    const button = within(panel()).getByRole('button', { name: 'Review, 3' });
+    expect(button.parentElement).toHaveTextContent('3');
+    await userEvent.click(button);
+    expect(screen.getByRole('tab', { name: /^Review/, selected: true })).toHaveFocus();
+  });
+
+  it('is opened on the review when a review is started', async () => {
+    await open();
+    await userEvent.click(fold());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Review article' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Review the article' })).getByRole('button', { name: 'Start review' }));
+
+    expect(await screen.findByRole('tab', { name: /^Review/, selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Expand evidence and comments' })).not.toBeInTheDocument();
+    expect(localStorage.getItem(SIDE_PANEL_COLLAPSED_KEY)).toBe('false');
+  });
+
   it('has a button for the evidence, and one for the comments that says how many there are', async () => {
     await open([comment({ id: 'm-1' }), comment({ id: 'm-2', body: 'Cut it.' })]);
     await screen.findByRole('tab', { name: 'Comments · 2' });

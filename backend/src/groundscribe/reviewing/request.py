@@ -23,16 +23,12 @@ from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
 from groundscribe.reviewing.errors import BriefTooLong, ReviewInProgress, TooManyReviews
+from groundscribe.reviewing.keys import review_key
 from groundscribe.reviewing.limits import MAX_BRIEF_CHARS, MAX_REVIEWS_PER_MINUTE
 from groundscribe.revising.errors import SomethingIsBeingWritten
 from groundscribe.revising.waiting import revision_key
 
 REVIEW_ARTICLE = "review_article"
-
-
-def review_key(project_id: str) -> str:
-    """What makes two requests the same work: one live review per project."""
-    return f"review:{project_id}"
 
 
 @dataclass(frozen=True)

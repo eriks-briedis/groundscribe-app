@@ -6,10 +6,93 @@ article is ready to publish, and what it would change, as notes that each quote
 the passage they are about. The writer then goes through the notes: a note they
 accept becomes an ordinary comment, and one they do not agree with they discard.
 
-This page is about what the server does: what is sent, what comes back, how it
-is kept and what the routes decide. The routes are in
-[api.md](api.md#editorial-review); the model connection is in [models.md](models.md);
-the comments a note becomes are in [comments.md](comments.md).
+This page is for people who write with it and for contributors. [The first part](#in-the-web-app)
+is how the writer uses it in the app. The rest is what the server does: what is
+sent, what comes back, how it is kept and what the routes decide. The routes are
+in [api.md](api.md#editorial-review); the model connection is in
+[models.md](models.md); the comments a note becomes are in
+[comments.md](comments.md).
+
+## In the web app
+
+**Asking for a review.** Press **Review article** in the editor's bar. On a
+window without room for the bar's buttons it is in the **More** menu, and the
+**Review** tab of the panel beside the article has it too. It opens a small
+form with one optional line for the editor, such as "For engineers. Be strict
+about length." The line is kept with the project and filled in again the next
+time; leave it empty to give none. The form says what is sent: "Sends the
+article, the results of the claim check and this line to your model endpoint.
+Nothing changes in the article." **Start review** saves what you typed first,
+because the editor reads the saved article, and brings up the Review tab.
+
+The button is greyed out, with the reason as its tooltip, while the article has
+no text, while there is no model connection (the form then links to Settings),
+and while a draft, a revision or a run of edits for your comments is being
+written. Those actions wait in the same way while a review is being written, and
+a second review cannot be asked for.
+
+**While it reads.** The Review tab says *Reviewing the article...* and has
+**Cancel**. You can keep writing, and the page can be reloaded: the review is
+picked up again. If it fails, the tab says why, in the server's sentence ("The
+review stopped: ..."), for as long as the page is open; nothing of a run that
+failed or was cancelled is kept, and the review the article already had stays.
+
+**What comes back.** The tab shows the verdict as a sentence, then the
+editor's summary, when it was written and the line the editor was given.
+
+| Verdict | Says |
+|---|---|
+| `ready` | Ready to publish. |
+| `nearly_ready` | Nearly ready: a few things to settle first. |
+| `not_ready` | Not ready yet. |
+
+If the article has been saved since, the tab adds "The article has changed since
+this review." The notes may then point at text that has moved or gone, which is
+dealt with below. The tab's name counts the notes that wait (and none while a review is being written, which replaces them), as the Comments
+tab counts comments (*Review · 3*), and a folded panel has a button for it
+with the same count.
+
+**The notes.** Each open note shows a label for its kind (Structure, Clarity,
+Accuracy, Style, Missing or Cut), the passage it is about, the words of the note
+and three buttons. The passage is a button: it scrolls the article to the text
+and draws it for a moment, without selecting it or changing anything. A note
+about the whole article says so instead.
+
+| Button | Does |
+|---|---|
+| **Accept** | Makes a comment of the note. For a note about a passage, the text is marked in the article and the comment is on it, numbered and *Pending* like any comment, beside the text and in the Comments tab. A note about the whole article becomes a note on the whole article |
+| **Adjust** | Opens the words in place. **Save** accepts the note with the changed words; Escape gives the change up |
+| **Discard** | Sets the note aside |
+
+Accepting never starts an edit: the comment waits for **Fix this**, **Fix all
+pending** or a revision, as any other does. **Accept all** does this for every
+note that is open, in order, and says how many it made and how many it could not
+place.
+
+**A passage that is gone.** The editor quoted the article as it was saved. Before
+a note is accepted, the app looks for the quote where the server found it, then
+elsewhere in the same paragraph, then in the rest of the article, where it counts
+only if the article holds the quote in exactly one place. If the text has been
+rewritten since, the note says so, and **Accept** stays: it looks again, so text
+that comes back (Undo in the editor) lets the note be accepted. The note also
+offers **Keep as a note on the whole article**, which starts the note's words with
+the passage it was about (as the server does, cut to fit a comment), and
+**Discard**. Accept all looks again for every open note, and leaves the ones whose
+passage is missing open. Choosing a passage that is there clears the message.
+
+**What was decided.** Decided notes fold into one line at the bottom, such as
+*3 accepted, 2 discarded*. Open it and each note has **Undo**, which opens the
+note again. Undoing an accepted note also removes the comment it made, if that
+comment is still *Pending*. A comment that has been worked on (an edit was
+proposed or accepted for it) stays. A comment you removed yourself is gone, and
+the decided note says so.
+
+**Another review.** **Review again** replaces the last review and its notes. The
+comments you made from them stay. Only the latest review of an article is kept.
+
+Keyboard and screen readers: the tab, the notes and the buttons are reached in
+the order they read, Escape in the panel returns to the article, and when a note
+leaves the list the keyboard moves to the next one.
 
 ## What a review never does
 
@@ -37,10 +120,14 @@ In one request, through the saved connection:
   if there is one.
 - The instructions, from `prompts/review_article/v1.jinja2`. In short: read as a
   careful first reader; say what works and what does not in a summary; give a
-  verdict; write specific notes, each quoting the exact passage it is about or
-  marked as about the whole article, with a kind; do not rewrite; invent no fact;
-  flag the unsupported claims that matter to a reader; give at most 30 notes, the
-  most important first, and prefer fewer good ones.
+  verdict; write specific notes, each quoting the passage it is about (its words as
+  they read, without the Markdown around them, within one paragraph, heading or list
+  item, and a span that occurs once) or marked as about the whole article, with a
+  kind; do not rewrite; invent no fact; flag the unsupported claims that matter to a
+  reader, and do not call an article ready that has a contradicted statement or an
+  unsupported one its argument depends on; write in the language of the article; give
+  the most important notes first, usually 3 to 10 (30 is a ceiling, not a target), and
+  prefer fewer good ones.
 
 **The sources are not sent**, not their text, not their names. The editor is told
 which claims the sources did not support, never what the sources say.
@@ -83,7 +170,7 @@ fit the review stops, as for any other structured answer.
 | `kind` | `structure` (the order of the parts), `clarity` (a passage a reader would not follow), `accuracy` (a statement that is wrong, unsupported or out of date), `style` (voice, wording, length), `missing` (something the reader needs and the article lacks) or `cut` (something it is better without) |
 | `body` | What to change and why, 1 to 2,000 characters, written as an instruction the writer could hand on as a comment. It says what to change, not the new text |
 | `scope` | `selection` for a note about a passage, `article` for one about the article as a whole |
-| `quote` | The passage, copied exactly from the article, up to 2,000 characters; empty for a note on the whole article |
+| `quote` | The passage as the article reads, up to 2,000 characters; empty for a note on the whole article |
 
 ## Where a note's passage is
 
@@ -95,10 +182,16 @@ not take its word for it:
    order, is taken, and where it is in that block is the note's `target`: the
    block's id and UTF-16 offsets into its plain text, the same shape as the
    target of an edit proposal.
-2. If it is not there, it is looked for with every run of whitespace read as one
-   space, curly and straight quotation marks read alike, and the Markdown marks
-   `*` and `` ` `` left out on both sides. The note's `quote` and `target` are
-   then the article's own words, not the model's.
+2. If it is not there, it is looked for as the article's text would read it. In
+   the quote, the backslash escapes and numeric character references that the
+   Markdown export writes are undone, a link `[text](address)` is its text, and a
+   hard break (a backslash at the end of a line) is a line break. Then, on both
+   sides, every run of whitespace is read as one space, curly and straight
+   quotation marks are read alike, and the marks `*`, `` ` `` and `_` of emphasis and
+   code are left out; an `_` between two letters or digits is part of the word and
+   stays. Last, the mark of a heading, a list item or a quotation at the start of a
+   line of the quote is left out. The note's `quote` and `target` are then the
+   article's own words, not the model's.
 3. A quote must lie within one block. A quote that spans two blocks, or that is
    nowhere in the article, makes the note a note on the whole article: its
    `scope` is `article`, `quote` and `target` are empty, and its `body` begins
@@ -128,7 +221,11 @@ until it is changed.
 
 - A project has at most one review waiting or running. A request while one is,
   or while a draft, a revision of the article or a run of edits is being written,
-  is refused with a sentence.
+  is refused with a sentence. It goes the other way too: a draft, a revision or a
+  run of edits is refused (409 "Something is still being written for this article.
+  Wait for it or stop it.") while a review is waiting or running, since a review
+  reads the article as it is saved. A draft that is already waiting is still the
+  one answered.
 - A review is kept only once it has finished: there is no row for one that is
   running, failed or was stopped. Finishing a new review deletes the project's
   earlier review with all its notes, whatever became of them. A review that was
@@ -181,7 +278,8 @@ records nothing, even if the model had already answered.
 
 The package is `backend/src/groundscribe/reviewing/`; the migration is
 `0011_editorial_review`, which adds the tables `reviews` and `review_notes` and
-the column `projects.review_brief`.
+the column `projects.review_brief`. The web app's side is in
+`frontend/src/screens/editor/review/`.
 
 | Module | Holds |
 |---|---|
@@ -203,3 +301,20 @@ the column `projects.review_brief`.
 The job holds no database transaction while the model is called: it reads
 everything in one short read transaction, calls the model once, and records the
 result in a second short one.
+
+The web app's side, in `frontend/src/screens/editor/review/`:
+
+| Module | Holds |
+|---|---|
+| `useReviewRun.ts` | Starting the review from the saved article, following its job, stopping it, reading where it stands |
+| `useNoteDecisions.ts` | Accept, adjust, discard, undo and accept all. It makes the comment through the comment routes first, with the id the browser made (`comments/commentId.ts`), and only then tells the server which comment the note became; if the server cannot be told, the comment is taken out again |
+| `useProjectReview.ts` | The two together, with what blocks a review (`reviewBlock.ts`) and the form |
+| `notes.ts` | The sentences for verdicts and kinds, and where a note points |
+| `ReviewPanel.tsx`, `ReviewNoteCard.tsx`, `DecidedNotes.tsx`, `StartReviewDialog.tsx` | What the writer sees |
+
+The marks are placed by the editor (`addCommentAt` in `frontend/src/editor/`),
+which finds a note's passage at its recorded range, else in its block, else in the
+article (`locatePassage`), and `showPassage` draws a passage for a moment with a
+decoration, so the document is not touched. A comment exists on the server once
+`PUT /projects/{id}/comments/{id}` has been answered, as when the writer comments
+on a selection; the mark reaches the server with the next save of the article.

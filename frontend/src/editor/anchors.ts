@@ -101,6 +101,35 @@ function occursOnce(text: string, quote: string): number | null {
 }
 
 /**
+ * Where a passage that was quoted from the article is now, for work that needs the text and not the place: the
+ * recorded range if it still reads as the quote, else the first place in its block that does. When its block no longer
+ * holds it, it is found elsewhere only if the article has it in exactly one place: with two, which one the quote meant
+ * is not known. `null` when there is no such place.
+ */
+export function locatePassage(doc: ProseMirrorNode, anchor: Anchor): TextSpan | null {
+  if (anchor.quote === '') return null;
+  const blocks = textBlocks(doc);
+  const span = (contentStart: number, at: number): TextSpan => ({ from: contentStart + at, to: contentStart + at + anchor.quote.length });
+
+  const own = blocks.find(({ block }) => block.attrs.id === anchor.blockId);
+  if (own) {
+    const text = blockText(own.block);
+    const at = text.slice(anchor.start, anchor.end) === anchor.quote ? anchor.start : text.indexOf(anchor.quote);
+    if (at >= 0) return span(own.contentStart, at);
+  }
+
+  const elsewhere = blocks
+    .filter((other) => other !== own)
+    .flatMap(({ block, contentStart }) => {
+      const text = blockText(block);
+      const found: TextSpan[] = [];
+      for (let at = text.indexOf(anchor.quote); at >= 0; at = text.indexOf(anchor.quote, at + 1)) found.push(span(contentStart, at));
+      return found;
+    });
+  return elsewhere.length === 1 ? (elsewhere[0] ?? null) : null;
+}
+
+/**
  * Where an anchor points now. It resolves when its block still exists and
  * holds the quoted text at the recorded place, or, if the offsets drifted,
  * exactly once somewhere else in the block. Otherwise it is stale.

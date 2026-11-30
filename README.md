@@ -46,6 +46,10 @@ not a guarantee that it is true.
 - **Notes on the whole article.** Leave a note on structure, voice or style and
   the model rewrites the whole article. You see which paragraphs change and use
   the revision entirely or not at all; the earlier text stays in Versions.
+- **Editorial review.** Hand the finished article to your model as to an editor:
+  it says whether the article is ready to publish and gives notes, each quoting
+  the passage it is about. You accept a note as a comment, adjust its words or
+  discard it; the review never changes the article.
 - **Export.** Markdown, to download or copy, optionally with a footnote naming
   the source of each evidence-linked claim.
 - **Sources from your coding assistant.** An access key lets an assistant that
@@ -57,7 +61,7 @@ not a guarantee that it is true.
   is included.
 
 Writing, saving, versions and export never need a model. Drafting, requested
-edits, revisions and claim checking use the connection each user saves in Settings, and
+edits, revisions, reviews and claim checking use the connection each user saves in Settings, and
 never any other.
 
 ## Screenshots

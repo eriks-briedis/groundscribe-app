@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { anchorFromRange, extractAnnotations, resolveAnchor, type Anchor } from './anchors';
+import { anchorFromRange, extractAnnotations, locatePassage, resolveAnchor, type Anchor } from './anchors';
 import { documentFromJSON } from './schema/schema';
 import { bold, claim, comment, doc, paragraph, text } from './testing';
 import type { NodeJSON } from './types';
@@ -90,6 +90,42 @@ describe('resolving an anchor', () => {
   it('round-trips with making: an anchor made from a range resolves to that range', () => {
     const made = anchorFromRange(original, 9, 14);
     expect(made && resolveAnchor(original, made)).toMatchObject({ from: 9, to: 14 });
+  });
+});
+
+describe('locating a passage', () => {
+  it('is the recorded range while it still reads as the quote', () => {
+    expect(locatePassage(original, anchor)).toEqual({ from: 1, to: 21 });
+  });
+
+  it('is the first place in the block when the text before it changed, even if the quote is repeated', () => {
+    const repeated = article(text('Twice: 6 of 10 tests passed, 6 of 10 tests passed.'));
+    expect(locatePassage(repeated, anchor)).toEqual({ from: 8, to: 28 });
+  });
+
+  it('keeps the recorded range when the quote is repeated and the range still reads as it', () => {
+    const repeated = article(text('6 of 10 tests passed, 6 of 10 tests passed.'));
+    expect(locatePassage(repeated, anchor)).toEqual({ from: 1, to: 21 });
+  });
+
+  it('is the one place in the article when the block no longer holds it', () => {
+    const moved = documentFromJSON(doc(paragraph('first', text('Nothing here.')), paragraph('other', text('Now: 6 of 10 tests passed.'))));
+    expect(locatePassage(moved, anchor)).toEqual({ from: 21, to: 41 });
+  });
+
+  it('is nowhere when the block no longer holds it and the article has it in two places', () => {
+    const twice = documentFromJSON(doc(paragraph('first', text('Now: 6 of 10 tests passed.')), paragraph('other', text('Then: 6 of 10 tests passed.'))));
+    expect(locatePassage(twice, anchor)).toBeNull();
+    const sameBlock = documentFromJSON(doc(paragraph('other', text('6 of 10 tests passed, then 6 of 10 tests passed.'))));
+    expect(locatePassage(sameBlock, anchor)).toBeNull();
+  });
+
+  it('is nowhere when no block holds the quote', () => {
+    expect(locatePassage(article(text('9 of 10 tests passed.')), anchor)).toBeNull();
+  });
+
+  it('is nowhere for an empty quote', () => {
+    expect(locatePassage(original, { ...anchor, quote: '', end: 0 })).toBeNull();
   });
 });
 

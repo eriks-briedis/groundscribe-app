@@ -43,6 +43,8 @@ export interface ProjectComments {
   total: number;
   /** Notes on the whole article are answered by one revision, which is run, reviewed and used from here. */
   revision: ArticleRevision;
+  /** The editor is reading the article, so edits and revisions wait for it. */
+  reviewing: boolean;
   /** Comments on passages are shown in a column beside the article, level with their text. */
   inMargin: boolean;
   /** A comment is written in a box at the selection, not in the panel. */
@@ -110,6 +112,8 @@ interface Inputs {
   placement: { margin: boolean; anchoredComposer: boolean };
   /** A draft is being written. */
   drafting: boolean;
+  /** The article is being reviewed by the editor, which reads the saved article as edits and revisions do. */
+  reviewing: boolean;
   /** The editor's undo depth, which tells the writer whether a revision they used is still the last thing done. */
   undoDepth: number;
 }
@@ -122,7 +126,7 @@ function orderAfter(held: readonly string[], document: DocumentJSON): readonly s
   return read.length === held.length && read.every((id, index) => id === held[index]) ? held : read;
 }
 
-export function useProjectComments(projectId: string, { editor, saving, claims, showPanel, placement, drafting, undoDepth }: Inputs): ProjectComments {
+export function useProjectComments(projectId: string, { editor, saving, claims, showPanel, placement, drafting, reviewing, undoDepth }: Inputs): ProjectComments {
   const { list, failed, refresh, refreshSoon, adopt } = useCommentList(projectId);
   const [order, setOrder] = useState<readonly string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -191,6 +195,7 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     pending: notes.pending,
     fixing: fixing.running,
     drafting,
+    reviewing,
     adopt,
     refreshComments: refresh,
     afterUse: afterPlacing,
@@ -252,6 +257,7 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     notes,
     total: cards.length + notes.notes.length,
     revision,
+    reviewing,
     inMargin: placement.margin,
     anchoredComposer: placement.anchoredComposer,
     toReview,

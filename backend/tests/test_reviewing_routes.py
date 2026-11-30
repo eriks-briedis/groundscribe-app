@@ -154,6 +154,42 @@ async def test_nothing_is_started_while_a_draft_a_revision_or_a_run_of_edits_is_
     assert state(run)["brief"] is None
 
 
+async def test_nothing_is_written_for_the_article_while_a_review_is_being_written(
+    writer: Browser, check_runtime: Runtime
+) -> None:
+    run = article_to_review(writer, check_runtime)
+    put(run, FIRST)
+    assert put_note(run).status_code == 201
+    assert ask(run).status_code == 202
+
+    during_a_review = [
+        fix(run),
+        ask_for_a_draft(writer, run.id, pointers="Why"),
+        ask_for_a_revision(run),
+    ]
+
+    assert [(r.status_code, r.json()) for r in during_a_review] == [(409, BUSY)] * 3
+    assert stop(run).status_code == 204
+    assert ask_for_a_draft(writer, run.id, pointers="Why").status_code == 202
+    assert writer.delete(f"/projects/{run.id}/draft").status_code == 204
+    assert ask_for_a_revision(run).status_code == 202
+    assert writer.delete(f"/projects/{run.id}/revision").status_code == 204
+    assert fix(run).status_code == 202
+
+
+async def test_a_draft_that_is_already_waiting_is_still_handed_back_after_a_review_was_refused(
+    writer: Browser, check_runtime: Runtime
+) -> None:
+    run = article_to_review(writer, check_runtime)
+    first = ask_for_a_draft(writer, run.id, pointers="Why")
+    assert first.status_code == 202
+    assert ask(run).status_code == 409
+
+    again = ask_for_a_draft(writer, run.id, pointers="Why")
+
+    assert (again.status_code, again.json()) == (202, first.json())
+
+
 async def test_a_stopped_review_leaves_room_for_another(
     writer: Browser, check_runtime: Runtime
 ) -> None:

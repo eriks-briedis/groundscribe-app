@@ -21,6 +21,11 @@ import { useMarginRoom } from './comments/useMarginRoom';
 import { useProjectComments } from './comments/useProjectComments';
 import { RevisionBanner } from './revision/RevisionBanner';
 import { RevisionReview } from './revision/RevisionReview';
+import { reviewMenuItems } from './review/reviewMenu';
+import { ReviewPanel } from './review/ReviewPanel';
+import { StartReviewDialog } from './review/StartReviewDialog';
+import { useProjectReview } from './review/useProjectReview';
+import { useReviewRun } from './review/useReviewRun';
 import { savedCopyOf } from './documentSaver';
 import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
@@ -44,6 +49,7 @@ import { useSidePanel } from './useSidePanel';
 
 import './claims/claims.css';
 import './revision/revision.css';
+import './review/review.css';
 import './comments/comments.css';
 import './editor-screen.css';
 
@@ -126,6 +132,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   const frame = useRef<HTMLDivElement>(null);
   const room = useMarginRoom(frame);
   const margin = wide && room;
+  const reviewRun = useReviewRun({ projectId: project.id, saving, onNoConnection: claims.markConnectionMissing });
   const comments = useProjectComments(project.id, {
     editor,
     saving,
@@ -133,8 +140,18 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     showPanel,
     placement: { margin, anchoredComposer: wide },
     drafting: draft.running,
+    reviewing: reviewRun.running,
     undoDepth: history.undoDepth,
   });
+  // Asking for the review, or starting it, brings its panel up: the writer wants to see it read.
+  const showReviewPanel = () => {
+    claims.select(null);
+    // Where the review is a column the tab is enough; a dialog that is set while it is not would come up when the window narrows.
+    if (wide) panel.setTab('review');
+    else panel.showReview();
+    unfoldSide();
+  };
+  const review = useProjectReview({ projectId: project.id, editor, saving, run: reviewRun, comments, drafting: draft.running, empty: article.empty, showPanel: showReviewPanel });
   const phoneMenu = usePhoneMenu({ commentCount: comments.total, showComments: showPanel, selectedClaimId: claims.selectedId });
   const [evidenceTakesFocus, setEvidenceTakesFocus] = useState(false);
   const stopTakingFocus = useCallback(() => setEvidenceTakesFocus(false), []);
@@ -181,6 +198,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               onRedo={() => editor.current?.redo()}
               unapplied={comments.toReview.length}
               revising={comments.revision.run.running}
+              reviewing={reviewRun.running}
+              review={{ blocked: review.blocked, onOpen: review.openForm }}
             />
           ) : undefined
         }
@@ -191,7 +210,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             comments={width === 'narrow' ? { count: comments.total, onOpen: showPanel } : undefined}
           />
         }
-        menuItems={width === 'phone' ? phoneMenu.items : undefined}
+        menuItems={wide ? undefined : [...(width === 'phone' ? phoneMenu.items : []), ...reviewMenuItems(review, showReviewPanel)]}
         goTo={(to) => leaveTo(to, saving)}
         railFolded={rail.collapsed}
         rail={<EditorRail projectId={project.id} claims={railClaims} sources={sources} collapse={rail} />}
@@ -201,6 +220,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               tab={panel.tab}
               onTab={panel.setTab}
               commentCount={comments.total}
+              reviewCount={review.waiting}
               evidence={
                 selected ? (
                   <EvidencePanel
@@ -216,6 +236,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
                 )
               }
               comments={<CommentsPanel comments={comments} returnsToArticle />}
+              review={<ReviewPanel review={review} returnsToArticle />}
               collapse={side}
               onOpen={openSideOn}
             />
@@ -273,6 +294,12 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             <CommentsPanel comments={comments} />
           </Dialog>
         ) : null}
+        {!wide && panel.reviewOpen ? (
+          <Dialog open onClose={panel.closeReview} title="Review" width={520} closeButton>
+            <ReviewPanel review={review} />
+          </Dialog>
+        ) : null}
+        {review.formOpen ? <StartReviewDialog review={review} /> : null}
         {comments.revision.decisions.reviewing && comments.revision.ready ? <RevisionReview waiting={comments.revision.ready} comments={comments} editor={editor} /> : null}
         {width === 'phone' ? <PhoneSheets menu={phoneMenu} projectId={project.id} claims={claims} sources={sources} /> : null}
       </WorkspaceLayout>

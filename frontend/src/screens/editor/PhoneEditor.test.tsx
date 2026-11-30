@@ -53,7 +53,7 @@ describe('the editor on a phone', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('puts the sources, the comments and the claims in the menu, with the comment count', async () => {
+  it('puts the sources, the comments, the claims and the review in the menu, with the counts', async () => {
     await openOnPhone();
 
     await userEvent.click(more());
@@ -68,6 +68,8 @@ describe('the editor on a phone', () => {
       'Paste text',
       'Comments · 0',
       'Claims and sources',
+      'Review · 0',
+      'Review article',
       'Settings',
     ]);
     expect(screen.getByRole('menuitem', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');

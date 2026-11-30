@@ -1,43 +1,54 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { IconButton } from '@/ui/IconButton';
+import type { IconName } from '@/ui/Icon';
 import { Tabs } from '@/ui/Tabs';
 
 import type { RailCollapse } from './EditorRail';
 
-export type SideTab = 'evidence' | 'comments';
+export type SideTab = 'evidence' | 'comments' | 'review';
 
 interface SidePanelProps {
   tab: SideTab;
   onTab: (tab: SideTab) => void;
   commentCount: number;
+  /** The notes of the editor that wait for a decision; `null` while a review is being written, which replaces them. */
+  reviewCount: number | null;
   evidence: ReactNode;
   comments: ReactNode;
+  review: ReactNode;
   collapse: RailCollapse;
   /** A button of the folded rail was pressed: the panel is to open on this tab. */
   onOpen: (tab: SideTab) => void;
 }
 
-/** What the folded panel keeps: a way to each side, the comments with their count. */
-function FoldedButtons({ commentCount, onOpen }: Pick<SidePanelProps, 'commentCount' | 'onOpen'>) {
-  const comments = commentCount > 0 ? `Comments, ${commentCount}` : 'Comments';
+/** The button of the folded rail for a side that has a count, which is drawn over it. */
+function CountedButton({ icon, name, count, onClick }: { icon: IconName; name: string; count: number; onClick: () => void }) {
+  return (
+    <span className="side-panel__rail-item">
+      <IconButton icon={icon} label={count > 0 ? `${name}, ${count}` : name} size="md" onClick={onClick} />
+      {count > 0 ? (
+        <span className="side-panel__count" aria-hidden="true">
+          {count}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** What the folded panel keeps: a way to each side, the comments and the review with their counts. */
+function FoldedButtons({ commentCount, reviewCount, onOpen }: Pick<SidePanelProps, 'commentCount' | 'reviewCount' | 'onOpen'>) {
   return (
     <>
       <IconButton icon="link" label="Evidence" size="md" onClick={() => onOpen('evidence')} />
-      <span className="side-panel__rail-item">
-        <IconButton icon="comment" label={comments} size="md" onClick={() => onOpen('comments')} />
-        {commentCount > 0 ? (
-          <span className="side-panel__count" aria-hidden="true">
-            {commentCount}
-          </span>
-        ) : null}
-      </span>
+      <CountedButton icon="comment" name="Comments" count={commentCount} onClick={() => onOpen('comments')} />
+      <CountedButton icon="review" name="Review" count={reviewCount ?? 0} onClick={() => onOpen('review')} />
     </>
   );
 }
 
-/** The column beside the article: the evidence of the selected claim, and the comments; or, folded away, a thin rail. */
-export function SidePanel({ tab, onTab, commentCount, evidence, comments, collapse, onOpen }: SidePanelProps) {
+/** The column beside the article: the evidence of the selected claim, the comments, and the editor's review; or, folded away, a thin rail. */
+export function SidePanel({ tab, onTab, commentCount, reviewCount, evidence, comments, review, collapse, onOpen }: SidePanelProps) {
   const folded = collapse.collapsed;
   const panel = useRef<HTMLElement>(null);
   const opening = useRef(false);
@@ -66,7 +77,7 @@ export function SidePanel({ tab, onTab, commentCount, evidence, comments, collap
         onClick={collapse.toggle}
       />
       {folded ? (
-        <FoldedButtons commentCount={commentCount} onOpen={open} />
+        <FoldedButtons commentCount={commentCount} reviewCount={reviewCount} onOpen={open} />
       ) : (
         <Tabs
           label="Side panel"
@@ -75,6 +86,7 @@ export function SidePanel({ tab, onTab, commentCount, evidence, comments, collap
           tabs={[
             { id: 'evidence', label: 'Evidence', panel: evidence },
             { id: 'comments', label: `Comments · ${commentCount}`, panel: comments },
+            { id: 'review', label: reviewCount === null ? 'Review' : `Review · ${reviewCount}`, panel: review },
           ]}
         />
       )}

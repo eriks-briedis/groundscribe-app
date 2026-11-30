@@ -3,8 +3,9 @@
 # The answer is structured: a verdict, a summary and notes, each note quoting the passage it
 # is about. The code looks every quote up in the article's blocks and turns what it cannot
 # find into a note on the whole article, and keeps at most thirty notes. This text has to make
-# the model read as a careful first reader, say what it would change and why, copy its
-# quotations exactly, rewrite nothing and invent nothing.
+# the model read as a careful first reader, say what it would change and why, quote the words
+# of a passage as they read without the Markdown around them, rewrite nothing and invent
+# nothing.
 template_id: review_article
 description: >
   Given an article as Markdown, the claims the check did not find supported and the

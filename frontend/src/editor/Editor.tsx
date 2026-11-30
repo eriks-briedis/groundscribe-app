@@ -15,6 +15,7 @@ import { documentFromJSON, documentToJSON } from './schema/schema';
 import type { Anchor } from './anchors';
 import {
   addComment,
+  addCommentAt,
   appendDocument,
   applyClaims,
   applyRevision,
@@ -28,6 +29,7 @@ import {
   scrollToAnnotation,
   scrollToProposal,
   setDocument,
+  showPassage,
   type ApplyClaimsResult,
   type ApplyRevisionResult,
   type ClaimPlacement,
@@ -73,6 +75,10 @@ export interface EditorHandle {
   getSelection(): EditorSelection;
   /** Marks the current selection as the text of a comment. False when nothing is selected. */
   addComment(commentId: string): boolean;
+  /** Marks the passage the anchor quotes as the text of a comment. The marked text, or `null` when the article no longer has it. */
+  addCommentAt(commentId: string, anchor: Anchor): string | null;
+  /** Draws the passage the anchor quotes for a moment, and scrolls to it. False when the article no longer has it. */
+  showPassage(anchor: Anchor): boolean;
   /** Removes an annotation from all of its text. False when it was not in the document. */
   removeAnnotation(kind: AnnotationKind, id: string): boolean;
   applyClaims(placements: readonly ClaimPlacement[]): ApplyClaimsResult;
@@ -245,6 +251,8 @@ export function Editor(props: EditorProps) {
       applyRevision: (revised) => applyRevision(editor, revised),
       getSelection: () => getSelection(editor),
       addComment: (commentId) => addComment(editor, commentId),
+      addCommentAt: (commentId, anchor) => addCommentAt(editor, commentId, anchor),
+      showPassage: (anchor) => showPassage(editor, anchor),
       removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
       applyClaims: (placements) => applyClaims(editor, placements),
       replaceAnchor: (anchor, markdown, options) => replaceAnchor(editor, anchor, markdown, options),

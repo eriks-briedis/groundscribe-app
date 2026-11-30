@@ -74,7 +74,7 @@ describe('opening an article', () => {
     expect(within(rail).getByText('No sources yet. Add a source to check claims.')).toBeInTheDocument();
     expect(within(rail).getByRole('button', { name: 'Check now' })).toBeDisabled();
     expect(screen.queryByRole('complementary', { name: 'Evidence' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Evidence', 'Comments · 0']);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Evidence', 'Comments · 0', 'Review · 0']);
     expect(screen.getByText(/^Select a claim in the article or in the list to see its evidence\./)).toBeInTheDocument();
     expect(screen.getByText(/F8 moves to the next marked sentence or comment.*Alt\+Enter opens the one at the cursor/)).toBeInTheDocument();
   });

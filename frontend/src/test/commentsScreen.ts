@@ -10,7 +10,9 @@ import { claimList } from './claims';
 import { FakeCommentServer, commentList } from './comments';
 import { connection } from './connections';
 import { fakeEventSource, noContent, type FakeStream, type RecordedRequest } from './backend';
+import { FakeReviewServer, reviewState } from './review';
 import { FakeRevisionServer, revisionState } from './revision';
+import type { ReviewState } from '@/api/review';
 import type { RevisionState } from '@/api/revision';
 import { OPENED, articleBackend, openEditor, type Save } from './editorScreen';
 import { source } from './sources';
@@ -31,6 +33,8 @@ export interface CommentsScreen {
   server: FakeCommentServer;
   /** The server's side of revising the whole article. */
   revisions: FakeRevisionServer;
+  /** The server's side of the editor's review. */
+  reviews: FakeReviewServer;
   stream: FakeStream;
   backend: ReturnType<typeof articleBackend>;
 }
@@ -46,12 +50,17 @@ interface Setup {
   revision?: Partial<RevisionState>;
   /** Answers to a start of a revision; the default starts job `job-rev-1`. */
   revise?: (request: RecordedRequest) => unknown;
+  /** Where the editor's review stands when the page opens. */
+  review?: Partial<ReviewState>;
+  /** Answers to a start of a review; the default starts job `job-review-1`. */
+  startReview?: (request: RecordedRequest) => unknown;
   connected?: boolean;
   extra?: Parameters<typeof articleBackend>[1];
 }
 
 export const STARTED = () => new Response(JSON.stringify({ job_id: 'job-edit-1' }), { status: 202 });
 export const REVISION_STARTED = () => new Response(JSON.stringify({ job_id: 'job-rev-1' }), { status: 202 });
+export const REVIEW_STARTED = () => new Response(JSON.stringify({ job_id: 'job-review-1' }), { status: 202 });
 
 /** Opens the editor of an article whose comments the test's server holds. */
 export async function openWithComments({
@@ -61,11 +70,14 @@ export async function openWithComments({
   fix = STARTED,
   revision = {},
   revise = REVISION_STARTED,
+  review = {},
+  startReview = REVIEW_STARTED,
   connected = true,
   extra = {},
 }: Setup = {}): Promise<CommentsScreen> {
   const server = new FakeCommentServer(structuredClone(list));
   const revisions = new FakeRevisionServer(server, revisionState(revision));
+  const reviews = new FakeReviewServer(reviewState(review));
   const stream = fakeEventSource();
   const backend = articleBackend(
     save,
@@ -92,6 +104,15 @@ export async function openWithComments({
         if (answer.status !== 200) return new Response(JSON.stringify({ detail: (answer as { detail: string }).detail }), { status: answer.status });
         return (answer as { list: unknown }).list;
       },
+      '/projects/p-1/review': (request: RecordedRequest) => {
+        if (request.method === 'POST') return startReview(request);
+        if (request.method === 'DELETE') return noContent();
+        return structuredClone(reviews.state);
+      },
+      '/projects/p-1/review/notes/*': (request: RecordedRequest) => {
+        const answer = reviews.decide(request.path.split('/')[5] ?? '', request.body as Parameters<typeof reviews.decide>[1]);
+        return 'note' in answer ? answer.note : new Response(JSON.stringify({ detail: answer.detail }), { status: answer.status });
+      },
       '/projects/p-1/proposals/decisions': (request: RecordedRequest) =>
         server.decide((request.body as { decisions: { proposal_id: string; decision: string }[] }).decisions),
       '/projects/p-1/claims': claimList([]),
@@ -103,7 +124,7 @@ export async function openWithComments({
     article,
   );
   await openEditor();
-  return { server, revisions, stream, backend };
+  return { server, revisions, reviews, stream, backend };
 }
 
 export const commentsTab = () => screen.findByRole('tab', { name: /^Comments/ });

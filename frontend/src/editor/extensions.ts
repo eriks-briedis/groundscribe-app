@@ -6,6 +6,7 @@ import { AnnotationPaste } from './plugins/annotationPaste';
 import { AnnotationView, type AnnotationViewOptions } from './plugins/annotationView';
 import { BlurredSelection } from './plugins/blurredSelection';
 import { MarkdownPaste } from './plugins/markdownPaste';
+import { PassageFlash } from './plugins/passageFlash';
 import { ProposalView, type ProposalViewOptions } from './plugins/proposalView';
 import { Shortcuts, type ShortcutOptions } from './plugins/shortcuts';
 import { schemaExtensions } from './schema/extensions';
@@ -22,6 +23,7 @@ export function editorExtensions(behaviour: EditorBehaviour): Extensions {
     AnnotationPaste,
     MarkdownPaste,
     BlurredSelection,
+    PassageFlash,
     AnnotationView.configure(behaviour),
     ProposalView.configure(behaviour),
     Shortcuts.configure(behaviour),

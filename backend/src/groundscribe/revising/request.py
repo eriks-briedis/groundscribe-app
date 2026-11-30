@@ -2,7 +2,7 @@
 
 A request names notes on the whole article, or none to mean every note that is
 waiting. It becomes the payload of a ``revise_article`` job. One revision at a
-time per article, and none while a draft or a run of edits is being written: each
+time per article, and none while a draft, a run of edits or a review is being written: each
 of them is made against the text as it was read.
 """
 
@@ -24,6 +24,7 @@ from groundscribe.editing.request import edit_key
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.projects.models import Project
+from groundscribe.reviewing.keys import review_key
 from groundscribe.revising.errors import (
     NoNotes,
     NotRevisable,
@@ -58,7 +59,7 @@ def choose_notes(
 
     Takes the project's row lock, so a second request made at the same moment waits and
     then sees what the first did. Refused with :class:`SomethingIsBeingWritten` while
-    a revision, a draft or a run of edits is waiting or running. A revision that was
+    a revision, a draft, a run of edits or a review is waiting or running. A revision that was
     finished and not decided is discarded first, its notes waiting again, so that the new
     revision may answer them. Without ids the oldest notes are taken up to what one
     revision can answer. Refused when a named note is not a note on the whole article that
@@ -69,7 +70,12 @@ def choose_notes(
     queue = JobQueue(session)
     if any(
         queue.active(key) is not None
-        for key in (revision_key(project.id), draft_key(project.id), edit_key(project.id))
+        for key in (
+            revision_key(project.id),
+            draft_key(project.id),
+            edit_key(project.id),
+            review_key(project.id),
+        )
     ):
         raise SomethingIsBeingWritten()
     revisions = WaitingRevisions(session)

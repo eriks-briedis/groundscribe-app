@@ -161,6 +161,14 @@
   background: var(--selection);
 }
 
+/* The passage a note of the review is about, while it is shown. */
+.passage-flash {
+  background: var(--primary-tint);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-radius: var(--radius-xs);
+}
+
 /* Proposed edits and version diff ------------------------------------ */
 
 .prose ins,
