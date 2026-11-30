@@ -157,7 +157,12 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
         const { x, y } = element.getClientRects()[0] ?? element.getBoundingClientRect();
         return { x, y };
       });
-      await page.mouse.dblclick(first.x + 3, first.y + 8);
+      // The sheet has only just closed, and a double-click that lands while the page is still settling leaves a caret
+      // and no selection: it is repeated until the word is selected.
+      await expect(async () => {
+        await page.mouse.dblclick(first.x + 3, first.y + 8);
+        expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe('6');
+      }).toPass({ timeout: 10_000 });
       await page.keyboard.type('9');
 
       await expect(article(page)).toContainText('9 of 10 tests passed');
