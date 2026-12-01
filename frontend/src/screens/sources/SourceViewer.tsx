@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 
 import { getSource, listSourceChanges, type Source, type SourceRevision } from '@/api/sources';
+import { listSourceTables } from '@/api/tables';
 import { useResource } from '@/app/resource';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -8,6 +9,7 @@ import { Select } from '@/ui/Select';
 import { Spinner } from '@/ui/Spinner';
 
 import { RelativeTime } from '../shared/RelativeTime';
+import { mayHaveTables } from '../tables/sourcesWithTables';
 
 import { PassageList } from './PassageList';
 import { usePassages } from './usePassages';
@@ -20,6 +22,8 @@ interface SourceViewerProps {
   /** A passage to mark and scroll to. */
   at: number | null;
   onSelectRevision: (ordinal: number) => void;
+  /** Given where a table of the source can be put in the article: the viewer then offers it. Receives the table's place among the source's. */
+  onInsertTable?: (tableIndex: number) => void;
   /** Given when the viewer sits under the list: goes back up to it. */
   onBack?: (() => void) | null;
   ref?: Ref<HTMLElement>;
@@ -64,6 +68,31 @@ function Origin({ origin, revision }: { origin: string; revision: SourceRevision
 function ChangeNote({ count }: { count: number }) {
   if (count === 0) return null;
   return <p className="viewer__note">{count === 1 ? '1 passage changed in this revision.' : `${count} passages changed in this revision.`}</p>;
+}
+
+const rowsOf = (count: number) => `${count.toLocaleString('en')} ${count === 1 ? 'row' : 'rows'}`;
+
+/** The tables of the source's current revision, each with the way to build a table of the article from it. */
+function TablesToInsert({ projectId, source, onInsert }: { projectId: string; source: Source; onInsert: (tableIndex: number) => void }) {
+  const found = useResource(
+    () => (mayHaveTables(source) ? listSourceTables(projectId, source.id) : Promise.resolve([])),
+    [projectId, source.id, source.revision.ordinal, source.revision.status],
+  );
+  const tables = found.data ?? [];
+  if (tables.length === 0) return null;
+
+  return (
+    <ul className="viewer__tables" aria-label="Tables in this source">
+      {tables.map((table) => (
+        <li key={table.index} className="viewer__table">
+          <span>{tables.length === 1 ? `A table of ${rowsOf(table.row_count)}.` : `${table.label}, ${rowsOf(table.row_count)}.`}</span>
+          <Button variant="secondary" size="sm" aria-label={tables.length === 1 ? undefined : `Insert as table: ${table.label}`} onClick={() => onInsert(table.index)}>
+            Insert as table
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** The text of a ready revision, with the passages that changed since the revision before it marked. */
@@ -126,7 +155,7 @@ function Body({ projectId, source, revision, at }: { projectId: string; source: 
 }
 
 /** The text of the selected source, as it was read: every passage with where it came from. */
-export function SourceViewer({ projectId, source, revision, at, onSelectRevision, onBack = null, ref }: SourceViewerProps) {
+export function SourceViewer({ projectId, source, revision, at, onSelectRevision, onInsertTable, onBack = null, ref }: SourceViewerProps) {
   // The detail is fetched again when the file is replaced or its reading ends, so the list of revisions is never behind.
   const detail = useResource(
     () => getSource(projectId, source.id),
@@ -166,6 +195,7 @@ export function SourceViewer({ projectId, source, revision, at, onSelectRevision
         </span>
         {revisions.length > 1 ? <span className="viewer__meta">{replaced(revisions.length - 1)}</span> : null}
         {source.origin ? <Origin origin={source.origin} revision={shown} /> : null}
+        {onInsertTable ? <TablesToInsert projectId={projectId} source={source} onInsert={onInsertTable} /> : null}
       </div>
       <div className="viewer__body">
         {shown ? (

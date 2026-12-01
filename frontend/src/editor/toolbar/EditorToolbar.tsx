@@ -22,6 +22,7 @@ import { useDismiss } from '@/ui/useDismiss';
 import { BlockTypeMenu } from './BlockTypeMenu';
 import { applyLink, readToolbarState, removeLink, setBlockType, toggleCode } from './formatting';
 import { LinkPopover } from './LinkPopover';
+import { TableMenu } from './TableMenu';
 
 export interface EditorToolbarProps {
   editor: Editor;
@@ -29,11 +30,16 @@ export interface EditorToolbarProps {
   onLinkOpenChange: (open: boolean) => void;
   /** Without it the toolbar has no comment button. */
   onRequestComment?: () => void;
+  /** Without it the Table menu has no way to choose a table from a source. */
+  onRequestSourceTable?: () => void;
   /** Undo and redo lead the toolbar, where the page has no room for them in its header. */
   withHistory?: boolean;
 }
 
-type ItemName = 'undo' | 'redo' | 'block' | 'bold' | 'italic' | 'link' | 'bulletList' | 'orderedList' | 'blockquote' | 'code' | 'comment';
+type ItemName = 'undo' | 'redo' | 'block' | 'bold' | 'italic' | 'link' | 'bulletList' | 'orderedList' | 'blockquote' | 'code' | 'table' | 'comment';
+
+/** The controls in the order they stand, which is where the toolbar's one tab stop goes when its own control is not available. */
+const ITEM_ORDER: readonly ItemName[] = ['undo', 'redo', 'block', 'bold', 'italic', 'link', 'bulletList', 'orderedList', 'blockquote', 'code', 'table', 'comment'];
 
 const ITEM_SELECTOR = '[data-toolbar-item]:not(:disabled)';
 
@@ -52,16 +58,26 @@ function Toggle({ pressed, modifier, children, ...button }: ToggleProps) {
   );
 }
 
-export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestComment, withHistory = false }: EditorToolbarProps) {
+export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestComment, onRequestSourceTable, withHistory = false }: EditorToolbarProps) {
   const state = useEditorState({ editor, selector: ({ editor: current }) => readToolbarState(current) });
   const [tabStop, setTabStop] = useState<ItemName>('block');
   const linkAnchor = useRef<HTMLSpanElement>(null);
   const closeLink = useCallback(() => onLinkOpenChange(false), [onLinkOpenChange]);
   useDismiss(linkAnchor, linkOpen, closeLink);
 
+  // A cell holds text and nothing else: no block type, list or quotation can be made in one.
+  const inTable = state.table !== null;
+  const unavailable: Partial<Record<ItemName, boolean>> = {
+    comment: !state.hasSelection,
+    undo: !state.canUndo,
+    redo: !state.canRedo,
+    block: inTable,
+    bulletList: inTable,
+    orderedList: inTable,
+    blockquote: inTable,
+  };
   // A disabled button cannot hold the toolbar's one tab stop.
-  const unavailable: Partial<Record<ItemName, boolean>> = { comment: !state.hasSelection, undo: !state.canUndo, redo: !state.canRedo };
-  const stop = unavailable[tabStop] ? 'block' : tabStop;
+  const stop = unavailable[tabStop] ? (ITEM_ORDER.find((name) => !unavailable[name]) ?? 'bold') : tabStop;
   const item = (name: ItemName): ButtonHTMLAttributes<HTMLButtonElement> & { 'data-toolbar-item': '' } => ({
     'data-toolbar-item': '',
     tabIndex: name === stop ? 0 : -1,
@@ -94,7 +110,7 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
             <IconButton {...item('redo')} icon="redo" label="Redo" size="sm" className="editor-toolbar__button" disabled={!state.canRedo} onClick={() => editor.chain().focus().redo().run()} />
           </>
         ) : null}
-        <BlockTypeMenu value={state.blockType} onSelect={(type) => setBlockType(editor, type)} itemProps={item('block')} />
+        <BlockTypeMenu value={state.blockType} onSelect={(type) => setBlockType(editor, type)} itemProps={item('block')} disabled={inTable} />
         <Toggle {...item('bold')} pressed={state.bold} modifier="bold" aria-label="Bold" aria-keyshortcuts="Control+B Meta+B" onClick={() => editor.chain().focus().toggleBold().run()}>
           B
         </Toggle>
@@ -131,18 +147,19 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
             />
           ) : null}
         </span>
-        <Toggle {...item('bulletList')} pressed={state.bulletList} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+        <Toggle {...item('bulletList')} pressed={state.bulletList} disabled={inTable} onClick={() => editor.chain().focus().toggleBulletList().run()}>
           List
         </Toggle>
-        <Toggle {...item('orderedList')} pressed={state.orderedList} aria-label="1. List (numbered)" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+        <Toggle {...item('orderedList')} pressed={state.orderedList} disabled={inTable} aria-label="1. List (numbered)" onClick={() => editor.chain().focus().toggleOrderedList().run()}>
           1. List
         </Toggle>
-        <Toggle {...item('blockquote')} pressed={state.blockquote} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
+        <Toggle {...item('blockquote')} pressed={state.blockquote} disabled={inTable} onClick={() => editor.chain().focus().toggleBlockquote().run()}>
           Quote
         </Toggle>
         <Toggle {...item('code')} pressed={state.code} onClick={() => toggleCode(editor)}>
           Code
         </Toggle>
+        <TableMenu editor={editor} controls={state.table} onRequestSourceTable={onRequestSourceTable} itemProps={item('table')} />
         {onRequestComment ? (
           <button
             {...item('comment')}

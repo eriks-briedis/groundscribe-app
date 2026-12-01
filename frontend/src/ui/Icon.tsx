@@ -1,7 +1,7 @@
 /**
  * Every icon in the application, inline.
  *
- * The paths are the ones drawn in the mock-ups (the last ten are additions in
+ * The paths are the ones drawn in the mock-ups (the last twelve are additions in
  * the same 24-unit, round-capped line style, for controls the mock-ups do not
  * draw). Icons take `currentColor`, so the surrounding text colour decides how
  * they look and no colour is written here.
@@ -191,6 +191,8 @@ const GLYPHS = {
       </>
     ),
   },
+  'arrow-up': { body: <path d="M12 19V5M6 11l6-6 6 6" /> },
+  'arrow-down': { body: <path d="M12 5v14M6 13l6 6 6-6" /> },
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof GLYPHS;

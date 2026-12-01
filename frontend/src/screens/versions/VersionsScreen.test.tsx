@@ -365,6 +365,22 @@ describe('the comparison', () => {
     expect(code?.querySelector('ins')).toHaveTextContent('b');
   });
 
+  it('says where a block is in a table, and keeps the change in its words', async () => {
+    versionsBackend({
+      diff: () =>
+        diffOf(2, 3, [
+          block('changed', 'tableHeader', 'h-1', { op: 'equal', text: 'Passed' }),
+          block('changed', 'tableCell', 'c-1', { op: 'delete', text: '6 of 10' }, { op: 'insert', text: '7 of 10' }),
+          block('added', 'tableCell', 'c-2', { op: 'insert', text: 'v3' }),
+        ]),
+    });
+    await openVersions();
+
+    expect((await screen.findByText('Table heading')).closest('p')).toHaveTextContent('Table headingPassed');
+    expect(screen.getAllByText('Table cell')).toHaveLength(2);
+    expect(screen.getByText(/7 of 10/).closest('p')).toHaveTextContent('Table cellRemoved: 6 of 10Added: 7 of 10');
+  });
+
   it.each([
     [0, null],
     [1, 'revision-block--depth-1'],

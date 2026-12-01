@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyRevision } from './commands';
 import { documentToMarkdown, markdownToDocument } from './markdown';
-import { annotatedText, blockIds, claim, comment, createTestEditor, doc, paragraph, text } from './testing';
+import { annotatedText, blockIds, claim, comment, createTestEditor, doc, paragraph, table, text } from './testing';
 import type { DocumentJSON, NodeJSON } from './types';
 
 const plain = (id: string, value: string) => paragraph(id, text(value));
@@ -146,5 +146,35 @@ describe('applyRevision', () => {
     const before = current(editor);
     expect(() => applyRevision(editor, { type: 'doc', content: [{ type: 'nothing' }] })).toThrow();
     expect(current(editor)).toEqual(before);
+  });
+});
+
+describe('applyRevision with a table', () => {
+  const origin = { sourceId: 's1', sourceRevision: 1, table: 0, columns: ['Suite', 'Passed'], rows: [2] };
+  const withTable = () => doc(plain('a', 'Overlap helps.'), table('t', ['Suite', 'Passed'], [['v2', '6 of 10']], { origin, align: [null, 'right'] }), plain('c', 'Done.'));
+
+  it('keeps the table the article has, with its link, its ids and its alignments, when the revision reads the same', () => {
+    const editor = createTestEditor(withTable());
+    const revised = markdownToDocument('Overlap helps a lot.\n\n| Suite | Passed |\n| --- | ---: |\n| v2 | 6 of 10 |\n\nDone.\n');
+    applyRevision(editor, revised);
+    const kept = current(editor).content.find((node) => node.type === 'table');
+    expect(kept).toEqual(withTable().content[1]);
+    expect(blockIds(editor)).toContain('tr1c1');
+  });
+
+  it('keeps the comments on its cells', () => {
+    const base = withTable();
+    const row: NodeJSON = {
+      type: 'tableRow',
+      content: [
+        { type: 'tableCell', attrs: { id: 'x0' }, content: [text('v2')] },
+        { type: 'tableCell', attrs: { id: 'x1' }, content: [text('6 of 10', comment('m1'))] },
+      ],
+    };
+    const [intro, results, outro] = base.content;
+    const commented = doc(intro as NodeJSON, { ...(results as NodeJSON), content: [...((results as NodeJSON).content ?? []).slice(0, 1), row] }, outro as NodeJSON);
+    const editor = createTestEditor(commented);
+    applyRevision(editor, markdownToDocument('Overlap helps a lot.\n\n| Suite | Passed |\n| --- | --- |\n| v2 | 6 of 10 |\n\nDone.\n'));
+    expect(annotatedText(editor)).toContain('6 of 10{m1}');
   });
 });

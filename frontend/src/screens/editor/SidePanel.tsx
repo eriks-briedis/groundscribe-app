@@ -15,6 +15,8 @@ interface SidePanelProps {
   /** The notes of the editor that wait for a decision; `null` while a review is being written, which replaces them. */
   reviewCount: number | null;
   evidence: ReactNode;
+  /** The tables copied from sources, which the evidence tab lists under the evidence of the claim. */
+  tables: ReactNode;
   comments: ReactNode;
   review: ReactNode;
   collapse: RailCollapse;
@@ -48,7 +50,7 @@ function FoldedButtons({ commentCount, reviewCount, onOpen }: Pick<SidePanelProp
 }
 
 /** The column beside the article: the evidence of the selected claim, the comments, and the editor's review; or, folded away, a thin rail. */
-export function SidePanel({ tab, onTab, commentCount, reviewCount, evidence, comments, review, collapse, onOpen }: SidePanelProps) {
+export function SidePanel({ tab, onTab, commentCount, reviewCount, evidence, tables, comments, review, collapse, onOpen }: SidePanelProps) {
   const folded = collapse.collapsed;
   const panel = useRef<HTMLElement>(null);
   const opening = useRef(false);
@@ -84,7 +86,16 @@ export function SidePanel({ tab, onTab, commentCount, reviewCount, evidence, com
           value={tab}
           onChange={onTab}
           tabs={[
-            { id: 'evidence', label: 'Evidence', panel: evidence },
+            {
+              id: 'evidence',
+              label: 'Evidence',
+              panel: (
+                <>
+                  {evidence}
+                  {tables}
+                </>
+              ),
+            },
             { id: 'comments', label: `Comments · ${commentCount}`, panel: comments },
             { id: 'review', label: reviewCount === null ? 'Review' : `Review · ${reviewCount}`, panel: review },
           ]}

@@ -2,6 +2,7 @@ import { getSchema } from '@tiptap/core';
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
 import { Transform } from '@tiptap/pm/transform';
 
+import { alignmentsOf, tablesOf } from '../tableModel';
 import type { DocumentJSON } from '../types';
 import { schemaExtensions } from './extensions';
 import { isAllowedHref } from './link';
@@ -19,6 +20,10 @@ const NODE_NAMES = [
   'orderedList',
   'listItem',
   'horizontalRule',
+  'table',
+  'tableRow',
+  'tableHeader',
+  'tableCell',
   'hardBreak',
 ] as const;
 const MARK_NAMES = ['bold', 'italic', 'code', 'link', 'claim', 'comment'] as const;
@@ -47,6 +52,13 @@ function withoutUnsafeLinks(doc: ProseMirrorNode): ProseMirrorNode {
   return transform.doc;
 }
 
+/** The document with each table's alignments given for every column: a table may be stored without them. */
+function withTableAlignments(doc: ProseMirrorNode): ProseMirrorNode {
+  const transform = new Transform(doc);
+  for (const { table, pos } of tablesOf(doc)) transform.setNodeAttribute(pos, 'align', alignmentsOf(table));
+  return transform.doc;
+}
+
 /**
  * Parses and validates stored JSON. Throws if it does not fit the schema.
  * `into` is the schema of a live editor when the node is meant for one.
@@ -54,7 +66,7 @@ function withoutUnsafeLinks(doc: ProseMirrorNode): ProseMirrorNode {
 export function documentFromJSON(json: DocumentJSON, into: Schema = schema): ProseMirrorNode {
   const node = into.nodeFromJSON(json);
   node.check();
-  return withoutUnsafeLinks(node);
+  return withTableAlignments(withoutUnsafeLinks(node));
 }
 
 export function documentToJSON(node: ProseMirrorNode): DocumentJSON {

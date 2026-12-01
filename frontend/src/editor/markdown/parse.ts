@@ -5,23 +5,32 @@
  * anything the schema cannot hold is decided here, visibly:
  * - heading levels 4 to 6 become level 3;
  * - an image becomes its Markdown source as text;
- * - a line break inside a heading becomes a space;
- * - link titles are not kept.
+ * - a line break inside a heading or a table cell becomes a space;
+ * - link titles are not kept;
+ * - a pipe table becomes a table, unless it is inside a quotation or a list item, or has more columns or rows than
+ *   a table may: then it is its own text in a paragraph, as it was before tables were read. Markdown that a model
+ *   wrote is read without tables (`readTables: false`): models read tables and never write them, so what looks
+ *   like one in their answer stays text, where the check of claims reads it.
  */
 import type { Token } from 'markdown-it';
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model';
 
 import { ensureBlockIds } from '../blockIds';
 import { documentToJSON, marks, nodes, schema } from '../schema/schema';
+import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, type Alignment } from '../schema/table';
 import type { DocumentJSON } from '../types';
-import { commonmark } from './commonmark';
+import { commonmark, commonmarkWithTables } from './commonmark';
 
 const MAX_HEADING_LEVEL = 3;
 
 class TokenCursor {
   private index = 0;
 
-  constructor(private readonly tokens: readonly Token[]) {}
+  constructor(
+    private readonly tokens: readonly Token[],
+    /** The lines of the Markdown the tokens were read from, which a table the document cannot hold goes back to. */
+    readonly source: readonly string[],
+  ) {}
 
   peek(): Token | undefined {
     return this.tokens[this.index];
@@ -128,7 +137,48 @@ function listItems(cursor: TokenCursor, closing: string): ProseMirrorNode[] {
   return items;
 }
 
-function block(cursor: TokenCursor): ProseMirrorNode {
+const ALIGNMENTS: Record<string, Alignment> = { 'text-align:left': 'left', 'text-align:center': 'center', 'text-align:right': 'right' };
+
+/** The cells of each row of a table, the inline content of each, and the alignment of each column. */
+function tableRows(cursor: TokenCursor): { rows: ProseMirrorNode[][][]; align: (Alignment | null)[] } {
+  const rows: ProseMirrorNode[][][] = [];
+  const align: (Alignment | null)[] = [];
+  for (let token = cursor.next(); token.type !== 'table_close'; token = cursor.next()) {
+    if (token.type === 'tr_open') rows.push([]);
+    if (token.type !== 'th_open' && token.type !== 'td_open') continue;
+    if (rows.length === 1) align.push(ALIGNMENTS[token.attrGet('style') ?? ''] ?? null);
+    rows[rows.length - 1]?.push(inlineContent(cursor, false));
+    cursor.next();
+  }
+  return { rows, align };
+}
+
+// What a table in a quotation or a list item begins its lines with, which is not part of the table's text.
+const NESTED_LINE = /^(?:\s*>)*\s*/;
+const NESTED_FIRST_LINE = /^(?:\s*>)*\s*(?:(?:[-+*]|\d{1,9}[.)])\s+)?/;
+
+/** What a table the document cannot hold is: the lines it was written in, as text in a paragraph. */
+function tableAsText(cursor: TokenCursor, token: Token): ProseMirrorNode {
+  const [start, end] = token.map ?? [0, 0];
+  const lines = cursor.source.slice(start, end).map((line, index) => line.replace(index === 0 ? NESTED_FIRST_LINE : NESTED_LINE, ''));
+  const [only, ...rest] = blocksUntil(new TokenCursor(commonmark.parse(lines.join('\n'), {}), []), null);
+  return only?.type === nodes.paragraph && rest.length === 0 ? only : nodes.paragraph.create(null, schema.text(lines.join(' ')));
+}
+
+function table(cursor: TokenCursor, token: Token, nested: boolean): ProseMirrorNode {
+  const { rows, align } = tableRows(cursor);
+  const width = rows[0]?.length ?? 0;
+  // What a table may hold is the document's, and so is what its cells may not: nothing but inline text.
+  if (nested || width < 1 || width > MAX_TABLE_COLUMNS || rows.length - 1 > MAX_TABLE_ROWS) return tableAsText(cursor, token);
+
+  const row = (cells: ProseMirrorNode[][], header: boolean) => {
+    const type = header ? nodes.tableHeader : nodes.tableCell;
+    return nodes.tableRow.create(null, Array.from({ length: width }, (_, column) => type.create(null, cells[column] ?? [])));
+  };
+  return nodes.table.create({ align: align.slice(0, width), origin: null }, rows.map((cells, index) => row(cells, index === 0)));
+}
+
+function block(cursor: TokenCursor, nested: boolean): ProseMirrorNode {
   const token = cursor.next();
   switch (token.type) {
     case 'paragraph_open': {
@@ -148,6 +198,8 @@ function block(cursor: TokenCursor): ProseMirrorNode {
       return nodes.codeBlock.create(null, codeText(token));
     case 'hr':
       return nodes.horizontalRule.create();
+    case 'table_open':
+      return table(cursor, token, nested);
     case 'blockquote_open': {
       const children = blocksUntil(cursor, 'blockquote_close');
       return nodes.blockquote.create(null, children.length > 0 ? children : [nodes.paragraph.create()]);
@@ -167,14 +219,20 @@ function block(cursor: TokenCursor): ProseMirrorNode {
 function blocksUntil(cursor: TokenCursor, closing: string | null): ProseMirrorNode[] {
   const blocks: ProseMirrorNode[] = [];
   for (let token = cursor.peek(); token && token.type !== closing; token = cursor.peek()) {
-    blocks.push(block(cursor));
+    blocks.push(block(cursor, closing !== null));
   }
   if (closing) cursor.next();
   return blocks;
 }
 
-export function markdownToDocument(markdown: string): DocumentJSON {
-  const blocks = blocksUntil(new TokenCursor(commonmark.parse(markdown, {})), null);
+export interface MarkdownReading {
+  /** Whether a pipe table is read as a table, as the Markdown of the writer is. False for what a model wrote: a pipe table stays text in a paragraph. */
+  readTables?: boolean;
+}
+
+export function markdownToDocument(markdown: string, { readTables = true }: MarkdownReading = {}): DocumentJSON {
+  const parser = readTables ? commonmarkWithTables : commonmark;
+  const blocks = blocksUntil(new TokenCursor(parser.parse(markdown, {}), markdown.replace(/\r\n?/g, '\n').split('\n')), null);
   const doc = nodes.doc.create(null, blocks.length > 0 ? blocks : [nodes.paragraph.create()]);
   doc.check();
   return documentToJSON(ensureBlockIds(doc));

@@ -96,7 +96,8 @@ Comments that do not intersect are answered separately, even in the same block.
 are waiting, or for those named. It takes the comments that are in the article
 and `pending`; at most **50** in a run (without names, the 50 oldest). A run is a
 background job; the web app follows it through the job's events. One run at a
-time per article, and six requests a minute.
+time per article, and six requests a minute. It is refused while a review is
+waiting or running, since a review reads the article as it is saved.
 
 The run reads the saved article, so what the writer typed since the last
 autosave is not in it. A comment whose mark is not in the saved article is
@@ -346,8 +347,8 @@ that answers the notes that are `pending`, or those named (at most **50**, 16,00
 characters of words together; without names, the oldest that fit). A revision is a
 background job, like a draft: the web app follows it through the job's events, and
 reads where it stands with `GET /projects/{project_id}/revision`. One at a time per
-article, five requests a minute, and none while a draft or a run of edits is
-waiting or running for the article.
+article, five requests a minute, and none while a draft, a run of edits or a review
+is waiting or running for the article.
 
 A revision that is finished and has not been decided is discarded by asking for
 another: its notes go back to `pending` first, and the new run takes the ones asked
@@ -387,7 +388,9 @@ its thinking.
   change it. Add nothing that is in neither the article nor the sources; where a
   note needs it, write `[TODO: what is missing]` and say so. Keep the markers of the
   article that are still unanswered.
-- Keep the Markdown structure unless a note asks to restructure it.
+- Keep the Markdown structure unless a note asks to restructure it. A table of the
+  article stays exactly as it is, cell for cell, and the model adds none (the
+  prompt is `prompts/revise_article/v2.jinja2`).
 - **Leave every block exactly as it is, character for character, when no note
   requires changing it.** The web app keeps the claim links and the comments of
   the blocks that are unchanged, so rewording a block no note concerns throws them
@@ -409,6 +412,10 @@ removed.
   lines and the number of blank lines, is no revision: the run fails with "The
   model proposed no change: " and the model's note, or "The model proposed no
   change. Reword the notes and try again." without one. The notes stay `pending`.
+- **A table that is not the article's** fails the run: a revision whose pipe tables
+  (header and rows, not spacing or alignment) differ from the article's, or that adds
+  one, is refused with "The model changed a table of the article, or added one, and
+  tables are changed by hand. Try again." The notes stay `pending`.
 - **Unverified figures** are listed as for edits: the figures of the revision, as
   the writer reads them, that none of the article, the notes and the sources shown
   states. They are not removed and not believed.
@@ -523,7 +530,7 @@ The comments are in `backend/src/groundscribe/comments/` and the job in
 | `editing/proposer.py` | The schemas (inline, raw code, one block for each) and the call |
 | `editing/verify.py` | What of the answer is kept: pure |
 | `prompts/delimiters.py` | Defusing the prompt's tags in quoted text, and restoring them in answers |
-| `jobs/stopped.py`, `api/job_failures.py` | How a stopped job is worded for the writer, in one place for checks, drafts, edits and revisions |
+| `jobs/stopped.py`, `api/job_failures.py` | How a stopped job is worded for the writer, in one place for checks, drafts, edits, revisions and reviews |
 | `editing/apply.py` | Storing a group under the project's lock, and only if the text is still there |
 | `editing/job.py` | `propose_edits`: orchestration only |
 | `document/annotations.py` | `extract_pieces`: every unbroken stretch of a mark, where `extract_annotations` places only the first |

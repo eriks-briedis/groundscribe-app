@@ -6,7 +6,7 @@ import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { Icon } from '@/ui/Icon';
 
-import type { CardKind, CommentCard } from './cards';
+import { IN_A_TABLE, type CardKind, type CommentCard } from './cards';
 import { CommentEditForm } from './CommentEditForm';
 import { excerpt } from './excerpt';
 import type { ProjectComments } from './useProjectComments';
@@ -19,6 +19,7 @@ const STATUS: Record<CardKind, { word: string; tone: 'neutral' | 'primary' | 'da
   stale: { word: 'Needs your decision', tone: 'danger' },
   unsent: { word: 'Not saved', tone: 'danger' },
   applied: { word: 'Applied', tone: 'neutral' },
+  'by-hand': { word: 'By hand', tone: 'neutral' },
 };
 
 const STALE_SENTENCE = 'The text changed while this edit was being written, so it was not placed in the article.';
@@ -132,6 +133,18 @@ function Actions({ card, comments, onEdit }: CardProps & { onEdit: () => void })
       </>
     );
   }
+  if (kind === 'by-hand') {
+    return (
+      <>
+        <Act variant="quiet" waiting={waiting} onClick={onEdit}>
+          Edit
+        </Act>
+        <Act variant="quiet" waiting={waiting} onClick={() => void comments.remove(comment.id)}>
+          Delete
+        </Act>
+      </>
+    );
+  }
   return (
     <>
       <Act variant="primary" unavailable={noConnection} waiting={fixWaiting} onClick={() => void fixing.start([comment.id])}>
@@ -210,6 +223,7 @@ export function CommentCardView({ card, comments, variant = 'panel', style, ref 
             {compact ? null : <p className="muted comment-card__line">{`On: ${excerpt(comment.quote)}`}</p>}
             {kind === 'failed' ? <p className="failure comment-card__line">{comment.error}</p> : null}
             {kind === 'proposed' && proposal ? <Review proposal={proposal} answers={answers} /> : null}
+            {kind === 'by-hand' ? <p className="comment-card__line">{IN_A_TABLE}</p> : null}
             {kind === 'stale' ? <p className="comment-card__line">{STALE_SENTENCE}</p> : null}
             {kind === 'unplaced' ? <p className="comment-card__line">{UNPLACED_SENTENCE}</p> : null}
             {kind === 'unsent' ? (

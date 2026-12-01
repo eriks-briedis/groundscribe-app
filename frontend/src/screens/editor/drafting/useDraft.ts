@@ -115,7 +115,8 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
       try {
         // The text that is replaced stays in the version history.
         if (how === 'replaced') await checkpoint();
-        const document = markdownToDocument(draft.markdown);
+        // A model's draft has no tables: a pipe table in it stays text, which the check of claims reads.
+        const document = markdownToDocument(draft.markdown, { readTables: false });
         if (how === 'added') handle.appendDocument(document);
         else handle.setDocument(document, { history: 'undoable' });
         setNotice({ kind: 'placed', how, words: draft.words, jobId: draft.jobId });

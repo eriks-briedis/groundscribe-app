@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { bold, claim, comment, doc, paragraph, text } from '../testing';
+import { bold, claim, comment, doc, paragraph, table, text } from '../testing';
 import type { DocumentJSON, MarkJSON, NodeJSON } from '../types';
-import { documentToMarkdown, markdownToDocument } from './index';
+import { documentToMarkdown, markdownToDocument, splitEdgeSpaces } from './index';
 import { comparable } from './testing';
 
 const italic: MarkJSON = { type: 'italic' };
@@ -217,6 +217,133 @@ describe('escaping', () => {
   });
 });
 
+describe('tables', () => {
+  const grid = (header: readonly string[], rows: readonly (readonly string[])[], attrs: Record<string, unknown> = {}) => table('t', header, rows, attrs);
+
+  it('writes a header row, a delimiter row that holds the alignments, and a row for each data row', () => {
+    expectMarkdown(
+      doc(p(text('Before.')), grid(['A', 'B', 'C', 'D'], [['1', '2', '3', '4']], { align: ['left', 'center', 'right', null] }), p(text('After.'))),
+      'Before.\n\n| A | B | C | D |\n| :--- | :---: | ---: | --- |\n| 1 | 2 | 3 | 4 |\n\nAfter.\n',
+    );
+  });
+
+  it('writes a header row alone as a table, and an empty cell as nothing between its pipes', () => {
+    expectMarkdown(doc(grid(['Open questions'], [])), '| Open questions |\n| --- |\n');
+    expectMarkdown(doc(grid(['A', 'B'], [['', 'x'], ['y', '']])), '| A | B |\n| --- | --- |\n|  | x |\n| y |  |\n');
+  });
+
+  it('writes the marks of a cell, and every pipe in it as \\|, in a code span too', () => {
+    const cell = (type: string, ...content: NodeJSON[]): NodeJSON => ({ type, attrs: { id: type }, content });
+    const marked = doc({
+      type: 'table',
+      attrs: { id: 't', align: [null, null], origin: null },
+      content: [
+        { type: 'tableRow', content: [cell('tableHeader', text('Name', bold)), cell('tableHeader', text('a | b'))] },
+        {
+          type: 'tableRow',
+          content: [
+            cell('tableCell', text('run '), text('x | y', code), text(' see '), text('the log', link('https://example.com/log'))),
+            cell('tableCell', text('slanted', italic), text(' \\ done')),
+          ],
+        },
+      ],
+    });
+    expectMarkdown(marked, '| **Name** | a \\| b |\n| --- | --- |\n| run `x \\| y` see [the log](https://example.com/log) | _slanted_ \\\\ done |\n');
+  });
+
+  it('writes a cell that begins like a block as it is, and reads it back as a cell', () => {
+    expectMarkdown(doc(grid(['- item', '# not a heading'], [['1. one', '> quote']])), '| - item | # not a heading |\n| --- | --- |\n| 1. one | > quote |\n');
+  });
+
+  it('does not write the link to a source, the ids, or the comments on a table, unless comments are asked for', () => {
+    const linked = grid(['A'], [['x']], { origin: { sourceId: 's1', sourceRevision: 1, table: 0, columns: ['A'], rows: [1] } });
+    expect(documentToMarkdown(doc(linked))).toBe('| A |\n| --- |\n| x |\n');
+    expect(comparable(markdownToDocument(documentToMarkdown(doc(linked))))).toEqual(comparable(doc(grid(['A'], [['x']]))));
+  });
+
+  it('writes the comments on its cells after the table', () => {
+    const commented = doc(
+      p(text('Intro.')),
+      {
+        type: 'table',
+        attrs: { id: 't', align: [null], origin: null },
+        content: [
+          { type: 'tableRow', content: [{ type: 'tableHeader', attrs: { id: 'h' }, content: [text('A')] }] },
+          { type: 'tableRow', content: [{ type: 'tableCell', attrs: { id: 'c' }, content: [text('x', comment('m1'))] }] },
+        ],
+      },
+      p(text('End.')),
+    );
+    expect(documentToMarkdown(commented, { comments: { m1: 'Check the figure.' } })).toBe(
+      'Intro.\n\n| A |\n| --- |\n| x |\n\n<!-- Comment: Check the figure. -->\n\nEnd.\n',
+    );
+  });
+
+  it('keeps a table when TODO markers are dropped', () => {
+    expect(documentToMarkdown(doc(grid(['TODO: name'], [['TODO: value']])), { includeTodos: false })).toBe('| TODO: name |\n| --- |\n| TODO: value |\n');
+  });
+
+  it('reads a pipe table at the top level as a table, with its alignments and no link', () => {
+    const imported = markdownToDocument('Intro\n\n| Suite | Passed |\n|:--|--:|\n| v2 | 6 of 10 |\n');
+    expect(imported.content.map((node) => node.type)).toEqual(['paragraph', 'table']);
+    expect(imported.content[1]?.attrs).toMatchObject({ align: ['left', 'right'], origin: null });
+    expect(comparable(imported)).toEqual(comparable(doc(p(text('Intro')), grid(['Suite', 'Passed'], [['v2', '6 of 10']], { align: ['left', 'right'] }))));
+  });
+
+  it('reads a table without outer pipes, directly after a line of text', () => {
+    const imported = markdownToDocument('Results:\nA | B\n--|--\n1 | 2\n');
+    expect(imported.content.map((node) => node.type)).toEqual(['paragraph', 'table']);
+  });
+
+  it('fills up a short row, cuts a long one, and reads an escaped pipe as a pipe', () => {
+    const imported = markdownToDocument('| A | B |\n| --- | --- |\n| 1 |\n| 2 | x \\| y | extra |\n');
+    expect(comparable(imported)).toEqual(comparable(doc(grid(['A', 'B'], [['1', ''], ['2', 'x | y']]))));
+  });
+
+  it('reads the inline Markdown of a cell with the same rules as a paragraph, and no break, image or HTML', () => {
+    const imported = markdownToDocument('| A |\n| --- |\n| **b** `c` [d](https://example.com) ![e](f.png) <i>g</i> |\n');
+    const [, row] = imported.content[0]?.content ?? [];
+    const cell = row?.content?.[0];
+    expect(cell?.content?.map((node) => node.text)).toEqual(['b', ' ', 'c', ' ', 'd', ' ![e](f.png) <i>g</i>']);
+    expect(JSON.stringify(cell)).not.toContain('hardBreak');
+  });
+
+  it('keeps a pipe table as visible text when it is the Markdown of a model, which does not write tables', () => {
+    const answer = 'Results:\n\n| Suite | Passed |\n| --- | --- |\n| v2 | 6 of 10 |\n';
+    expect(markdownToDocument(answer).content.map((node) => node.type)).toEqual(['paragraph', 'table']);
+
+    const read = markdownToDocument(answer, { readTables: false });
+    expect(read.content.map((node) => node.type)).toEqual(['paragraph', 'paragraph']);
+    expect(JSON.stringify(read)).toContain('| Suite | Passed | | --- | --- | | v2 | 6 of 10 |');
+    expect(JSON.stringify(read)).not.toContain('"table');
+  });
+
+  it('keeps a pipe with a backslash right before it in its cell, as the server reads a source (test_sources_pipe_tables.py)', () => {
+    const imported = markdownToDocument('| a | b |\n| - | - |\n| x\\\\|y | z |\n');
+    const cells = (imported.content[0]?.content?.[1]?.content ?? []).map((cell) => cell.content?.map((node) => node.text).join(''));
+    expect(cells).toEqual(['x|y', 'z']);
+  });
+
+  it('does not take a pipe in a paragraph that is not a table for one', () => {
+    expect(markdownToDocument('a | b\n\nc | d\n').content.map((node) => node.type)).toEqual(['paragraph', 'paragraph']);
+  });
+});
+
+describe('splitEdgeSpaces', () => {
+  it('splits off the spaces at both ends, and only spaces', () => {
+    expect(splitEdgeSpaces('  a b \n ')).toEqual({ before: '  ', core: 'a b \n', after: ' ' });
+    expect(splitEdgeSpaces('x')).toEqual({ before: '', core: 'x', after: '' });
+    expect(splitEdgeSpaces('   ')).toEqual({ before: '   ', core: '', after: '' });
+    expect(splitEdgeSpaces('')).toEqual({ before: '', core: '', after: '' });
+  });
+
+  it('is quick on a long run of spaces inside the text', () => {
+    const started = performance.now();
+    expect(splitEdgeSpaces(`a${' '.repeat(40_000)}b`).core).toHaveLength(40_002);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+});
+
 describe('what Markdown cannot say', () => {
   const empty: NodeJSON = { type: 'paragraph', attrs: { id: 'e' } };
 
@@ -233,10 +360,27 @@ describe('importing unsupported Markdown', () => {
   const textOf = (markdown: string) => documentToMarkdown(markdownToDocument(markdown));
   const types = (markdown: string) => markdownToDocument(markdown).content.map((node) => node.type);
 
-  it('keeps a table as visible text', () => {
-    const imported = markdownToDocument('| a | b |\n|---|---|\n| 1 | 2 |\n');
-    expect(imported.content.map((node) => node.type)).toEqual(['paragraph']);
-    expect(JSON.stringify(imported)).toContain('| a | b | |---|---| | 1 | 2 |');
+  it('keeps a table the document cannot hold as visible text', () => {
+    const rows = Array.from({ length: 101 }, (_, row) => `| ${row} |`).join('\n');
+    const tooLong = markdownToDocument(`| a |\n| --- |\n${rows}\n`);
+    expect(tooLong.content.map((node) => node.type)).toEqual(['paragraph']);
+    expect(JSON.stringify(tooLong)).toContain('| a | | --- | | 0 |');
+
+    const wide = markdownToDocument(`${'| c '.repeat(13)}|\n${'| - '.repeat(13)}|\n${'| 1 '.repeat(13)}|\n`);
+    expect(wide.content.map((node) => node.type)).toEqual(['paragraph']);
+    expect(JSON.stringify(wide)).toContain('| c | c |');
+  });
+
+  it('keeps a table inside a quotation or a list item as the visible text of its lines', () => {
+    const quoted = markdownToDocument('> | a | b |\n> |---|---|\n> | 1 | 2 |\n');
+    expect(quoted.content[0]?.type).toBe('blockquote');
+    expect(JSON.stringify(quoted)).toContain('| a | b | |---|---| | 1 | 2 |');
+    expect(JSON.stringify(quoted)).not.toContain('"table"');
+
+    const listed = markdownToDocument('- | a | b |\n  |---|---|\n  | 1 | 2 |\n');
+    expect(listed.content[0]?.type).toBe('bulletList');
+    expect(JSON.stringify(listed)).toContain('| a | b | |---|---| | 1 | 2 |');
+    expect(JSON.stringify(listed)).not.toContain('"tableRow"');
   });
 
   it('keeps an image as its Markdown source', () => {

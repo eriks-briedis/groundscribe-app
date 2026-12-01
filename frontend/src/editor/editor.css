@@ -108,9 +108,29 @@
   text-align: left;
 }
 
-.editor-menu__item:hover,
+.editor-menu__item:hover:not(:disabled),
 .editor-menu__item:focus-visible {
   background: var(--surface-subtle);
+}
+
+.editor-menu__item:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* Where the group of items changes. */
+.editor-menu__item--grouped {
+  margin-top: 5px;
+  position: relative;
+}
+
+.editor-menu__item--grouped::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 4px;
+  right: 4px;
+  border-top: 1px solid var(--border);
 }
 
 .editor-menu__item[aria-checked='true'] {
@@ -417,6 +437,101 @@
   height: 0;
   color: var(--text-faint);
   pointer-events: none;
+}
+
+/* Tables ------------------------------------------------------------- */
+
+/* The box scrolls sideways when the table is wider than the page, so that the page never does. */
+.editor__content .table-box {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.editor__content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.editor__content th,
+.editor__content td {
+  min-width: 7.5em;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.editor__content th {
+  background: var(--surface-sunken);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.editor__content [data-align='center'] {
+  text-align: center;
+}
+
+.editor__content [data-align='right'] {
+  text-align: right;
+}
+
+/* A cell that was changed by hand since it was copied: marked at its edge, and says so when pointed at. */
+.editor__content .table-cell--by-hand {
+  box-shadow: inset 3px 0 0 var(--secondary);
+}
+
+/* Said to a screen reader after the text of that cell, and drawn as nothing. */
+.table-cell__mark {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Under a table made from a source: where it is from, and whether the source has changed. */
+.table-link {
+  margin-top: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: normal;
+  user-select: none;
+}
+
+.table-link__line,
+.table-link__info,
+.table-link__notice {
+  margin: 0;
+}
+
+.table-link__source {
+  color: var(--primary);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+.table-link__hint {
+  color: var(--text-faint);
+}
+
+.table-link__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--claim-recheck);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
 }
 
 /* Annotations -------------------------------------------------------- */

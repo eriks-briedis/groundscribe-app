@@ -9,6 +9,8 @@ import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
 import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { appendTableToArticle } from '../tables/appendTable';
+import { TableFromSourceDialog } from '../tables/TableFromSourceDialog';
 
 import { PasteDialog } from './PasteDialog';
 import { take } from './pendingUploads';
@@ -42,6 +44,8 @@ export function OpenedSources({ project }: { project: Project }) {
   const [below, setBelow] = useState(false);
   // The list a source was removed from. The button that asked is gone with its row once the new list is drawn.
   const [removedFrom, setRemovedFrom] = useState<Source[] | null>(null);
+  // The table of a source the writer is choosing columns and rows of, for the article.
+  const [tableOf, setTableOf] = useState<{ source: Source; index: number } | null>(null);
   const { pathname, search } = useRoute();
   const selection = readSelection(search);
   const selected = selectedSource(sources.sources, selection);
@@ -145,9 +149,19 @@ export function OpenedSources({ project }: { project: Project }) {
             revision={named ? selection.revision : null}
             at={named ? selection.at : null}
             onSelectRevision={selectRevision}
+            onInsertTable={(index) => setTableOf({ source: selected, index })}
           />
         ) : null}
       </div>
+      {tableOf ? (
+        <TableFromSourceDialog
+          projectId={project.id}
+          sources={[tableOf.source]}
+          initial={{ sourceId: tableOf.source.id, tableIndex: tableOf.index }}
+          onInsert={(table) => appendTableToArticle(project.id, table)}
+          onClose={() => setTableOf(null)}
+        />
+      ) : null}
       {pasting ? <PasteDialog onPaste={sources.paste} onClose={() => setPasting(false)} /> : null}
       {draft.asking ? (
         <ConfirmDialog

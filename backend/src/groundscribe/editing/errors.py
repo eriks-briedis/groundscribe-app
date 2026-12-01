@@ -18,6 +18,8 @@ from groundscribe.jobs.stopped import JobStopped
 MARK_MISSING = "The commented text is no longer in the article."
 NO_CHANGE = "The model proposed no change. Reword the comment and try again."
 TOO_LONG = "The commented text is too long to rewrite in one go. Comment on a shorter passage."
+#: The web app recognises this sentence to say it is no failure
+#: (``frontend/src/screens/editor/comments/cards.ts``): change both together.
 IN_A_TABLE = (
     "The commented text is in a table, which the model does not change. Change the table by hand."
 )

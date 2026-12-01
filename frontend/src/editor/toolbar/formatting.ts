@@ -2,6 +2,7 @@
 import type { Editor } from '@tiptap/core';
 
 import { normaliseHref } from '../schema/link';
+import { selectedCell, tableControls, type TableControls } from '../tableCommands';
 
 export type BlockType = 'paragraph' | 'heading1' | 'heading2' | 'heading3';
 
@@ -22,6 +23,8 @@ export interface ToolbarState {
   orderedList: boolean;
   blockquote: boolean;
   code: boolean;
+  /** What can be done to the table the caret is in; `null` when it is not in one. */
+  table: TableControls | null;
   hasSelection: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -38,6 +41,7 @@ export function readToolbarState(editor: Editor): ToolbarState {
     orderedList: editor.isActive('orderedList'),
     blockquote: editor.isActive('blockquote'),
     code: editor.isActive('code') || editor.isActive('codeBlock'),
+    table: tableControls(editor),
     hasSelection: !editor.state.selection.empty,
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
@@ -52,12 +56,13 @@ export function setBlockType(editor: Editor, type: BlockType): void {
 
 /**
  * One Code button for both kinds of code: inline for a range inside one text
- * block (or a caret already in inline code), a code block otherwise.
+ * block (or a caret already in inline code), a code block otherwise. A cell
+ * holds no block, so there it is always inline.
  */
 export function toggleCode(editor: Editor): void {
   const { $from, $to, empty } = editor.state.selection;
   const rangeInOneBlock = !empty && $from.sameParent($to) && !$from.parent.type.spec.code;
-  if (rangeInOneBlock || (empty && editor.isActive('code'))) editor.chain().focus().toggleCode().run();
+  if (rangeInOneBlock || (empty && editor.isActive('code')) || selectedCell(editor)) editor.chain().focus().toggleCode().run();
   else editor.chain().focus().toggleCodeBlock().run();
 }
 

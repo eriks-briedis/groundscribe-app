@@ -42,10 +42,13 @@ import {
 import { editorExtensions } from './extensions';
 import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
 import { presentProposals } from './plugins/proposalView';
+import { presentTables } from './plugins/tableView';
+import type { TableOrigin } from './schema/table';
+import { insertTable, planTableUpdate, scrollToTable, updateTable, type FreshTable, type TableUpdate } from './tableCommands';
 import { SelectionComment, type CommentPlacement } from './SelectionComment';
 import { EditorToolbar } from './toolbar/EditorToolbar';
 import { useCommentPositions, type CommentPositions } from './useCommentPositions';
-import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorEdit, EditorProposal, ProposalChoice } from './types';
+import type { AnnotationKind, DocumentJSON, EditorClaimState, EditorComment, EditorEdit, EditorProposal, EditorTablePresentation, NodeJSON, ProposalChoice } from './types';
 
 import './editor.css';
 
@@ -93,6 +96,14 @@ export interface EditorHandle {
   focusAnnotation(kind: AnnotationKind, id: string): boolean;
   /** False when the proposal is not drawn. */
   scrollToProposal(proposalId: string): boolean;
+  /** Puts the table after the block the caret is in, as one undoable step, with the caret in its first cell. */
+  insertTable(table: NodeJSON): void;
+  /** Brings a table into view with the caret in its first cell. False when the article has no such table. */
+  scrollToTable(tableId: string): boolean;
+  /** What taking the source's values into a table would change, or `null` when the article has no such table with a link. */
+  planTableUpdate(tableId: string, fresh: FreshTable): TableUpdate | null;
+  /** Puts the source's values into the cells that differ, as one undoable step. False when the article has no such table with a link. */
+  updateTable(tableId: string, fresh: FreshTable): boolean;
 }
 
 export interface EditorProps {
@@ -130,6 +141,19 @@ export interface EditorProps {
   floatingComment?: Exclude<CommentPlacement, 'beside'>;
   /** The box a comment is written in, shown at the selection while there is one. */
   composer?: ReactNode;
+  /** How the tables made from sources stand. Without it they show no line about their source. */
+  tables?: EditorTablePresentation;
+  /** The address of the source a table was copied from, for the line under the table. */
+  sourceHref?: (origin: TableOrigin) => string;
+  /** The line under a table was followed to its source. */
+  onTableSource?: (origin: TableOrigin) => void;
+  /** "Update from source" was pressed under a table. */
+  onTableUpdate?: (tableId: string) => void;
+  /**
+   * "From a source…" was chosen in the toolbar's Table menu.
+   * Without it the menu offers an empty table only; whether it is given is read once, when the editor is created.
+   */
+  onRequestSourceTable?: () => void;
   /**
    * A column beside the sheet, for what is level with the text it is about. It is given where each comment's
    * text starts, as an offset from the column's own top. Without it there is no column, and the comment button
@@ -145,6 +169,7 @@ export interface EditorProps {
 const NO_CLAIM_STATES: Readonly<Record<string, EditorClaimState>> = {};
 const NO_COMMENTS: readonly EditorComment[] = [];
 const NO_PROPOSALS: readonly EditorProposal[] = [];
+const NO_TABLES: EditorTablePresentation = { sources: null, links: {} };
 
 function contentAttributes(ariaLabel: string, readOnly: boolean): Record<string, string> {
   return {
@@ -176,6 +201,7 @@ export function Editor(props: EditorProps) {
     comments = NO_COMMENTS,
     selectedCommentId = null,
     proposals = NO_PROPOSALS,
+    tables = NO_TABLES,
     readOnly = false,
     withHistory = false,
     floatingComment,
@@ -185,6 +211,7 @@ export function Editor(props: EditorProps) {
   } = props;
   const latest = useLatest(props);
   const [commentable] = useState(() => props.onRequestComment !== undefined);
+  const [tableFromSource] = useState(() => props.onRequestSourceTable !== undefined);
   const [linkOpen, setLinkOpen] = useState(false);
   // Validated and given block ids once; an invalid document throws rather than load in part.
   const [content] = useState(() => (initialDocument ? documentToJSON(ensureBlockIds(documentFromJSON(initialDocument))) : undefined));
@@ -206,6 +233,10 @@ export function Editor(props: EditorProps) {
       onRequestComment: commentable ? () => latest.current.onRequestComment?.() : undefined,
       onProposalChoice: (proposalId, choice) => latest.current.onProposalChoice?.(proposalId, choice),
       onProposalsUnplaced: (proposalIds) => latest.current.onProposalsUnplaced?.(proposalIds),
+      initialTables: tables,
+      sourceHref: (origin) => latest.current.sourceHref?.(origin) ?? '',
+      onTableSource: (origin) => latest.current.onTableSource?.(origin),
+      onTableUpdate: (tableId) => latest.current.onTableUpdate?.(tableId),
     }),
     content,
     editable: !readOnly,
@@ -232,6 +263,10 @@ export function Editor(props: EditorProps) {
   useEffect(() => {
     editor.view.dispatch(presentProposals(editor.state.tr, proposals));
   }, [editor, proposals]);
+
+  useEffect(() => {
+    editor.view.dispatch(presentTables(editor.state, tables));
+  }, [editor, tables]);
 
   const positions = useCommentPositions(editor, page, margin !== undefined);
 
@@ -261,6 +296,10 @@ export function Editor(props: EditorProps) {
       scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
       focusAnnotation: (kind, id) => focusAnnotation(editor, kind, id),
       scrollToProposal: (proposalId) => scrollToProposal(editor, proposalId),
+      insertTable: (table) => insertTable(editor, table),
+      scrollToTable: (tableId) => scrollToTable(editor, tableId),
+      planTableUpdate: (tableId, fresh) => planTableUpdate(editor, tableId, fresh),
+      updateTable: (tableId, fresh) => updateTable(editor, tableId, fresh),
     }),
     [editor],
   );
@@ -273,6 +312,7 @@ export function Editor(props: EditorProps) {
           linkOpen={linkOpen}
           onLinkOpenChange={setLinkOpen}
           onRequestComment={commentable ? () => latest.current.onRequestComment?.() : undefined}
+          onRequestSourceTable={tableFromSource ? () => latest.current.onRequestSourceTable?.() : undefined}
           withHistory={withHistory}
         />
       )}

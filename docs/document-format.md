@@ -371,8 +371,9 @@ leading and a trailing pipe and one space between a pipe and a cell:
   or `1.` is written as it is). Every `|` in it is written `\|`, in code spans too.
   An empty cell is `|  |`.
 - The Markdown is separated from the blocks around it by a blank line, as every block is.
-- `origin`, ids and comments are not written, so a table exported and imported again is
-  the same table without its link to a source and with new ids.
+- `origin` and ids are not written, so a table exported and imported again is the same
+  table without its link to a source and with new ids. A comment on text in a cell is not
+  written in the table; when comments are asked for, it is written after the table, as for any block.
 - On import, a pipe table at the top level becomes a `table`: the first row is the header,
   the delimiter row gives `align`, and cells are read as inline Markdown with the same
   rules as a paragraph (a cell cannot hold a hard break, an image or raw HTML, which become
@@ -380,6 +381,14 @@ leading and a trailing pipe and one space between a pipe and a cell:
   row with more is cut to the header's width. A pipe table that the document cannot hold
   (inside a quotation or a list item, more than 12 columns or more than 100 data rows) is
   read as the source text in a paragraph, as before.
+- Markdown that a model wrote (a draft, the replacement of an edit it proposed) is read
+  **without tables**: a pipe table in it stays visible text in a paragraph, so the claim
+  check reads it. Models read tables and never write them (see [tables.md](tables.md#what-the-models-see-and-what-they-cannot-do)).
+  A paste, a file imported as the article and the Markdown of a revision of the article
+  (which keeps the article's own tables as they are) are read with tables.
+- A pipe with a backslash right before it is part of its cell, however many backslashes
+  come before that one; this is how the server reads a source's tables too, and the way
+  export writes a pipe (`\|`, in code spans too).
 
 For the server, the Markdown of a table is what a model is shown of it
 (`groundscribe.document.markdown.table_markdown`, and inside `document_markdown`).
@@ -423,6 +432,7 @@ Nothing in imported Markdown is dropped silently, and nothing becomes HTML.
 | Raw HTML, HTML comments | the source as visible text |
 | Footnotes, strikethrough and other extensions | the source as visible text in a paragraph |
 | A pipe table inside a quotation or a list item, or with more than 12 columns or 100 data rows | the source as visible text in a paragraph |
+| A pipe table in the Markdown of a model (a draft, a proposed edit) | the source as visible text in a paragraph |
 | Images | the source `![alt](address)` as visible text |
 | A link to anything but `http:`, `https:` or `mailto:` | the source `[text](address)` as visible text |
 | Heading levels 4–6 | a level-3 heading |
@@ -434,8 +444,8 @@ is imported again.
 
 Pasting plain text into the editor uses the same parser when the text is
 clearly a Markdown document: more than one line, with a heading (`# `), a code
-fence, or at least two list items. Otherwise, and inside a code block, pasted
-text stays as it is.
+fence, the delimiter row of a table (`| --- | --- |`), or at least two list items.
+Otherwise, and inside a code block or a table cell, pasted text stays as it is.
 
 ## Keyboard access to annotations
 

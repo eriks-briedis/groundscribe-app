@@ -1,5 +1,5 @@
 /**
- * Stable ids on text blocks.
+ * Stable ids on text blocks, table cells among them, and on tables.
  *
  * An anchor names a block by id, so an id must survive edits and must never
  * be shared by two blocks. Splitting a paragraph or pasting a copied one
@@ -11,18 +11,19 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 
-import { TEXT_BLOCK_TYPES } from './schema/extensions';
+import { IDENTIFIED_TYPES } from './schema/extensions';
 
 const ID_LENGTH = 10;
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-function generateBlockId(): string {
+/** A new id: ten random characters, as the document format says. */
+export function newBlockId(): string {
   const random = crypto.getRandomValues(new Uint8Array(ID_LENGTH));
   return Array.from(random, (byte) => ID_ALPHABET[byte % ID_ALPHABET.length]).join('');
 }
 
 function carriesId(node: ProseMirrorNode): boolean {
-  return (TEXT_BLOCK_TYPES as readonly string[]).includes(node.type.name);
+  return (IDENTIFIED_TYPES as readonly string[]).includes(node.type.name);
 }
 
 interface IdentifiedBlock {
@@ -35,7 +36,8 @@ function identifiedBlocks(doc: ProseMirrorNode): IdentifiedBlock[] {
   doc.descendants((node, pos) => {
     if (!carriesId(node)) return true;
     blocks.push({ pos, node });
-    return false;
+    // A table holds the blocks that are its cells.
+    return !node.isTextblock;
   });
   return blocks;
 }
@@ -65,7 +67,7 @@ function blocksNeedingIds(doc: ProseMirrorNode, keeper: (id: string) => number |
 export function ensureBlockIds(doc: ProseMirrorNode): ProseMirrorNode {
   const transform = new Transform(doc);
   for (const pos of blocksNeedingIds(doc, () => undefined)) {
-    transform.setNodeAttribute(pos, 'id', generateBlockId());
+    transform.setNodeAttribute(pos, 'id', newBlockId());
   }
   return transform.doc;
 }
@@ -99,7 +101,7 @@ export const BlockIds = Extension.create({
           const needing = blocksNeedingIds(newState.doc, (id) => positionAfter(id, oldState.doc, transactions, newState.doc));
           if (needing.length === 0) return null;
           const transaction = newState.tr;
-          for (const pos of needing) transaction.setNodeAttribute(pos, 'id', generateBlockId());
+          for (const pos of needing) transaction.setNodeAttribute(pos, 'id', newBlockId());
           return transaction;
         },
       }),

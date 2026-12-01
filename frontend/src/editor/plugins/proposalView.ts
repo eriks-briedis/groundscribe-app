@@ -107,7 +107,7 @@ function blocksWidget(proposal: EditorProposal, onChoice: ProposalViewOptions['o
   widget.contentEditable = 'false';
   const added = element('ins', 'proposal__added proposal__added--blocks');
   const blocks: HTMLElement[] = [];
-  schema.nodeFromJSON(markdownToDocument(proposal.replacement)).descendants((node) => {
+  schema.nodeFromJSON(markdownToDocument(proposal.replacement, { readTables: false })).descendants((node) => {
     if (!node.isTextblock) return true;
     blocks.push(renderedBlock(node));
     return false;

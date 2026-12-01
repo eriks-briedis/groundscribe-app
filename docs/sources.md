@@ -63,7 +63,7 @@ a rule of the reader and not of the model:
 | Source | Its tables |
 |---|---|
 | `.csv`, `.tsv` | One: the file. Its label is the source's name |
-| Markdown (`.md`, `.markdown`, pasted text) | Each pipe table, in the order they stand. Its label is the nearest heading above it (`#` headings only), else `Table N` |
+| Markdown (`.md`, `.markdown`, pasted text) | Each pipe table, in the order they stand. Its label is the nearest heading above it (`#` headings only), else `Table N`; when labels repeat (two tables under one heading) the later ones get ` (2)`, ` (3)` after them, the first number that is free |
 | Anything else (plain text, PDF, Word) | None. A table in a Word file is read as lines of text, as above |
 
 A table is looked for in the text of a revision that was read, so it is as readable
@@ -73,7 +73,7 @@ revision of a source that was read ([api.md](api.md#sources)).
 **Pipe tables.** A header row, a delimiter row with as many cells as the header (each
 `---` with an optional colon at either end), and the rows below it. A pipe at the
 start and at the end of a line is optional, a cell is the text between two pipes without
-the spaces around it, and `\|` is a `|` in a cell. The table ends at the first line
+the spaces around it, and `\|` is a `|` in a cell (a pipe with a backslash right before it stays in its cell, however many backslashes come before that one, which is how the web app reads pasted Markdown and how an exported table is written; GFM would end the cell at `a\\|b`). The table ends at the first line
 without a pipe. It may follow a line of text without a blank line, but a table inside
 a fenced code block, a quotation, a list item or an indented code block is not one. A row shorter than the header is filled up
 with empty cells, and a longer one is cut to the header's width.
@@ -85,7 +85,9 @@ the table.
 
 **Values.** A value is the text of a cell with each line break read as a space and
 the spaces at either end taken off. Nothing else is changed: numbers, dates and
-formatting are as the source has them, and a Markdown cell keeps its Markdown as text.
+formatting are as the source has them, and a Markdown cell keeps its Markdown as text: a
+cell written `**12**` or `[x](https://example.com)` is copied into the article's table as
+those characters, not as bold or a link, and a CSV value is never read as Markdown either.
 
 **Columns.** Columns are addressed by name, so each name must be one, and the names
 are made distinct before anything sees them: an empty name is `Column N`, N being the

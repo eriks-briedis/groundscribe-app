@@ -79,6 +79,25 @@ const codeBlock = fc
 
 const horizontalRule = fc.constant(nodes.horizontalRule.create());
 
+/** A cell holds text with any mark but a claim. */
+const cellContent = fc
+  .array(
+    fc.tuple(proseText, formatting).map(([value, textMarks]) => schema.text(value, textMarks.filter((mark) => mark.type !== marks.claim))),
+    { maxLength: 3 },
+  );
+
+/** A table of one to four columns and up to three rows below its header, as Markdown can write one. */
+const table = fc.integer({ min: 1, max: 4 }).chain((width) => {
+  const row = fc.array(cellContent, { minLength: width, maxLength: width });
+  const alignments = fc.array(fc.constantFrom('left', 'center', 'right', null), { minLength: width, maxLength: width });
+  return fc.tuple(row, fc.array(row, { maxLength: 3 }), alignments).map(([header, rows, align]) =>
+    nodes.table.create({ align, origin: null }, [
+      nodes.tableRow.create(null, header.map((content) => nodes.tableHeader.create(null, content))),
+      ...rows.map((cells) => nodes.tableRow.create(null, cells.map((content) => nodes.tableCell.create(null, content)))),
+    ]),
+  );
+});
+
 function containers(depth: number): fc.Arbitrary<ProseMirrorNode> {
   const inner = fc.array(block(depth - 1), { minLength: 1, maxLength: 3 });
   const notParagraph = block(depth - 1).filter((node) => node.type !== nodes.paragraph);
@@ -110,7 +129,11 @@ function block(depth: number): fc.Arbitrary<ProseMirrorNode> {
  * list item before a non-paragraph), and no hard break ending a paragraph.
  */
 export const documentArbitrary: fc.Arbitrary<DocumentJSON> = fc
-  .oneof({ weight: 9, arbitrary: fc.array(block(3), { minLength: 1, maxLength: 5 }) }, { weight: 1, arbitrary: emptyParagraph.map((only) => [only]) })
+  .oneof(
+    // A table stands at the top level only.
+    { weight: 9, arbitrary: fc.array(fc.oneof({ weight: 8, arbitrary: block(3) }, { weight: 1, arbitrary: table }), { minLength: 1, maxLength: 5 }) },
+    { weight: 1, arbitrary: emptyParagraph.map((only) => [only]) },
+  )
   .map((children) => documentToJSON(nodes.doc.create(null, children)));
 
 const MARKDOWN_FRAGMENTS = [

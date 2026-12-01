@@ -35,6 +35,7 @@ import { currentProposals, presentProposals, PROPOSAL_DOM_ATTRIBUTE } from './pl
 import { ANNOTATION_DOM_ATTRIBUTE, ANNOTATION_ID_ATTRIBUTE } from './schema/annotations';
 import { alignBlocks, mergeRevision, type AlignmentCounts } from './revisionDiff';
 import { documentFromJSON } from './schema/schema';
+import { touchesTable } from './tableModel';
 import type { AnnotationKind, DocumentJSON, EditorEdit } from './types';
 
 export interface EditorSelection {
@@ -231,17 +232,20 @@ function commentsCovering(doc: ProseMirrorNode, from: number, to: number): Mark[
 }
 
 /** One undo step of its own: not joined to the typing before it, nor to what is typed after. */
-function dispatchAsStep(view: EditorView, transaction: Transaction): void {
+export function dispatchAsStep(view: EditorView, transaction: Transaction): void {
   view.dispatch(closeHistory(transaction));
   view.dispatch(closeHistory(view.state.tr));
 }
 
 /** The comments to leave on new text: those that covered all of what it replaces, and those the edit answers. */
-function carriedComments(editor: Editor, from: number, to: number, answered: readonly string[]): Mark[] {
+export function carriedComments(editor: Editor, from: number, to: number, answered: readonly string[]): Mark[] {
   const covering = commentsCovering(editor.state.doc, from, to);
   const named = answered.map((id) => annotationMark(editor, 'comment', id));
   return [...covering, ...named.filter((mark) => !mark.isInSet(covering))];
 }
+
+/** What the Markdown of a model's edit makes. A pipe table in it stays text: models do not write tables, and the check of claims reads text. */
+const modelDocument = (editor: Editor, markdown: string) => editor.schema.nodeFromJSON(markdownToDocument(markdown, { readTables: false }));
 
 /**
  * Replaces text inside one block. In code the replacement is the text itself, which has no formatting to read;
@@ -249,13 +253,15 @@ function carriedComments(editor: Editor, from: number, to: number, answered: rea
  */
 function replaceText(editor: Editor, { from, to }: TextSpan, replacement: string, { keepComments = [] }: ReplaceOptions): ReplaceResult {
   const { state, view } = editor;
+  // A table is the writer's to change: no edit offered for the text is placed in one.
+  if (touchesTable(state.doc, from, to)) return { status: 'stale', reason: 'text-changed' };
   const transaction = state.tr;
   const comments = carriedComments(editor, from, to, keepComments);
   if (inCode(state.doc, from)) {
     transaction.insertText(replacement, from, to);
   } else {
     const { before, core, after } = splitEdgeSpaces(replacement);
-    const parsed = editor.schema.nodeFromJSON(markdownToDocument(core));
+    const parsed = modelDocument(editor, core);
     const only = parsed.childCount === 1 ? parsed.firstChild : null;
     if (only?.type.name !== 'paragraph') return { status: 'stale', reason: 'text-changed' };
     const spaces = (text: string) => (text === '' ? [] : [editor.schema.text(text)]);
@@ -280,7 +286,7 @@ export function replaceAnchor(editor: Editor, anchor: Anchor, markdown: string, 
 
 /** The blocks of the Markdown, wearing `ids` when each of them is a text block and there are as many as ids. */
 function replacementBlocks(editor: Editor, markdown: string, ids?: readonly string[]): Fragment {
-  const { content } = editor.schema.nodeFromJSON(markdownToDocument(markdown));
+  const { content } = modelDocument(editor, markdown);
   const nodes = content.content;
   if (!ids || ids.length !== nodes.length || !nodes.every((node) => node.isTextblock)) return content;
   return Fragment.fromArray(nodes.map((node, index) => node.type.create({ ...node.attrs, id: ids[index] }, node.content, node.marks)));
@@ -289,6 +295,7 @@ function replacementBlocks(editor: Editor, markdown: string, ids?: readonly stri
 /** Replaces whole blocks, `from` before the first and `to` after the last, by the blocks of the Markdown. */
 function replaceWholeBlocks(editor: Editor, { from, to }: TextSpan, markdown: string, { keepComments = [] }: ReplaceOptions, ids?: readonly string[]): ReplaceResult {
   const { state, view } = editor;
+  if (touchesTable(state.doc, from, to)) return { status: 'stale', reason: 'text-changed' };
   const comments = carriedComments(editor, from, to, keepComments);
   const transaction = state.tr.replaceWith(from, to, replacementBlocks(editor, markdown, ids));
   if (!transaction.docChanged) return { status: 'stale', reason: 'text-changed' };
@@ -311,8 +318,10 @@ function contentFor(editor: Editor, block: ProseMirrorNode, inside: boolean): Fr
  */
 function replaceInPlace(editor: Editor, { from, to, contents }: { from: number; to: number; contents: readonly TextSpan[] }, markdown: string, { keepComments = [] }: ReplaceOptions): ReplaceResult {
   const { state, view } = editor;
-  const blocks = editor.schema.nodeFromJSON(markdownToDocument(markdown)).content.content;
-  if (blocks.length !== contents.length || !blocks.every((block) => block.isTextblock)) return { status: 'stale', reason: 'text-changed' };
+  const blocks = modelDocument(editor, markdown).content.content;
+  if (blocks.length !== contents.length || !blocks.every((block) => block.isTextblock) || touchesTable(state.doc, from, to)) {
+    return { status: 'stale', reason: 'text-changed' };
+  }
 
   const comments = carriedComments(editor, from, to, keepComments);
   const transaction = state.tr;

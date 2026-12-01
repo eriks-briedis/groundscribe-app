@@ -13,9 +13,13 @@ import { StarterKit } from '@tiptap/starter-kit';
 
 import { Claim, Comment } from './annotations';
 import { Link } from './link';
+import { Table, TableCell, TableDocument, TableHeader, TableRow } from './table';
 
-/** The nodes that hold text. Each carries a stable `id`; anchors point at them. */
-export const TEXT_BLOCK_TYPES = ['paragraph', 'heading', 'codeBlock'] as const;
+/** The nodes that hold text. Each carries a stable `id`; anchors point at them. A table cell is one. */
+export const TEXT_BLOCK_TYPES = ['paragraph', 'heading', 'codeBlock', 'tableHeader', 'tableCell'] as const;
+
+/** The nodes with an `id`: the text blocks, and a table, which holds none but is named by its id. */
+export const IDENTIFIED_TYPES = [...TEXT_BLOCK_TYPES, 'table'] as const;
 
 const BLOCK_ID_DOM_ATTRIBUTE = 'data-block-id';
 
@@ -25,7 +29,7 @@ const BlockIdAttribute = Extension.create({
   addGlobalAttributes() {
     return [
       {
-        types: [...TEXT_BLOCK_TYPES],
+        types: [...IDENTIFIED_TYPES],
         attributes: {
           id: {
             default: null,
@@ -40,6 +44,8 @@ const BlockIdAttribute = Extension.create({
 
 export const schemaExtensions: Extensions = [
   StarterKit.configure({
+    // Replaced by one that also holds a table.
+    document: false,
     heading: false,
     code: false,
     codeBlock: false,
@@ -69,5 +75,10 @@ export const schemaExtensions: Extensions = [
   Link,
   Claim,
   Comment,
+  TableDocument,
+  Table,
+  TableRow,
+  TableHeader,
+  TableCell,
   BlockIdAttribute,
 ];

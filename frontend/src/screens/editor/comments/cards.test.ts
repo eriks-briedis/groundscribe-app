@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { comment, commentList, lastRun, proposal } from '@/test/comments';
 
-import { appliedInLastRun, buildCards, numberComments, outsideSuggestions, proposalsToReview } from './cards';
+import { appliedInLastRun, buildCards, IN_A_TABLE, numberComments, outsideSuggestions, proposalsToReview } from './cards';
 
 describe('numberComments', () => {
   it('numbers the comments marked in the article in reading order, then those whose mark is not there', () => {
@@ -22,6 +22,15 @@ describe('buildCards', () => {
 
   it('puts a comment waiting to be fixed, and one whose last attempt failed, apart', () => {
     expect(kinds(commentList([comment(), comment({ id: 'm-2', error: 'Failed.' })]))).toEqual(['pending', 'failed']);
+  });
+
+  it('puts a comment on text in a table apart from one whose attempt failed: it is for the writer to deal with by hand', () => {
+    expect(kinds(commentList([comment({ error: IN_A_TABLE })]))).toEqual(['by-hand']);
+    expect(kinds(commentList([comment({ error: IN_A_TABLE, status: 'applied' })]))).toEqual(['applied']);
+  });
+
+  it('knows the sentence the server gives for text in a table word for word (IN_A_TABLE in backend/src/groundscribe/editing/errors.py)', () => {
+    expect(IN_A_TABLE).toBe('The commented text is in a table, which the model does not change. Change the table by hand.');
   });
 
   it('shows a comment with an edit waiting as proposed, with that edit', () => {

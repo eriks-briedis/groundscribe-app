@@ -148,7 +148,8 @@ added."}`, and nothing is stored. A project holds at most 200 sources (409).
 A table of a source is `{index, label, columns, row_count}`: `index` counts from 0
 among the tables of the revision (a CSV or TSV file has one, a Markdown source one
 for each pipe table), `label` is the source's name for a file and the nearest heading
-above it, else `Table N`, for a pipe table, and `columns` are the names made
+above it, else `Table N`, for a pipe table (two tables under one heading are `Results`
+and `Results (2)`, the first free number, as column names are told apart), and `columns` are the names made
 distinct (an empty name is `Column N`, a repeated one ends ` (2)`, ` (3)`). A row is
 `{row, cells}`: `row` is its number in the source (the header is row 0, so the first row
 of a page of data is 1) and `cells` has one value for each of `columns`, as text
@@ -165,12 +166,15 @@ project that is not the user's is "No such project." (404). Both routes read the
 | Route | Does |
 |---|---|
 | `GET /projects/{project_id}/tables` | `{tables: [...]}`: one entry for each table that has an `origin`, in article order. A table without one is not listed |
-| `GET /projects/{project_id}/tables/{table_id}/fresh` | The values of the table's chosen rows and columns in the newest revision of its source that was read, for "Update from source". 404 "No such table." for an id that is not a table with an origin in the saved article, 404 "The source of this table has been removed." and 409 when no revision of the source was read |
+| `GET /projects/{project_id}/tables/{table_id}/fresh` | The values of the table's chosen rows and columns in the newest revision of its source that was read, for "Update from source". 404 "No such table." for an id that is not a table with an origin in the saved article, 404 "The source of this table has been removed." when the source is gone, and 409 "No revision of the source has been read." when none of its revisions was read |
 
 An entry of the list is `{table_id, source_id, source_title, state, rows, columns,
 changed_by_hand, stale, missing_rows, missing_columns}`:
 
-- `state` is `current`, `out_of_date` or `source_removed`.
+- `state` is `current`, `out_of_date` or `source_removed`. It is `out_of_date` exactly when `stale`
+  is not empty; `missing_rows` and `missing_columns` do not decide it, so a table whose
+  rows or columns are gone from the source is `current` again once it has been updated
+  from the newest revision, and still lists what is gone.
 - `source_title` is the source's name, or null once it is removed.
 - `rows` and `columns` are the table's `origin.rows` and `origin.columns`: the
   source's row numbers and column names that its data rows and its columns were
@@ -181,9 +185,10 @@ changed_by_hand, stale, missing_rows, missing_columns}`:
 - `stale` is `[{row_index, column_index, now}]`: the chosen cells whose value in the
   source's newest revision that was read is not the one they were copied as. `now` is the
   new value, or null when the cell's row or column is gone from the source.
-- `missing_rows` is the row numbers and `missing_columns` the column names that are
-  gone from the source. Both are empty when the source is removed, and so are
-  `changed_by_hand` and `stale`.
+- `missing_rows` is the row numbers and `missing_columns` the column names that the
+  source's newest revision that was read does not have, whenever they went. They are
+  information for the writer, not a state. Both are empty when the source is removed,
+  and so are `changed_by_hand` and `stale`.
 
 The answer of `fresh` is `{table_id, source_id, revision, columns, rows: [{row, cells}]}`:
 `columns` are the table's `origin.columns`, each of `rows` is one of `origin.rows` in order
@@ -392,7 +397,8 @@ sources had text sent, and `sources_cut` that not all of it fitted.
 or `cancelled`, and `error` the sentence the run stopped with, else null. Among them
 "The article is too long to revise in one go. Use comments on parts of it instead.",
 "The model proposed no change: " and the model's note (or "The model proposed no
-change. Reword the notes and try again."), "The revision stopped: the notes changed
+change. Reword the notes and try again."), "The model changed a table of the article, or
+added one, and tables are changed by hand. Try again.", "The revision stopped: the notes changed
 while the article was being revised." and "The revision stopped: " with any other
 reason, or "The revision stopped because of an unexpected error. Try again.". A
 revision that did not succeed leaves its notes `pending`.

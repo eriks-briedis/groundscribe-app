@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from groundscribe.sources.pipe_tables import PipeTable, read_pipe_tables
@@ -41,6 +43,14 @@ def test_an_escaped_pipe_is_a_character_of_the_cell() -> None:
     (table,) = read_pipe_tables("| a \\| b | c |\n| --- | --- |\n| 1 \\| 2 | 3 |\n")
 
     assert (table.header, table.rows) == (("a | b", "c"), (("1 | 2", "3"),))
+
+
+def test_a_pipe_with_a_backslash_right_before_it_is_in_its_cell_whatever_comes_before() -> None:
+    # As the web app's import reads it (the same line is in markdown.test.ts), and the inverse of
+    # an export, which puts a backslash before every pipe: the code `\|a` is written `\\|a`.
+    (table,) = read_pipe_tables("| a | b |\n| - | - |\n| x\\\\|y | z |\n")
+
+    assert table.rows == (("x\\|y", "z"),)
 
 
 def test_a_row_is_as_wide_as_the_header() -> None:
@@ -84,6 +94,40 @@ def test_each_table_has_the_heading_above_it() -> None:
 
 def test_a_heading_with_no_words_is_no_heading() -> None:
     assert read_pipe_tables("#\n\n| a |\n| - |\n")[0].heading is None
+
+
+@pytest.mark.parametrize(
+    ("line", "words"),
+    [
+        ("# Results", "Results"),
+        ("   ## Results   ", "Results"),
+        ("###### Results ######", "Results"),
+        ("# Results #", "Results"),
+        ("# C#", "C#"),
+        ("# #", None),
+        ("#\tTabbed", "Tabbed"),
+        ("    # Indented", None),
+        ("####### Seven", None),
+        ("#Results", None),
+    ],
+)
+def test_the_words_of_a_heading_are_what_is_between_the_hashes(
+    line: str, words: str | None
+) -> None:
+    assert read_pipe_tables(f"{line}\n\n| a |\n| - |\n")[0].heading == words
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["# " + " " * 200_000, "# a" + " " * 200_000 + "b", "| " + "a" * 100_000 + "\\" * 100_000],
+    ids=["spaces", "words, spaces, words", "backslashes"],
+)
+def test_a_very_long_line_is_read_in_a_blink(line: str) -> None:
+    started = time.monotonic()
+
+    read_pipe_tables(f"{line}\n\n| a |\n| - |\n| 1 |\n")
+
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.parametrize(

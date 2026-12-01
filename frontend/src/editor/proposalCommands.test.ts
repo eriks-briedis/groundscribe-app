@@ -22,6 +22,26 @@ const anchorOf = (editor: ReturnType<typeof createTestEditor>, needle: string) =
 
 const TWO_BLOCKS = 'The old index passed 8 of 10.\n\nIt was a long week.';
 
+describe('an edit that holds a pipe table', () => {
+  const pipeTable = '| Suite | Passed |\n| --- | --- |\n| v2 | 6 of 10 |';
+  const asText = '| Suite | Passed | | --- | --- | | v2 | 6 of 10 |';
+  const tablesIn = (editor: ReturnType<typeof createTestEditor>) => editor.state.doc.children.filter((node) => node.type.name === 'table').length;
+
+  it('puts it in a range as text, since models do not write tables', () => {
+    const editor = createTestEditor(article());
+    expect(replaceAnchor(editor, anchorOf(editor, 'The old index passed 8 of 10.'), pipeTable)).toEqual({ status: 'replaced' });
+    expect(tablesIn(editor)).toBe(0);
+    expect(editor.state.doc.child(1).textContent).toBe(asText);
+  });
+
+  it('puts it in whole blocks as text in a paragraph', () => {
+    const editor = createTestEditor(article());
+    expect(replaceBlocks(editor, ['next', 'last'], TWO_BLOCKS, `Results:\n\n${pipeTable}`)).toEqual({ status: 'replaced' });
+    expect(tablesIn(editor)).toBe(0);
+    expect(editor.state.doc.children.map((node) => node.textContent).slice(1, 3)).toEqual(['Results:', asText]);
+  });
+});
+
 describe('replaceBlocks', () => {
   it('replaces consecutive blocks with the blocks of the Markdown, in one step', () => {
     const editor = createTestEditor(article());

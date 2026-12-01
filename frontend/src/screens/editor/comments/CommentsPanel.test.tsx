@@ -10,6 +10,7 @@ import { liveEditor, saves } from '@/test/editorScreen';
 import { stubWindowWidth } from '@/test/windowWidth';
 import { REFRESH_DELAY_MS } from '../useRefreshedList';
 
+import { IN_A_TABLE } from './cards';
 import { newCommentId } from './commentId';
 
 vi.mock('./commentId');
@@ -265,6 +266,19 @@ describe('the comments listed', () => {
     await userEvent.click(panel().getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(backend.commands.find((command) => command.path.endsWith('/comments/fix'))?.body).toEqual({ comment_ids: ['m-1'] }));
+  });
+
+  it('say that the text of a comment is in a table, which the model does not change, and offer no fix', async () => {
+    await openWithComments({ list: commentList([comment({ error: IN_A_TABLE })]) });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
+
+    expect(await panel().findByText(IN_A_TABLE)).not.toHaveClass('failure');
+    expect(panel().getByText('By hand')).toBeInTheDocument();
+    expect(panel().queryByRole('button', { name: 'Fix this' })).not.toBeInTheDocument();
+    expect(panel().queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(panel().queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(panel().getByRole('button', { name: 'Delete' })).toBeInTheDocument();
   });
 
   it('say that the list could not be read, and read it again on request', async () => {

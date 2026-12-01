@@ -49,11 +49,14 @@ function segments(block: DiffBlock): ReactNode {
   });
 }
 
+/** A cell of a table is a block of text like the others, and is compared as one; this says where it is. */
+const KIND_LABELS: Readonly<Record<string, string>> = { tableHeader: 'Table heading', tableCell: 'Table cell', table: 'Table' };
+
 function blockLabel(block: DiffBlock): string | null {
   if (block.change === 'moved') return 'Moved';
   if (block.format_changed) return 'Formatting changed';
   if (block.coarse) return 'Compared as a whole paragraph';
-  return null;
+  return KIND_LABELS[block.block_type] ?? null;
 }
 
 export function DiffBlockView({ block }: { block: DiffBlock }) {
@@ -71,6 +74,7 @@ export function DiffBlockView({ block }: { block: DiffBlock }) {
     return <Heading className={className}>{content}</Heading>;
   }
   if (block.block_type === 'codeBlock') return <pre className={className}>{content}</pre>;
+  if (block.block_type === 'table') return <p className={[className, 'revision-block--table'].filter(Boolean).join(' ')}>{content}</p>;
   return <p className={className}>{content}</p>;
 }
 

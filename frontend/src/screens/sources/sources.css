@@ -226,6 +226,23 @@
   min-width: 170px;
 }
 
+.viewer__tables {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.viewer__table {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: var(--text-sm);
+}
+
 .viewer__body {
   display: flex;
   flex-direction: column;

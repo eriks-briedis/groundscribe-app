@@ -31,6 +31,13 @@ export type { WordSegment } from './wordDiff';
 
 export { documentFromJSON, documentToJSON } from './schema/schema';
 
+export { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from './schema/table';
+export type { Alignment, TableOrigin } from './schema/table';
+export { emptyParagraphJSON, tableJSON } from './tableDocument';
+export type { TableDraft } from './tableDocument';
+export type { FreshTable, TableUpdate } from './tableCommands';
+export { describeRows } from './tableModel';
+
 export type {
   AnnotationKind,
   CommentStatus,
@@ -40,6 +47,9 @@ export type {
   EditorEdit,
   EditorProposal,
   EditorProposalTarget,
+  EditorTableLink,
+  EditorTablePresentation,
+  EditorTableState,
   MarkJSON,
   NodeJSON,
   ProposalChoice,

@@ -12,7 +12,8 @@ part of the table.
 
 Columns are addressed by name, so each name must be one: an empty name is ``Column N``, N
 being its place counted from 1, and a name that an earlier column already has gets `` (2)``,
-`` (3)`` and so on after it, the first free number.
+`` (3)`` and so on after it, the first free number. The labels of the tables of one source
+are told apart the same way: two tables under one heading are ``Results`` and ``Results (2)``.
 """
 
 from __future__ import annotations
@@ -61,20 +62,20 @@ def read_tables(name: str, file_name: str, text: str) -> list[SourceTable]:
         case Format.TSV:
             return _delimited(name, text, "\t")
         case Format.MARKDOWN:
+            found = read_pipe_tables(text)
+            labels = addressable(
+                [each.heading or f"Table {place}" for place, each in enumerate(found, 1)]
+            )
             return [
-                _table(
-                    index,
-                    found.heading or f"Table {index + 1}",
-                    list(found.header),
-                    [list(row) for row in found.rows],
-                )
-                for index, found in enumerate(read_pipe_tables(text))
+                _table(index, label, list(each.header), [list(row) for row in each.rows])
+                for index, (label, each) in enumerate(zip(labels, found, strict=True))
             ]
     return []
 
 
 def addressable(names: list[str]) -> list[str]:
-    """The names as columns are told apart: none empty, none the same as an earlier one."""
+    """The names as columns (or labels) are told apart: none empty, none the same as an
+    earlier one."""
     taken: set[str] = set()
     result: list[str] = []
     for place, name in enumerate(names, start=1):

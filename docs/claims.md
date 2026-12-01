@@ -233,7 +233,8 @@ when it sees that a check discarded results, and after the next pause in writing
 - A link shows where to look. It does not certify the claim, and the check does
   not read the whole source, only the passages found for the claim.
 - Only the article's text blocks are read, and a claim split by formatting is
-  covered by its first unbroken piece.
+  covered by its first unbroken piece. The cells of a table are not read: a cell
+  holds a value, not a sentence ([tables.md](tables.md)).
 
 **The writer's own links.** A passage the writer linked stays theirs: its `attached_by`
 is `author` and a check never removes it. When a check's verdict rests on that very

@@ -1,0 +1,104 @@
+/* The dialog that builds a table from a source, and the list of an article's linked tables. */
+
+.table-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.table-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.table-choices__legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.table-choices__summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.table-columns,
+.table-rows__list {
+  margin: 0;
+  padding: 4px 12px;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.table-rows__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  max-height: 240px;
+}
+
+.table-columns__item {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 0;
+}
+
+.table-columns__item + .table-columns__item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.table-columns__move {
+  display: flex;
+  gap: 4px;
+}
+
+.table-rows__range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.table-rows__ticked {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.table-rows__ticked .table-rows__list {
+  align-self: stretch;
+}
+
+.table-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .table-columns__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .table-columns__item > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .table-rows__range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,53 @@
+/* The tables of the article that were copied from a source, in the column beside it. */
+
+.linked-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.linked-tables__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.linked-tables__lead {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.linked-tables__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-tables__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.linked-tables__name {
+  flex: 1 1 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.linked-tables__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.linked-tables__note {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+}

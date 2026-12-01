@@ -16,6 +16,10 @@ const QUIET_BEHAVIOUR: EditorBehaviour = {
   onRequestComment: noop,
   onProposalChoice: noop,
   onProposalsUnplaced: noop,
+  initialTables: { sources: null, links: {} },
+  sourceHref: () => '',
+  onTableSource: noop,
+  onTableUpdate: noop,
 };
 
 /** jsdom has no layout; the editor only needs these calls not to fail. */
@@ -56,6 +60,22 @@ export const comment = (commentId: string): MarkJSON => ({ type: 'comment', attr
 export const paragraph = (id: string, ...content: NodeJSON[]): NodeJSON => ({ type: 'paragraph', attrs: { id }, content });
 export const doc = (...content: NodeJSON[]): DocumentJSON => ({ type: 'doc', content });
 
+/**
+ * A table of text cells. The ids are `<id>h<column>` for the header cells and `<id>r<row>c<column>` for the others,
+ * rows counted from 1.
+ */
+export function table(id: string, header: readonly string[], rows: readonly (readonly string[])[] = [], attrs: Record<string, unknown> = {}): NodeJSON {
+  const cell = (type: string, cellId: string, value: string): NodeJSON => ({ type, attrs: { id: cellId }, ...(value === '' ? {} : { content: [text(value)] }) });
+  return {
+    type: 'table',
+    attrs: { id, align: header.map(() => null), origin: null, ...attrs },
+    content: [
+      { type: 'tableRow', content: header.map((value, column) => cell('tableHeader', `${id}h${column}`, value)) },
+      ...rows.map((row, index) => ({ type: 'tableRow', content: row.map((value, column) => cell('tableCell', `${id}r${index + 1}c${column}`, value)) })),
+    ],
+  };
+}
+
 /** The position of `needle` in the document's text, as a ProseMirror range. */
 export function rangeOf(editor: Editor, needle: string): { from: number; to: number } {
   let found: { from: number; to: number } | null = null;
@@ -78,10 +98,19 @@ export function placeCaret(editor: Editor, pos: number): void {
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)));
 }
 
-/** Types the way the keyboard does: at the caret, with the marks the caret has. */
+/** Types the way the keyboard does: over the selection, with the marks the caret has, after what the editor makes of text input. */
 export function type(editor: Editor, value: string): void {
-  const { from, to } = editor.state.selection;
-  editor.view.dispatch(editor.state.tr.insertText(value, from, to));
+  const { view } = editor;
+  const { from, to } = view.state.selection;
+  const insert = () => view.state.tr.insertText(value, from, to);
+  if (!view.someProp('handleTextInput', (handle) => handle(view, from, to, value, insert))) view.dispatch(insert());
+}
+
+/** Presses a key in the editor; whether the editor took it, which is what keeps the browser from also acting on it. */
+export function press(editor: Editor, key: string, { shift = false, mod = false }: { shift?: boolean; mod?: boolean } = {}): boolean {
+  const event = new KeyboardEvent('keydown', { key, shiftKey: shift, ctrlKey: mod, bubbles: true, cancelable: true });
+  editor.view.dom.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 /** The annotation ids on each run of text, for assertions that read like the document. */
@@ -115,6 +144,14 @@ function pasteEvent(data: Record<string, string>): ClipboardEvent {
 /** What copying the selection puts on the clipboard. */
 export function copySelection(editor: Editor): string {
   return editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML;
+}
+
+/** What cutting the selection puts on the clipboard, by type; the editor has acted on the selection as well. */
+export function cutSelection(editor: Editor): Record<string, string> {
+  const data: Record<string, string> = {};
+  const clipboardData = { clearData: () => Object.keys(data).forEach((kind) => delete data[kind]), setData: (kind: string, value: string) => void (data[kind] = value) };
+  editor.view.dom.dispatchEvent(Object.assign(new Event('cut', { bubbles: true, cancelable: true }), { clipboardData }));
+  return data;
 }
 
 export function pasteHtml(editor: Editor, html: string): void {

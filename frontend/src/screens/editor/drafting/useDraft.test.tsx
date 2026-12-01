@@ -131,6 +131,18 @@ describe('a draft that is being written', () => {
 });
 
 describe('a draft that is done, in an empty article', () => {
+  it('keeps a pipe table in a draft as visible text, since models do not write tables', async () => {
+    const { result, stream, handle } = mount({ state: draftState({ running_job_id: 'job-1' }) });
+    await waitFor(() => expect(result.current.running).toBe(true));
+
+    await emit(stream, done({ markdown: '# Results\n\n| Suite | Passed |\n| --- | --- |\n| v2 | 6 of 10 |\n' }), ended('succeeded'));
+
+    await waitFor(() => expect(handle.setDocument).toHaveBeenCalledTimes(1));
+    const [inserted] = handle.setDocument.mock.calls[0] as unknown as [DocumentJSON];
+    expect(inserted.content.map((node) => node.type)).toEqual(['heading', 'paragraph']);
+    expect(JSON.stringify(inserted)).toContain('| Suite | Passed | | --- | --- | | v2 | 6 of 10 |');
+  });
+
   it('goes in as the whole article in one undoable step, is saved as a kept version, and says so', async () => {
     const { result, stream, handle, saving, calls } = mount({ state: draftState({ running_job_id: 'job-1' }) });
     await waitFor(() => expect(result.current.running).toBe(true));

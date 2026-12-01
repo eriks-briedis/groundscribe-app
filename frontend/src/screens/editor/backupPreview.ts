@@ -6,7 +6,7 @@ interface Node {
   content?: Node[];
 }
 
-const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'codeBlock']);
+const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'tableHeader', 'tableCell']);
 
 function plainText(node: Node): string {
   return node.text ?? (node.content ?? []).map(plainText).join('');

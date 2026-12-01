@@ -334,6 +334,39 @@ def test_a_column_that_is_gone_from_the_source_is_missing_by_name(
     ]
 
 
+def test_a_table_updated_after_a_row_or_column_went_is_current_and_still_says_what_is_gone(
+    writer: Browser, runtime: Runtime, project: str, results: str
+) -> None:
+    replace(writer, project, results, "results.csv", b"test,suite\nQ1,retrieval-v2\n")
+    read_sources(runtime)
+    # What "Update from source" leaves: the cells the source has no value for stay as they were,
+    # and the table notes the revision it was brought up to date from.
+    _save(writer, project, _copy(results, revision=2))
+
+    (link,) = _links(writer, project)
+
+    assert (link["state"], link["stale"]) == ("current", [])
+    assert (link["missing_rows"], link["missing_columns"]) == ([3], ["passed"])
+
+
+def test_a_row_that_comes_back_makes_a_table_that_lacked_it_out_of_date(
+    writer: Browser, runtime: Runtime, project: str, results: str
+) -> None:
+    replace(writer, project, results, "results.csv", b"test,suite,passed\nQ1,retrieval-v2,yes\n")
+    read_sources(runtime)
+    _save(writer, project, _copy(results, revision=2))
+    replace(writer, project, results, "results.csv", RESULTS.encode())
+    read_sources(runtime)
+
+    (link,) = _links(writer, project)
+
+    assert (link["state"], link["missing_rows"]) == ("out_of_date", [])
+    assert link["stale"] == [
+        {"row_index": 1, "column_index": 0, "now": "Q3"},
+        {"row_index": 1, "column_index": 1, "now": "yes"},
+    ]
+
+
 def test_a_source_replaced_by_a_file_with_no_such_table_has_lost_every_chosen_cell(
     writer: Browser, runtime: Runtime, project: str, results: str
 ) -> None:
@@ -408,7 +441,7 @@ def test_a_source_that_was_never_read_has_nothing_to_compare_or_to_update_from(
     response = _fresh(writer, project)
 
     assert (link["state"], link["stale"], link["missing_rows"], link["missing_columns"]) == (
-        "out_of_date",
+        "current",
         [],
         [1, 3],
         COLUMNS,

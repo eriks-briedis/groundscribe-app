@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { openDocument, renameProject, type OpenedDocument, type StoredDocument } from '@/api/projects';
 import { WorkspaceLayout } from '@/app/layouts';
-import { usePageTitle } from '@/app/router';
+import { navigate, usePageTitle, useRoute } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
+import { Banner } from '@/ui/Banner';
 import { Dialog } from '@/ui/Dialog';
 import { useWindowWidth } from '@/ui/useWindowWidth';
 
 import { SourceDropZone } from '../sources/SourceDropZone';
 import { useProjectSources } from '../sources/useProjectSources';
+import { mayHaveTables } from '../tables/sourcesWithTables';
+import { TableFromSourceDialog } from '../tables/TableFromSourceDialog';
 
 import { EvidenceDialog } from './claims/EvidenceDialog';
 import { EvidencePanel } from './claims/EvidencePanel';
@@ -26,6 +29,11 @@ import { ReviewPanel } from './review/ReviewPanel';
 import { StartReviewDialog } from './review/StartReviewDialog';
 import { useProjectReview } from './review/useProjectReview';
 import { useReviewRun } from './review/useReviewRun';
+import { LinkedTables } from './tables/LinkedTables';
+import { sourceAddress } from './tables/sourceAddress';
+import { UpdateTableDialog } from './tables/UpdateTableDialog';
+import { useProjectTables } from './tables/useProjectTables';
+import { useTableUpdate } from './tables/useTableUpdate';
 import { savedCopyOf } from './documentSaver';
 import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
@@ -97,6 +105,10 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   usePageTitle(saving.title);
   const sources = useProjectSources(project.id);
   const claims = useProjectClaims(project.id, { editor, saving, sources: sources.sources });
+  const tables = useProjectTables(project.id, { saving, sources });
+  const updatingTable = useTableUpdate(project.id, editor, tables);
+  const [choosingTable, setChoosingTable] = useState(false);
+  const { pathname, search } = useRoute();
   const draft = useDraft(project.id, { editor, saving, claims });
   const article = useEmptyArticle(shown);
   const width = useWindowWidth();
@@ -171,6 +183,14 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   };
 
   useEffect(() => rememberProject(project.id), [project.id]);
+
+  // A table put in the article from the Sources screen: the editor opens at it, and the address is left as any other.
+  useEffect(() => {
+    const tableId = new URLSearchParams(search).get('table');
+    if (tableId === null) return;
+    editor.current?.scrollToTable(tableId);
+    navigate(pathname, { replace: true });
+  }, [pathname, search]);
   useSaveShortcut(saving.saveNow);
 
   const rename = async (next: string) => saving.retitle((await renameProject(project.id, next)).title);
@@ -235,6 +255,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
                   <p className="muted side-panel__hint">{EVIDENCE_HINT}</p>
                 )
               }
+              tables={<LinkedTables links={tables.links} onShow={(tableId) => editor.current?.scrollToTable(tableId)} onUpdate={(tableId) => void updatingTable.start(tableId)} />}
               comments={<CommentsPanel comments={comments} returnsToArticle />}
               review={<ReviewPanel review={review} returnsToArticle />}
               collapse={side}
@@ -253,6 +274,11 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           onDeleteCopy={deleteCopy}
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
+        {updatingTable.problem === null ? null : (
+          <Banner tone="error" onDismiss={updatingTable.dismissProblem}>
+            {updatingTable.problem}
+          </Banner>
+        )}
         <DraftBanner draft={draft} projectId={project.id} saving={saving} />
         <RevisionBanner revision={comments.revision} projectId={project.id} saving={saving} />
         <ArticleFrame ref={frame} projectId={project.id} saving={saving} empty={article.empty}>
@@ -279,6 +305,11 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               floatingComment={width === 'phone' ? 'edge' : 'above'}
               composer={wide && comments.composer.text !== null ? <CommentComposer composer={comments.composer} /> : undefined}
               margin={margin ? (positions) => <CommentMargin comments={comments} positions={positions} /> : undefined}
+              tables={tables.presentation}
+              sourceHref={(origin) => sourceAddress(project.id, sources.sources, origin)}
+              onTableSource={(origin) => leaveTo(sourceAddress(project.id, sources.sources, origin), saving)}
+              onTableUpdate={(tableId) => void updatingTable.start(tableId)}
+              onRequestSourceTable={() => setChoosingTable(true)}
               proposals={comments.forEditor.proposals}
               onProposalChoice={(proposalId, choice) => void comments.decisions.choose(proposalId, choice)}
               onProposalsUnplaced={comments.unplacedChanged}
@@ -300,6 +331,18 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           </Dialog>
         ) : null}
         {review.formOpen ? <StartReviewDialog review={review} /> : null}
+        {choosingTable ? (
+          <TableFromSourceDialog
+            projectId={project.id}
+            sources={sources.sources.filter(mayHaveTables)}
+            onInsert={async (table) => editor.current?.insertTable(table)}
+            onClose={() => {
+              setChoosingTable(false);
+              editor.current?.focus();
+            }}
+          />
+        ) : null}
+        <UpdateTableDialog updating={updatingTable} />
         {comments.revision.decisions.reviewing && comments.revision.ready ? <RevisionReview waiting={comments.revision.ready} comments={comments} editor={editor} /> : null}
         {width === 'phone' ? <PhoneSheets menu={phoneMenu} projectId={project.id} claims={claims} sources={sources} /> : null}
       </WorkspaceLayout>

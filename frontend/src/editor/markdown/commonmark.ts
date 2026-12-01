@@ -1,17 +1,23 @@
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type MarkdownIt as Parser } from 'markdown-it';
 
 import { isAllowedHref } from '../schema/link';
 
+function configured(parser: Parser): Parser {
+  // A link the schema would refuse is left as the text the author wrote.
+  parser.validateLink = isAllowedHref;
+  // Destinations are stored as written, so an exported link reads back unchanged.
+  parser.normalizeLink = (url) => url;
+  return parser;
+}
+
 /**
- * The one CommonMark parser, used for import, for paste and (through its
- * character classes) by the serializer, so both directions agree.
+ * The CommonMark parser, used by the serializer through its character classes, and by the import for what a
+ * table that the document cannot hold is read as.
  *
  * HTML is off: raw HTML in the input stays visible text and can never become
  * markup. Tables and other extensions are not enabled, so they stay text too.
  */
-export const commonmark = new MarkdownIt('commonmark', { html: false });
+export const commonmark = configured(new MarkdownIt('commonmark', { html: false }));
 
-// A link the schema would refuse is left as the text the author wrote.
-commonmark.validateLink = isAllowedHref;
-// Destinations are stored as written, so an exported link reads back unchanged.
-commonmark.normalizeLink = (url) => url;
+/** The same with GFM pipe tables, which is how an import reads a document. The other extensions stay text. */
+export const commonmarkWithTables = configured(new MarkdownIt('commonmark', { html: false }).enable('table'));

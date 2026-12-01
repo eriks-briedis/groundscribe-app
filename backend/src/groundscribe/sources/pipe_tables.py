@@ -4,10 +4,13 @@ A pipe table is a header row, a delimiter row of the same number of cells, and t
 that follow. It is looked for in the paragraphs of the text as the reader of Markdown
 sources cuts it (:mod:`groundscribe.sources.segmenting`), so a table inside a fenced
 code block, or in a quotation or a list, is not one. A cell is the text between two
-pipes without the spaces around it, with ``\\|`` read as ``|``; a pipe at the start or
-the end of a line is optional. A row with fewer cells than the header is filled up with
-empty ones and a row with more is cut to the header's width. The table ends at the first
-line without a pipe.
+pipes without the spaces around it, with ``\\|`` read as ``|``; a pipe at the start or the end
+of a line is optional. A pipe with a backslash right before it stays in its cell, however
+many backslashes come before that one: GFM would end the cell at ``a\\\\|b``, but the web
+app's import reads it as this does, and an exported table writes a backslash before every
+pipe, code included, so its cells read back as they were. A row with fewer cells than the
+header is filled up with empty ones and a row with more is cut to the header's width. The
+table ends at the first line without a pipe.
 """
 
 from __future__ import annotations
@@ -20,7 +23,6 @@ from groundscribe.sources.segmenting import split_blocks
 
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 _DELIMITER_CELL = re.compile(r":?-+:?")
-_HEADING_TEXT = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,23 @@ def read_pipe_tables(text: str) -> list[PipeTable]:
 
 
 def _heading_text(line: str) -> str | None:
-    found = _HEADING_TEXT.match(line)
-    return (found.group(1) or None) if found else None
+    """The words of an ATX heading line, or ``None`` if it has none.
+
+    Cut with string operations, not a pattern: a line of thousands of spaces must not be
+    read again from each of them.
+    """
+    body = line.lstrip(" ")
+    if len(line) - len(body) > 3:
+        return None
+    rest = body.lstrip("#")
+    if not 1 <= len(body) - len(rest) <= 6 or rest[:1] not in ("", " ", "\t"):
+        return None
+    words = rest.strip(" \t")
+    unclosed = words.rstrip("#")
+    # A closing run of ``#`` counts only after a space, or when it is all there is.
+    if unclosed != words and unclosed[-1:] in ("", " ", "\t"):
+        words = unclosed.rstrip(" \t")
+    return words or None
 
 
 def _tables_in(lines: list[str], heading: str | None) -> list[PipeTable]:

@@ -32,6 +32,19 @@ describe('previewOf', () => {
     expect(previewOf(doc(paragraph('Intro.'), quoted))).toEqual({ start: 'Intro. Quoted words', words: 3 });
   });
 
+  it('reads the cells of a table as text, as the server counts them', () => {
+    const cell = (type: string, text: string) => ({ type, attrs: { id: type }, content: [{ type: 'text', text }] });
+    const table = {
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [cell('tableHeader', 'Suite'), cell('tableHeader', 'Passed')] },
+        { type: 'tableRow', content: [cell('tableCell', 'v2'), cell('tableCell', '6 of 10')] },
+      ],
+    };
+
+    expect(previewOf(doc(paragraph('Intro.'), table))).toEqual({ start: 'Intro. Suite Passed v2 6 of 10', words: 7 });
+  });
+
   it('is empty, with no words, for an empty document', () => {
     expect(previewOf(doc())).toEqual({ start: '', words: 0 });
     expect(previewOf(doc(paragraph('  ')))).toEqual({ start: '', words: 0 });

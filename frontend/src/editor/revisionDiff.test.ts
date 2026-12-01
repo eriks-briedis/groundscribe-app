@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { compareDocuments } from './revisionDiff';
-import { claim, comment, doc, paragraph, text } from './testing';
+import { claim, comment, doc, paragraph, table, text } from './testing';
 import { diffWords } from './wordDiff';
 import type { DocumentJSON, NodeJSON } from './types';
 
@@ -175,6 +175,41 @@ describe('compareDocuments', () => {
       expect(alignment.commentsLost).toEqual(['m2']);
       expect(alignment.claimsLost).toEqual(['c2']);
     });
+  });
+});
+
+describe('compareDocuments with a table', () => {
+  const results = (id: string, attrs: Record<string, unknown> = {}) => table(id, ['Suite', 'Passed'], [['v2', '6 of 10']], attrs);
+  /** The same table with a comment on the text of its last cell. */
+  const commented = (id: string): NodeJSON => {
+    const row: NodeJSON = {
+      type: 'tableRow',
+      content: [
+        { type: 'tableCell', attrs: { id: `${id}c0` }, content: [text('v2')] },
+        { type: 'tableCell', attrs: { id: `${id}c1` }, content: [text('6 of 10', comment('m1'))] },
+      ],
+    };
+    return { ...results(id), content: [...(results(id).content ?? []).slice(0, 1), row] };
+  };
+
+  it('takes a table as one block, whatever its ids, link and alignments', () => {
+    const origin = { sourceId: 's', sourceRevision: 1, table: 0, columns: ['Suite', 'Passed'], rows: [2] };
+    const alignment = compareDocuments(doc(plain('a', 'One.'), results('t', { origin, align: ['left', null] })), doc(plain('x', 'One.'), results('u')));
+    expect(alignment.rows.map((row) => row.change)).toEqual(['unchanged', 'unchanged']);
+    expect(alignment.after[1]).toMatchObject({ kind: 'table', text: 'Suite | Passed\nv2 | 6 of 10', depth: 0 });
+  });
+
+  it('calls a table whose cells differ rewritten', () => {
+    expect(changes(doc(results('t')), doc(table('u', ['Suite', 'Passed'], [['v2', '7 of 10']])))).toEqual(['changed']);
+  });
+
+  it('reads a table that has the text of a paragraph as the paragraph rewritten as another kind of block', () => {
+    expect(compareDocuments(doc(table('t', ['A'])), doc(plain('a', 'A'))).rows[0]).toMatchObject({ change: 'changed', format: true });
+  });
+
+  it('counts the comments on the cells of a table that is gone as lost, and those of one that is kept as kept', () => {
+    expect(compareDocuments(doc(plain('a', 'One.'), commented('t')), doc(plain('a', 'One.'))).commentsLost).toEqual(['m1']);
+    expect(compareDocuments(doc(commented('t')), doc(results('u'))).commentsLost).toEqual([]);
   });
 });
 

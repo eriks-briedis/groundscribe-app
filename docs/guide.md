@@ -33,8 +33,9 @@ service sees it. A model on your own machine or network keeps it there.
 Your key is sent only in the header the provider documents, and is never
 returned by the application, written to a log or shown again after you save
 it. The server keeps a record of each model call, its request and reply, in its
-data directory, with anything shaped like a credential removed. No screen shows
-these records, and they belong to your account.
+data directory, with anything shaped like a credential removed. They are
+shown under Model calls ([section 10](#10-model-calls)), belong to your account
+alone, and are kept until you delete them.
 
 Details: [models.md](models.md#what-is-sent-and-when),
 [drafting.md](drafting.md#what-is-sent-to-the-model),
@@ -178,7 +179,8 @@ client, and what the assistant can do, is in [mcp.md](mcp.md).
 
 ## 3. The model connection
 
-Drafting, comments and claim checking need a model. Writing, sources, versions
+Drafting, comments, revisions of the whole article, the editorial review and
+claim checking need a model. Writing, sources, versions
 and export do not. Each person adds their own connection under **Settings**,
 **Model connection**. There is one per account, and nobody else, an
 administrator included, can see or use it.
@@ -270,8 +272,20 @@ inserts nothing. Details: [drafting.md](drafting.md).
 The editor is the product. It never needs a model.
 
 **Formatting.** A block menu (paragraph, headings 1 to 3), **B**, *I*, **Link**
-(Ctrl+K), lists, quote and code. Pasting Markdown that is clearly a document
-(headings, code fences or several list items) is converted.
+(Ctrl+K), lists, quote, code and **Table**. Pasting Markdown that is clearly a document
+(headings, code fences, several list items or a table) is converted.
+
+**Tables.** **Table** in the formatting bar puts an empty table of three rows and three
+columns after the paragraph the cursor is in, or builds one from a source
+([below](#tables-from-a-source)). With the cursor in a table the same menu adds a row
+above or below, adds a column left or right, deletes the row or the column, aligns the
+column left, centre or right, and deletes the table. The first row is the header. Tab and
+Shift+Tab move between cells, Enter moves down the column, and a cell is a single line
+of text that can be bold, italic, code or a link. A table stands on its own, not inside a
+list or a quotation, and holds up to 12 columns and 100 rows below the header. What is
+pasted into a cell becomes its text, and a table pasted into a list becomes lines of text. Copying
+part of a table copies text, a line for each row; only a selection from its first cell to its last
+copies a table.
 
 **Autosave.** About a second and a half after you stop typing, the text is
 saved. The status at the top says where it stands: *Saved, revision 4*,
@@ -311,6 +325,54 @@ stays in Versions).
 
 Details: [architecture.md](architecture.md#projects-and-revisions).
 
+### Tables from a source
+
+A table of the article can be copied from a table in a source: a CSV or TSV file, or a
+pipe table in a Markdown file or pasted text. Nothing is computed. You choose, and the
+values are copied as the source writes them. No model is involved.
+
+**Building one.** On **Sources**, read a source that has a table and press **Insert as
+table** (each pipe table of a Markdown source has its own button). In the editor, press
+**Table**, then **From a source...**. The same dialog opens, with the table in a preview
+that changes as you choose:
+
+- **Columns.** Tick the ones you want, move a column up or down among them, and change the
+  heading each one has in the table. A file with more than 12 columns starts with none ticked.
+- **Rows.** All of them, a range of row numbers, rows you tick, or the rows that have some
+  words in a column (capital letters do not matter). This is worked out when you insert the
+  table; it is not kept as a search.
+- **Sort.** By one of the columns in the table, smallest first or largest first. When every
+  value in the column is a number they are sorted as numbers.
+
+In **Rows I tick**, **Find rows** lists only the rows with some words in any cell, so a row
+deep in a large file can be ticked; what you ticked stays ticked. A pipe table in a Markdown
+source gives the cells as written, so `**12**` arrives as those characters, not as bold.
+
+A table holds up to 12 columns and 100 rows, and the dialog says so in words and keeps
+**Insert table** off while the choice is larger. The limit is on the table, not on the
+source: from 40 columns and 20,000 rows you can take 3 columns and the rows 500 to 560.
+From the editor the table goes after the paragraph the cursor is in. From Sources it goes at
+the end of the article, and the editor opens at it.
+
+**The link.** Under the table a line says where it is from: *From results.csv, rows 2 to 11.*
+The name opens the source (for a CSV or TSV file at the first row). Deleting a row or a
+column of the table keeps the link. Adding a row or column ends it, since the source has
+nothing to put there, and the line goes. A cell you edit stays as you wrote it, and is
+marked at its left edge; pointing at it says what the source has there.
+
+**When the source changes.** After you replace the file, the table says *The source has
+changed.* with **Update from source**, and the **Evidence** tab lists it under *Tables from
+sources* with the state *Current*, *Out of date* or *Source removed*. Nothing changes by
+itself. **Update from source** asks first and says how many cells change and how many of
+them you edited by hand (those edits are replaced). It is one step, and Undo takes it
+back. A row or column that is gone from the source stays as it is, and the table is *Current*
+again after the update; a line under it and in the **Evidence** tab says that some of the rows
+or columns it took are gone from the source, with no button, since there is nothing to update
+it with.
+
+The check of claims does not read the cells of a table, so a number in a table is copied,
+not verified. Details and limits are in [tables.md](tables.md).
+
 ## 6. Claims
 
 A **claim** is a factual sentence: a measurement, a count, a date, a result, what
@@ -318,7 +380,8 @@ something did or contained. Opinion, interpretation, recommendations, questions,
 figurative language, headings and quotations are not claims, and the check
 leaves them out. GroundScribe finds the claims by asking your model, marks
 them in the article, and keeps what it knows about each in the left panel under
-**Factual claims**.
+**Factual claims**. The check reads paragraphs and headings, not the cells of a table: a
+number in a table is copied from its source, not checked against it.
 
 **Checking.** Press **Check now** in the left panel. It needs a model
 connection. The model reads the article's text blocks, finds the factual
@@ -412,7 +475,8 @@ same kind of instruction about the article as a whole: its structure, its voice,
 its style. Comments are answered by proposed edits to the passage; notes are
 answered by one revision of the whole article.
 
-**Adding a comment.** Select text in the article. On a window wide enough for the
+**Adding a comment.** Select text in the article (in a table cell too: the comment is on the
+cell's text). On a window wide enough for the
 panel beside the article, a small comment button comes up beside the selection;
 on a narrower window it is just above the selection, and on a phone at the right
 edge of the page on the line the selection starts. Press it, or press **Comment
@@ -448,6 +512,12 @@ fixed.
 
 Comments on overlapping text are answered together, with one edit for the
 combined passage. Comments that do not overlap are answered separately.
+
+**Tables.** A table is shown to the model as a pipe table, so that it can read it, and the
+model never changes one. A comment on text in a table cell is not sent: its card says
+*By hand*, gives the sentence "The commented text is in a table, which the model does not
+change. Change the table by hand.", and offers **Edit** and **Delete** only. A revision of
+the whole article that would change a table is refused, and the review never changes the article at all.
 
 **What is sent** for each group: your numbered instructions, the passage, the
 article as Markdown with the passage marked (the whole article when it is up to
@@ -535,9 +605,8 @@ paragraphs rewritten, 1 added, 3 moved, 4 unchanged*), and the article as it
 would read: struck text for what goes, marked text for what comes in, *Moved* on a
 paragraph that only changed place, and long stretches of unchanged paragraphs
 folded away with a way to open them. It warns when the revision contains figures
-that are in neither your article, your notes nor your sources, when not all of
-your source text fitted, when you have changed the article since the revision was
-written, and how many of your comments are on paragraphs that it rewrites and so
+that are in neither your article, your notes nor your sources, when you have
+changed the article since the revision was written, and how many of your comments are on paragraphs that it rewrites and so
 will be removed. **Close** keeps the revision waiting.
 
 **Using it.** The revision is used entirely or not at all. **Use the revision**
@@ -633,6 +702,10 @@ Claim states and comments are never written to the file. The option for TODO
 markers applies to lines that begin with `TODO:`; the `[TODO: ...]` that a draft
 contains is ordinary text, and is exported as `\[TODO: ...\]`. Resolve those in
 the editor first.
+
+A table is written as a pipe table: a header row, a delimiter row that holds the
+alignments, and a row for each row of the table, with a pipe in a cell written `\|`. Which
+source it was copied from is not written.
 
 If any claims are contradicted, unsupported or need rechecking, the page lists
 the counts under **Open items in this revision**, with a link back to the

@@ -9,17 +9,21 @@ import { MarkdownPaste } from './plugins/markdownPaste';
 import { PassageFlash } from './plugins/passageFlash';
 import { ProposalView, type ProposalViewOptions } from './plugins/proposalView';
 import { Shortcuts, type ShortcutOptions } from './plugins/shortcuts';
+import { TableEditing } from './plugins/tableEditing';
+import { TableView, type TableViewOptions } from './plugins/tableView';
 import { schemaExtensions } from './schema/extensions';
 
 export const PLACEHOLDER = 'Start writing, or paste a draft.';
 
-export type EditorBehaviour = AnnotationViewOptions & ShortcutOptions & ProposalViewOptions;
+export type EditorBehaviour = AnnotationViewOptions & ShortcutOptions & ProposalViewOptions & TableViewOptions;
 
 /** The schema plus everything the live editor does on top of it. */
 export function editorExtensions(behaviour: EditorBehaviour): Extensions {
   return [
     ...schemaExtensions,
     BlockIds,
+    TableEditing,
+    TableView.configure(behaviour),
     AnnotationPaste,
     MarkdownPaste,
     BlurredSelection,

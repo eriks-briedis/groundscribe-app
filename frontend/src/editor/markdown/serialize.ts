@@ -10,11 +10,13 @@
  *   item or quotation;
  * - a hard break that ends a paragraph is not written;
  * - a heading is one line, so a line end in it is written as a space;
- * - an ordered list starting below 1, or at a number that is not whole, starts at 1.
+ * - an ordered list starting below 1, or at a number that is not whole, starts at 1;
+ * - a table is written as a pipe table without the link to its source, and the comments on its cells after it.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
 import { documentFromJSON } from '../schema/schema';
+import { alignmentsOf, cellAt, cellPosition } from '../tableModel';
 import type { DocumentJSON } from '../types';
 import { inlineToMarkdown, textToMarkdown, type InlineFormat, type InlineRun } from './inline';
 import { countTodos, withoutTodos } from './todos';
@@ -62,7 +64,9 @@ function collectNotes(doc: ProseMirrorNode, options: MarkdownExportOptions): Exp
       const commentId = mark.type.name === 'comment' ? (mark.attrs.commentId as string) : null;
       if (commentId !== null && hasEntry(options.comments, commentId) && !seenComments.has(commentId)) {
         seenComments.add(commentId);
-        append(notes.comments, doc.resolve(pos).before(), options.comments[commentId] ?? '');
+        // A comment on a cell is written after the table, which is the block it is in.
+        const cell = cellAt(doc.resolve(pos));
+        append(notes.comments, cell ? cell.pos : doc.resolve(pos).before(), options.comments[commentId] ?? '');
       }
     }
     return false;
@@ -194,6 +198,22 @@ function listToLines(list: ProseMirrorNode, listPos: number, context: BlockConte
   return { lines, delimiter };
 }
 
+const DELIMITERS = { left: ':---', center: ':---:', right: '---:' };
+
+/** A cell as the one line of inline Markdown it is, as a heading's text is, with each pipe kept in its cell. */
+function cellLine(cell: ProseMirrorNode, pos: number, notes: ExportNotes): string {
+  const [line = ''] = inlineToMarkdown(runsOf(cell, pos, notes), true);
+  return line.replaceAll('|', '\\|');
+}
+
+/** A table: the header row, the delimiter row that holds the alignments, then each row. */
+function tableToLines(table: ProseMirrorNode, pos: number, notes: ExportNotes): string[] {
+  const row = (cells: readonly string[]) => `| ${cells.join(' | ')} |`;
+  const delimiters = alignmentsOf(table).map((alignment) => (alignment ? DELIMITERS[alignment] : '---'));
+  const written = table.children.map((tableRow, rowIndex) => row(tableRow.children.map((cell, column) => cellLine(cell, cellPosition({ table, pos }, rowIndex, column), notes))));
+  return [...written.slice(0, 1), row(delimiters), ...written.slice(1)];
+}
+
 function commentLines(texts: readonly string[]): string[] {
   // `-->` would end the comment early.
   return texts.map((text) => `<!-- Comment: ${text.replace(/\s+/g, ' ').trim().replace(/--+>/g, (end) => `${end.slice(0, -1)}&gt;`)} -->`);
@@ -215,6 +235,8 @@ function blockToLines(node: ProseMirrorNode, pos: number, context: BlockContext)
     case 'horizontalRule':
       // Beside a list marker `---` would read as a rule replacing the item (`- ---`).
       return [context.besideMarker ? '___' : '---'];
+    case 'table':
+      return tableToLines(node, pos, context.notes);
     case 'blockquote': {
       const content = blocksToLines(node, pos, context.notes, null, false);
       return content.length === 0 ? ['>'] : prefixed(content, '> ', '> ');

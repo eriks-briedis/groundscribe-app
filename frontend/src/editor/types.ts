@@ -72,3 +72,32 @@ export interface EditorProposal extends EditorEdit {
 }
 
 export type ProposalChoice = 'accept' | 'reject';
+
+export type EditorTableState = 'current' | 'out_of_date' | 'source_removed';
+
+/** A cell of a table made from a source that was changed by hand: its place among the data rows and the columns of the saved table, as `EditorTableLink.rows` and `columns` count them. */
+export interface EditorChangedCell {
+  row: number;
+  column: number;
+  /** What the source says there, when it is known. */
+  source: string | null;
+}
+
+/** Where a table made from a source stands against it, as the server says of the saved article. */
+export interface EditorTableLink {
+  state: EditorTableState;
+  /** The source's row numbers and column names the saved table took, in its order: what `changedByHand` counts in. A table edited since has other rows and columns, which its own link says. */
+  rows: readonly number[];
+  columns: readonly string[];
+  changedByHand: readonly EditorChangedCell[];
+  /** A row or column the table took is no longer in the source. */
+  gone: boolean;
+}
+
+/** What the tables made from sources are drawn with: their link lines, and how each stands. */
+export interface EditorTablePresentation {
+  /** The name of each source a table may be from, by id; `null` until they are known. A table of a source that is not here has had its source removed. */
+  sources: Readonly<Record<string, string>> | null;
+  /** How each table of the saved article that was made from a source stands, by table id. A table not saved yet has no entry. */
+  links: Readonly<Record<string, EditorTableLink>>;
+}

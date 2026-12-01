@@ -45,6 +45,11 @@
   color: var(--text-muted);
 }
 
+/* A whole table compared as one block: its rows, a line each. */
+.revision-block--table {
+  white-space: pre-line;
+}
+
 /* Blocks inside quotations and lists, indented by how deep they sit. */
 .revision-block--depth-1 {
   margin-left: 24px;

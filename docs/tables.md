@@ -18,7 +18,8 @@ write with tables and for contributors.
 Only choosing. The writer picks and arranges what is in the source:
 
 - **the table**, when the source has several (each pipe table of a Markdown
-  source is one; a CSV or TSV file is one);
+  source is one, named for the heading above it, and two under one heading are `Results`
+  and `Results (2)`; a CSV or TSV file is one);
 - **the columns**, and their order, and a new name for each header;
 - **the rows**: all of them, a range, ticked ones, or the rows whose value in a column
   contains some words (resolved to a list of rows when the table is inserted, not kept
@@ -26,7 +27,10 @@ Only choosing. The writer picks and arranges what is in the source:
 - **one sort**, by one column, ascending or descending.
 
 Nothing is computed: no group, sum, average, count or pivot, and numbers are
-copied as the source writes them, never reformatted. A table holds at most 12
+copied as the source writes them, never reformatted. A value from a pipe table in a
+Markdown source is its raw Markdown, kept as characters: `**12**` arrives as `**12**` and
+`[x](https://example.com)` as that text, not as bold or a link; a writer who wants the formatting
+applies it in the cell. A table holds at most 12
 columns and 100 data rows; one that would hold more cannot be inserted, and the
 dialog says so in words.
 
@@ -46,8 +50,8 @@ updated by itself.
 
 | State | Means |
 |---|---|
-| `current` | Every chosen cell has in the source's newest revision that was read the value it was copied as |
-| `out_of_date` | At least one chosen cell has another value there, or its row or column is gone from the source |
+| `current` | Every chosen cell has in the source's newest revision that was read the value it was copied as, or has none there and had none in the revision it was copied from either |
+| `out_of_date` | At least one chosen cell has another value there than in the revision it was copied from, which includes a cell whose row or column has gone from the source since |
 | `source_removed` | The source is not one of the project's any longer |
 
 **Out of date.** Each chosen cell is the value at (row number, column name). It is
@@ -57,8 +61,15 @@ there is nothing in it to compare. A change anywhere else in the source, a row a
 at the end, a column not chosen, does not make the table out of date. Rows are found by their
 number, so a row inserted above a chosen one in the source moves the values under
 it: the cells then differ and the table is out of date, which is true. A row or
-column that is gone has its cells reported as stale with no new value, and is
-listed in `missing_rows` or `missing_columns`.
+column that has gone since the table was copied has its cells reported as stale with
+no new value. After **Update from source** the table counts as copied from the
+newest revision, in which that row or column is gone and was not there to copy, so
+the table is `current` again and is not out of date for good. Whether a chosen row or
+column is missing from the newest revision is told separately, in `missing_rows` and
+`missing_columns`, and does not decide the state: it is information, and there is
+nothing to update such a table with. The web app says so under the table and in the
+Evidence tab (*Some rows or columns this table took are gone from the source. The
+table keeps what it has.*) without a button.
 
 **Changed by hand.** A cell whose text is not the value it was copied as. Only the
 cell text is compared, not the formatting. Header cells are the writer's to rename
@@ -71,10 +82,82 @@ and that revision's ordinal. The web app replaces the cells in the editor, as on
 undoable change, and sets the table's `origin.sourceRevision` to that ordinal. Cells
 the writer edited by hand are replaced too, and the writer is told so before. A
 value for a row or column the source no longer has is `null`, and that cell is left
-as it is.
+as it is. The dialog that asks first says "the table already says what the source says" only
+when no row or column is gone; otherwise it says that the cells the source still has already
+say what it says, and that the rows or columns that are gone stay as they are.
 
 Only the saved article counts: a table that is in the editor but not yet saved is
 not listed, and the web app asks again after each save.
+
+## In the web app
+
+**Choosing.** The Sources screen offers **Insert as table** for a source that has a table
+(one button for each pipe table of a Markdown source), and the editor's **Table** menu
+offers **From a source...** and an empty table of three rows and three columns. Both open one
+dialog: the source and the table, the columns (ticked, moved up or down among the ticked
+ones, with a heading each that may be renamed), the rows (all, a range of the source's row
+numbers, rows ticked, or those with some words in a column), one sort, and a preview of
+what the table will be. A column that is cleared of its heading has the source's name again.
+A sort is of numbers when every value in the column is a number. The table is read a page of
+500 rows at a time, so that a source far larger than a table can be chosen from; **Insert
+table** waits until it is all read. If a page cannot be read, or the source is replaced while the
+pages are read, the dialog says so with **Try again**, and **Insert table** stays off. **Rows I
+tick** has a **Find rows** box that lists only the rows with the words in any cell (whatever their
+case), so that a row deep in a large file can be ticked; what was ticked stays ticked. A column
+that is moved says where it went, and the keyboard stays on its buttons. When the choice has no column, no row, more than 12
+columns or more than 100 rows, the dialog says which in a sentence and keeps **Insert table**
+off.
+
+**Where it goes.** From the editor, after the block the cursor is in (in place of it when it
+is an empty paragraph); a table that ends the article is followed by an empty paragraph. From
+Sources, at the end of the saved article, before the empty paragraph that a new article ends
+with, and the editor opens at it; if the article was changed elsewhere meanwhile nothing is
+saved and the dialog says so.
+
+**Editing.** The first row is the header. Tab and Shift+Tab move between cells (at the first
+and the last cell they leave the table), Enter moves down the column, and Shift+Enter makes
+no line break: a cell is one line. Backspace and Delete never join two cells; over several
+cells they empty what is selected in each; cutting such a selection does the same after copying
+it, and typing over it empties each cell and types in the first. What is pasted into a cell is
+read as its text (text with no block around it, as a word copied from a web page is, included).
+A table pasted at the top level of the article becomes a table of the right shape (the first
+row its header, short rows filled up, a caption or column group left out), and one pasted into
+a list or a quotation, or too large, becomes a line of text for each row; a table of one cell is
+the text of the cell. Copying part of a table puts text on the clipboard, a line for each row,
+since the selection does not say which column its first cell was in: only a selection from the
+first cell to the last is a table, and text copied inside one cell pastes as that text. A change that would leave a table in a shape the server
+refuses does not happen. Adding a row or column ends the link and deleting one takes its entry
+out of it, as [document-format.md](document-format.md#tables) says; **Table** menu items that end the
+link say so, and so does the line under a linked table.
+
+**The link in the article.** Under a linked table, a line says *From results.csv, rows 2 to
+11.* (*row 4* for one row, and how many rows when they are not one run), and
+the name is a link to the source: for a CSV or TSV file at the first row of the revision the
+table was copied from, for a Markdown source at its start, since the rows of a pipe table count
+within the table and not in the file. When the source has changed the line is followed by
+*The source has changed.* and **Update from source**. A cell is marked as changed by hand where
+it is, found by the source's row number and column name, so a row or column taken out and not
+saved yet does not move the marks. A cell that was changed by hand is
+marked at its left edge and says, pointed at, what the source has there; a table that is not
+saved yet has the line but no state and no marks, since the server reads only the saved
+article, and the web app asks again after each save and when a source was read again. The
+**Evidence** tab lists the tables made from sources, each with its state and buttons to show
+it and to update it.
+
+**Update from source** reads the values (`fresh`), says how many cells change and how many of
+those were edited by hand, and does nothing until the writer agrees. Then it puts the value in
+each cell whose text is another (found by the row number and column name of the link, so a row
+taken out since leaves the others as they are), keeps a comment that covered the whole of a
+cell's text on the new text, sets `origin.sourceRevision` and is one step for Undo. Formatting
+inside a changed cell goes with its text.
+
+**What the other parts do with a table.** Block ids: a table and each cell has one, kept through
+edits and given anew to the copy of a pasted table. A comment on text in a cell is anchored like
+any other. A proposed edit or a revision is never placed in a table, and a revision whose table
+reads the same as the article's leaves the article's own table in place, link and comments
+included. Versions compare the cells like text blocks; restoring one brings its tables back
+as they were. The word count includes the cells and the title is never taken from one. Markdown
+export writes a pipe table, and import reads one (see [document-format.md](document-format.md#tables-in-markdown)).
 
 ## Limits
 
@@ -98,6 +181,14 @@ the article. Models read tables and never change them:
 | Reviewing | Shows it in the article. A note may quote text inside one cell and is then placed on that cell; a review makes no edit |
 | Drafting | Reads no article, so it never sees one; the tables of a source are text of the source like the rest |
 
+**What a model writes is read without tables.** A pipe table in the Markdown of a draft, or in
+the replacement of an edit the model proposed, is not turned into a table when it is put in the
+article: it stays visible text in a paragraph, as it was before tables existed, and the check of
+claims reads it. Models read tables and never write them. The Markdown of the writer (a paste, a
+file imported as the article) is read with tables, and so is a revision of the whole article,
+whose own tables are kept as they are (see above: a revision that changes or adds one is
+refused by the server). The web app's parser has this as an option, `readTables`.
+
 **The claim check does not read cells.** A table holds values, not sentences, so
 the check looks for assertions in paragraphs and headings only, and a `claim` mark
 cannot be put on text in a cell. A number in a table is therefore never checked against
@@ -115,3 +206,8 @@ Comments can be left on cell text, and the table is part of the word count.
 | `sources/table_links.py` | The link state and the fresh values, computed from the saved article and the revisions' text |
 | `api/routes/sources.py`, `api/routes/tables.py` | The routes |
 | `editing/`, `revising/`, `checking/detection.py` | What each job does with a table |
+| `frontend/src/editor/schema/table.ts` | The nodes of a table, written for the format and not taken from a package |
+| `frontend/src/editor/plugins/tableEditing.ts`, `tableClipboard.ts`, `tableView.ts` | How a table is edited and kept valid, how a copy and a paste are fitted, and the line and marks of a linked table |
+| `frontend/src/editor/tableCommands.ts`, `tableModel.ts`, `tableDocument.ts` | Adding and deleting rows and columns, updating from a source, and building a table's document form |
+| `frontend/src/screens/tables/` | The dialog that builds a table from a source, and the rule that turns its choices into rows (`tablePlan.ts`) |
+| `frontend/src/screens/editor/tables/` | How linked tables stand, the question before an update, and the list in the Evidence tab |

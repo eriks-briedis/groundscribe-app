@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { blockText, extractAnnotations, type ExtractedAnnotation } from './anchors';
+import { documentToMarkdown } from './markdown';
 import { documentFromJSON } from './schema/schema';
 import type { DocumentJSON } from './types';
 
@@ -24,6 +25,7 @@ interface Fixture {
   document: DocumentJSON;
   expected: {
     title: string;
+    markdown: string;
     wordCount: number;
     blocks: ExpectedBlock[];
     annotations: ExtractedAnnotation[];
@@ -64,6 +66,10 @@ describe('the shared document fixtures', () => {
 
     it('has the annotations the server found', () => {
       expect(extractAnnotations(parsed)).toEqual(fixture.expected.annotations);
+    });
+
+    it('is exported as the Markdown the server writes', () => {
+      expect(documentToMarkdown(fixture.document)).toBe(fixture.expected.markdown);
     });
   });
 });

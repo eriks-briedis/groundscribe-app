@@ -288,7 +288,7 @@ describe('setDocument', () => {
 
   it('refuses a document that does not fit the schema', () => {
     const editor = createTestEditor(article());
-    expect(() => setDocument(editor, doc({ type: 'table' }))).toThrow();
+    expect(() => setDocument(editor, doc({ type: 'figure' }))).toThrow();
     expect(editor.state.doc.childCount).toBe(2);
   });
 });

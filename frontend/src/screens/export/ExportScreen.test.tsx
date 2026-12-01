@@ -329,7 +329,7 @@ describe('the preview', () => {
 
   it('says a document it cannot read could not be opened, instead of failing the page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    backendFor(WRITER, { '/projects/p-1/document': opened({ type: 'doc', content: [{ type: 'table' }] }) });
+    backendFor(WRITER, { '/projects/p-1/document': opened({ type: 'doc', content: [{ type: 'figure' }] }) });
     openApp('/projects/p-1/export');
 
     expect(await screen.findByText('This document could not be opened')).toBeInTheDocument();

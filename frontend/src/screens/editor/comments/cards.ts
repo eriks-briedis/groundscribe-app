@@ -15,7 +15,15 @@ export type CardKind =
   /** The article was changed, and the server could not be told. */
   | 'unsent'
   /** The edit is in the article. */
-  | 'applied';
+  | 'applied'
+  /** The commented text is in a table, which models never change: it is the writer's to change. */
+  | 'by-hand';
+
+/**
+ * What the server says of a comment whose text is in a table. It is no failure, and trying again would say it again.
+ * The sentence is the server's (`IN_A_TABLE` in `backend/src/groundscribe/editing/errors.py`): change both together.
+ */
+export const IN_A_TABLE = 'The commented text is in a table, which the model does not change. Change the table by hand.';
 
 export interface CommentCard {
   comment: CommentOut;
@@ -66,6 +74,7 @@ function kindOf(comment: CommentOut, proposals: readonly EditProposalOut[], view
   if (comment.status === 'applied') return { kind: 'applied', proposal: answering(proposals, comment.id, 'accepted'), problem: null };
   const stale = answering(proposals, comment.id, 'stale');
   if (stale) return { kind: 'stale', proposal: stale, problem: null };
+  if (comment.error === IN_A_TABLE) return { kind: 'by-hand', proposal: null, problem: null };
   return { kind: comment.error === null ? 'pending' : 'failed', proposal: null, problem: null };
 }
 

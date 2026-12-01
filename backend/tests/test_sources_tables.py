@@ -62,7 +62,7 @@ def test_the_pipe_tables_of_a_markdown_file_are_its_tables_in_order_with_their_h
     )
     assert (second.index, second.label, second.columns, second.rows) == (
         1,
-        "Runs",
+        "Runs (2)",
         ("c",),
         (("3",), ("4",)),
     )
@@ -74,6 +74,18 @@ def test_a_pipe_table_with_no_heading_above_it_is_called_table_and_its_place() -
     assert [table.label for table in read_tables("Notes", "notes.md", text)] == [
         "Table 1",
         "Table 2",
+    ]
+
+
+def test_tables_under_one_heading_get_a_number_each_that_no_other_label_has() -> None:
+    table = "| a |\n| - |\n| 1 |\n"
+    text = f"# Runs\n\n{table}\n{table}\n# Runs (2)\n\n{table}\n# Runs\n\n{table}"
+
+    assert [each.label for each in read_tables("Notes", "notes.md", text)] == [
+        "Runs",
+        "Runs (2)",
+        "Runs (2) (2)",
+        "Runs (3)",
     ]
 
 

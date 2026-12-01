@@ -263,8 +263,8 @@ open, are not dropped.
 ## Where a note's passage is
 
 The model copies a quote out of Markdown, so the server looks every one of them up
-in the blocks of the saved article (paragraphs, headings and code blocks) and does
-not take its word for it:
+in the blocks of the saved article (paragraphs, headings, code blocks and the cells
+of a table) and does not take its word for it:
 
 1. The quote is looked for exactly. The first block that holds it, in document
    order, is taken, and where it is in that block is the note's `target`: the

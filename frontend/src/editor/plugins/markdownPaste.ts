@@ -9,20 +9,30 @@ import { Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
 import { markdownToDocument } from '../markdown';
+import { cellAt } from '../tableModel';
 
 const HEADING_LINE = /^#{1,6} \S/;
 const FENCE_LINE = /^(?:```|~~~)/;
 const LIST_ITEM_LINE = /^\s*(?:[-*+]|\d+[.)]) \S/;
+const DELIMITER_CELL = /^\s*:?-+:?\s*$/;
+
+/** The row of a pipe table that says how its columns are aligned: dashes and colons between pipes, in at least two cells. */
+function isTableDelimiterLine(line: string): boolean {
+  const cells = line.trim().split('|');
+  if (cells[0] === '') cells.shift();
+  if (cells[cells.length - 1] === '') cells.pop();
+  return cells.length >= 2 && cells.every((cell) => DELIMITER_CELL.test(cell));
+}
 
 /**
  * Only decides whether to hand the text to the parser: several lines, with a
- * heading, a code fence, or at least two list items among them.
+ * heading, a code fence, the delimiter row of a table, or at least two list items among them.
  */
 export function looksLikeMarkdown(text: string): boolean {
   const lines = text.split('\n');
   if (lines.length < 2) return false;
   return (
-    lines.some((line) => HEADING_LINE.test(line) || FENCE_LINE.test(line)) ||
+    lines.some((line) => HEADING_LINE.test(line) || FENCE_LINE.test(line) || isTableDelimiterLine(line)) ||
     lines.filter((line) => LIST_ITEM_LINE.test(line)).length >= 2
   );
 }
@@ -38,8 +48,9 @@ export const MarkdownPaste = Extension.create({
           handlePaste(view, event) {
             const clipboard = event.clipboardData;
             const text = clipboard?.getData('text/plain') ?? '';
-            // Rich content already has structure; inside code, text stays literal.
-            if (clipboard?.getData('text/html') || view.state.selection.$from.parent.type.spec.code) return false;
+            const { $from } = view.state.selection;
+            // Rich content already has structure; inside code, text stays literal, and a cell holds nothing but its text.
+            if (clipboard?.getData('text/html') || $from.parent.type.spec.code || cellAt($from)) return false;
             if (!looksLikeMarkdown(text)) return false;
 
             const pasted = view.state.schema.nodeFromJSON(markdownToDocument(text));

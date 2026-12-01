@@ -6,8 +6,13 @@ the table in it, and the column names and row numbers it took (``origin`` in
 from the saved article and from the text of the revisions, which are all kept.
 
 - **Out of date.** A chosen cell has another value in the source's newest revision that was
-  read than it had in the revision it was copied from, or its row or column is gone from it.
+  read than it had in the revision it was copied from. A row or column that is gone from
+  the newest revision has no value there, so a cell it held is out of date until the table
+  is updated; one that was gone already from the revision the table was copied from is not.
   A source with no such revision, or one whose table is gone, has lost every chosen cell.
+- **Gone.** A chosen row or column the newest revision does not have, whenever it went. This
+  is information: it does not make a table out of date, since there is nothing to update
+  it with.
 - **Changed by hand.** The text of a cell is not the value it was copied as. A header is
   the writer's to rename and is never compared.
 - **Source removed.** The source is not one of the project's any longer.
@@ -195,11 +200,7 @@ class TableLinks:
             table_id=table["attrs"]["id"],
             source_id=source.id,
             source_title=source.name,
-            state=(
-                LinkState.OUT_OF_DATE
-                if stale or missing_rows or missing_columns
-                else LinkState.CURRENT
-            ),
+            state=LinkState.OUT_OF_DATE if stale else LinkState.CURRENT,
             rows=rows,
             columns=columns,
             changed_by_hand=tuple(by_hand),

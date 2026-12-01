@@ -68,6 +68,7 @@ from groundscribe.provenance.models import ModelInvocation, Operation
 from job_helpers import transactions
 from log_helpers import Captured
 
+# Word for word as the web app matches it (frontend/src/screens/editor/comments/cards.ts).
 IN_A_TABLE = (
     "The commented text is in a table, which the model does not change. Change the table by hand."
 )

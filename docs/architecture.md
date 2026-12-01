@@ -53,6 +53,7 @@ All under `backend/src/groundscribe/`.
 | `importing` | Importing a batch of sources a program sends: previewing it against the project, staging what was previewed, committing exactly that through `sources` |
 | `mcp_server` | The MCP endpoint a program uses to do that: the tools, the server and its instructions, what the tools answer |
 | `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
+| `claims` | The record kept for each claim: its state, linked passages and history, the rules that change a state when a sentence or a source changes, linking and resolving by the writer, and reconciling the claims with a saved document. It calls no model and enqueues no job |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
 | `comments` | The writer's comments on selected text and notes on the whole article, and the edits proposed for the comments: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
@@ -816,8 +817,9 @@ a generator whose recorder redacts the key, in two steps: `read_connection` read
 (and decrypts its key) in the caller's transaction, and `SavedConnection.prepare`
 builds the client, which can resolve a host name and so belongs after the
 transaction has closed. `prepare_model` does both for a caller that does not mind.
-It is the entry point every feature that calls a model uses: claim checking and
-drafting and proposing edits do. Saving never contacts the endpoint.
+It is the entry point every feature that calls a model uses: claim checking,
+drafting, proposing edits, revising and reviewing do. Saving never contacts the
+endpoint.
 
 ## Provenance
 
@@ -1073,8 +1075,8 @@ directory is only where blobs and keys are.
 |---|---|
 | `api/` | The only place that talks to the network: one client, and typed functions per area |
 | `app/` | Router, route table and guards, session, header, page layouts, theme |
-| `screens/` | One folder per area: `auth/`, `settings/`, `admin/`, `projects/`, `sources/`, `draft/` (the page that asks for a first draft), `editor/` (with the claims, comments and in-editor drafting panels), `versions/` (history and restore), `export/`, and `shared/` for what forms have in common; one file per screen |
-| `editor/` | The rich-text editor: its schema, annotations and anchors, commands, toolbar, and conversion to and from Markdown |
+| `screens/` | One folder per area: `auth/`, `settings/` (model connection, password, sessions, `keys/` for access keys and `accounts/` for administrators), `projects/`, `sources/`, `draft/` (the page that asks for a first draft), `editor/` (with the claims, comments, review, revision, tables and in-editor drafting panels), `tables/` (the dialog that builds a table from a source), `modelCalls/` (the traces of model calls), `versions/` (history and restore), `export/`, and `shared/` for what forms have in common; one file per screen |
+| `editor/` | The rich-text editor: its schema (tables included, written for the document format and not taken from a package), annotations and anchors, commands, toolbar, and conversion to and from Markdown |
 | `dev/` | Pages served in development only: the gallery of primitives and an editor playground |
 | `ui/` | Form controls, dialog, banner, badges, tabs, table, icons |
 | `components/` | Larger shared pieces |

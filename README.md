@@ -31,6 +31,11 @@ not a guarantee that it is true.
 - **Sources.** Markdown, text, CSV, PDF and Word files, or pasted text. The
   original is kept unchanged, and each passage remembers its line, page, row
   or paragraph. No model is involved in reading a source.
+- **Tables from sources.** Choose the columns and rows of a CSV, TSV or Markdown
+  table in a source, sort them by one column, and put them in the article as a
+  table. The values are copied as they are and the table remembers where they came
+  from: when the source is replaced it says the table is out of date, and updates
+  it in one step when you ask. No model is involved.
 - **Drafting.** A short brief (pointers, your own reactions, reader, length,
   voice) and the sources you choose become a first draft, with or without
   sources. Where the material is silent the draft says `[TODO: ...]` instead of
@@ -170,6 +175,9 @@ every setting and covers backup, upgrades, HTTPS and PostgreSQL.
 - [Drafting](docs/drafting.md): what a first draft is made from, what is sent to the model, the limits.
 - [Claims and evidence](docs/claims.md): the states of a claim, when they change, and what is kept.
 - [Comments and proposed edits](docs/comments.md): what a comment covers, what the model is sent, what is verified, the decisions.
+- [Editorial review](docs/review.md): the editor's verdict, weighted notes, rounds and what is sent.
+- [Tables from sources](docs/tables.md): building a table from a source, and keeping it current.
+- [Adding sources from a coding assistant (MCP)](docs/mcp.md): access keys, the tools, limits and security.
 - [Model connections](docs/models.md): the three API types and the connection test.
 - [Model calls](docs/traces.md): what is kept of every call to a model, what is removed, and how to delete it.
 - [Document format](docs/document-format.md): the article's JSON, links, anchors and Markdown.

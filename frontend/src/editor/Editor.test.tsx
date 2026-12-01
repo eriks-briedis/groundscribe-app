@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Editor, type EditorHandle, type EditorProps } from './Editor';
 import { EditorErrorBoundary } from './EditorErrorBoundary';
 import { PLACEHOLDER } from './extensions';
-import { bold, claim, comment, doc, paragraph, placeCaret, rangeOf, select, stubLayout, text, type } from './testing';
+import { bold, claim, comment, doc, paragraph, placeCaret, rangeOf, select, stubLayout, table, text, type } from './testing';
 import type { DocumentJSON } from './types';
 
 beforeAll(stubLayout);
@@ -50,13 +50,13 @@ describe('<Editor>', () => {
   });
 
   it('refuses to load a document that does not fit the schema', () => {
-    const invalid = doc({ type: 'table' });
+    const invalid = doc({ type: 'figure' });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<Editor ariaLabel="Article" initialDocument={invalid} />)).toThrow();
   });
 
   it('inside its error boundary, says a document could not be opened and offers its JSON, instead of taking the page down', async () => {
-    const invalid = doc({ type: 'table' });
+    const invalid = doc({ type: 'figure' });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -72,7 +72,7 @@ describe('<Editor>', () => {
     expect(screen.getByText('The rest of the page')).toBeInTheDocument();
     const problem = screen.getByRole('alert');
     expect(problem).toHaveTextContent('This document could not be opened');
-    expect(problem).toHaveTextContent(/table/);
+    expect(problem).toHaveTextContent(/figure/);
     expect(screen.getByLabelText('The document as stored (JSON)')).toHaveValue(JSON.stringify(invalid, null, 2));
 
     await userEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
@@ -82,7 +82,7 @@ describe('<Editor>', () => {
   });
 
   it('selects the JSON when the clipboard cannot be written', async () => {
-    const invalid = doc({ type: 'table' });
+    const invalid = doc({ type: 'figure' });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
     render(
@@ -270,8 +270,8 @@ describe('<EditorToolbar>', () => {
     expect(button('Bold')).toHaveAttribute('tabindex', '0');
     expect(button(/Block type/)).toHaveAttribute('tabindex', '-1');
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
-    // The disabled comment button is skipped: the last control that can act is Code.
-    expect(button('Code')).toHaveFocus();
+    // The disabled comment button is skipped: the last control that can act is Table.
+    expect(button('Table')).toHaveFocus();
     await userEvent.keyboard('{Home}');
     expect(button(/Block type/)).toHaveFocus();
   });
@@ -462,6 +462,179 @@ describe('<EditorToolbar>', () => {
       expect(handle().addComment('m9')).toBe(true);
     });
     expect(JSON.stringify(handle().getDocument())).toContain('"commentId":"m9"');
+  });
+});
+
+describe('tables in the editor', () => {
+  const ORIGIN = { sourceId: 's1', sourceRevision: 1, table: 0, columns: ['Suite', 'Passed'], rows: [2] };
+  const withTable = (attrs: Record<string, unknown> = {}) =>
+    doc(paragraph('intro', text('Results.')), table('t', ['Suite', 'Passed'], [['v2', '6 of 10']], attrs), paragraph('outro', text('Done.')));
+  const menu = () => screen.getByRole('menu', { name: 'Table' });
+  const choose = async (name: string) => {
+    await userEvent.click(button('Table'));
+    await userEvent.click(within(menu()).getByRole(name.startsWith('Align') ? 'menuitemradio' : 'menuitem', { name }));
+  };
+  const cellsOf = (live: TiptapEditor) => live.state.doc.child(1).children.map((row) => row.children.map((cell) => cell.textContent));
+
+  it('puts an empty table of three by three in the article from the Table menu, with the caret in its first cell', async () => {
+    const { live } = renderEditor();
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    await userEvent.click(button('Table'));
+    expect(button('Table')).toHaveAttribute('aria-expanded', 'true');
+    expect(within(menu()).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Empty table, 3 by 3']);
+    await userEvent.click(within(menu()).getByRole('menuitem', { name: 'Empty table, 3 by 3' }));
+    expect(live.state.doc.child(2).type.name).toBe('table');
+    expect(live.state.doc.child(2).childCount).toBe(3);
+    expect(live.state.selection.$from.parent.type.name).toBe('tableHeader');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('offers a table from a source only where something can answer, and asks for it', async () => {
+    const onRequestSourceTable = vi.fn();
+    renderEditor({ onRequestSourceTable });
+    await userEvent.click(button('Table'));
+    expect(within(menu()).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Empty table, 3 by 3', 'From a source…']);
+    await userEvent.click(within(menu()).getByRole('menuitem', { name: 'From a source…' }));
+    expect(onRequestSourceTable).toHaveBeenCalledOnce();
+  });
+
+  it('opens from the keyboard, moves with the arrow keys and closes with Escape', async () => {
+    renderEditor({ onRequestSourceTable: vi.fn() });
+    act(() => button('Table').focus());
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu()).getByRole('menuitem', { name: 'Empty table, 3 by 3' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu()).getByRole('menuitem', { name: 'From a source…' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(button('Table')).toHaveFocus();
+  });
+
+  it('adds and deletes rows and columns and aligns a column, from the menu, with the caret in the table', async () => {
+    const { live } = renderEditor({ initialDocument: withTable({ origin: ORIGIN }) });
+    act(() => select(live, 'v2'));
+    await choose('Add row below');
+    expect(cellsOf(live)).toEqual([['Suite', 'Passed'], ['v2', '6 of 10'], ['', '']]);
+    await choose('Add column right');
+    expect(cellsOf(live)[0]).toEqual(['Suite', '', 'Passed']);
+    act(() => select(live, 'Passed'));
+    await choose('Align column right');
+    expect(live.state.doc.child(1).attrs.align).toEqual([null, null, 'right']);
+    await userEvent.click(button('Table'));
+    expect(within(menu()).getByRole('menuitemradio', { name: 'Align column right' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(button('Table'));
+    await choose('Delete column');
+    expect(cellsOf(live)[0]).toEqual(['Suite', '']);
+    expect(live.state.doc.child(1).attrs.align).toEqual([null, null]);
+    await choose('Delete table');
+    expect(live.state.doc.children.map((node) => node.type.name)).toEqual(['paragraph', 'paragraph']);
+  });
+
+  it('says which items end the link to a source, and does not offer a row above the header or a row past the limit', async () => {
+    const { live } = renderEditor({ initialDocument: withTable({ origin: ORIGIN }) });
+    act(() => select(live, 'Suite'));
+    await userEvent.click(button('Table'));
+    expect(within(menu()).getByRole('menuitem', { name: 'Add row above' })).toBeDisabled();
+    expect(within(menu()).getByRole('menuitem', { name: 'Delete row' })).toBeDisabled();
+    expect(within(menu()).getByRole('menuitem', { name: 'Add row below' })).toHaveAttribute('title', 'Ends the link to the source.');
+    expect(within(menu()).getByRole('menuitem', { name: 'Delete column' })).not.toHaveAttribute('title');
+  });
+
+  it('has no row and column items outside a table, and no block types, lists or quotations inside one', async () => {
+    const { live } = renderEditor({ initialDocument: withTable() });
+    act(() => placeCaret(live, rangeOf(live, 'Results').from));
+    await userEvent.click(button('Table'));
+    expect(within(menu()).queryByRole('menuitem', { name: 'Delete table' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(button('List')).toBeEnabled();
+
+    act(() => select(live, 'v2'));
+    expect(button(/Block type/)).toBeDisabled();
+    for (const name of ['List', '1. List (numbered)', 'Quote']) expect(button(name)).toBeDisabled();
+    expect(button('Code')).toBeEnabled();
+    await userEvent.click(button('Code'));
+    expect(live.isActive('code')).toBe(true);
+    expect(live.state.doc.child(1).textContent).toBe('SuitePassedv26 of 10');
+  });
+
+  it('keeps one tab stop in the toolbar when the control that held it is not available', async () => {
+    const { live } = renderEditor({ initialDocument: withTable() });
+    act(() => placeCaret(live, rangeOf(live, 'Results').from));
+    act(() => button(/Block type/).focus());
+    act(() => select(live, 'v2'));
+    const items = within(toolbar()).getAllByRole('button');
+    expect(items.filter((item) => item.tabIndex === 0)).toHaveLength(1);
+    expect(items.find((item) => item.tabIndex === 0)).toBeEnabled();
+  });
+
+  it('draws the line about a table made from a source, and asks for the update when the source has changed', async () => {
+    const onTableSource = vi.fn();
+    const onTableUpdate = vi.fn();
+    const tables = { sources: { s1: 'results.csv' }, links: { t: { state: 'out_of_date' as const, rows: [2], columns: ['Suite', 'Passed'], changedByHand: [{ row: 0, column: 1, source: '6 of 11' }], gone: false } } };
+    const { content } = renderEditor({
+      initialDocument: withTable({ origin: ORIGIN }),
+      tables,
+      sourceHref: () => '/projects/p-1/sources?source=s1',
+      onTableSource,
+      onTableUpdate,
+    });
+    const line = within(content).getByRole('group', { name: 'Where this table is from' });
+    expect(line).toHaveTextContent('From results.csv, row 2. Adding a row or column ends the link.');
+    expect(within(line).getByRole('link', { name: 'results.csv' })).toHaveAttribute('href', '/projects/p-1/sources?source=s1');
+    expect(line).toHaveTextContent('The source has changed.');
+    expect(content.querySelector('.table-cell--by-hand')).toHaveAttribute('title', 'Changed by hand; the source says "6 of 11".');
+    expect(within(content).getByRole('img', { name: 'Changed by hand; the source says "6 of 11".' })).toBeInTheDocument();
+    expect(content.querySelector('.table-cell--by-hand')).toHaveTextContent('6 of 10');
+
+    await userEvent.click(within(line).getByRole('link', { name: 'results.csv' }));
+    expect(onTableSource).toHaveBeenCalledWith(ORIGIN);
+    await userEvent.click(within(line).getByRole('button', { name: 'Update from source' }));
+    expect(onTableUpdate).toHaveBeenCalledWith('t');
+  });
+
+  it('says that the source is gone, offers no update, and draws nothing until the sources are known', () => {
+    const initialDocument = withTable({ origin: ORIGIN });
+    const { content, rerender } = renderEditor({ initialDocument, tables: { sources: null, links: {} } });
+    expect(within(content).queryByRole('group', { name: 'Where this table is from' })).toBeNull();
+
+    rerender(<Editor ariaLabel="Article" initialDocument={initialDocument} tables={{ sources: {}, links: { t: { state: 'source_removed', rows: [2], columns: ['Suite', 'Passed'], changedByHand: [], gone: false } } }} />);
+    const line = within(content).getByRole('group', { name: 'Where this table is from' });
+    expect(line).toHaveTextContent('The source of this table has been removed, so it stays as it is.');
+    expect(within(line).queryByRole('button')).toBeNull();
+  });
+
+  it('marks the cell that was changed by hand where it is now, when a row or a column before it was taken out since the article was saved', () => {
+    const link = { state: 'current' as const, rows: [2, 3], columns: ['Suite', 'Passed'], changedByHand: [{ row: 1, column: 1, source: '9 of 10' }], gone: false };
+    const origin = { ...ORIGIN, rows: [3], columns: ['Passed'] };
+    const initialDocument = doc(paragraph('intro', text('Results.')), table('t', ['Passed'], [['7 of 10']], { origin }), paragraph('outro', text('Done.')));
+    const { content } = renderEditor({ initialDocument, tables: { sources: { s1: 'results.csv' }, links: { t: link } } });
+    expect(content.querySelector('.table-cell--by-hand')).toHaveTextContent('7 of 10');
+    expect(content.querySelectorAll('.table-cell--by-hand')).toHaveLength(1);
+  });
+
+  it('marks no cell as changed by hand when the cell the server counted has been taken out', () => {
+    const link = { state: 'current' as const, rows: [2, 3], columns: ['Suite', 'Passed'], changedByHand: [{ row: 0, column: 0, source: 'v1' }], gone: false };
+    const origin = { ...ORIGIN, rows: [3] };
+    const initialDocument = doc(paragraph('intro', text('Results.')), table('t', ['Suite', 'Passed'], [['v3', '10 of 10']], { origin }), paragraph('outro', text('Done.')));
+    const { content } = renderEditor({ initialDocument, tables: { sources: { s1: 'results.csv' }, links: { t: link } } });
+    expect(content.querySelector('.table-cell--by-hand')).toBeNull();
+  });
+
+  it('says plainly, with no button, that rows or columns are gone from the source when the table is otherwise current', () => {
+    const link = { state: 'current' as const, rows: [2], columns: ['Suite', 'Passed'], changedByHand: [], gone: true };
+    const { content } = renderEditor({ initialDocument: withTable({ origin: ORIGIN }), tables: { sources: { s1: 'results.csv' }, links: { t: link } } });
+    const line = within(content).getByRole('group', { name: 'Where this table is from' });
+    expect(line).toHaveTextContent('Some rows or columns this table took are gone from the source. The table keeps what it has.');
+    expect(within(line).queryByRole('button')).toBeNull();
+  });
+
+  it('puts a table in through its handle, and finds it again', () => {
+    const { handle, live } = renderEditor();
+    act(() => placeCaret(live, rangeOf(live, 'We moved').from));
+    act(() => handle().insertTable(table('n', ['A'], [['1']])));
+    act(() => expect(handle().scrollToTable('n')).toBe(true));
+    act(() => expect(handle().scrollToTable('missing')).toBe(false));
+    expect(handle().planTableUpdate('n', { revision: 2, columns: [], rows: [] })).toBeNull();
   });
 });
 

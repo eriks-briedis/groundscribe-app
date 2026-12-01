@@ -10,10 +10,12 @@ export interface BlockTypeMenuProps {
   onSelect: (type: BlockType) => void;
   /** Roving-focus attributes from the toolbar. */
   itemProps: ButtonHTMLAttributes<HTMLButtonElement>;
+  /** For where the block cannot change type: in a table cell. */
+  disabled?: boolean;
 }
 
 /** The block type control: a button showing the current type, opening a menu of the four. */
-export function BlockTypeMenu({ value, onSelect, itemProps }: BlockTypeMenuProps) {
+export function BlockTypeMenu({ value, onSelect, itemProps, disabled = false }: BlockTypeMenuProps) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -63,6 +65,7 @@ export function BlockTypeMenu({ value, onSelect, itemProps }: BlockTypeMenuProps
         aria-label={`Block type: ${current?.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
+        disabled={disabled}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={onTriggerKeyDown}
       >

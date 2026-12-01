@@ -1,8 +1,9 @@
 /**
  * How a revised article lines up with the article as it is.
  *
- * The unit is a text block (a paragraph, a heading, a block of code) or a rule, with the lists and
- * quotations around it as part of what it is. Blocks that read the same in both are lined up by their
+ * The unit is a text block (a paragraph, a heading, a block of code), a rule, or a whole table, with the lists
+ * and quotations around it as part of what it is. A table is one unit because a revision never changes one:
+ * the cells are the writer's, and a table that reads the same is kept whole, with its link to its source. Blocks that read the same in both are lined up by their
  * longest common subsequence; of the rest, a block that is gone from one place and stands unchanged in
  * another has moved; what is left in between is rewritten, added or removed. The review shows this
  * alignment and `applyRevision` uses it, so what the writer was shown is what happens to the article.
@@ -14,7 +15,7 @@ import { documentFromJSON } from './schema/schema';
 import type { DocumentJSON } from './types';
 import { diffWords, type WordSegment } from './wordDiff';
 
-export type UnitKind = 'paragraph' | 'heading' | 'codeBlock' | 'horizontalRule';
+export type UnitKind = 'paragraph' | 'heading' | 'codeBlock' | 'horizontalRule' | 'table';
 
 /** One block of an article, as the alignment sees it. */
 export interface BlockUnit {
@@ -26,7 +27,7 @@ export interface BlockUnit {
   level: number | null;
   /** How many lists and quotations it is inside. */
   depth: number;
-  /** The plain text. */
+  /** The plain text. A table's is its rows, one to a line, with its cells between bars. */
   text: string;
   /** Two blocks with the same signature read the same, with the same formatting, in the same kind of place. */
   signature: string;
@@ -68,7 +69,7 @@ export interface BlockAlignment {
   claimsLost: string[];
 }
 
-const isUnit = (node: ProseMirrorNode) => node.isTextblock || node.type.name === 'horizontalRule';
+const isUnit = (node: ProseMirrorNode) => node.isTextblock || node.type.name === 'horizontalRule' || node.type.name === 'table';
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -109,12 +110,24 @@ function inlineSignature(block: ProseMirrorNode, code: boolean): string {
   return normal.map(({ key, text }) => `${key}\u0000${text}`).join('\u0001');
 }
 
+/** What a unit reads as and what tells it from another that reads the same: for a table, its cells row by row, its alignments left out. */
+function unitContent(node: ProseMirrorNode, kind: UnitKind): { text: string; body: string } {
+  if (kind === 'horizontalRule') return { text: '', body: '' };
+  if (kind === 'table') {
+    const rows = node.children.map((row) => row.children);
+    return {
+      text: rows.map((cells) => cells.map(blockText).join(' | ')).join('\n'),
+      body: rows.map((cells) => cells.map((cell) => inlineSignature(cell, false)).join('\u0003')).join('\u0004'),
+    };
+  }
+  return { text: blockText(node), body: inlineSignature(node, kind === 'codeBlock') };
+}
+
 function unitOf(node: ProseMirrorNode, path: string, index: number): BlockUnit {
   const kind = node.type.name as UnitKind;
   const level = kind === 'heading' ? (node.attrs.level as number) : null;
   const language = kind === 'codeBlock' ? String(node.attrs.language ?? '') : '';
-  const text = kind === 'horizontalRule' ? '' : blockText(node);
-  const body = kind === 'horizontalRule' ? '' : inlineSignature(node, kind === 'codeBlock');
+  const { text, body } = unitContent(node, kind);
   return {
     index,
     node,
@@ -252,7 +265,7 @@ function annotationIds(units: readonly BlockUnit[], mark: 'comment' | 'claim'): 
   const attribute = mark === 'comment' ? 'commentId' : 'claimId';
   const ids = new Set<string>();
   for (const { node } of units) {
-    node.forEach((child) => {
+    node.descendants((child) => {
       for (const each of child.marks) if (each.type.name === mark) ids.add(String(each.attrs[attribute]));
     });
   }
