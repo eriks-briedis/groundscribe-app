@@ -73,6 +73,66 @@ def heading(number: int, content: str, level: int = 1) -> dict[str, Any]:
     }
 
 
+def table_id(number: int) -> str:
+    """The id of table ``number``: ``table00003``."""
+    return f"table{number:05d}"
+
+
+def cell_id(number: int, row: int, column: int) -> str:
+    """The id of the cell at ``row`` (0 is the header) and ``column`` of table ``number``."""
+    return f"c{number:02d}r{row:03d}c{column:02d}"
+
+
+def table(
+    number: int,
+    header: list[str],
+    *rows: list[str],
+    align: list[str | None] | None = None,
+    origin: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """A table with id ``table_id(number)``; each value is the text of one cell, ``""`` for none."""
+
+    def content(value: str) -> list[dict[str, Any]]:
+        return [text(value)] if value else []
+
+    def row(place: int, kind: str, values: list[str]) -> dict[str, Any]:
+        cells = [
+            {
+                "type": kind,
+                "attrs": {"id": cell_id(number, place, column)},
+                **({"content": content(value)} if value else {}),
+            }
+            for column, value in enumerate(values)
+        ]
+        return {"type": "tableRow", "content": cells}
+
+    return {
+        "type": "table",
+        "attrs": {
+            "id": table_id(number),
+            "align": [None] * len(header) if align is None else align,
+            "origin": origin,
+        },
+        "content": [
+            row(0, "tableHeader", header),
+            *(row(place, "tableCell", values) for place, values in enumerate(rows, start=1)),
+        ],
+    }
+
+
+def origin_of(
+    source_id: str, revision: int, columns: list[str], rows: list[int], index: int = 0
+) -> dict[str, Any]:
+    """The link of a table to its source, as the document stores it."""
+    return {
+        "sourceId": source_id,
+        "sourceRevision": revision,
+        "table": index,
+        "columns": columns,
+        "rows": rows,
+    }
+
+
 def doc(*blocks: dict[str, Any]) -> Document:
     return {"type": "doc", "content": list(blocks)}
 
@@ -81,12 +141,16 @@ __all__ = [
     "CASES",
     "FIXTURES",
     "block_id",
+    "cell_id",
     "claim",
     "claimed",
     "comment",
     "doc",
     "fixture_document",
     "heading",
+    "origin_of",
     "paragraph",
+    "table",
+    "table_id",
     "text",
 ]

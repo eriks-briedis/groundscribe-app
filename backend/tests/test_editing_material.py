@@ -6,12 +6,19 @@ from typing import Any
 
 import pytest
 
-from document_helpers import claim, comment, doc, heading, paragraph, text
+from document_helpers import claim, comment, doc, heading, paragraph, table, text
 from groundscribe.checking.snapshot import ClaimView, Segment
 from groundscribe.claims.enums import ClaimState
 from groundscribe.document import Document
 from groundscribe.editing import material
-from groundscribe.editing.material import Article, InstructionsTooLong, ScopeTooLong, prepare
+from groundscribe.editing.errors import IN_A_TABLE
+from groundscribe.editing.material import (
+    Article,
+    InATable,
+    InstructionsTooLong,
+    ScopeTooLong,
+    prepare,
+)
 from groundscribe.editing.scopes import Group, Scope
 from groundscribe.editing.snapshot import CommentView
 
@@ -383,3 +390,73 @@ def test_blocks_that_are_not_siblings_are_in_place_and_siblings_are_not() -> Non
 
     assert (in_a_list.kind, in_a_list.in_place, in_a_list.block_count) == ("blocks", True, 2)
     assert (siblings.in_place, siblings.block_count) == (False, 2)
+
+
+# ---------------------------------------------------------------- tables
+
+#: Position 0 is the heading, 1 the paragraph, 2 to 5 the four cells, 6 the last paragraph.
+WITH_A_TABLE = doc(
+    heading(1, "Title"),
+    paragraph(2, "Intro."),
+    table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10"]),
+    paragraph(3, "After."),
+)
+THE_TABLE = "| Suite | Passed |\n| --- | --- |\n| retrieval-v2 | 6 of 10 |"
+
+
+def test_a_table_is_shown_once_as_a_pipe_table_in_the_article_around_a_passage() -> None:
+    prepared = prepare(article(WITH_A_TABLE), group(Scope(1, 1, (0, 5)), "Reword."))
+
+    assert prepared.article == (f"# Title\n\n<passage>Intro</passage>.\n\n{THE_TABLE}\n\nAfter.")
+
+
+def test_a_table_that_fits_the_room_is_shown_whole_and_what_does_not_is_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(material, "MAX_ARTICLE_CHARS", len(THE_TABLE) + 32)
+
+    prepared = prepare(article(WITH_A_TABLE), group(Scope(1, 1, (0, 5)), "Reword."))
+
+    assert prepared.article.count(THE_TABLE) == 1
+    assert "After." not in prepared.article
+    assert (prepared.cut_before, prepared.cut_after) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        Scope(2, 2, (0, 5)),
+        Scope(5, 5, (0, 4)),
+        Scope(2, 5),
+        Scope(1, 3),
+        Scope(1, 6),
+        Scope(5, 6),
+    ],
+    ids=["header", "data cell", "the whole table", "paragraph to header", "around", "to after"],
+)
+def test_a_passage_in_a_table_or_through_one_is_refused_with_a_sentence(scope: Scope) -> None:
+    with pytest.raises(InATable) as refused:
+        prepare(article(WITH_A_TABLE), group(scope, "Reword."))
+
+    assert refused.value.sentence == IN_A_TABLE
+
+
+def test_the_blocks_either_side_of_a_table_are_a_passage_of_their_own() -> None:
+    prepared = prepare(article(WITH_A_TABLE), group(Scope(6, 6, (0, 5)), "Reword."))
+
+    assert prepared.article.endswith(f"{THE_TABLE}\n\n<passage>After</passage>.")
+
+
+def test_an_article_knows_whether_a_scope_has_a_cell_in_it() -> None:
+    read = article(WITH_A_TABLE)
+
+    assert [read.in_a_table(Scope(number, number)) for number in range(7)] == [
+        False,
+        False,
+        True,
+        True,
+        True,
+        True,
+        False,
+    ]
+    assert read.tables == {2: THE_TABLE}

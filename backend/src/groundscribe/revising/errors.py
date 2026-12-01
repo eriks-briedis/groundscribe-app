@@ -18,6 +18,10 @@ TOO_LONG = "The article is too long to revise in one go. Use comments on parts o
 NOTES_CHANGED = "the notes changed while the article was being revised"
 NO_CHANGE = "The model proposed no change. Reword the notes and try again."
 UNUSABLE_ANSWER = "the model sent back no article"
+TABLE_CHANGED = (
+    "The model changed a table of the article, or added one, and tables are changed by hand. "
+    "Try again."
+)
 
 
 def no_change(note: str | None) -> str:
@@ -95,6 +99,7 @@ class TooManyRevisions(TooManyAttempts):
 __all__ = [
     "NOTES_CHANGED",
     "NO_CHANGE",
+    "TABLE_CHANGED",
     "TOO_LONG",
     "UNUSABLE_ANSWER",
     "NoNotes",

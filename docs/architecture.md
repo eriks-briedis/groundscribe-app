@@ -47,9 +47,9 @@ All under `backend/src/groundscribe/`.
 | `domain` | The table every stored piece of content has a row in (`ArtifactSnapshot`) and its types |
 | `accounts` | Users, sessions, access keys, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
-| `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for the whole article, a block or part of one |
+| `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for the whole article, a table, a block or part of one |
 | `projects` | Projects, their revisions, saving and restoring |
-| `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search, the choice of source text a model is shown within a budget (`passages`, `selection`) |
+| `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search, the choice of source text a model is shown within a budget (`passages`, `selection`), the tables a writer can build from them and whether a table of the article is out of date (`tables`, `pipe_tables`, `table_links`) |
 | `importing` | Importing a batch of sources a program sends: previewing it against the project, staging what was previewed, committing exactly that through `sources` |
 | `mcp_server` | The MCP endpoint a program uses to do that: the tools, the server and its instructions, what the tools answer |
 | `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
@@ -141,23 +141,33 @@ and no clock:
 | Function | Gives |
 |---|---|
 | `validate` | The document, or `InvalidDocument` naming the place and the rule |
-| `blocks` | The text blocks in order: id, type, plain text, nesting depth |
+| `blocks` | The text blocks in order: id, type, plain text, nesting depth. A table cell is one, in the order of its table |
+| `table_nodes`, `table_texts` | The tables of the document (top level only), and the plain text of each cell of one |
 | `extract_annotations` | Claims and comments, as the editor's `extractAnnotations` lists them |
 | `extract_pieces` | Every unbroken stretch of each claim or comment, in order, where `extract_annotations` places only the first |
 | `markdown.block_markdown`, `range_markdown`, `marked_markdown` | The Markdown of a text block, of part of one, or of one with a passage marked in its place; ported from the web app's Markdown writer, for text blocks alone |
+| `markdown.table_markdown` | The Markdown of a table: a pipe table, whole. `document_markdown` writes it in its place among the blocks |
 | `title_of`, `word_count`, `plain_text` | What a list of projects shows |
 | `canonical_bytes`, `parse` | The one byte form a document is stored and hashed in |
 | `diff.diff` | What changed between two documents, by block and by word |
 
 Validation is strict: a node or mark type the schema does not have is refused,
 never stored, because nothing downstream would know what to do with it. It
-also refuses a document over 2 MB or nested more than 100 levels deep. The
+also refuses a document over 2 MB or nested more than 100 levels deep, and a table
+that is not a header row and equal rows of 1 to 12 columns and at most 100 data rows,
+or whose `align` or `origin` do not fit its columns and rows. The
 message is a sentence a writer can read, ends with the place in parentheses
-(`The article contains a kind of content the editor does not have, 'table'
+(`The article contains a kind of content the editor does not have, 'image'
 (doc.content[2]).`) and never repeats the text.
 
 Offsets in anchors and annotations count UTF-16 code units, as the editor
 does. `document.utf16` converts between those and Python string indexes.
+
+A table cell holds inline text directly and carries an `id`, so it is a text block
+of the schema (`TEXT_BLOCKS`): `blocks`, annotations and pieces, the diff and the
+block lookups of the jobs all find cells with no code of their own, and a comment
+on text in a cell is anchored like any other. The jobs that edit or scan text each
+decide what a cell is to them: see [tables.md](tables.md#what-the-models-see-and-what-they-cannot-do).
 
 The fixtures in `backend/tests/fixtures/documents/` hold a document next to
 the blocks, annotations, title and word count expected of it. They are written
@@ -395,6 +405,16 @@ makes the file unreadable ("The file took too long to read."). Fenced blocks are
 paired with their closing line in one pass, so reading a file takes time in
 proportion to its length.
 
+**Tables** (`sources.tables`, `sources.pipe_tables`, `sources.table_links`) are read
+from the extracted text of a revision on request and stored nowhere: a CSV or TSV
+file is one table and each pipe table of a Markdown source is one, with column
+names made distinct and rows numbered as the segments of a file are
+([sources.md](sources.md#tables-in-sources)). `TableLinks` is bound to a session and
+reads the saved article's tables that have an `origin`, the revision each was copied from
+and the newest revision that was read, all of which are kept, and says which cells
+changed by hand or in the source; it needs no table or migration of its own, because
+revisions are never deleted before their source ([tables.md](tables.md#the-link)).
+
 **Search** (`sources.search`) ranks the passages of a project's sources for a
 query with BM25 over lower-cased words (`\w+`, numbers included). It is written
 here rather than left to the database so that SQLite and PostgreSQL answer
@@ -521,8 +541,8 @@ through `StructuredGenerator` under one provenance operation; retrieval
 nothing. Which claims a check of scope `open` judges is a pure function of facts the
 snapshot holds (`CheckRequest.judges`): a claim that was settled and has not
 changed is left alone. An article with no source text still gets its assertions
-found, as unchecked claims, by a check of scope `all`.
-Results are written one group at a time (`apply`), each in its own transaction
+found, as unchecked claims, by a check of scope `all`; a table's cells are not scanned, since
+they hold values and not sentences. Results are written one group at a time (`apply`), each in its own transaction
 under the project lock and each guarded by the hash of the words it judged and by
 the links the claim had, so a check that fails or is cancelled keeps what it had
 written, and a result for text or links that changed meanwhile is discarded and
@@ -606,7 +626,11 @@ that holds the replacement of a passage inside one block to inline Markdown, so
 that an answer that is not goes up the repair ladder: inline Markdown for a passage
 inside one block, raw text for one inside a code block, and one Markdown block for
 each of the blocks that are not adjacent siblings (list items, a paragraph and a
-list), which `document.sibling_runs` tells apart. `verify` then decides what is
+list), which `document.sibling_runs` tells apart. A table is shown in the article around a
+passage as a pipe table, whole, and is never a passage: `material` refuses a scope
+that has a cell among its blocks (the comment is told so, and the model is not called),
+`verify` never takes a quote found in a cell for a suggestion, and `apply` stores a
+proposal out of date when its passage has moved into a table meanwhile. `verify` then decides what is
 kept. An answer the model cannot be held to (not JSON, not the schema, cut
 off, declined) fails its group alone; any other `GenerationFailed` is the
 endpoint's and stops the run. `apply` stores each group in its own transaction
@@ -644,7 +668,9 @@ model's note. `writer.ArticleStream` passes the article part on as `revision.del
 events and holds back the line that might be the marker; `split_answer` splits the
 whole answer. `verify` refuses an answer with no article or one that says what the
 article says, and lists the figures neither the article, the notes nor the sources
-shown state (the prose reading of `editing.verify`). `apply` records the result
+shown state (the prose reading of `editing.verify`). A table in the article is shown as a
+pipe table and `verify` refuses an answer whose pipe tables (header and rows, not spacing or
+alignment) are not the article's, since the writer's table may be linked to a source. `apply` records the result
 under the project's lock, and only if every note is still waiting with the words
 the run read and the job is still running; otherwise the run fails whole, since the
 writer takes a revision entirely or not at all.

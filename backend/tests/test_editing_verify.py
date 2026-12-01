@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from document_helpers import doc, heading, paragraph, text
+from document_helpers import doc, heading, paragraph, table, text
 from groundscribe.checking.snapshot import Segment
 from groundscribe.document import Document
 from groundscribe.editing.material import Article, Material, prepare
@@ -436,3 +436,43 @@ def test_the_target_of_blocks_names_each_block() -> None:
         "quote": "quote",
         "in_place": False,
     }
+
+
+def test_a_quote_found_only_in_a_table_cell_is_not_suggested() -> None:
+    document = doc(
+        heading(1, "Results"),
+        paragraph(2, "We ran the suite on Monday."),
+        table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10 tests passed"]),
+    )
+    scope = Scope(1, 1, (0, 6))
+    article, prepared = _prepared(scope, document=document)
+
+    result = verify(
+        _answer("We executed", None, _at("6 of 10 tests passed", "6 tests passed")),
+        prepared,
+        article,
+        [scope],
+    )
+
+    assert (result.suggestions, result.dropped) == ((), 1)
+
+
+def test_a_quote_found_in_a_cell_and_a_paragraph_is_found_once() -> None:
+    document = doc(
+        heading(1, "Results"),
+        paragraph(2, "We ran the suite on Monday."),
+        paragraph(3, "Only 6 of 10 tests passed."),
+        table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10 tests passed"]),
+    )
+    scope = Scope(1, 1, (0, 6))
+    article, prepared = _prepared(scope, document=document)
+
+    result = verify(
+        _answer("We executed", None, _at("6 of 10 tests passed", "six tests passed")),
+        prepared,
+        article,
+        [scope],
+    )
+
+    (suggestion,) = result.suggestions
+    assert suggestion.target["block_id"] == "b000000003"

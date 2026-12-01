@@ -77,13 +77,13 @@ def test_a_project_can_be_given_its_own_title_from_the_start(writer: Browser) ->
 
 
 def test_a_draft_that_is_not_a_document_creates_nothing(writer: Browser, runtime: Runtime) -> None:
-    response = writer.post("/projects", json={"document": doc({"type": "table"})})
+    response = writer.post("/projects", json={"document": doc({"type": "image"})})
 
     assert response.status_code == 422
     assert response.json() == {
         "detail": (
             "The article contains a kind of content the editor does not have, "
-            "'table' (doc.content[0])."
+            "'image' (doc.content[0])."
         )
     }
     assert _count(runtime, Project) == 0

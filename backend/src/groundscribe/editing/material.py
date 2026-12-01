@@ -10,6 +10,9 @@ word matches for the passage and the instructions, until the budget is full.
 What the article and the sources quote is defused (see
 :mod:`groundscribe.prompts.delimiters`) so that none of it passes for the
 prompt's own tags.
+
+A table is shown in the article as a pipe table, whole, and is never a passage: a comment
+on a cell, or on text that runs through a table, is told that tables are changed by hand.
 """
 
 from __future__ import annotations
@@ -24,15 +27,17 @@ from typing import Any
 from groundscribe.checking.limits import MAX_PASSAGE_CHARS
 from groundscribe.checking.snapshot import ClaimView, Segment
 from groundscribe.comments.limits import MAX_SUGGESTIONS_PER_GROUP
-from groundscribe.document import Document, Piece, extract_pieces, sibling_runs
+from groundscribe.document import Document, Piece, extract_pieces, sibling_runs, table_nodes
 from groundscribe.document.markdown import (
     block_markdown,
     marked_markdown,
     range_markdown,
+    table_markdown,
 )
+from groundscribe.document.schema import TABLE_CELLS
 from groundscribe.document.text import block_text, text_block_nodes
 from groundscribe.document.utf16 import utf16_length, utf16_slice
-from groundscribe.editing.errors import INSTRUCTIONS_TOO_LONG, TOO_LONG
+from groundscribe.editing.errors import IN_A_TABLE, INSTRUCTIONS_TOO_LONG, TOO_LONG
 from groundscribe.editing.limits import (
     MAX_ARTICLE_CHARS,
     MAX_INSTRUCTIONS_CHARS,
@@ -73,6 +78,13 @@ class ScopeTooLong(Unanswerable):
 
     def __init__(self) -> None:
         super().__init__(TOO_LONG)
+
+
+class InATable(Unanswerable):
+    """The passage is in a table, or runs through one. Tables are changed by hand."""
+
+    def __init__(self) -> None:
+        super().__init__(IN_A_TABLE)
 
 
 class InstructionsTooLong(Unanswerable):
@@ -179,6 +191,8 @@ class Article:
     position: dict[str, int]
     #: Where each block's run of adjacent siblings starts, as :func:`sibling_runs` gives it.
     runs: tuple[int, ...]
+    #: Each table as a pipe table, by the position of its first cell.
+    tables: dict[int, str]
     claims: tuple[ClaimView, ...]
     claim_pieces: dict[str, list[Piece]]
     sources: Sources
@@ -188,10 +202,15 @@ class Article:
         cls, document: Document, claims: Sequence[ClaimView], segments: Sequence[Segment]
     ) -> Article:
         nodes = tuple(node for node, _depth in text_block_nodes(document))
+        position = {node["attrs"]["id"]: number for number, node in enumerate(nodes)}
         return cls(
             nodes=nodes,
-            position={node["attrs"]["id"]: number for number, node in enumerate(nodes)},
+            position=position,
             runs=tuple(sibling_runs(document)),
+            tables={
+                position[table["content"][0]["content"][0]["attrs"]["id"]]: table_markdown(table)
+                for table in table_nodes(document)
+            },
             claims=tuple(claims),
             claim_pieces=extract_pieces(document, "claim"),
             sources=Sources(segments),
@@ -199,6 +218,20 @@ class Article:
 
     def texts(self) -> list[str]:
         return [block_text(node) for node in self.nodes]
+
+    def markdown(self) -> list[str]:
+        """Each block of the article as Markdown, as the model is shown it.
+
+        A table is written whole where its first cell is, and its other cells write nothing.
+        """
+        return [
+            self.tables.get(number, "") if node["type"] in TABLE_CELLS else block_markdown(node)
+            for number, node in enumerate(self.nodes)
+        ]
+
+    def in_a_table(self, scope: Scope) -> bool:
+        """Whether the scope has a table cell among its blocks."""
+        return any(node["type"] in TABLE_CELLS for node in self.nodes[scope.first : scope.last + 1])
 
 
 def prepare(article: Article, group: Group) -> Material:
@@ -212,6 +245,8 @@ def prepare(article: Article, group: Group) -> Material:
     instructions = tuple(comment.body for comment in group.comments)
     if sum(len(instruction) for instruction in instructions) > MAX_INSTRUCTIONS_CHARS:
         raise InstructionsTooLong()
+    if article.in_a_table(scope):
+        raise InATable()
     passage = passage_of(article, scope)
     if len(passage.original) > MAX_SCOPE_CHARS:
         raise ScopeTooLong()
@@ -304,7 +339,7 @@ def _surroundings(article: Article, scope: Scope) -> tuple[str, tuple[str, ...],
 
 def _marked_blocks(article: Article, scope: Scope) -> list[str]:
     """The Markdown of every block, defused, with the passage wrapped in its tags."""
-    marked = [defuse(block_markdown(node), *PROMPT_TAGS) for node in article.nodes]
+    marked = [defuse(markdown, *PROMPT_TAGS) for markdown in article.markdown()]
     if scope.span is not None:
         marked[scope.first] = _marked_range(article.nodes[scope.first], scope.span)
         return marked
@@ -418,6 +453,7 @@ __all__ = [
     "OPENING",
     "PROMPT_TAGS",
     "Article",
+    "InATable",
     "InstructionsTooLong",
     "Material",
     "Passage",

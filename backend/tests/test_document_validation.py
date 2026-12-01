@@ -4,14 +4,34 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 
-from document_helpers import CASES, block_id, claim, comment, doc, heading, paragraph, text
+from document_helpers import (
+    CASES,
+    block_id,
+    cell_id,
+    claim,
+    comment,
+    doc,
+    heading,
+    origin_of,
+    paragraph,
+    table,
+    table_id,
+    text,
+)
 from groundscribe.document import InvalidDocument, canonical_bytes, empty_document, validate
 from groundscribe.document.schema import CHILDREN, MARKS
-from groundscribe.document.validation import MAX_DEPTH, MAX_DOCUMENT_BYTES, is_allowed_href
+from groundscribe.document.validation import (
+    MAX_DEPTH,
+    MAX_DOCUMENT_BYTES,
+    MAX_TABLE_COLUMNS,
+    MAX_TABLE_ROWS,
+    is_allowed_href,
+)
 
 #: What JavaScript's ``\\s`` matches, which the editor refuses in an address.
 JAVASCRIPT_WHITESPACE = " \t\x0b\x0c\n\r\u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(
@@ -25,6 +45,18 @@ def _link(href: object) -> dict[str, Any]:
 
 def _code(*content: dict[str, Any], **attrs: Any) -> dict[str, Any]:
     return {"type": "codeBlock", "attrs": {"id": block_id(90), **attrs}, "content": list(content)}
+
+
+def _table_with(change: Callable[[dict[str, Any]], object]) -> dict[str, Any]:
+    """A document with a table of two columns and two rows, after ``change`` was made to it."""
+    document = doc(table(1, ["Name", "Value"], ["a", "1"], ["b", "2"], align=["left", None]))
+    change(document["content"][0])
+    return document
+
+
+def _cell_with(*content: dict[str, Any]) -> dict[str, Any]:
+    """A document whose table has ``content`` in its first data cell."""
+    return _table_with(lambda each: each["content"][1]["content"][0].update(content=list(content)))
 
 
 def _item(*blocks: dict[str, Any]) -> dict[str, Any]:
@@ -72,6 +104,29 @@ def test_attributes_with_a_default_may_be_left_out() -> None:
     )
 
 
+def test_a_table_may_leave_out_its_alignment_and_its_origin() -> None:
+    document = doc(table(1, ["Name"], ["a"]))
+    document["content"][0]["attrs"] = {"id": table_id(1)}
+
+    validate(document)
+
+
+def test_a_table_may_have_the_most_columns_and_rows() -> None:
+    validate(
+        doc(table(1, ["h"] * MAX_TABLE_COLUMNS, *([["x"] * MAX_TABLE_COLUMNS] * MAX_TABLE_ROWS)))
+    )
+
+
+def test_a_table_may_be_a_header_row_alone() -> None:
+    validate(doc(table(1, ["Name", "Value"])))
+
+
+def test_a_linked_table_names_each_of_its_columns_and_rows() -> None:
+    linked = origin_of("source00001", 3, ["Name", "Value"], [4, 9], index=2)
+
+    validate(doc(table(1, ["Name", "Value"], ["a", "1"], ["b", "2"], origin=linked)))
+
+
 def test_several_comments_may_cover_the_same_text() -> None:
     validate(doc(paragraph(1, text("both", claim("c-1"), comment("m-1"), comment("m-2")))))
 
@@ -109,8 +164,8 @@ INVALID: list[tuple[str, object, str, str]] = [
     ),
     (
         "an unknown node type",
-        doc({"type": "table", "content": []}),
-        "contains a kind of content the editor does not have, 'table'",
+        doc({"type": "image", "content": []}),
+        "contains a kind of content the editor does not have, 'image'",
         "doc.content[0]",
     ),
     (
@@ -348,6 +403,184 @@ INVALID: list[tuple[str, object, str, str]] = [
         "https:// or mailto: and have no spaces or control characters",
         "doc.content[0].content[0]",
     ),
+    (
+        "a table inside a quotation",
+        doc({"type": "blockquote", "content": [table(1, ["A"])]}),
+        "has a table in a place where the editor does not allow one",
+        "doc.content[0].content[0]",
+    ),
+    (
+        "a table row outside a table",
+        doc({"type": "tableRow", "content": []}),
+        "has a tableRow in a place where the editor does not allow one",
+        "doc.content[0]",
+    ),
+    (
+        "a cell outside a row",
+        doc({"type": "tableCell", "attrs": {"id": cell_id(1, 1, 0)}}),
+        "has a tableCell in a place where the editor does not allow one",
+        "doc.content[0]",
+    ),
+    (
+        "a table without rows",
+        _table_with(lambda each: each.pop("content")),
+        "contains a table with nothing in it, which cannot be saved",
+        "doc.content[0]",
+    ),
+    (
+        "a row without cells",
+        _table_with(lambda each: each["content"][1].pop("content")),
+        "contains a tableRow with nothing in it, which cannot be saved",
+        "doc.content[0].content[1]",
+    ),
+    (
+        "a first row of cells that are not headers",
+        _table_with(
+            lambda each: [cell.update(type="tableCell") for cell in each["content"][0]["content"]]
+        ),
+        "contains a table whose first row is not its only header row",
+        "doc.content[0]",
+    ),
+    (
+        "a header below the first row",
+        _table_with(lambda each: each["content"][2]["content"][0].update(type="tableHeader")),
+        "contains a table whose first row is not its only header row",
+        "doc.content[0]",
+    ),
+    (
+        "rows of different widths",
+        _table_with(lambda each: each["content"][2]["content"].pop()),
+        "contains a table whose rows do not all have the same number of cells",
+        "doc.content[0]",
+    ),
+    (
+        "too many columns",
+        doc(table(1, ["h"] * (MAX_TABLE_COLUMNS + 1))),
+        f"contains a table with {MAX_TABLE_COLUMNS + 1} columns, and a table can have "
+        f"up to {MAX_TABLE_COLUMNS}",
+        "doc.content[0]",
+    ),
+    (
+        "too many rows",
+        doc(table(1, ["h"], *([["x"]] * (MAX_TABLE_ROWS + 1)))),
+        f"contains a table with {MAX_TABLE_ROWS + 1} rows below its header, and a table can "
+        f"have up to {MAX_TABLE_ROWS}",
+        "doc.content[0]",
+    ),
+    (
+        "a cell without an id",
+        _table_with(lambda each: each["content"][1]["content"][0].pop("attrs")),
+        "contains a tableCell without its id",
+        "doc.content[0].content[1].content[0]",
+    ),
+    (
+        "a cell id used twice",
+        _table_with(
+            lambda each: each["content"][1]["content"][1]["attrs"].update(id=cell_id(1, 1, 0))
+        ),
+        f"contains two blocks with the same id, {cell_id(1, 1, 0)}",
+        "doc.content[0].content[1].content[1]",
+    ),
+    (
+        "a table with the id of a paragraph",
+        doc(paragraph(1, "text"), {**table(2, ["A"]), "attrs": {"id": block_id(1)}}),
+        f"contains two blocks with the same id, {block_id(1)}",
+        "doc.content[1]",
+    ),
+    (
+        "an unknown setting on a cell",
+        _table_with(lambda each: each["content"][1]["content"][0]["attrs"].update(colspan=2)),
+        "contains a tableCell with an unknown setting, 'colspan'",
+        "doc.content[0].content[1].content[0]",
+    ),
+    (
+        "a hard break in a cell",
+        _cell_with({"type": "hardBreak"}),
+        "has a hardBreak in a place where the editor does not allow one",
+        "doc.content[0].content[1].content[0].content[0]",
+    ),
+    (
+        "a paragraph in a cell",
+        _cell_with(paragraph(9, "text")),
+        "has a paragraph in a place where the editor does not allow one",
+        "doc.content[0].content[1].content[0].content[0]",
+    ),
+    (
+        "a claim on the text of a cell",
+        _cell_with(text("6 of 10", claim("c-1"))),
+        "has claim formatting in a place where the editor does not allow it",
+        "doc.content[0].content[1].content[0].content[0]",
+    ),
+    (
+        "an alignment that names too few columns",
+        _table_with(lambda each: each["attrs"].update(align=["left"])),
+        "contains a table whose alignment does not name each of its columns",
+        "doc.content[0]",
+    ),
+    (
+        "an alignment that is none of the three",
+        _table_with(lambda each: each["attrs"].update(align=["justify", None])),
+        "contains a table alignment that is not left, center, right or empty for each column",
+        "doc.content[0]",
+    ),
+    (
+        "an alignment that is not a list",
+        _table_with(lambda each: each["attrs"].update(align="left")),
+        "contains a table alignment that is not left, center, right or empty for each column",
+        "doc.content[0]",
+    ),
+    (
+        "an origin that is not an object",
+        _table_with(lambda each: each["attrs"].update(origin="results.csv")),
+        "contains a table whose link to its source is malformed",
+        "doc.content[0]",
+    ),
+    (
+        "an origin without its table",
+        _table_with(
+            lambda each: each["attrs"].update(
+                origin={
+                    key: value
+                    for key, value in origin_of("s1", 1, ["Name", "Value"], [1, 2]).items()
+                    if key != "table"
+                }
+            )
+        ),
+        "contains a table whose link to its source is malformed",
+        "doc.content[0]",
+    ),
+    (
+        "an origin revision of 0",
+        _table_with(
+            lambda each: each["attrs"].update(origin=origin_of("s1", 0, ["Name", "Value"], [1, 2]))
+        ),
+        "contains a table whose link to its source is malformed",
+        "doc.content[0]",
+    ),
+    (
+        "an origin row that is not a whole number",
+        _table_with(
+            lambda each: each["attrs"].update(
+                origin=origin_of("s1", 1, ["Name", "Value"], [1, True])
+            )
+        ),
+        "contains a table whose link to its source is malformed",
+        "doc.content[0]",
+    ),
+    (
+        "an origin that names too few columns",
+        _table_with(lambda each: each["attrs"].update(origin=origin_of("s1", 1, ["Name"], [1, 2]))),
+        "contains a table whose link to its source does not name each of its columns and rows",
+        "doc.content[0]",
+    ),
+    (
+        "an origin that names too few rows",
+        _table_with(
+            lambda each: each["attrs"].update(origin=origin_of("s1", 1, ["Name", "Value"], [1]))
+        ),
+        "contains a table whose link to its source does not name each of its columns and rows",
+        "doc.content[0]",
+    ),
 ]
 
 
@@ -404,7 +637,7 @@ def test_any_other_address_is_not_a_link(href: str) -> None:
 
 def test_the_message_never_repeats_the_text_of_the_document() -> None:
     private = "the sentence nobody else may read"
-    document = doc(paragraph(1, private), {"type": "table", "caption": private})
+    document = doc(paragraph(1, private), {"type": "image", "caption": private})
 
     with pytest.raises(InvalidDocument) as refused:
         validate(document)

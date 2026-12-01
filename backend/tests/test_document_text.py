@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from document_helpers import CASES, doc, fixture_document, heading, paragraph
+from document_helpers import CASES, cell_id, doc, fixture_document, heading, paragraph, table
 from groundscribe.document import (
     Block,
     blocks,
@@ -16,6 +16,8 @@ from groundscribe.document import (
     parse,
     plain_text,
     sibling_runs,
+    table_nodes,
+    table_texts,
     title_of,
     word_count,
 )
@@ -199,3 +201,46 @@ def test_a_rule_between_two_paragraphs_separates_their_runs() -> None:
     document = doc(paragraph(1, "a"), {"type": "horizontalRule"}, paragraph(2, "b"))
 
     assert sibling_runs(document) == [0, 1]
+
+
+def test_the_cells_of_a_table_are_text_blocks_in_the_order_of_its_rows() -> None:
+    document = doc(
+        paragraph(1, "Before"),
+        table(1, ["Name", "Value"], ["a", "1"], ["b", ""]),
+        paragraph(2, "After"),
+    )
+
+    assert blocks(document) == [
+        Block(id=block_id, type=kind, text=value, depth=depth)
+        for block_id, kind, value, depth in [
+            ("b000000001", "paragraph", "Before", 0),
+            (cell_id(1, 0, 0), "tableHeader", "Name", 2),
+            (cell_id(1, 0, 1), "tableHeader", "Value", 2),
+            (cell_id(1, 1, 0), "tableCell", "a", 2),
+            (cell_id(1, 1, 1), "tableCell", "1", 2),
+            (cell_id(1, 2, 0), "tableCell", "b", 2),
+            (cell_id(1, 2, 1), "tableCell", "", 2),
+            ("b000000002", "paragraph", "After", 0),
+        ]
+    ]
+    assert word_count(document) == 7
+
+
+def test_the_cells_of_a_row_are_adjacent_siblings_and_a_row_is_not_adjacent_to_the_next() -> None:
+    document = doc(paragraph(1, "Before"), table(1, ["A", "B"], ["x", "y"]), paragraph(2, "After"))
+
+    assert sibling_runs(document) == [0, 1, 1, 3, 3, 5]
+
+
+def test_the_title_is_never_taken_from_the_cells_of_a_table() -> None:
+    assert title_of(doc(table(1, ["Name"], ["a"]), paragraph(1, "The opening"))) == "The opening"
+    assert title_of(doc(table(1, ["Name"], ["a"]))) == "Untitled"
+
+
+def test_the_tables_are_the_top_level_table_nodes_and_their_text_is_by_row() -> None:
+    first, second = table(1, ["A", "B"], ["x", "y"]), table(2, ["C"])
+    document = doc(paragraph(1, "text"), first, second)
+
+    assert table_nodes(document) == [first, second]
+    assert table_texts(first) == [["A", "B"], ["x", "y"]]
+    assert table_nodes(doc(paragraph(1, "text"))) == []

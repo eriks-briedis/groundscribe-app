@@ -1,4 +1,4 @@
-"""A project's sources: add, read, replace, search and download.
+"""A project's sources: add, read, replace, search, download and take tables from.
 
 Adding a file stores it and answers at once; the text is read by a background
 job, which the response names so the web app can follow it. Nothing here calls
@@ -12,12 +12,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Path, Query, Response, UploadFile
 
-from groundscribe.accounts.errors import InvalidInput
+from groundscribe.accounts.errors import InvalidInput, NotFound
 from groundscribe.api.body_limit import BodyRule
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
 from groundscribe.api.project_access import owned_project
 from groundscribe.api.source_access import (
     download,
+    newest_tables,
     read_upload,
     search_hit,
     segment_out,
@@ -33,6 +34,10 @@ from groundscribe.api.source_schemas import (
     SourceChanges,
     SourceDetail,
     SourceOut,
+    SourceRowOut,
+    SourceTableList,
+    SourceTableOut,
+    SourceTablePage,
     SourceText,
     Text,
     UpdateSourceRequest,
@@ -47,6 +52,7 @@ from groundscribe.sources.search import search
 router = APIRouter(prefix="/projects/{project_id}/sources", tags=["sources"])
 
 Ordinal = Annotated[int, Path(ge=1, le=2**31 - 1)]
+TableIndex = Annotated[int, Path(ge=0, le=2**31 - 1)]
 SourceFile = Annotated[UploadFile, File()]
 
 #: What a multipart body holds besides the file: boundaries and the other fields.
@@ -292,6 +298,64 @@ def get_source_text(
         text=source_reader(session, runtime).text(revision),
         locator_kind=revision.locator_kind,
         char_count=revision.char_count,
+    )
+
+
+@router.get("/{source_id}/tables", operation_id="list_source_tables")
+def list_source_tables(
+    project_id: str,
+    source_id: str,
+    user: CurrentUser,
+    session: ReadSessionDep,
+    runtime: RuntimeDep,
+) -> SourceTableList:
+    """The tables of the source's newest revision that was read: a CSV or TSV file is one, and
+    each pipe table of a Markdown source is one. Empty for a source with none."""
+    source = source_library(session, runtime).get(
+        owned_project(session, project_id, user), source_id
+    )
+    found = newest_tables(session, runtime, source)
+    return SourceTableList(
+        tables=[
+            SourceTableOut(
+                index=table.index,
+                label=table.label,
+                columns=list(table.columns),
+                row_count=len(table.rows),
+            )
+            for table in (found[1] if found else [])
+        ]
+    )
+
+
+@router.get("/{source_id}/tables/{index}", operation_id="get_source_table")
+def get_source_table(
+    project_id: str,
+    source_id: str,
+    index: TableIndex,
+    user: CurrentUser,
+    session: ReadSessionDep,
+    runtime: RuntimeDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> SourceTablePage:
+    """A page of the rows of one table of the source's newest revision that was read."""
+    source = source_library(session, runtime).get(
+        owned_project(session, project_id, user), source_id
+    )
+    found = newest_tables(session, runtime, source)
+    if found is None or index >= len(found[1]):
+        raise NotFound("No such table.")
+    revision, tables = found
+    table = tables[index]
+    return SourceTablePage(
+        columns=list(table.columns),
+        rows=[
+            SourceRowOut(row=number, cells=list(cells))
+            for number, cells in enumerate(table.rows[offset : offset + limit], start=offset + 1)
+        ],
+        row_count=len(table.rows),
+        revision=revision,
     )
 
 

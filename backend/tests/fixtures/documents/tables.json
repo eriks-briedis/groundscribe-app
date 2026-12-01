@@ -1,0 +1,351 @@
+{
+  "description": "Two tables: one copied from a source, with its origin, alignments, formatting, a comment, a pipe and an empty cell; and a header row alone. The text of each cell is a block.",
+  "document": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "attrs": {
+          "id": "head000001",
+          "level": 1
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Results of the retrieval suites"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "para000001"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Two suites ran, and here is how each ended."
+          }
+        ]
+      },
+      {
+        "type": "table",
+        "attrs": {
+          "id": "table00001",
+          "align": [
+            "left",
+            "right",
+            null
+          ],
+          "origin": {
+            "sourceId": "source00001",
+            "sourceRevision": 2,
+            "table": 0,
+            "columns": [
+              "Suite",
+              "Passed",
+              "Notes"
+            ],
+            "rows": [
+              2,
+              5
+            ]
+          }
+        },
+        "content": [
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableHeader",
+                "attrs": {
+                  "id": "hdrcell001"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Suite",
+                    "marks": [
+                      {
+                        "type": "bold"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableHeader",
+                "attrs": {
+                  "id": "hdrcell002"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Passed"
+                  }
+                ]
+              },
+              {
+                "type": "tableHeader",
+                "attrs": {
+                  "id": "hdrcell003"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Notes"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell001"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "retrieval-v2"
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell002"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "6 of 10",
+                    "marks": [
+                      {
+                        "type": "comment",
+                        "attrs": {
+                          "commentId": "m-2"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell003"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "reranker "
+                  },
+                  {
+                    "type": "text",
+                    "text": "off",
+                    "marks": [
+                      {
+                        "type": "code"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " | see "
+                  },
+                  {
+                    "type": "text",
+                    "text": "the log",
+                    "marks": [
+                      {
+                        "type": "link",
+                        "attrs": {
+                          "href": "https://example.com/results"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell004"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "retrieval-v3"
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell005"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "10 of 10"
+                  }
+                ]
+              },
+              {
+                "type": "tableCell",
+                "attrs": {
+                  "id": "datcell006"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "id": "para000002"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Nothing else was run."
+          }
+        ]
+      },
+      {
+        "type": "table",
+        "attrs": {
+          "id": "table00002",
+          "align": [
+            null
+          ],
+          "origin": null
+        },
+        "content": [
+          {
+            "type": "tableRow",
+            "content": [
+              {
+                "type": "tableHeader",
+                "attrs": {
+                  "id": "hdrcell004"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Open questions"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "title": "Results of the retrieval suites",
+    "markdown": "# Results of the retrieval suites\n\nTwo suites ran, and here is how each ended.\n\n| **Suite** | Passed | Notes |\n| :--- | ---: | --- |\n| retrieval-v2 | 6 of 10 | reranker `off` \\| see [the log](https://example.com/results) |\n| retrieval-v3 | 10 of 10 |  |\n\nNothing else was run.\n\n| Open questions |\n| --- |\n",
+    "wordCount": 36,
+    "blocks": [
+      {
+        "id": "head000001",
+        "type": "heading",
+        "text": "Results of the retrieval suites",
+        "depth": 0
+      },
+      {
+        "id": "para000001",
+        "type": "paragraph",
+        "text": "Two suites ran, and here is how each ended.",
+        "depth": 0
+      },
+      {
+        "id": "hdrcell001",
+        "type": "tableHeader",
+        "text": "Suite",
+        "depth": 2
+      },
+      {
+        "id": "hdrcell002",
+        "type": "tableHeader",
+        "text": "Passed",
+        "depth": 2
+      },
+      {
+        "id": "hdrcell003",
+        "type": "tableHeader",
+        "text": "Notes",
+        "depth": 2
+      },
+      {
+        "id": "datcell001",
+        "type": "tableCell",
+        "text": "retrieval-v2",
+        "depth": 2
+      },
+      {
+        "id": "datcell002",
+        "type": "tableCell",
+        "text": "6 of 10",
+        "depth": 2
+      },
+      {
+        "id": "datcell003",
+        "type": "tableCell",
+        "text": "reranker off | see the log",
+        "depth": 2
+      },
+      {
+        "id": "datcell004",
+        "type": "tableCell",
+        "text": "retrieval-v3",
+        "depth": 2
+      },
+      {
+        "id": "datcell005",
+        "type": "tableCell",
+        "text": "10 of 10",
+        "depth": 2
+      },
+      {
+        "id": "datcell006",
+        "type": "tableCell",
+        "text": "",
+        "depth": 2
+      },
+      {
+        "id": "para000002",
+        "type": "paragraph",
+        "text": "Nothing else was run.",
+        "depth": 0
+      },
+      {
+        "id": "hdrcell004",
+        "type": "tableHeader",
+        "text": "Open questions",
+        "depth": 2
+      }
+    ],
+    "annotations": [
+      {
+        "id": "m-2",
+        "kind": "comment",
+        "blockId": "datcell002",
+        "start": 0,
+        "end": 7,
+        "text": "6 of 10"
+      }
+    ]
+  }
+}

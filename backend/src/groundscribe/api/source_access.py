@@ -30,6 +30,7 @@ from groundscribe.sources.limits import MAX_UPLOAD_BYTES
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
 from groundscribe.sources.reading import SourceReader
 from groundscribe.sources.search import Found
+from groundscribe.sources.tables import SourceTable, SourceTables
 
 _CHUNK = 1024 * 1024
 
@@ -45,6 +46,16 @@ def source_library(session: Session, runtime: Runtime) -> SourceLibrary:
 
 def source_reader(session: Session, runtime: Runtime) -> SourceReader:
     return SourceReader(session, runtime.blobs)
+
+
+def newest_tables(
+    session: Session, runtime: Runtime, source: Source
+) -> tuple[int, list[SourceTable]] | None:
+    """The ordinal of the source's newest revision that was read, and its tables; ``None`` if
+    no revision of it was read."""
+    tables = SourceTables(session, runtime.blobs)
+    revision = tables.newest_read(source)
+    return None if revision is None else (revision.ordinal, tables.of(source, revision))
 
 
 def read_upload(file: BinaryIO) -> bytes:
@@ -117,6 +128,7 @@ def download(data: bytes, file_name: str) -> Response:
 
 __all__ = [
     "download",
+    "newest_tables",
     "read_upload",
     "revision_out",
     "search_hit",

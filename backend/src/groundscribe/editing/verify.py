@@ -5,7 +5,7 @@ code decides what is kept: a replacement equal to the passage is no edit (for
 text that is one block, or code, the same words; for blocks, the same blocks
 with the same words); a suggestion is kept only if its quote is found exactly
 once in the article outside every passage of the run, as plain text of one
-block that is not code, and changes something; and every figure of the
+block that is neither code nor a table cell, and changes something; and every figure of the
 replacement that neither the passage, the instructions nor the sources shown
 state is listed for the writer to look at, read as the writer will read it:
 character references decoded and emphasis marks left out. Nothing is repaired
@@ -25,6 +25,7 @@ from groundscribe.claims.hashing import normalise
 from groundscribe.comments.limits import MAX_SUGGESTIONS_PER_GROUP
 from groundscribe.comments.models import BlocksTarget, RangeTarget, Target
 from groundscribe.document.markdown import is_inline, range_markdown, split_blocks
+from groundscribe.document.schema import TABLE_CELLS
 from groundscribe.document.text import block_text
 from groundscribe.document.utf16 import utf16_length, utf16_offset
 from groundscribe.editing.material import PROMPT_TAGS, Article, Material
@@ -222,6 +223,8 @@ def _only_place(
         return None
     found: list[tuple[int, int, int]] = []
     for number, node in enumerate(article.nodes):
+        if node["type"] in TABLE_CELLS:
+            continue
         text = block_text(node)
         index = text.find(quote)
         while index >= 0:

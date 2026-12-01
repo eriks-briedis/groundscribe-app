@@ -103,3 +103,69 @@ def test_the_budget_is_three_times_the_article_but_never_under_or_over_its_bound
     assert output_tokens("x" * 24_000) == 18_000
     assert output_tokens("x" * 40_000) == 30_000
     assert output_tokens("x" * 400_000) == MAX_OUTPUT_TOKENS == 32_000
+
+
+TABLE = (
+    "| Suite | Passed |\n| :--- | ---: |\n| retrieval-v2 | 6 of 10 |\n| retrieval-v3 | 10 of 10 |"
+)
+WITH_A_TABLE = f"# Title\n\nWe ran 10 tests.\n\n{TABLE}\n\nSecond paragraph.\n"
+
+
+def _material_with_a_table() -> Material:
+    return Material(
+        notes=("Shorten it.",), article=WITH_A_TABLE, sources=SourceSelection((), False)
+    )
+
+
+def test_a_revision_that_leaves_the_tables_as_they_are_is_kept() -> None:
+    answer = WITH_A_TABLE.replace("We ran 10 tests.", "Ten tests ran.")
+
+    assert verify(Answer(answer, None), _material_with_a_table()).markdown == answer
+
+
+def test_a_table_that_was_only_respaced_or_realigned_is_the_same_table() -> None:
+    respaced = (
+        "|Suite|Passed|\n|---|:---:|\n|  retrieval-v2  |6 of 10|\n| retrieval-v3 | 10 of 10 |"
+    )
+    answer = f"# Title\n\nTen tests ran.\n\n{respaced}\n\nSecond paragraph.\n"
+
+    assert verify(Answer(answer, None), _material_with_a_table()).markdown == answer
+
+
+def test_a_heading_above_a_table_may_be_reworded() -> None:
+    material = Material(
+        notes=("Shorten it.",),
+        article=f"## Results\n\n{TABLE}\n",
+        sources=SourceSelection((), False),
+    )
+
+    assert verify(Answer(f"## What ran\n\n{TABLE}\n", None), material).markdown.startswith("##")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        WITH_A_TABLE.replace("6 of 10", "7 of 10"),
+        WITH_A_TABLE.replace("| retrieval-v3 | 10 of 10 |", ""),
+        WITH_A_TABLE.replace("| Suite |", "| Run |"),
+        WITH_A_TABLE.replace(TABLE, "Suite: retrieval-v2, 6 of 10."),
+        WITH_A_TABLE + "\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
+        WITH_A_TABLE.replace(TABLE, f"{TABLE}\n| retrieval-v4 | 3 of 10 |"),
+    ],
+    ids=["a cell", "a row", "a header", "the table gone", "a table added", "a row added"],
+)
+def test_a_revision_whose_tables_are_not_the_articles_is_refused(answer: str) -> None:
+    with pytest.raises(RevisionStopped) as stopped:
+        verify(
+            Answer(answer.replace("Second paragraph.", "Another."), None), _material_with_a_table()
+        )
+
+    assert str(stopped.value) == (
+        "The model changed a table of the article, or added one, and tables are changed by hand. "
+        "Try again."
+    )
+
+
+def test_an_article_without_tables_may_not_gain_one() -> None:
+    with pytest.raises(RevisionStopped, match="changed a table of the article, or added one"):
+        verify(Answer(f"{ARTICLE}\n{TABLE}\n", None), _material())

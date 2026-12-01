@@ -142,6 +142,45 @@ class SourceChanges(BaseModel):
     removed_count: int
 
 
+class SourceTableOut(BaseModel):
+    """One table of a source, for choosing which to build from."""
+
+    #: Its place among the tables of the source, counted from 0.
+    index: int
+    #: A CSV's is the source's name; a pipe table's is the heading above it, or ``Table N``.
+    label: str
+    #: The columns' names, made distinct: an empty name is ``Column N`` and a repeated one
+    #: gets `` (2)``, `` (3)`` after it.
+    columns: list[str]
+    row_count: int
+
+
+class SourceTableList(BaseModel):
+    """The tables of the newest revision of a source that was read; none for a source with
+    no tables, or no revision that was read."""
+
+    tables: list[SourceTableOut]
+
+
+class SourceRowOut(BaseModel):
+    """A data row of a table: its number (the header is row 0) and its values, one for each
+    column."""
+
+    row: int
+    cells: list[str]
+
+
+class SourceTablePage(BaseModel):
+    """A page of one table's rows, in order."""
+
+    columns: list[str]
+    rows: list[SourceRowOut]
+    #: The rows the whole table has.
+    row_count: int
+    #: The ordinal of the revision the table was read from.
+    revision: int
+
+
 class SearchHit(BaseModel):
     source: SourceRef
     revision_ordinal: int
@@ -175,6 +214,10 @@ __all__ = [
     "SourceOut",
     "SourceRef",
     "SourceRevisionOut",
+    "SourceRowOut",
+    "SourceTableList",
+    "SourceTableOut",
+    "SourceTablePage",
     "SourceText",
     "UpdateSourceRequest",
 ]

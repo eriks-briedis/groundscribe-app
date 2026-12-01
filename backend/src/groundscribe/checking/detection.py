@@ -22,6 +22,7 @@ from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.models import PendingAnchor
 from groundscribe.connections.targets import PreparedModel
 from groundscribe.document import Block, Document, blocks, extract_annotations
+from groundscribe.document.schema import TABLE_CELLS
 from groundscribe.document.text import count_words
 from groundscribe.document.utf16 import utf16_length, utf16_offset, utf16_slice
 from groundscribe.provenance import models
@@ -83,11 +84,15 @@ def overlaps(ranges: Iterable[tuple[int, int]], start: int, end: int) -> bool:
 
 
 def blocks_to_scan(document: Document, covered: Ranges) -> list[Block]:
-    """The blocks worth sending: prose with room left in it for a new claim."""
+    """The blocks worth sending: prose with room left in it for a new claim.
+
+    Neither code nor the cells of a table is read: a cell holds a value, not an assertion.
+    """
     return [
         block
         for block in blocks(document)
         if block.type != "codeBlock"
+        and block.type not in TABLE_CELLS
         and count_words(_uncovered(block.text, covered.get(block.id, ()))) >= MIN_BLOCK_WORDS
     ]
 

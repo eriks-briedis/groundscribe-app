@@ -6,7 +6,9 @@ writes the whole article, lists and quotations included, exactly as the web app
 exports it without footnotes or comments. The other functions write one text
 block (a paragraph, a heading or a code block), or part of the text of one, and a
 block's place in a list or a quotation is not written: each text block stands
-alone. Annotation marks and block ids are never written.
+alone. A table is written as a GFM pipe table, whole, by :func:`table_markdown`;
+its cells are not text blocks of their own here. Annotation marks, block ids and
+the link of a table to its source are never written.
 
 The text is cut into pieces (characters, emphasis delimiters, code spans, line
 breaks), then two passes make the result read back as the same text. Emphasis
@@ -101,6 +103,11 @@ class _Class(Enum):
 def block_markdown(node: dict[str, Any]) -> str:
     """The Markdown of one text block: a paragraph, a ``#`` heading or a fenced code block."""
     return _block(node, {}, {})
+
+
+def table_markdown(node: dict[str, Any]) -> str:
+    """The Markdown of one table: a pipe table, with its alignments in the delimiter row."""
+    return "\n".join(_table_lines(node))
 
 
 def document_markdown(document: Document) -> str:
@@ -650,7 +657,40 @@ def _block_lines(node: dict[str, Any], beside: str | None) -> list[str]:
         case "blockquote":
             content = _child_lines(node, None, compact=False)
             return _prefixed(content, "> ", "> ") if content else [">"]
+        case "table":
+            return _table_lines(node)
     raise ValueError(f"No Markdown form for node type {node['type']!r}")
+
+
+_DELIMITER_CELLS = {"left": ":---", "center": ":---:", "right": "---:", None: "---"}
+
+
+def _table_lines(node: dict[str, Any]) -> list[str]:
+    """The lines of a pipe table: the header row, the delimiter row, then each row."""
+    rows = node["content"]
+    align = (node.get("attrs") or {}).get("align") or [None] * len(rows[0]["content"])
+    delimiter = [_DELIMITER_CELLS[each] for each in align]
+    return [
+        _table_row(rows[0]),
+        _table_row_of(delimiter),
+        *(_table_row(row) for row in rows[1:]),
+    ]
+
+
+def _table_row(row: dict[str, Any]) -> str:
+    return _table_row_of([_cell(cell) for cell in row["content"]])
+
+
+def _table_row_of(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _cell(node: dict[str, Any]) -> str:
+    """A cell as inline Markdown on one line, with each ``|`` escaped so it stays in its cell.
+
+    Written as a heading's line is: a cell is one line, and starts no block.
+    """
+    return _inline(_runs(node, 0, None, {}, {}), heading=True).replace("|", "\\|")
 
 
 def _list_lines(
@@ -728,4 +768,5 @@ __all__ = [
     "marked_markdown",
     "range_markdown",
     "split_blocks",
+    "table_markdown",
 ]

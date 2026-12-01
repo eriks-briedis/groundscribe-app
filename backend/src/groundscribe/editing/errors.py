@@ -18,6 +18,9 @@ from groundscribe.jobs.stopped import JobStopped
 MARK_MISSING = "The commented text is no longer in the article."
 NO_CHANGE = "The model proposed no change. Reword the comment and try again."
 TOO_LONG = "The commented text is too long to rewrite in one go. Comment on a shorter passage."
+IN_A_TABLE = (
+    "The commented text is in a table, which the model does not change. Change the table by hand."
+)
 INSTRUCTIONS_TOO_LONG = (
     "The comments on this text say too much to answer together. Shorten or remove some of them."
 )
@@ -91,6 +94,7 @@ __all__ = [
     "CUT_OFF_ANSWER",
     "DECLINED",
     "INSTRUCTIONS_TOO_LONG",
+    "IN_A_TABLE",
     "MARK_MISSING",
     "NO_CHANGE",
     "TOO_LONG",

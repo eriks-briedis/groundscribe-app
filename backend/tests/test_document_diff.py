@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from document_helpers import block_id, doc, heading, paragraph, text
+from document_helpers import block_id, cell_id, doc, heading, paragraph, table, text
 from groundscribe.document import Document, blocks
 from groundscribe.document import diff as diff_module
 from groundscribe.document.diff import (
@@ -566,3 +566,68 @@ def test_a_text_edit_together_with_a_format_change_is_not_only_formatting() -> N
     found = diff(doc(paragraph(1, "6 of 10.")), doc(heading(1, "9 of 10.", level=2)))
 
     assert (found.blocks[0].format_changed, found.only_formatting) == (True, False)
+
+
+def test_an_edited_cell_is_one_changed_block_among_unchanged_ones() -> None:
+    old = doc(table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10"]))
+    new = doc(table(1, ["Suite", "Passed"], ["retrieval-v2", "7 of 10"]))
+
+    found = diff(old, new)
+
+    assert [(block.change.value, block.block_type) for block in found.blocks] == [
+        ("unchanged", "tableHeader"),
+        ("unchanged", "tableHeader"),
+        ("unchanged", "tableCell"),
+        ("changed", "tableCell"),
+    ]
+    assert found.blocks[3].block_id == cell_id(1, 1, 1)
+    assert _segments(found.blocks[3]) == [("delete", "6 "), ("insert", "7 "), ("equal", "of 10")]
+    assert (found.words_added, found.words_removed) == (1, 1)
+
+
+def test_a_row_added_to_a_table_is_its_cells_added() -> None:
+    old = doc(table(1, ["Suite"], ["a"]))
+    new = doc(table(1, ["Suite"], ["a"], ["b"]))
+
+    found = diff(old, new)
+
+    assert _shape(found) == [
+        ("unchanged", cell_id(1, 0, 0)),
+        ("unchanged", cell_id(1, 1, 0)),
+        ("added", cell_id(1, 2, 0)),
+    ]
+
+
+def test_a_table_removed_is_all_its_cells_removed() -> None:
+    old = doc(paragraph(1, "Above."), table(1, ["Suite"], ["a"]))
+    new = doc(paragraph(1, "Above."))
+
+    found = diff(old, new)
+
+    assert [(block.change.value, block.block_type) for block in found.blocks] == [
+        ("unchanged", "paragraph"),
+        ("removed", "tableHeader"),
+        ("removed", "tableCell"),
+    ]
+
+
+def test_a_table_aligned_differently_or_unlinked_is_only_formatting() -> None:
+    old = doc(table(1, ["A", "B"], ["x", "y"], align=[None, None]))
+    new = doc(table(1, ["A", "B"], ["x", "y"], align=["left", "right"]))
+
+    found = diff(old, new)
+
+    assert {block.change for block in found.blocks} == {Change.UNCHANGED}
+    assert (found.identical, found.only_formatting) == (False, True)
+
+
+def test_two_rows_that_swap_places_are_moved() -> None:
+    old = doc(table(1, ["A"], ["x"], ["y"]))
+    swapped = table(1, ["A"], ["y"], ["x"])
+    for cell, wanted in zip(swapped["content"][1:], (2, 1), strict=True):
+        cell["content"][0]["attrs"]["id"] = cell_id(1, wanted, 0)
+
+    found = diff(old, doc(swapped))
+
+    assert Change.MOVED in {block.change for block in found.blocks}
+    assert not found.only_formatting

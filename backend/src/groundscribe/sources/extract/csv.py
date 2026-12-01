@@ -86,6 +86,19 @@ def _read_rows(
     )
 
 
+def table_rows(text: str, default_delimiter: str) -> list[list[str]]:
+    """The cells of each row of the text of a table the way :func:`extract_csv` read it.
+
+    A blank line is not a row, so the position of a row in the list is its row number: the
+    header is row 0. ``text`` is the extracted text, which has been read once without error.
+    """
+    lines = text.split("\n")
+    reader = csv.reader(
+        (f"{line}\n" for line in lines), delimiter=_delimiter(lines, default_delimiter)
+    )
+    return [row for row in reader if row]
+
+
 def _delimiter(lines: list[str], default: str) -> str:
     """The delimiter that splits the first non-blank line into the most columns."""
     header = next((line for line in lines if line.strip()), "")
@@ -93,4 +106,4 @@ def _delimiter(lines: list[str], default: str) -> str:
     return max(candidates, key=lambda d: len(next(csv.reader([header], delimiter=d), [])))
 
 
-__all__ = ["NOT_VALID_CSV", "extract_csv"]
+__all__ = ["NOT_VALID_CSV", "extract_csv", "table_rows"]

@@ -8,7 +8,7 @@ import pytest
 
 from groundscribe.sources.enums import LocatorKind, SegmentKind
 from groundscribe.sources.errors import Unreadable
-from groundscribe.sources.extract.csv import NOT_VALID_CSV, extract_csv
+from groundscribe.sources.extract.csv import NOT_VALID_CSV, extract_csv, table_rows
 from groundscribe.sources.extract.deadline import TOO_SLOW, Deadline
 from groundscribe.sources.extract.text import NOT_TEXT
 from groundscribe.sources.formats import EMPTY, extract
@@ -143,3 +143,24 @@ def test_reading_stops_between_rows_when_the_time_is_up() -> None:
 
     with pytest.raises(Unreadable, match=TOO_SLOW):
         extract_csv(data.encode(), default_delimiter=",", deadline=deadline)
+
+
+def test_the_rows_of_a_table_are_numbered_as_the_segments_are() -> None:
+    data = 'name,note\n\n"Q1, first","line one\nline two"\n  \n,\nQ2,plain\n'
+
+    extraction = extract_csv(data.encode(), default_delimiter=",")
+    rows = table_rows(extraction.text, ",")
+
+    assert rows == [
+        ["name", "note"],
+        ["Q1, first", "line one\nline two"],
+        ["  "],
+        ["", ""],
+        ["Q2", "plain"],
+    ]
+    assert [segment.locator["row"] for segment in extraction.segments] == list(range(len(rows)))
+
+
+def test_the_delimiter_of_a_table_is_the_one_that_splits_its_header_the_most() -> None:
+    assert table_rows("a;b;c\n1;2;3\n", ",") == [["a", "b", "c"], ["1", "2", "3"]]
+    assert table_rows("a,b\tc\n1,2\t3\n", "\t") == [["a,b", "c"], ["1,2", "3"]]

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from typing import Any
 
 from groundscribe.document.canonical import Document, canonical_bytes
 from groundscribe.document.errors import InvalidDocument
 from groundscribe.document.schema import (
+    ALIGNMENTS,
     ATTRIBUTES,
     CHILDREN,
     INLINE,
@@ -21,6 +23,7 @@ from groundscribe.document.schema import (
     MARKS_IN,
     NEEDS_CHILDREN,
     OPTIONAL_ATTRIBUTES,
+    ORIGIN_ATTRIBUTES,
 )
 
 #: The largest document accepted, as canonical JSON. Far above a long article.
@@ -28,6 +31,10 @@ MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 
 #: How deep nodes may nest. Each level of a nested list costs two.
 MAX_DEPTH = 100
+
+#: The most columns, and the most data rows below the header, of a table.
+MAX_TABLE_COLUMNS = 12
+MAX_TABLE_ROWS = 100
 
 _BLOCK_ID = re.compile(r"[a-z0-9]{10}")
 _ALLOWED_SCHEME = re.compile(r"(?:https?://|mailto:)", re.IGNORECASE)
@@ -50,6 +57,33 @@ def _is_integer(value: object) -> bool:
     return type(value) is int
 
 
+def _is_alignment(value: object) -> bool:
+    """A table's ``align``: ``left``, ``center``, ``right`` or ``None`` for each column."""
+    return isinstance(value, list) and all(
+        item is None or (isinstance(item, str) and item in ALIGNMENTS) for item in value
+    )
+
+
+def _is_origin(value: object) -> bool:
+    """The link of a table to its source, or nothing for a table made by hand."""
+    if value is None:
+        return True
+    if not isinstance(value, dict) or value.keys() != ORIGIN_ATTRIBUTES:
+        return False
+    return (
+        isinstance(value["sourceId"], str)
+        and value["sourceId"] != ""
+        and _is_integer(value["sourceRevision"])
+        and value["sourceRevision"] >= 1
+        and _is_integer(value["table"])
+        and value["table"] >= 0
+        and isinstance(value["columns"], list)
+        and all(isinstance(name, str) for name in value["columns"])
+        and isinstance(value["rows"], list)
+        and all(_is_integer(row) and row >= 1 for row in value["rows"])
+    )
+
+
 #: Each node attribute: the test a value must pass, and what breaking it is called.
 _ATTRIBUTE_RULES: dict[str, tuple[Callable[[object], bool], str]] = {
     "id": (
@@ -65,6 +99,11 @@ _ATTRIBUTE_RULES: dict[str, tuple[Callable[[object], bool], str]] = {
         "a code language that is neither text nor empty",
     ),
     "start": (_is_integer, "a list start that is not a whole number"),
+    "align": (
+        _is_alignment,
+        "a table alignment that is not left, center, right or empty for each column",
+    ),
+    "origin": (_is_origin, "a table whose link to its source is malformed"),
 }
 
 
@@ -136,6 +175,8 @@ class _Checker:
         if kind in INLINE:
             _marks(node.get("marks"), marks, where)
         self._content(kind, node.get("content"), where, depth)
+        if kind == "table":
+            _table_shape(node, where)
         return kind
 
     def _attributes(self, kind: str, attrs: object, where: str) -> None:
@@ -184,6 +225,51 @@ class _Checker:
             raise InvalidDocument(
                 f"The article contains a list item that does not start with a paragraph ({where})."
             )
+
+
+def _table_shape(table: dict[str, Any], where: str) -> None:
+    """Check what the walk of the table's nodes cannot: its header row, its width and its size.
+
+    Every row holds at least one cell and every cell is a header or a cell, which the walk has
+    checked.
+    """
+    rows: list[dict[str, Any]] = table["content"]
+    if any(cell["type"] != "tableHeader" for cell in rows[0]["content"]) or any(
+        cell["type"] != "tableCell" for row in rows[1:] for cell in row["content"]
+    ):
+        raise InvalidDocument(
+            f"The article contains a table whose first row is not its only header row ({where})."
+        )
+    width = len(rows[0]["content"])
+    if any(len(row["content"]) != width for row in rows):
+        raise InvalidDocument(
+            f"The article contains a table whose rows do not all have the same number of cells "
+            f"({where})."
+        )
+    if width > MAX_TABLE_COLUMNS:
+        raise InvalidDocument(
+            f"The article contains a table with {width} columns, and a table can have "
+            f"up to {MAX_TABLE_COLUMNS} ({where})."
+        )
+    if len(rows) - 1 > MAX_TABLE_ROWS:
+        raise InvalidDocument(
+            f"The article contains a table with {len(rows) - 1} rows below its header, and a "
+            f"table can have up to {MAX_TABLE_ROWS} ({where})."
+        )
+    attrs = table.get("attrs") or {}
+    align, origin = attrs.get("align"), attrs.get("origin")
+    if align is not None and len(align) != width:
+        raise InvalidDocument(
+            f"The article contains a table whose alignment does not name each of its columns "
+            f"({where})."
+        )
+    if origin is not None and (
+        len(origin["columns"]) != width or len(origin["rows"]) != len(rows) - 1
+    ):
+        raise InvalidDocument(
+            f"The article contains a table whose link to its source does not name each of its "
+            f"columns and rows ({where})."
+        )
 
 
 def _node_keys(kind: str) -> frozenset[str]:
@@ -281,4 +367,11 @@ def _shown(value: object) -> str:
     return repr(value)[:40] if isinstance(value, str) else f"a value of type {type(value).__name__}"
 
 
-__all__ = ["MAX_DEPTH", "MAX_DOCUMENT_BYTES", "is_allowed_href", "validate"]
+__all__ = [
+    "MAX_DEPTH",
+    "MAX_DOCUMENT_BYTES",
+    "MAX_TABLE_COLUMNS",
+    "MAX_TABLE_ROWS",
+    "is_allowed_href",
+    "validate",
+]

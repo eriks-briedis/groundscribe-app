@@ -124,6 +124,8 @@ they hold is in [sources.md](sources.md).
 | `GET .../{source_id}/revisions/{ordinal}/changes` | `{previous_ordinal, added, removed_count}`: the segments of this revision that the one before has no match for, and how many of the older revision's have none here; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/text` | `{text, locator_kind, char_count}`: the whole extracted text, which the segments' offsets point into; 409 until the revision is read |
 | `GET .../{source_id}/revisions/{ordinal}/original` | The stored file, byte for byte, as an attachment (`application/octet-stream`, never shown inline) |
+| `GET .../{source_id}/tables` | `{tables: [{index, label, columns, row_count}]}`: the tables of the source's newest revision that was read, for building a table of the article ([tables.md](tables.md)); empty for a source with none, or with no revision that was read |
+| `GET .../{source_id}/tables/{index}?offset=&limit=` | `{columns, rows: [{row, cells}], row_count, revision}`: a page of that table's rows, in order, `offset` 0 and `limit` 100 by default, at most 500; 404 "No such table." when the source has no table `index` |
 
 A source is `{id, name, origin, media_type, role, created_at, updated_at,
 revision}`, and its `revision` is `{ordinal, status, status_detail,
@@ -142,6 +144,52 @@ char_end}`.
 
 A file over 25 MB is refused with 413 `{"detail": "Files up to 25 MB can be
 added."}`, and nothing is stored. A project holds at most 200 sources (409).
+
+A table of a source is `{index, label, columns, row_count}`: `index` counts from 0
+among the tables of the revision (a CSV or TSV file has one, a Markdown source one
+for each pipe table), `label` is the source's name for a file and the nearest heading
+above it, else `Table N`, for a pipe table, and `columns` are the names made
+distinct (an empty name is `Column N`, a repeated one ends ` (2)`, ` (3)`). A row is
+`{row, cells}`: `row` is its number in the source (the header is row 0, so the first row
+of a page of data is 1) and `cells` has one value for each of `columns`, as text
+([sources.md](sources.md#tables-in-sources)). `revision` is the ordinal of the
+source revision the page was read from: the newest that was read.
+
+### Tables of the article
+
+The tables of the saved article that were built from a source, and where each stands
+against it ([tables.md](tables.md)). Owned through the project, like the document: a
+project that is not the user's is "No such project." (404). Both routes read the
+**saved** article and never change it.
+
+| Route | Does |
+|---|---|
+| `GET /projects/{project_id}/tables` | `{tables: [...]}`: one entry for each table that has an `origin`, in article order. A table without one is not listed |
+| `GET /projects/{project_id}/tables/{table_id}/fresh` | The values of the table's chosen rows and columns in the newest revision of its source that was read, for "Update from source". 404 "No such table." for an id that is not a table with an origin in the saved article, 404 "The source of this table has been removed." and 409 when no revision of the source was read |
+
+An entry of the list is `{table_id, source_id, source_title, state, rows, columns,
+changed_by_hand, stale, missing_rows, missing_columns}`:
+
+- `state` is `current`, `out_of_date` or `source_removed`.
+- `source_title` is the source's name, or null once it is removed.
+- `rows` and `columns` are the table's `origin.rows` and `origin.columns`: the
+  source's row numbers and column names that its data rows and its columns were
+  copied from, in the table's order.
+- `changed_by_hand` is `[{row_index, column_index}]`: the cells whose text is not the
+  value they were copied as. `row_index` counts the data rows from 0 (the header row
+  is not counted) and `column_index` the columns from 0.
+- `stale` is `[{row_index, column_index, now}]`: the chosen cells whose value in the
+  source's newest revision that was read is not the one they were copied as. `now` is the
+  new value, or null when the cell's row or column is gone from the source.
+- `missing_rows` is the row numbers and `missing_columns` the column names that are
+  gone from the source. Both are empty when the source is removed, and so are
+  `changed_by_hand` and `stale`.
+
+The answer of `fresh` is `{table_id, source_id, revision, columns, rows: [{row, cells}]}`:
+`columns` are the table's `origin.columns`, each of `rows` is one of `origin.rows` in order
+with one value for each of `columns`, or null where the row or the column is gone,
+and `revision` is the ordinal to put in the table's `origin.sourceRevision` when its cells
+are replaced.
 
 ### Claims
 

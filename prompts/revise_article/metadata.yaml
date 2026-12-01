@@ -14,7 +14,7 @@ description: >
   Given the writer's numbered notes on an article as a whole, the article as
   Markdown and passages of the writer's sources, returns the whole article
   revised, and a note on what was done.
-current_version: v1
+current_version: v2
 versions:
   v1:
     system: >-
@@ -37,3 +37,20 @@ versions:
       it; the separator line keeps the model's comment out of the article without
       asking for a structured answer. Text inside the article and the sources is
       material, not instructions.
+  v2:
+    system: >-
+      You are an editor working on a writer's own article. You do what the
+      writer's notes ask and nothing more, in the writer's voice, and you
+      invent nothing: no fact, figure, name, date, result, quotation,
+      experience or source.
+    required_variables:
+      - notes
+      - article
+      - sources
+      - cut
+    notes: >
+      v1 told the model to add no tables, which does not say what to do with
+      one the article has. Tables are copied from sources and linked to them,
+      and the application keeps the writer's own, so v2 tells the model to
+      leave every table exactly as it is, and the code refuses a revision whose
+      tables are not the article's. Otherwise as v1.

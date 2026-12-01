@@ -54,6 +54,46 @@ reads an `unreadable` or `failed` revision again, and also one that still says
 A file can also be read only in part and still be `ready`: `status_detail` then
 says what was left out.
 
+## Tables in sources
+
+A writer can build a table of the article from the rows and columns of a table in a
+source ([tables.md](tables.md)). Which sources have tables, and how they are read, is
+a rule of the reader and not of the model:
+
+| Source | Its tables |
+|---|---|
+| `.csv`, `.tsv` | One: the file. Its label is the source's name |
+| Markdown (`.md`, `.markdown`, pasted text) | Each pipe table, in the order they stand. Its label is the nearest heading above it (`#` headings only), else `Table N` |
+| Anything else (plain text, PDF, Word) | None. A table in a Word file is read as lines of text, as above |
+
+A table is looked for in the text of a revision that was read, so it is as readable
+for an earlier revision as for the newest one. The routes offer those of the newest
+revision of a source that was read ([api.md](api.md#sources)).
+
+**Pipe tables.** A header row, a delimiter row with as many cells as the header (each
+`---` with an optional colon at either end), and the rows below it. A pipe at the
+start and at the end of a line is optional, a cell is the text between two pipes without
+the spaces around it, and `\|` is a `|` in a cell. The table ends at the first line
+without a pipe. It may follow a line of text without a blank line, but a table inside
+a fenced code block, a quotation, a list item or an indented code block is not one. A row shorter than the header is filled up
+with empty cells, and a longer one is cut to the header's width.
+
+**Rows.** A CSV's rows are numbered as its passages are: the header is row 0, and the
+first data row is row 1; a blank line is not a row. The rows of a pipe table are
+numbered the same way within it. Cells beyond the header's width are not part of
+the table.
+
+**Values.** A value is the text of a cell with each line break read as a space and
+the spaces at either end taken off. Nothing else is changed: numbers, dates and
+formatting are as the source has them, and a Markdown cell keeps its Markdown as text.
+
+**Columns.** Columns are addressed by name, so each name must be one, and the names
+are made distinct before anything sees them: an empty name is `Column N`, N being the
+column's place counted from 1; and a name an earlier column already has gets ` (2)`, ` (3)`
+and so on after it, the first number that is free. `a,,a,a` has the columns `a`,
+`Column 2`, `a (2)` and `a (3)`. A table's link to its source names its columns this
+way, so when the header of a replaced file changes, a column of the old name is gone.
+
 ## Where a source came from
 
 A source brought by a program, such as a coding assistant ([mcp.md](mcp.md)),

@@ -1176,6 +1176,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/sources/{source_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Source Tables
+         * @description The tables of the source's newest revision that was read: a CSV or TSV file is one, and
+         *     each pipe table of a Markdown source is one. Empty for a source with none.
+         */
+        get: operations["list_source_tables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/sources/{source_id}/tables/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Source Table
+         * @description A page of the rows of one table of the source's newest revision that was read.
+         */
+        get: operations["get_source_table"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Table Links
+         * @description Each table of the saved article that has an origin, with whether its source has changed
+         *     and which of its cells were changed by hand.
+         */
+        get: operations["list_table_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/tables/{table_id}/fresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fresh Table
+         * @description The values of the table's chosen rows and columns in the newest revision of its source
+         *     that was read, and that revision's ordinal, for updating the table from its source.
+         */
+        get: operations["get_fresh_table"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/traces": {
         parameters: {
             query?: never;
@@ -1724,6 +1807,16 @@ export interface components {
             template_id: string;
             /** Template Version */
             template_version: string;
+        };
+        /**
+         * CellPlaceOut
+         * @description A cell of a table: its data row, and its column, both counted from 0.
+         */
+        CellPlaceOut: {
+            /** Column Index */
+            column_index: number;
+            /** Row Index */
+            row_index: number;
         };
         /**
          * Change
@@ -2330,6 +2423,32 @@ export interface components {
             job_id: string;
         };
         /**
+         * FreshRowOut
+         * @description A chosen row of the source: its number, and its values in the order of ``columns``.
+         */
+        FreshRowOut: {
+            /** Cells */
+            cells: (string | null)[];
+            /** Row */
+            row: number;
+        };
+        /**
+         * FreshTableOut
+         * @description What a table's chosen cells are in the source now, to update the table from.
+         */
+        FreshTableOut: {
+            /** Columns */
+            columns: string[];
+            /** Revision */
+            revision: number;
+            /** Rows */
+            rows: components["schemas"]["FreshRowOut"][];
+            /** Source Id */
+            source_id: string;
+            /** Table Id */
+            table_id: string;
+        };
+        /**
          * Granularity
          * @enum {string}
          */
@@ -2542,6 +2661,11 @@ export interface components {
             /** Line Start */
             line_start: number;
         };
+        /**
+         * LinkState
+         * @enum {string}
+         */
+        LinkState: "current" | "out_of_date" | "source_removed";
         /**
          * LocatorKind
          * @description How a passage of a revision is addressed.
@@ -3363,6 +3487,54 @@ export interface components {
          * @enum {string}
          */
         SourceRole: "source" | "draft";
+        /**
+         * SourceRowOut
+         * @description A data row of a table: its number (the header is row 0) and its values, one for each
+         *     column.
+         */
+        SourceRowOut: {
+            /** Cells */
+            cells: string[];
+            /** Row */
+            row: number;
+        };
+        /**
+         * SourceTableList
+         * @description The tables of the newest revision of a source that was read; none for a source with
+         *     no tables, or no revision that was read.
+         */
+        SourceTableList: {
+            /** Tables */
+            tables: components["schemas"]["SourceTableOut"][];
+        };
+        /**
+         * SourceTableOut
+         * @description One table of a source, for choosing which to build from.
+         */
+        SourceTableOut: {
+            /** Columns */
+            columns: string[];
+            /** Index */
+            index: number;
+            /** Label */
+            label: string;
+            /** Row Count */
+            row_count: number;
+        };
+        /**
+         * SourceTablePage
+         * @description A page of one table's rows, in order.
+         */
+        SourceTablePage: {
+            /** Columns */
+            columns: string[];
+            /** Revision */
+            revision: number;
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: components["schemas"]["SourceRowOut"][];
+        };
         /** SourceText */
         SourceText: {
             /** Char Count */
@@ -3370,6 +3542,15 @@ export interface components {
             locator_kind: components["schemas"]["LocatorKind"];
             /** Text */
             text: string;
+        };
+        /** StaleCellOut */
+        StaleCellOut: {
+            /** Column Index */
+            column_index: number;
+            /** Now */
+            now: string | null;
+            /** Row Index */
+            row_index: number;
         };
         /**
          * StartArticleRevisionRequest
@@ -3414,6 +3595,36 @@ export interface components {
          * @enum {string}
          */
         StructuredOutputMode: "native_schema" | "json_mode" | "prompted" | "none";
+        /** TableLinkList */
+        TableLinkList: {
+            /** Tables */
+            tables: components["schemas"]["TableLinkOut"][];
+        };
+        /**
+         * TableLinkOut
+         * @description A table of the saved article that was made from a source, and how it stands.
+         */
+        TableLinkOut: {
+            /** Changed By Hand */
+            changed_by_hand: components["schemas"]["CellPlaceOut"][];
+            /** Columns */
+            columns: string[];
+            /** Missing Columns */
+            missing_columns: string[];
+            /** Missing Rows */
+            missing_rows: number[];
+            /** Rows */
+            rows: number[];
+            /** Source Id */
+            source_id: string;
+            /** Source Title */
+            source_title: string | null;
+            /** Stale */
+            stale: components["schemas"]["StaleCellOut"][];
+            state: components["schemas"]["LinkState"];
+            /** Table Id */
+            table_id: string;
+        };
         /**
          * TokenPurpose
          * @description Why a one-time link was issued.
@@ -6795,6 +7006,209 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceText"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_source_tables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTableList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_source_table: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                source_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTablePage"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_table_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableLinkList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_fresh_table: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshTableOut"];
                 };
             };
             /** @description The request is not valid. */

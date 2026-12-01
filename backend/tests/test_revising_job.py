@@ -14,9 +14,11 @@ from account_helpers import Browser
 from checking_helpers import add_source, serve
 from claim_helpers import Article
 from connection_helpers import KEY_UNREADABLE, lose_the_keys, saved
-from document_helpers import doc, heading, paragraph
+from document_helpers import doc, heading, paragraph, table
 from groundscribe.app.runtime import Runtime
 from groundscribe.db import create_engine
+from groundscribe.document import Document
+from groundscribe.document.markdown import document_markdown
 from groundscribe.document.text import count_words
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.jobs.enums import JobStatus
@@ -313,6 +315,61 @@ async def test_a_paragraph_split_in_two_is_a_change(
     job = await revise(check_runtime, run)
 
     assert job.status is JobStatus.SUCCEEDED
+
+
+# ---------------------------------------------------------------- tables
+
+
+def _with_a_table() -> tuple[Document, str]:
+    """The article with a table after its first paragraph, and the table as the model sees it."""
+    document = article_document()
+    document["content"].insert(2, table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10"]))
+    return document, "| Suite | Passed |\n| --- | --- |\n| retrieval-v2 | 6 of 10 |"
+
+
+async def test_a_table_of_the_article_is_shown_to_the_model_as_a_pipe_table_to_leave_as_it_is(
+    writer: Browser, check_runtime: Runtime, drafter: StreamingClient
+) -> None:
+    document, pipe_table = _with_a_table()
+    run = await article_with_notes(writer, check_runtime, document=document)
+    say(drafter)
+
+    await revise(check_runtime, run)
+
+    prompt = drafter.streams[0].user_text()
+    assert f"{INTRO}\n\n{pipe_table}\n\n{SECOND}" in prompt
+    assert "stays exactly as it is, cell for cell" in prompt
+
+
+async def test_a_revision_that_leaves_the_table_alone_is_kept(
+    writer: Browser, check_runtime: Runtime, drafter: StreamingClient
+) -> None:
+    document, pipe_table = _with_a_table()
+    run = await article_with_notes(writer, check_runtime, document=document)
+    revised = document_markdown(document).replace(INTRO, "Six of ten tests passed.")
+    say(drafter, f"{revised}===NOTE===\n{NOTE}")
+
+    job = await revise(check_runtime, run)
+
+    assert job.status is JobStatus.SUCCEEDED
+    assert pipe_table in job.result["markdown"]
+
+
+async def test_a_revision_that_changes_the_table_is_refused_and_the_notes_wait(
+    writer: Browser, check_runtime: Runtime, drafter: StreamingClient
+) -> None:
+    document, _ = _with_a_table()
+    run = await article_with_notes(writer, check_runtime, document=document)
+    say(drafter, document_markdown(document).replace("6 of 10", "7 of 10"))
+
+    job = await revise(check_runtime, run)
+
+    assert (job.status, job.error_message) == (
+        JobStatus.FAILED,
+        "The model changed a table of the article, or added one, and tables are changed by hand. "
+        "Try again.",
+    )
+    assert status_of(run) == "pending"
 
 
 # ---------------------------------------------------------------- the figures

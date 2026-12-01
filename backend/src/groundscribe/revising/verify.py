@@ -4,7 +4,9 @@ The model returns an article and a note. The code decides what is kept: an answe
 article is no answer; an article that says what the article already says, whatever the
 spacing inside its lines, is no revision; and every figure of the revision that neither
 the article, the notes nor the sources shown state is listed for the writer to look at,
-read as the writer will read it. Nothing is repaired or guessed.
+read as the writer will read it. A table is the writer's to change by hand: an answer whose
+tables are not the article's, cell for cell, is refused, so that the revision never replaces
+a table that is linked to a source. Nothing is repaired or guessed.
 """
 
 from __future__ import annotations
@@ -12,9 +14,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from groundscribe.editing.verify import unstated_figures
-from groundscribe.revising.errors import UNUSABLE_ANSWER, RevisionStopped, no_change
+from groundscribe.revising.errors import TABLE_CHANGED, UNUSABLE_ANSWER, RevisionStopped, no_change
 from groundscribe.revising.material import Material
 from groundscribe.revising.writer import Answer
+from groundscribe.sources.pipe_tables import read_pipe_tables
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,8 @@ def verify(answer: Answer, material: Material) -> Revision:
     """
     if not answer.markdown:
         raise RevisionStopped.because(UNUSABLE_ANSWER)
+    if _tables(answer.markdown) != _tables(material.article):
+        raise RevisionStopped(TABLE_CHANGED)
     if _lines(answer.markdown) == _lines(material.article):
         raise RevisionStopped(no_change(answer.note))
     known = [material.article, *material.notes, *(item.text for item in material.sources.sources)]
@@ -43,6 +48,11 @@ def verify(answer: Answer, material: Material) -> Revision:
         note=answer.note,
         unverified_figures=tuple(unstated_figures(answer.markdown, known)),
     )
+
+
+def _tables(markdown: str) -> list[tuple[tuple[str, ...], tuple[tuple[str, ...], ...]]]:
+    """The header and the rows of each pipe table of the Markdown, in order."""
+    return [(table.header, table.rows) for table in read_pipe_tables(markdown)]
 
 
 def _lines(markdown: str) -> list[str]:

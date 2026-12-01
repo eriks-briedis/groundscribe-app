@@ -4,7 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from document_helpers import CASES, claim, comment, doc, fixture_document, paragraph, text
+from document_helpers import (
+    CASES,
+    cell_id,
+    claim,
+    comment,
+    doc,
+    fixture_document,
+    paragraph,
+    table,
+    text,
+)
 from groundscribe.document import (
     Document,
     Piece,
@@ -116,3 +126,26 @@ def test_the_first_piece_is_where_the_editor_places_the_annotation_and_all_make_
             held = pieces[annotation.id]
             assert held[0] == Piece(annotation.block_id, annotation.start, annotation.end)
             assert "".join(_piece_text(document, piece) for piece in held) == annotation.text
+
+
+def test_a_comment_in_a_cell_is_placed_by_the_id_of_the_cell() -> None:
+    document = doc(table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10"]))
+    document["content"][0]["content"][1]["content"][1]["content"] = [
+        text("6", comment("m-1")),
+        text(" of 10"),
+    ]
+
+    assert extract_pieces(document, "comment") == {"m-1": [Piece(cell_id(1, 1, 1), 0, 1)]}
+    (annotation,) = extract_annotations(document)
+    assert (annotation.block_id, annotation.text) == (cell_id(1, 1, 1), "6")
+
+
+def test_a_comment_over_two_cells_is_a_piece_in_each() -> None:
+    document = doc(table(1, ["A", "B"], ["x", "y"]))
+    for cell in document["content"][0]["content"][1]["content"]:
+        cell["content"] = [text(cell["content"][0]["text"], comment("m-1"))]
+
+    assert extract_pieces(document, "comment")["m-1"] == [
+        Piece(cell_id(1, 1, 0), 0, 1),
+        Piece(cell_id(1, 1, 1), 0, 1),
+    ]

@@ -3,7 +3,8 @@
 The plain text of a block is defined by the editor (``docs/document-format.md``,
 *Plain text of a block*): its text nodes in order, each hard break as one
 ``\\n``, marks contributing nothing. Anchors and annotations count offsets in
-that text.
+that text. A table cell is a text block like a paragraph, in the order of the table,
+row by row.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from groundscribe.document.canonical import Document
-from groundscribe.document.schema import TEXT_BLOCKS
+from groundscribe.document.schema import TABLE_CELLS, TEXT_BLOCKS
 
 UNTITLED = "Untitled"
 
@@ -31,7 +32,7 @@ _BLOCK_ID_ALPHABET = string.ascii_lowercase + string.digits
 
 @dataclass(frozen=True)
 class Block:
-    """One text block: a paragraph, a heading or a code block.
+    """One text block: a paragraph, a heading, a code block or a table cell.
 
     ``depth`` is the number of containers (quotations, lists, list items)
     around it: 0 at the top level of the document.
@@ -60,6 +61,16 @@ def text_block_nodes(node: dict[str, Any], depth: int = -1) -> Iterator[tuple[di
         return
     for child in node.get("content", ()):
         yield from text_block_nodes(child, depth + 1)
+
+
+def table_nodes(document: Document) -> list[dict[str, Any]]:
+    """The tables of the document, in order. A table stands at the top level only."""
+    return [node for node in document.get("content", ()) if node["type"] == "table"]
+
+
+def table_texts(table: dict[str, Any]) -> list[list[str]]:
+    """The plain text of each cell of a table, row by row, the header row first."""
+    return [[block_text(cell) for cell in row["content"]] for row in table["content"]]
 
 
 def sibling_runs(document: Document) -> list[int]:
@@ -110,9 +121,14 @@ def word_count(document: Document) -> int:
 
 
 def title_of(document: Document) -> str:
-    """The article's title: its first level-1 heading, else how its text begins."""
+    """The article's title: its first level-1 heading, else how its text begins.
+
+    The cells of a table are not prose, so none of them begins the text.
+    """
     opening = ""
     for node, _depth in text_block_nodes(document):
+        if node["type"] in TABLE_CELLS:
+            continue
         text = " ".join(block_text(node).split())
         if not text:
             continue
@@ -155,6 +171,8 @@ __all__ = [
     "new_block_id",
     "plain_text",
     "sibling_runs",
+    "table_nodes",
+    "table_texts",
     "text_block_nodes",
     "title_of",
     "word_count",

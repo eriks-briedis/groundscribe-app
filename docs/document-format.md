@@ -4,9 +4,10 @@ An article is stored as one JSON document: the editor's ProseMirror tree,
 unchanged. This page describes that JSON so it can be read without the editor,
 in any language. The schema lives in `frontend/src/editor/schema/`; the
 Markdown conversion in `frontend/src/editor/markdown/`. The server writes the
-Markdown of a single text block, or of part of one, for what it sends a model
-and stores as a proposed edit (`groundscribe.document.markdown`, see
-[comments.md](comments.md)); it does not export a whole document.
+Markdown of a single text block, of part of one, of a table, and of the whole
+article, for what it sends a model and stores as a proposed edit
+(`groundscribe.document.markdown`, see [comments.md](comments.md)); it never
+exports a document for the writer.
 
 ## Shape
 
@@ -47,11 +48,16 @@ the schema does not treat it specially.
 | `orderedList` | `start` (integer, default 1) | one or more `listItem` | |
 | `listItem` | none | a `paragraph`, then any blocks | Nested lists are blocks inside an item. |
 | `horizontalRule` | none | none | |
+| `table` | `id`, `align`, `origin` | one or more `tableRow` | Top level only, see *Tables*. |
+| `tableRow` | none | one or more `tableHeader` (the first row) or `tableCell` (every other row) | |
+| `tableHeader` | `id` | `text` only | A cell of the header row. Holds inline text directly, no paragraph. |
+| `tableCell` | `id` | `text` only | A cell of any other row. |
 | `hardBreak` | none | none | Inline; a line break inside a paragraph. |
 | `text` | none | `text` (never empty), `marks` | Inline. |
 
 "Blocks" are `paragraph`, `heading`, `codeBlock`, `blockquote`, `bulletList`,
-`orderedList` and `horizontalRule`.
+`orderedList` and `horizontalRule`, and, at the top level of the document only,
+`table`.
 
 ### Marks
 
@@ -67,7 +73,8 @@ nodes always differ in their marks.
 | `claim` | `claimId` | Annotation, see below. At most one claim on any text. |
 | `comment` | `commentId` | Annotation. Several comments may cover the same text. |
 
-Within one text node the marks are listed in the order of this table.
+Within one text node the marks are listed in the order of this table. The text of a table
+cell takes every mark but `claim`.
 
 ### Links
 
@@ -95,10 +102,59 @@ In the editor a click on a link places the caret. Ctrl-click (Cmd-click on
 macOS) opens it in a new tab, as does "Open link" in the link form; both
 open it with `noopener` and `noreferrer`.
 
+### Tables
+
+A table is a header row, then zero or more data rows, as in the example. It has
+no merged cells, no widths and nothing inside a cell but inline text.
+
+```json
+{ "type": "table",
+  "attrs": {
+    "id": "t4k9x0a1bq",
+    "align": ["left", null, "right"],
+    "origin": { "sourceId": "2f6c…", "sourceRevision": 2, "table": 0,
+                "columns": ["Suite", "Passed", "Notes"], "rows": [2, 5] } },
+  "content": [
+    { "type": "tableRow", "content": [
+      { "type": "tableHeader", "attrs": { "id": "h1x0c9v7aa" },
+        "content": [{ "type": "text", "text": "Suite" }] }, … ] },
+    { "type": "tableRow", "content": [
+      { "type": "tableCell", "attrs": { "id": "c8d2m5q1zz" },
+        "content": [{ "type": "text", "text": "retrieval-v2" }] }, … ] }
+  ] }
+```
+
+- **Shape.** Exactly one header row, first, then 0 to 100 data rows; every row has
+  the same number of cells, 1 to 12. A cell with no text has no `content`.
+- **Where.** A table stands at the top level of the document. It cannot be
+  inside a quotation or a list item.
+- **A cell is a text block.** It has an `id` like a paragraph's, its plain text is
+  its text nodes, and comments on text inside it are anchored by that id and
+  UTF-16 offsets as in any block. Its text may carry `bold`, `italic`, `code`,
+  `link` and `comment` marks; it cannot carry a `claim`, and it has no hard break.
+- **`align`** has one entry per column: `"left"`, `"center"`, `"right"` or `null`
+  (the reader's default). It may be left out, which means `null` for every column.
+- **`origin`** is `null` (or left out) for a table made by hand, and for a table
+  built from a source it says where its values were copied from:
+  `sourceId` (the source), `sourceRevision` (the `ordinal` of the source's revision, from 1),
+  `table` (0 for a CSV or TSV file; the place of the pipe table among those of a
+  Markdown source, from 0), `columns` (the source's column names, one for each
+  column of the table, in the table's order) and `rows` (the source's row
+  numbers, one for each data row, in the table's order; the header is row 0, so
+  the first data row is 1). A header cell may be renamed by the writer;
+  `origin.columns` keeps the source's names. The text of each cell is a copy:
+  nothing changes in the table when the source does. How a source's tables, row
+  numbers and column names are read is in [tables.md](tables.md) and
+  [sources.md](sources.md).
+- A table whose rows or columns are added or removed by hand has an `origin` of
+  the same length as the table, or none: the web app removes the entries of a
+  deleted row or column and sets `origin` to `null` when one is added.
+
 ### Block ids
 
-The three node types that hold text (`paragraph`, `heading`, `codeBlock`) each
-carry an `id`: ten characters from `a-z0-9`, random, unique in the document.
+The node types that hold text (`paragraph`, `heading`, `codeBlock`,
+`tableHeader` and `tableCell`) each carry an `id`, and so does a `table`: ten
+characters from `a-z0-9`, random, unique in the document.
 
 - An id is assigned when the block is created and kept through every edit to
   the block, including a change of type (paragraph to heading).
@@ -113,7 +169,8 @@ carry an `id`: ten characters from `a-z0-9`, random, unique in the document.
   id.
 - A document loaded without ids (or with duplicates) is given ids on load.
 
-Lists, list items, quotations and rules have no id.
+Lists, list items, quotations, rules and table rows have no id. A new row or column
+gets new ids for its cells; an `id` of a cell kept through an edit stays with it.
 
 ## What the server accepts
 
@@ -126,7 +183,15 @@ mailto: and have no spaces or control characters (doc.content[3].content[0]).":
 - a node or mark type not listed above, or one where it may not appear;
 - an attribute that is missing, unknown or of the wrong type (`language` and
   `start` may be left out; they then mean `null` and 1);
-- a text block without an `id`, an `id` of another shape, or one used twice;
+- a text block, cell or table without an `id`, an `id` of another shape, or one used twice;
+- a table that is not at the top level, has no rows, has a first row that is not
+  its only header row, has rows of different widths, has more than 12 columns or
+  more than 100 data rows below its header, has an `align` that does not name each
+  column with `left`, `center`, `right` or `null`, or an `origin` that is not
+  exactly `sourceId`, `sourceRevision` (a whole number from 1), `table` (a whole
+  number from 0), `columns` (one text for each column) and `rows` (one whole number
+  from 1 for each data row);
+- a hard break, a block or a `claim` mark in a table cell;
 - a mark repeated on one piece of text (several `comment` marks with
   different ids are fine);
 - a link to anything but `http:`, `https:` or `mailto:`, or one that breaks
@@ -201,7 +266,7 @@ Anything that points at text from outside the document uses an anchor:
 
 ```ts
 interface Anchor {
-  blockId: string; // the id of a paragraph, heading or code block
+  blockId: string; // the id of a paragraph, heading, code block or table cell
   start: number;   // offsets in that block's plain text
   end: number;
   quote: string;   // the text between them when the anchor was made
@@ -211,7 +276,10 @@ interface Anchor {
 ### Plain text of a block
 
 Concatenate the block's children in order: a `text` node contributes its
-`text`, a `hardBreak` contributes one `\n`. Marks contribute nothing.
+`text`, a `hardBreak` contributes one `\n`. Marks contribute nothing. A table cell
+is a text block: its plain text is its text nodes. The text blocks of a document
+are listed in document order, so the cells of a table come after the text before it,
+row by row and left to right, and before the text after it.
 
 Offsets count **UTF-16 code units**, as JavaScript strings do. A reader in a
 language that counts code points (Python) or bytes (Go, Rust) must convert:
@@ -245,7 +313,7 @@ Conversion is done in one place and is bound to the schema above. Parsing uses
 a CommonMark parser (markdown-it) with HTML and all extensions off.
 
 A document exported and imported again is the same document, apart from block
-ids and annotations and the cases under *Not representable*. This is checked
+ids and annotations, the `origin` of a table and the cases under *Not representable*. This is checked
 by a property test over generated documents.
 
 ### Mapping
@@ -260,6 +328,7 @@ by a property test over generated documents.
 | `orderedList` | `1. item`, numbered from `start`, except that a `start` below 1 is written as 1; a list directly after another uses `1)` | `1)` |
 | `listItem` | content indented by the width of the marker; lists whose items are single paragraphs (optionally with a nested list) are written without blank lines | tight and loose lists read the same |
 | `horizontalRule` | `---` (`___` directly after a list marker) | `***`, `___` |
+| `table` | a GFM pipe table, see *Tables in Markdown* | a GFM pipe table at the top level |
 | `hardBreak` | backslash at the end of the line | two trailing spaces |
 | `bold` | `**text**` | `__text__` |
 | `italic` | `_text_` | `*text*` |
@@ -282,6 +351,38 @@ is one line.
 A link address must start with http://, https:// or mailto: and have no spaces
 or control characters. This is the rule under *Links* above, which the server
 applies too; on import a link that breaks it stays as its source text.
+
+### Tables in Markdown
+
+A table is written as a header row, a delimiter row and one row for each data row, with a
+leading and a trailing pipe and one space between a pipe and a cell:
+
+```markdown
+| Suite | Passed | Notes |
+| :--- | ---: | --- |
+| retrieval-v2 | 6 of 10 | reranker `off` \| see [the log](https://example.com/log) |
+| retrieval-v3 | 10 of 10 |  |
+```
+
+- The delimiter row is `:---` for `left`, `:---:` for `center`, `---:` for `right` and
+  `---` for `null`.
+- A cell is written as the inline Markdown of its text, on one line, as a heading's text
+  is: marks as in a paragraph, and nothing in it starts a block (a cell that begins `- `
+  or `1.` is written as it is). Every `|` in it is written `\|`, in code spans too.
+  An empty cell is `|  |`.
+- The Markdown is separated from the blocks around it by a blank line, as every block is.
+- `origin`, ids and comments are not written, so a table exported and imported again is
+  the same table without its link to a source and with new ids.
+- On import, a pipe table at the top level becomes a `table`: the first row is the header,
+  the delimiter row gives `align`, and cells are read as inline Markdown with the same
+  rules as a paragraph (a cell cannot hold a hard break, an image or raw HTML, which become
+  visible text). A row with fewer cells than the header is filled up with empty cells and a
+  row with more is cut to the header's width. A pipe table that the document cannot hold
+  (inside a quotation or a list item, more than 12 columns or more than 100 data rows) is
+  read as the source text in a paragraph, as before.
+
+For the server, the Markdown of a table is what a model is shown of it
+(`groundscribe.document.markdown.table_markdown`, and inside `document_markdown`).
 
 ### Export options
 
@@ -310,7 +411,8 @@ Markdown has no form for these, so export leaves them out:
   the next block in the item is not a paragraph);
 - a hard break at the end of a paragraph;
 - marks on a hard break;
-- a `language` containing whitespace or a backtick.
+- a `language` containing whitespace or a backtick;
+- the `origin` of a table.
 
 ### Unsupported input
 
@@ -319,7 +421,8 @@ Nothing in imported Markdown is dropped silently, and nothing becomes HTML.
 | Input | Becomes |
 |---|---|
 | Raw HTML, HTML comments | the source as visible text |
-| Tables, footnotes, strikethrough and other extensions | the source as visible text in a paragraph |
+| Footnotes, strikethrough and other extensions | the source as visible text in a paragraph |
+| A pipe table inside a quotation or a list item, or with more than 12 columns or 100 data rows | the source as visible text in a paragraph |
 | Images | the source `![alt](address)` as visible text |
 | A link to anything but `http:`, `https:` or `mailto:` | the source `[text](address)` as visible text |
 | Heading levels 4–6 | a level-3 heading |

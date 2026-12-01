@@ -13,12 +13,14 @@ from sqlalchemy.orm import Session
 from account_helpers import WRITER_PASSWORD, WRITER_TWO_PASSWORD, Browser, add_user, enrol
 from claim_helpers import CLAIM, article, passage
 from connection_helpers import KEY, MODEL, Clients, connection, probed, run_test, save, saved
+from document_helpers import origin_of, table, table_id
 from groundscribe.accounts.errors import NotFound
 from groundscribe.accounts.ownership import load_owned
 from groundscribe.app.runtime import Runtime
 from groundscribe.comments.enums import CommentScope, ProposalStatus
 from groundscribe.comments.models import EditProposal, EditProposalComment
 from groundscribe.connections.models import ConnectionTest, ModelConnection
+from groundscribe.document import Document
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.reviewing.enums import NoteStatus, ReviewNoteKind, ReviewVerdict
@@ -39,11 +41,27 @@ from ownership_harness import (
     send,
 )
 from project_helpers import create_project, open_document
+from project_helpers import saved as saved_document
 from source_helpers import read_sources, source, sources, uploaded
 from trace_helpers import trace
 
 #: The id of the note of the review the writer has.
 REVIEW_NOTE = "reviewnote01"
+
+#: The writer's source: a sentence to cite, and a table to copy from.
+NOTES = b"6 of 10 tests passed.\n\n| test | passed |\n| --- | --- |\n| Q1 | yes |\n"
+
+
+def _with_a_table(document: Document, source_id: str) -> Document:
+    """``document`` followed by a table copied from the first table of the source."""
+    linked = origin_of(source_id, 1, ["test", "passed"], [1])
+    return {
+        **document,
+        "content": [
+            *document["content"],
+            table(1, ["Test", "Passed"], ["Q1", "yes"], origin=linked),
+        ],
+    }
 
 
 @pytest.fixture
@@ -60,8 +78,14 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
     key = writer.post("/settings/access-keys", json={"name": "the writer's laptop"}).json()
     saved(writer)
     project = create_project(writer, title="The writer's article", document=article())
-    notes = uploaded(writer, project["id"], "eval-run-notes.md", b"6 of 10 tests passed.")
+    notes = uploaded(writer, project["id"], "eval-run-notes.md", NOTES)
     read_sources(runtime)
+    saved_document(
+        writer,
+        project["id"],
+        _with_a_table(article(), notes["id"]),
+        open_document(writer, project["id"])["etag"],
+    )
     linked = writer.post(
         f"/projects/{project['id']}/claims/{CLAIM}/evidence",
         json=passage(source(writer, project["id"], notes["id"]), 0),
@@ -86,6 +110,7 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         "session_id": own_session["id"],
         "project_id": project["id"],
         "source_id": notes["id"],
+        "table_id": table_id(1),
         "claim_id": CLAIM,
         "evidence_id": linked.json()["evidence"][0]["id"],
     }
@@ -194,7 +219,7 @@ def _assert_project_untouched(writer: Browser, project_id: str) -> None:
     """Neither saved over, restored, renamed nor deleted by the walk."""
     opened = open_document(writer, project_id)
     assert opened["project"]["title"] == "The writer's article"
-    assert (opened["revision"]["ordinal"], opened["revision"]["name"]) == (1, None)
+    assert (opened["revision"]["ordinal"], opened["revision"]["name"]) == (2, None)
 
 
 def _assert_source_untouched(writer: Browser, rows: dict[str, str]) -> None:

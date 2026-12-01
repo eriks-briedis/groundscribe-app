@@ -21,7 +21,7 @@ from checking_helpers import HookedClient, add_source, serve
 from claim_helpers import Article
 from connection_helpers import KEY_UNREADABLE, Clients, lose_the_keys, refusing, saved
 from document_helpers import comment as mark
-from document_helpers import doc, heading, paragraph
+from document_helpers import doc, heading, paragraph, table
 from document_helpers import text as run
 from editing_helpers import (
     FIRST,
@@ -68,6 +68,9 @@ from groundscribe.provenance.models import ModelInvocation, Operation
 from job_helpers import transactions
 from log_helpers import Captured
 
+IN_A_TABLE = (
+    "The commented text is in a table, which the model does not change. Change the table by hand."
+)
 UNEXPECTED = "The edits stopped because of an unexpected error. Try again."
 NO_MARK = "The commented text is no longer in the article."
 NO_CHANGE = "The model proposed no change. Reword the comment and try again."
@@ -447,6 +450,56 @@ async def test_a_passage_too_long_to_rewrite_is_not_sent_and_its_comment_says_so
         "The commented text is too long to rewrite in one go. Comment on a shorter passage."
     )
     assert model.received_requests == ()
+
+
+def _commented_cell(document: Document, comment_id: str, value: str) -> Document:
+    """``document`` with the first data cell of its table holding ``value``, marked as a comment."""
+    document["content"][2]["content"][1]["content"][0]["content"] = [run(value, mark(comment_id))]
+    return document
+
+
+async def test_a_comment_in_a_table_is_not_sent_and_says_tables_are_changed_by_hand(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    document = _commented_cell(
+        doc(
+            heading(1, TITLE),
+            paragraph(2, "Intro. ", run(SENTENCE, mark(FIRST)), ". Closing words."),
+            table(1, ["Suite", "Passed"], ["", "6 of 10"]),
+        ),
+        SECOND,
+        "retrieval-v2",
+    )
+    article = await _started(writer, check_runtime, document, FIRST)
+    assert put(article, SECOND, "Spell it out.", quote="retrieval-v2").status_code == 201
+    script(model, answer(SHORTER))
+
+    job = await edit(check_runtime, article)
+
+    assert job.result == {"proposed": 1, "failed": 1, "skipped": 0, "stale": 0}
+    assert comment_status(article, SECOND)["error"] == IN_A_TABLE
+    assert comment_status(article, SECOND)["status"] == "pending"
+    (prompt,) = _prompts(model)
+    assert "| Suite | Passed |\n| --- | --- |\n| retrieval-v2 | 6 of 10 |" in prompt
+    assert [item["comment_ids"] for item in _proposals(article)] == [[FIRST]]
+
+
+async def test_a_passage_that_moved_into_a_table_during_the_call_is_stored_out_of_date(
+    writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    article = await _started(writer, check_runtime, marked(FIRST), FIRST)
+    moved = _commented_cell(
+        doc(heading(1, TITLE), paragraph(2, "Intro."), table(1, ["Suite"], [""])), FIRST, SENTENCE
+    )
+    client = _saves_while_the_model_thinks(article, moved)
+    serve(monkeypatch, client)
+    script(client, answer(SHORTER))
+
+    job = await edit(check_runtime, article)
+
+    assert job.result == {"proposed": 0, "failed": 0, "skipped": 0, "stale": 1}
+    (found,) = _proposals(article)
+    assert (found["status"], found["target"]["block_id"]) == ("stale", "b000000002")
 
 
 async def test_asking_again_replaces_the_suggestions_an_earlier_run_left_for_the_comment(

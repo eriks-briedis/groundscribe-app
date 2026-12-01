@@ -15,6 +15,7 @@ from document_helpers import (
     fixture_document,
     heading,
     paragraph,
+    table,
     text,
 )
 from groundscribe.document.markdown import (
@@ -24,6 +25,7 @@ from groundscribe.document.markdown import (
     marked_markdown,
     range_markdown,
     split_blocks,
+    table_markdown,
 )
 
 BOLD = {"type": "bold"}
@@ -438,6 +440,80 @@ def test_a_whole_article_is_written_as_the_web_app_writes_it(
     blocks: list[dict[str, Any]], markdown: str
 ) -> None:
     assert document_markdown(doc(*blocks)) == markdown
+
+
+# ---------------------------------------------------------------- tables
+
+
+def _cell_of(table_node: dict[str, Any], row: int, column: int) -> dict[str, Any]:
+    cell: dict[str, Any] = table_node["content"][row]["content"][column]
+    return cell
+
+
+def test_a_table_is_a_pipe_table_with_its_alignments_in_the_delimiter_row() -> None:
+    node = table(
+        1,
+        ["Suite", "Passed", "Seen", "Notes"],
+        ["retrieval-v2", "6", "10", "off"],
+        ["retrieval-v3", "10", "10", ""],
+        align=["left", "right", "center", None],
+    )
+
+    assert table_markdown(node) == (
+        "| Suite | Passed | Seen | Notes |\n"
+        "| :--- | ---: | :---: | --- |\n"
+        "| retrieval-v2 | 6 | 10 | off |\n"
+        "| retrieval-v3 | 10 | 10 |  |"
+    )
+
+
+def test_a_table_without_alignments_is_written_as_if_none_were_set() -> None:
+    node = table(1, ["A", "B"], ["x", "y"])
+    del node["attrs"]["align"]
+
+    assert table_markdown(node) == "| A | B |\n| --- | --- |\n| x | y |"
+
+
+def test_a_header_row_alone_is_a_table() -> None:
+    assert table_markdown(table(1, ["Name"])) == "| Name |\n| --- |"
+
+
+def test_a_pipe_in_a_cell_is_escaped_so_that_it_stays_in_the_cell() -> None:
+    node = table(1, ["a|b"], ["x"])
+    _cell_of(node, 1, 0)["content"] = [text("one | two ", CODE), text("\\|")]
+
+    assert table_markdown(node) == "| a\\|b |\n| --- |\n| `one \\| two `\\\\\\| |"
+
+
+def test_a_cell_is_one_line_and_starts_no_block() -> None:
+    node = table(1, ["- item", "# not a heading"], ["1. one", "> quote"])
+    _cell_of(node, 1, 1)["content"] = [text("a\nb")]
+
+    assert table_markdown(node) == ("| - item | # not a heading |\n| --- | --- |\n| 1. one | a b |")
+
+
+def test_the_marks_of_a_cell_are_written_as_in_a_paragraph() -> None:
+    node = table(1, ["A"], ["x"])
+    _cell_of(node, 1, 0)["content"] = [
+        text("bold", BOLD),
+        text(" and "),
+        text("slanted", ITALIC),
+        text(" "),
+        text("link", link("https://example.com")),
+        text(" ", comment("m-1")),
+    ]
+
+    assert table_markdown(node).splitlines()[2] == (
+        "| **bold** and _slanted_ [link](https://example.com)&#x20; |"
+    )
+
+
+def test_a_table_stands_between_blocks_with_blank_lines_and_never_carries_its_origin() -> None:
+    linked = table(1, ["Name"], ["a"], origin={"sourceId": "s1", "secret": "x"})
+
+    assert document_markdown(doc(paragraph(1, "Before"), linked, paragraph(2, "After"))) == (
+        "Before\n\n| Name |\n| --- |\n| a |\n\nAfter\n"
+    )
 
 
 def test_a_list_that_starts_below_one_or_at_no_whole_number_starts_at_one() -> None:

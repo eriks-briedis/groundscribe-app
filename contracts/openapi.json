@@ -660,6 +660,25 @@
         "title": "CallOut",
         "type": "object"
       },
+      "CellPlaceOut": {
+        "description": "A cell of a table: its data row, and its column, both counted from 0.",
+        "properties": {
+          "column_index": {
+            "title": "Column Index",
+            "type": "integer"
+          },
+          "row_index": {
+            "title": "Row Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_index",
+          "column_index"
+        ],
+        "title": "CellPlaceOut",
+        "type": "object"
+      },
       "Change": {
         "enum": [
           "unchanged",
@@ -2321,6 +2340,75 @@
         "title": "FixStarted",
         "type": "object"
       },
+      "FreshRowOut": {
+        "description": "A chosen row of the source: its number, and its values in the order of ``columns``.",
+        "properties": {
+          "cells": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "cells"
+        ],
+        "title": "FreshRowOut",
+        "type": "object"
+      },
+      "FreshTableOut": {
+        "description": "What a table's chosen cells are in the source now, to update the table from.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/FreshRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_id",
+          "source_id",
+          "revision",
+          "columns",
+          "rows"
+        ],
+        "title": "FreshTableOut",
+        "type": "object"
+      },
       "Granularity": {
         "enum": [
           "word",
@@ -2798,6 +2886,15 @@
         ],
         "title": "LineLocator",
         "type": "object"
+      },
+      "LinkState": {
+        "enum": [
+          "current",
+          "out_of_date",
+          "source_removed"
+        ],
+        "title": "LinkState",
+        "type": "string"
       },
       "LocatorKind": {
         "description": "How a passage of a revision is addressed.",
@@ -4826,6 +4923,112 @@
         "title": "SourceRole",
         "type": "string"
       },
+      "SourceRowOut": {
+        "description": "A data row of a table: its number (the header is row 0) and its values, one for each\ncolumn.",
+        "properties": {
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "cells"
+        ],
+        "title": "SourceRowOut",
+        "type": "object"
+      },
+      "SourceTableList": {
+        "description": "The tables of the newest revision of a source that was read; none for a source with\nno tables, or no revision that was read.",
+        "properties": {
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SourceTableOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "title": "SourceTableList",
+        "type": "object"
+      },
+      "SourceTableOut": {
+        "description": "One table of a source, for choosing which to build from.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "label",
+          "columns",
+          "row_count"
+        ],
+        "title": "SourceTableOut",
+        "type": "object"
+      },
+      "SourceTablePage": {
+        "description": "A page of one table's rows, in order.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "row_count",
+          "revision"
+        ],
+        "title": "SourceTablePage",
+        "type": "object"
+      },
       "SourceText": {
         "properties": {
           "char_count": {
@@ -4846,6 +5049,36 @@
           "char_count"
         ],
         "title": "SourceText",
+        "type": "object"
+      },
+      "StaleCellOut": {
+        "properties": {
+          "column_index": {
+            "title": "Column Index",
+            "type": "integer"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          },
+          "row_index": {
+            "title": "Row Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_index",
+          "column_index",
+          "now"
+        ],
+        "title": "StaleCellOut",
         "type": "object"
       },
       "StartArticleRevisionRequest": {
@@ -4933,6 +5166,105 @@
         ],
         "title": "StructuredOutputMode",
         "type": "string"
+      },
+      "TableLinkList": {
+        "properties": {
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableLinkOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "title": "TableLinkList",
+        "type": "object"
+      },
+      "TableLinkOut": {
+        "description": "A table of the saved article that was made from a source, and how it stands.",
+        "properties": {
+          "changed_by_hand": {
+            "items": {
+              "$ref": "#/components/schemas/CellPlaceOut"
+            },
+            "title": "Changed By Hand",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "missing_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Columns",
+            "type": "array"
+          },
+          "missing_rows": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Missing Rows",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Title"
+          },
+          "stale": {
+            "items": {
+              "$ref": "#/components/schemas/StaleCellOut"
+            },
+            "title": "Stale",
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LinkState"
+          },
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_id",
+          "source_id",
+          "source_title",
+          "state",
+          "rows",
+          "columns",
+          "changed_by_hand",
+          "stale",
+          "missing_rows",
+          "missing_columns"
+        ],
+        "title": "TableLinkOut",
+        "type": "object"
       },
       "TokenPurpose": {
         "description": "Why a one-time link was issued.",
@@ -9688,6 +10020,319 @@
         "summary": "Get Source Text",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/tables": {
+      "get": {
+        "description": "The tables of the source's newest revision that was read: a CSV or TSV file is one, and\neach pipe table of a Markdown source is one. Empty for a source with none.",
+        "operationId": "list_source_tables",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceTableList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Source Tables",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/sources/{source_id}/tables/{index}": {
+      "get": {
+        "description": "A page of the rows of one table of the source's newest revision that was read.",
+        "operationId": "get_source_table",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceTablePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Source Table",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/projects/{project_id}/tables": {
+      "get": {
+        "description": "Each table of the saved article that has an origin, with whether its source has changed\nand which of its cells were changed by hand.",
+        "operationId": "list_table_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableLinkList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Table Links",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
+    "/projects/{project_id}/tables/{table_id}/fresh": {
+      "get": {
+        "description": "The values of the table's chosen rows and columns in the newest revision of its source\nthat was read, and that revision's ordinal, for updating the table from its source.",
+        "operationId": "get_fresh_table",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "table_id",
+            "required": true,
+            "schema": {
+              "title": "Table Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshTableOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Fresh Table",
+        "tags": [
+          "tables"
         ]
       }
     },

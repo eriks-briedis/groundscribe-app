@@ -26,6 +26,8 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/jobs/{job_id}"),
     ("GET", "/jobs/{job_id}/events"),
     ("GET", "/projects/{project_id}/document"),
+    ("GET", "/projects/{project_id}/tables"),
+    ("GET", "/projects/{project_id}/tables/{table_id}/fresh"),
     ("GET", "/projects/{project_id}/comments"),
     ("PUT", "/projects/{project_id}/comments/{comment_id}"),
     ("POST", "/projects/{project_id}/comments/fix"),
@@ -43,6 +45,8 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/projects/{project_id}/sources/text"),
     ("GET", "/projects/{project_id}/sources/search"),
     ("GET", "/projects/{project_id}/sources/{source_id}"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/tables"),
+    ("GET", "/projects/{project_id}/sources/{source_id}/tables/{index}"),
     ("GET", "/projects/{project_id}/claims"),
     ("POST", "/projects/{project_id}/claims/check"),
     ("GET", "/projects/{project_id}/claims/{claim_id}"),
@@ -181,8 +185,8 @@ OWNER_STATUS: dict[tuple[str, str], int] = {
 }
 
 #: Path parameters that are a position, not an identifier. Every project has a
-#: revision 1, so the number names nothing and cannot leak.
-POSITIONS: dict[str, str] = {"ordinal": "1"}
+#: revision 1, and every table is counted from 0, so the number names nothing and cannot leak.
+POSITIONS: dict[str, str] = {"ordinal": "1", "index": "0"}
 
 #: Routes that list the signed-in user's rows. None may mention another user's.
 LISTING_ROUTES: tuple[str, ...] = (

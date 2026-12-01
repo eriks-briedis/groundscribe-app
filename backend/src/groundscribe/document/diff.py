@@ -6,6 +6,9 @@ left over are paired by their text, which covers a document whose ids were
 assigned afresh (an import, a paste). A pair whose text differs is compared
 word by word.
 
+The cells of a table are blocks like the rest, found by their ids, so a table that gains a row
+shows as added cells, and one whose values are edited as changed ones.
+
 A block whose text is the same but whose type, heading level or nesting depth
 differs is ``changed`` with ``format_changed`` set; the diff as a whole says
 whether the two documents are ``identical`` and whether they differ in

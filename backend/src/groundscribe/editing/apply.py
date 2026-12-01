@@ -267,6 +267,8 @@ class _Texts:
         if scope is None:
             return None
         article = Article.read(self._document, (), ())
+        if article.in_a_table(scope):
+            return None
         now = passage_of(article, scope)
         if (now.kind, now.quote, now.in_place) != (
             material.kind,

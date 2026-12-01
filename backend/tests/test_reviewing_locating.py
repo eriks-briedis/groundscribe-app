@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from document_helpers import doc, heading, paragraph, text
+from document_helpers import cell_id, doc, heading, paragraph, table, text
 from groundscribe.document import Document, blocks
 from groundscribe.document.markdown import document_markdown
 from groundscribe.reviewing.locating import locate
@@ -213,3 +213,26 @@ def test_the_offsets_after_markdown_was_read_away_count_utf16_units() -> None:
     assert target is not None
     assert (target["start"], target["end"]) == (5, 16)
     assert target["quote"] == "and em here"
+
+
+def test_a_quote_inside_one_cell_of_a_table_is_found_there() -> None:
+    document = doc(
+        paragraph(1, "Results follow."), table(1, ["Suite", "Notes"], ["v2", "reranker off"])
+    )
+
+    target = locate(blocks(document), "reranker off")
+
+    assert target == {
+        "kind": "range",
+        "block_id": cell_id(1, 1, 1),
+        "start": 0,
+        "end": 12,
+        "quote": "reranker off",
+        "code": False,
+    }
+
+
+def test_a_quote_that_runs_through_two_cells_is_in_no_one_block() -> None:
+    document = doc(table(1, ["Suite", "Notes"], ["v2", "reranker off"]))
+
+    assert locate(blocks(document), "| v2 | reranker off |") is None

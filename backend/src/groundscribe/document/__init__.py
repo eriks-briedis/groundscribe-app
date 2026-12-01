@@ -22,6 +22,8 @@ from groundscribe.document.text import (
     empty_document,
     plain_text,
     sibling_runs,
+    table_nodes,
+    table_texts,
     title_of,
     word_count,
 )
@@ -41,6 +43,8 @@ __all__ = [
     "parse",
     "plain_text",
     "sibling_runs",
+    "table_nodes",
+    "table_texts",
     "title_of",
     "validate",
     "word_count",

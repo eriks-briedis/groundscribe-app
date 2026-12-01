@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from checking_helpers import DETECT, PASSED, detected
-from document_helpers import block_id, claimed, doc, heading, paragraph
+from document_helpers import block_id, claimed, doc, heading, paragraph, table
 from groundscribe.checking.detection import (
     Detection,
     batches,
@@ -81,6 +81,18 @@ def test_code_blocks_and_blocks_with_fewer_than_four_words_are_not_sent() -> Non
     sent = blocks_to_scan(document, {})
 
     assert [block.id for block in sent] == [block_id(1), block_id(4)]
+
+
+def test_the_cells_of_a_table_are_not_sent_however_many_words_they_have() -> None:
+    document = doc(
+        paragraph(1, f"We reran it and {PASSED}."),
+        table(1, ["Suite", "Notes"], ["retrieval-v2", f"We reran it and {PASSED} again."]),
+        paragraph(2, f"Then we ran it again and {PASSED}."),
+    )
+
+    sent = blocks_to_scan(document, {})
+
+    assert [block.id for block in sent] == [block_id(1), block_id(2)]
 
 
 def test_a_block_a_claim_covers_is_not_sent_and_one_it_covers_in_part_is() -> None:

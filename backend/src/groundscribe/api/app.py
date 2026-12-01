@@ -69,6 +69,7 @@ from groundscribe.api.routes import (
     revisions,
     setup,
     sources,
+    tables,
     traces,
 )
 from groundscribe.api.schemas import REFUSALS
@@ -192,6 +193,7 @@ def create_app(
         documents.router,
         revisions.router,
         sources.router,
+        tables.router,
         claims.router,
         comments.router,
         draft.router,

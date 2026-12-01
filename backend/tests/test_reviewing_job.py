@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from account_helpers import Browser
 from checking_helpers import HookedClient, add_source, serve
 from claim_helpers import CLAIM, OTHER, Article
 from connection_helpers import KEY_UNREADABLE, lose_the_keys, saved
-from document_helpers import claimed, doc, heading, paragraph
+from document_helpers import claimed, doc, heading, paragraph, table
 from groundscribe.app.runtime import Runtime
 from groundscribe.claims.enums import CheckOutcome
 from groundscribe.domain.models import ArtifactSnapshot
@@ -346,6 +347,19 @@ def test_the_material_is_the_article_the_rounds_before_and_the_line_and_nothing_
 
     assert prepared == material.Material(
         article="# A title\n\nSome words.\n", earlier=(), brief="a line"
+    )
+
+
+def test_a_table_of_the_article_is_shown_to_the_editor_as_a_pipe_table() -> None:
+    snapshot = replace(
+        _snapshot(),
+        document=doc(
+            heading(1, "A title"), table(1, ["Suite", "Passed"], ["retrieval-v2", "6 of 10"])
+        ),
+    )
+
+    assert material.prepare(snapshot, None).article == (
+        "# A title\n\n| Suite | Passed |\n| --- | --- |\n| retrieval-v2 | 6 of 10 |\n"
     )
 
 
