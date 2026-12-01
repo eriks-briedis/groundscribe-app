@@ -31,6 +31,10 @@ every push to `main`. Each is listed below with the command that does the same
 locally, in the order of the workflow. All of them must pass before a change is
 merged.
 
+Each job has a time limit, and a job that runs over it fails: 30 minutes for
+`backend` and `e2e`, 20 for `postgres` and `container`, 15 for `package` and
+`frontend`, and 5 for `markers`.
+
 The backend commands run from the repository root after `uv sync`. The web app
 commands need `npm --prefix frontend ci` once.
 

@@ -275,9 +275,9 @@ class ProbeTrace:
 
 _NEEDED_FOR: Final = {
     CheckName.REACHABLE: "Everything that uses a model.",
-    CheckName.COMPLETION: "Drafts and requested edits.",
-    CheckName.STRUCTURED_OUTPUT: "Claim checking.",
-    CheckName.STREAMING: "Optional. Without it, drafts and edits arrive in one piece.",
+    CheckName.COMPLETION: "Drafts and revisions of the whole article.",
+    CheckName.STRUCTURED_OUTPUT: "Claim checking, requested edits and editorial review.",
+    CheckName.STREAMING: "Optional. Without it, drafts and revisions arrive in one piece.",
     CheckName.MODEL_LIST: "Optional. Without it, the model identifier is typed by hand.",
 }
 

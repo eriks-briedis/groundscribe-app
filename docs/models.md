@@ -2,24 +2,26 @@
 
 > **Status.** Each user saves, tests and removes their own connection under
 > Settings, Model connection. Claim checking (see [claims.md](claims.md)),
-> drafting (see [drafting.md](drafting.md)) and requested edits (see
-> [comments.md](comments.md)) use the saved connection; without one, each is
+> drafting (see [drafting.md](drafting.md)), requested edits and revisions of
+> the whole article (see [comments.md](comments.md)) and the editorial review
+> (see [review.md](review.md)) use the saved connection; without one, each is
 > refused with 409 and `field: "connection"` ([api.md](api.md#errors)). This
 > page also describes the model layer: the clients, the connection test and the
 > rules they follow.
 
-GroundScribe has no model of its own. Drafting, requested edits and claim
-checking go to an endpoint you configure, with a key you supply. Writing,
-saving, version history and export never need one.
+GroundScribe has no model of its own. Drafting, requested edits, revisions,
+editorial review and claim checking go to an endpoint you configure, with a key
+you supply. Writing, saving, version history and export never need one.
 
 This page describes what to enter for each API type, what the connection test
 checks, and how the model layer is built.
 
 ## What is sent, and when
 
-An AI action sends the selected text, the nearby context of the article and
-the relevant source passages to the endpoint of the connection. Nothing is
-sent while you write, save or export.
+An AI action sends the text it works on (the selected text and its context, or
+the whole article), the relevant source passages where it uses sources, and what
+you wrote for it to the endpoint of the connection. Nothing is sent while you
+write, save or export.
 
 - **One endpoint, no fallback.** A call goes to the configured endpoint or it
   fails and shows the error. GroundScribe never switches to another provider,
@@ -161,8 +163,8 @@ reported at once.
 | Check | Works when | Needed for |
 |---|---|---|
 | `reachable` | The endpoint answered and accepted the key | Everything |
-| `completion` | The model returned text for a plain request | Drafts and requested edits |
-| `structured_output` | Some mode returned a reply that fits a small schema | Claim checking |
+| `completion` | The model returned text for a plain request | Drafts and revisions of the whole article |
+| `structured_output` | Some mode returned a reply that fits a small schema | Claim checking, requested edits and editorial review |
 | `streaming` | A streamed request delivered text | Optional |
 | `model_list` | The endpoint listed its models | Optional |
 
@@ -170,7 +172,7 @@ Each check ends in one of five ways:
 
 - **works**
 - **not available**: the normal result for an optional capability the endpoint
-  lacks. Without streaming, drafts and edits arrive in one piece. Without a
+  lacks. Without streaming, drafts and revisions arrive in one piece. Without a
   model list, the model identifier is typed by hand.
 - **failed**: the detail says what to change.
 - **skipped**: not attempted, because a check it depends on did not pass.
@@ -193,7 +195,8 @@ return an empty reply.
 
 ## Structured-output modes
 
-Claim checking needs replies in a fixed shape. Endpoints differ in how far
+Claim checking, requested edits and the editorial review need replies in a
+fixed shape. Endpoints differ in how far
 they can guarantee one, so there are three modes:
 
 | Mode | The endpoint is asked to | Who checks the reply |

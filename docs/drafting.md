@@ -76,7 +76,8 @@ Up to **60,000 characters** of source text go with one draft.
   then, until the budget is full, the passages at the start of each source in
   turn. The chosen passages are grouped by source, in their order in the source,
   and a line `[…]` stands where passages were left out. The result says
-  `sources_cut: true` and the model is told that text was left out.
+  `sources_cut: true` and the model is told that text was left out. The API
+  reports `sources_cut`; the web app shows no notice about it.
 - A passage longer than the whole budget is never sent.
 
 Up to **6,000 characters** from the start of the writer's drafts are sent as the
@@ -130,7 +131,8 @@ ways above.
 
 A draft is asked for with `POST /projects/{project_id}/draft`. Only one draft per
 article is waiting or running: asking again answers the job already live. At
-most five drafts may be asked for per article in a minute.
+most five drafts may be asked for per article in a minute. A draft is refused
+(409) while a review of the article is waiting or running.
 
 ## When something goes wrong
 

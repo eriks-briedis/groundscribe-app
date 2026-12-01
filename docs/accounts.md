@@ -10,7 +10,8 @@ There are two roles.
 
 - A **user** writes. Everything they create is theirs alone.
 - An **administrator** is a user who can also manage accounts: create them,
-  disable and enable them, and issue password-reset links.
+  disable and enable them, and issue password-reset links. They do it in
+  Settings, under **Accounts**, which other users do not see.
 
 **An administrator cannot read other people's work.** The role grants account
 management and nothing else. There is no screen, route or export through which
