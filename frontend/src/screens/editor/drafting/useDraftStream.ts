@@ -9,7 +9,6 @@ export interface DraftResult {
   markdown: string;
   words: number;
   sourcesUsed: number;
-  sourcesCut: boolean;
 }
 
 export type DraftEnd =
@@ -37,7 +36,6 @@ function resultOf(payload: Record<string, unknown>): DraftResult | null {
     markdown: payload.markdown,
     words: numberOf(payload.words),
     sourcesUsed: numberOf(payload.sources_used),
-    sourcesCut: payload.sources_cut === true,
   };
 }
 

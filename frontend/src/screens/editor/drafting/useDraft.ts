@@ -29,12 +29,11 @@ export interface ReadyDraft {
   jobId: string;
   markdown: string;
   words: number;
-  sourcesCut: boolean;
 }
 
 export type DraftNotice =
   | ({ kind: 'ready' } & ReadyDraft)
-  | { kind: 'placed'; how: 'empty' | 'replaced' | 'added'; words: number; sourcesCut: boolean; jobId: string }
+  | { kind: 'placed'; how: 'empty' | 'replaced' | 'added'; words: number; jobId: string }
   | { kind: 'failed'; message: string; jobId: string };
 
 export interface ProjectDraft {
@@ -68,12 +67,11 @@ const readyFrom = (jobId: string, result: DraftResult): ReadyDraft => ({
   jobId,
   markdown: result.markdown,
   words: result.words,
-  sourcesCut: result.sourcesCut,
 });
 
 function readyFromLast(last: FinishedDraft): ReadyDraft | null {
   if (last.markdown === null) return null;
-  return { jobId: last.job_id, markdown: last.markdown, words: last.words, sourcesCut: last.sources_cut };
+  return { jobId: last.job_id, markdown: last.markdown, words: last.words };
 }
 
 const isRecent = (finishedAt: string) => Date.now() - Date.parse(finishedAt) < OFFER_WINDOW_MS;
@@ -120,7 +118,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
         const document = markdownToDocument(draft.markdown);
         if (how === 'added') handle.appendDocument(document);
         else handle.setDocument(document, { history: 'undoable' });
-        setNotice({ kind: 'placed', how, words: draft.words, sourcesCut: draft.sourcesCut, jobId: draft.jobId });
+        setNotice({ kind: 'placed', how, words: draft.words, jobId: draft.jobId });
         await checkpoint();
         await checkClaims();
       } finally {

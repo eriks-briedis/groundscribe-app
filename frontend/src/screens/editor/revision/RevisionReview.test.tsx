@@ -116,11 +116,10 @@ describe('reviewing a revision', () => {
     expect(sheet.getAllByText('Moved')).toHaveLength(1);
   });
 
-  it('warns of figures that nothing states, and of sources that did not all fit', async () => {
-    await review({ waiting: { unverified_figures: ['4', '12%'], sources_cut: true } });
+  it('warns of figures that nothing states', async () => {
+    await review({ waiting: { unverified_figures: ['4', '12%'] } });
 
     expect(dialog().getByText('Contains figures that are in neither your article, your notes nor your sources: 4, 12%.')).toBeInTheDocument();
-    expect(dialog().getByText('Not all source text fitted, so the revision may miss parts of your sources.')).toBeInTheDocument();
   });
 
   it('says how many comments are on paragraphs it rewrites and will be removed', async () => {

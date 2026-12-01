@@ -258,8 +258,7 @@ export option for TODO markers does not remove this bracketed form (see
 **When it finishes.** In an empty article the draft goes in at once, and Undo
 brings the empty page back. In an article that has text, nothing changes until
 you choose **Replace the article**, **Add it below** or **Discard**. A
-replacement leaves your earlier text in Versions. If not all source text fitted
-the 60,000-character limit, a notice says so. A draft is a starting point; the
+replacement leaves your earlier text in Versions. A draft is a starting point; the
 claim check ([section 6](#6-claims)) is how you find out what in it the sources
 do not say.
 

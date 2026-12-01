@@ -137,7 +137,7 @@ describe('a draft that is done, in an empty article', () => {
 
     await emit(stream, done({ words: 42 }), ended('succeeded'));
 
-    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'placed', how: 'empty', words: 42, sourcesCut: false, jobId: 'job-1' }));
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'placed', how: 'empty', words: 42, jobId: 'job-1' }));
     expect(handle.setDocument).toHaveBeenCalledTimes(1);
     const [inserted, options] = handle.setDocument.mock.calls[0] as unknown as [DocumentJSON, { history: string }];
     expect(options).toEqual({ history: 'undoable' });
@@ -147,15 +147,6 @@ describe('a draft that is done, in an empty article', () => {
     expect(saving.saveBeforeLeaving).toHaveBeenCalled();
     expect(result.current.running).toBe(false);
     expect(handledDraft('p-1')).toBe('job-1');
-  });
-
-  it('says when not all the text of the sources fitted', async () => {
-    const { result, stream } = mount({ state: draftState({ running_job_id: 'job-1' }) });
-    await waitFor(() => expect(result.current.running).toBe(true));
-
-    await emit(stream, done({ sources_cut: true }), ended('succeeded'));
-
-    await waitFor(() => expect(result.current.notice).toMatchObject({ kind: 'placed', sourcesCut: true }));
   });
 
   it('is put in only once, however often the stream says it ended', async () => {
@@ -219,7 +210,7 @@ describe('a draft that is done, in an article with text', () => {
   async function readyToChoose(claims: Setup['claims'] = {}) {
     const mounted = mount({ state: draftState({ running_job_id: 'job-1' }), article: WRITTEN, claims });
     await waitFor(() => expect(mounted.result.current.running).toBe(true));
-    await emit(mounted.stream, done({ words: 42, sources_cut: true }), ended('succeeded'));
+    await emit(mounted.stream, done({ words: 42 }), ended('succeeded'));
     await waitFor(() => expect(mounted.result.current.notice?.kind).toBe('ready'));
     return mounted;
   }
@@ -227,7 +218,7 @@ describe('a draft that is done, in an article with text', () => {
   it('is offered, and the article is not touched until the writer chooses', async () => {
     const { result, handle, saving } = await readyToChoose();
 
-    expect(result.current.notice).toMatchObject({ kind: 'ready', jobId: 'job-1', words: 42, sourcesCut: true });
+    expect(result.current.notice).toMatchObject({ kind: 'ready', jobId: 'job-1', words: 42 });
     expect(handle.setDocument).not.toHaveBeenCalled();
     expect(handle.appendDocument).not.toHaveBeenCalled();
     expect(saving.saveNow).not.toHaveBeenCalled();
@@ -314,7 +305,7 @@ describe('a draft that finished while the editor was closed', () => {
   it('is offered, with its text, from what the server holds', async () => {
     const { result } = mount({ state: draftState({ last: finishedDraft({ finished_at: RECENTLY, words: 42 }) }), article: WRITTEN });
 
-    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'ready', jobId: 'job-draft-1', markdown: DRAFT_MARKDOWN, words: 42, sourcesCut: false }));
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'ready', jobId: 'job-draft-1', markdown: DRAFT_MARKDOWN, words: 42 }));
   });
 
   it('is not offered again once it has been dealt with', async () => {

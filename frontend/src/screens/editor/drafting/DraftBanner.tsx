@@ -4,14 +4,12 @@ import { Button } from '@/ui/Button';
 
 import type { LeavingSaving } from '../LeavingLink';
 import { ModelCallsLink } from '../ModelCallsLink';
-import { sourcesCutSentence } from '../sourcesCut';
 
 import { DraftWriting } from './DraftWriting';
 import type { DraftNotice, ProjectDraft } from './useDraft';
 
 import './drafting.css';
 
-const CUT_WARNING = sourcesCutSentence('draft');
 
 const PLACED: Record<'empty' | 'replaced' | 'added', string> = {
   empty: 'Undo brings back the empty page.',
@@ -44,7 +42,6 @@ function Notice({ draft, notice, projectId, saving }: { draft: ProjectDraft; not
     return (
       <Banner tone="info" title={placedTitle(notice.how)} className="draft-banner" onDismiss={draft.dismiss}>
         {`${notice.words} words. ${PLACED[notice.how]}`}
-        {notice.sourcesCut ? ` ${CUT_WARNING}` : ''}
         <ModelCallsLink projectId={projectId} jobId={notice.jobId} saving={saving} />
       </Banner>
     );
@@ -68,7 +65,7 @@ function Notice({ draft, notice, projectId, saving }: { draft: ProjectDraft; not
         </>
       }
     >
-      {`Your article is not changed until you choose.${notice.sourcesCut ? ` ${CUT_WARNING}` : ''}`}
+      Your article is not changed until you choose.
       <ModelCallsLink projectId={projectId} jobId={notice.jobId} saving={saving} />
     </Banner>
   );

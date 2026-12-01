@@ -9,7 +9,6 @@ import { Icon } from '@/ui/Icon';
 import { useWindowWidth } from '@/ui/useWindowWidth';
 
 import type { ProjectComments } from '../comments/useProjectComments';
-import { sourcesCutSentence } from '../sourcesCut';
 
 import { RevisionComparison } from './RevisionComparison';
 import { CHANGED_SINCE, countsSentence, figuresSentence, removedCommentsSentence, withCodeSpans } from './reviewText';
@@ -63,7 +62,6 @@ function ReviewSummary({ waiting, comments, counts, rewrittenComments }: ReviewS
           {figuresSentence(waiting.unverified_figures)}
         </p>
       ) : null}
-      {waiting.sources_cut ? <p className="comment-card__warning">{sourcesCutSentence('revision')}</p> : null}
       {changedSince ? (
         <Banner tone="warning" className="revision-review__changed">
           {CHANGED_SINCE}

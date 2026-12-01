@@ -94,12 +94,12 @@ describe('a draft written into an empty article', () => {
     expect(backend.commands.some((command) => command.path === '/projects/p-1/claims/check')).toBe(false);
   });
 
-  it('says when not all the text of the sources fitted, and goes when dismissed', async () => {
+  it('goes when dismissed', async () => {
     const { stream } = await openWithDraft();
 
-    await emit(stream, done({ sources_cut: true }), ended('succeeded'));
+    await emit(stream, done(), ended('succeeded'));
 
-    expect(await screen.findByText(/Not all source text fitted, so the draft may miss parts of your sources\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Draft inserted\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText(/Draft inserted\./)).not.toBeInTheDocument();
   });
