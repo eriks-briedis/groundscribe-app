@@ -333,7 +333,7 @@ export interface paths {
         put?: never;
         /**
          * Create Project
-         * @description A new project, with ``document`` or an empty page as its first revision.
+         * @description A new project with its first article, whose first revision is `document` or an empty page.
          */
         post: operations["create_project"];
         delete?: never;
@@ -349,24 +349,83 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Project
+         * @description One of the signed-in user's projects.
+         */
+        get: operations["get_project"];
         put?: never;
         post?: never;
         /**
          * Delete Project
-         * @description Delete the project and every revision of it.
+         * @description Delete the project with its articles, their revisions and its sources.
          */
         delete: operations["delete_project"];
         options?: never;
         head?: never;
         /**
          * Rename Project
-         * @description Give the project a title of its own; it no longer follows the document's.
+         * @description Give the project a new name. Its articles keep theirs.
          */
         patch: operations["rename_project"];
         trace?: never;
     };
-    "/projects/{project_id}/claims": {
+    "/projects/{project_id}/articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Articles
+         * @description The project's articles, the one whose document was saved last first.
+         *
+         *     Each has what a list shows: its length, its version, how many comments are open and how
+         *     many of its claims are in each state. The list is made in a fixed number of queries.
+         */
+        get: operations["list_articles"];
+        put?: never;
+        /**
+         * Create Article
+         * @description A new article in the project, with `document` or an empty page as its first revision.
+         *
+         *     Without a `title` the article is titled by its first heading, and keeps following it.
+         */
+        post: operations["create_article"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/articles/{article_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Article
+         * @description Delete the article with its revisions, claims, comments and reviews. Its sources stay.
+         *
+         *     Whatever it has waiting or running in the queue is stopped first.
+         */
+        delete: operations["delete_article"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Article
+         * @description Give the article a title of its own; it no longer follows the document's.
+         */
+        patch: operations["rename_article"];
+        trace?: never;
+    };
+    "/projects/{project_id}/articles/{article_id}/claims": {
         parameters: {
             query?: never;
             header?: never;
@@ -392,7 +451,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/check": {
+    "/projects/{project_id}/articles/{article_id}/claims/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -418,7 +477,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -444,7 +503,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}/candidates": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/candidates": {
         parameters: {
             query?: never;
             header?: never;
@@ -467,7 +526,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}/evidence": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence": {
         parameters: {
             query?: never;
             header?: never;
@@ -491,7 +550,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence/{evidence_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -511,7 +570,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}/reopen": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/reopen": {
         parameters: {
             query?: never;
             header?: never;
@@ -531,7 +590,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/claims/{claim_id}/resolve": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve": {
         parameters: {
             query?: never;
             header?: never;
@@ -553,7 +612,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/comments": {
+    "/projects/{project_id}/articles/{article_id}/comments": {
         parameters: {
             query?: never;
             header?: never;
@@ -577,7 +636,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/comments/fix": {
+    "/projects/{project_id}/articles/{article_id}/comments/fix": {
         parameters: {
             query?: never;
             header?: never;
@@ -611,7 +670,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/comments/{comment_id}": {
+    "/projects/{project_id}/articles/{article_id}/comments/{comment_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -647,7 +706,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/document": {
+    "/projects/{project_id}/articles/{article_id}/document": {
         parameters: {
             query?: never;
             header?: never;
@@ -656,7 +715,7 @@ export interface paths {
         };
         /**
          * Open Document
-         * @description The project's current document, and the etag the next save must name.
+         * @description The article's current document, and the etag the next save must name.
          */
         get: operations["open_document"];
         /**
@@ -674,7 +733,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/draft": {
+    "/projects/{project_id}/articles/{article_id}/draft": {
         parameters: {
             query?: never;
             header?: never;
@@ -696,7 +755,7 @@ export interface paths {
          *
          *     Answers 202 with the job to follow. Refused with 409 (`field: connection`) when there is
          *     no saved model connection, with 422 when the request says nothing and no source has
-         *     text (`pointers`) or names a source that is not the project's
+         *     text (`pointers`) or names a source that is not the article's
          *     (`source_ids`), and with 429 after five requests in a minute. A draft
          *     already waiting or running is not replaced, and its job is the one
          *     returned. Nothing is sent to the model until the job runs.
@@ -712,7 +771,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/proposals/decisions": {
+    "/projects/{project_id}/articles/{article_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Article
+         * @description A new article whose first revision is this one's current text, titled `(copy)`.
+         *
+         *     Its comments, claims, reviews and revisions are not copied, and the marks of the claims and
+         *     comments are taken off its text. A table keeps the source it was copied from.
+         */
+        post: operations["duplicate_article"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/articles/{article_id}/proposals/decisions": {
         parameters: {
             query?: never;
             header?: never;
@@ -726,7 +808,7 @@ export interface paths {
          * @description Record what the writer decided about edits, in order, and answer as the comment list does.
          *
          *     All or nothing: a decision that is not allowed for the edit's status refuses
-         *     the request with 409, and an edit that is not the project's with 404, and
+         *     the request with 409, and an edit that is not the article's with 404, and
          *     none of the decisions is kept.
          */
         post: operations["decide_proposals"];
@@ -736,7 +818,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/review": {
+    "/projects/{project_id}/articles/{article_id}/review": {
         parameters: {
             query?: never;
             header?: never;
@@ -768,7 +850,7 @@ export interface paths {
         /**
          * Cancel Review
          * @description Stop the review that is waiting or running; nothing is kept of it, and the review the
-         *     project already has stays. Answers 204 when there is none, too.
+         *     article already has stays. Answers 204 when there is none, too.
          */
         delete: operations["cancel_review"];
         options?: never;
@@ -776,7 +858,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/review/notes/{note_id}/decision": {
+    "/projects/{project_id}/articles/{article_id}/review/notes/{note_id}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -790,7 +872,7 @@ export interface paths {
          * @description Record what the writer did with a note, and answer with the note.
          *
          *     `accepted` and `discarded` are for an open note (409 "This note has been decided already.").
-         *     `accepted` names the comment the note became, which must be one of the project's (422,
+         *     `accepted` names the comment the note became, which must be one of the article's (422,
          *     `comment_id`), and no other decision names one. `reopened` puts a decided note back to open
          *     and forgets its comment (409 "Only a note that was decided can be reopened."). The comment
          *     is neither made nor removed here.
@@ -802,7 +884,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/revision": {
+    "/projects/{project_id}/articles/{article_id}/revision": {
         parameters: {
             query?: never;
             header?: never;
@@ -841,7 +923,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/revision/decision": {
+    "/projects/{project_id}/articles/{article_id}/revision/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -865,7 +947,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/revisions": {
+    "/projects/{project_id}/articles/{article_id}/revisions": {
         parameters: {
             query?: never;
             header?: never;
@@ -874,7 +956,7 @@ export interface paths {
         };
         /**
          * List Revisions
-         * @description Every revision of the project, newest first.
+         * @description Every revision of the article, newest first.
          */
         get: operations["list_revisions"];
         put?: never;
@@ -885,7 +967,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/revisions/{ordinal}": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}": {
         parameters: {
             query?: never;
             header?: never;
@@ -909,7 +991,7 @@ export interface paths {
         patch: operations["name_revision"];
         trace?: never;
     };
-    "/projects/{project_id}/revisions/{ordinal}/diff": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/diff": {
         parameters: {
             query?: never;
             header?: never;
@@ -929,7 +1011,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/revisions/{ordinal}/restore": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -946,6 +1028,48 @@ export interface paths {
          *     saved from another tab is not replaced unseen.
          */
         post: operations["restore_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/articles/{article_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Table Links
+         * @description Each table of the saved article that has an origin, with whether its source has changed
+         *     and which of its cells were changed by hand.
+         */
+        get: operations["list_table_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/articles/{article_id}/tables/{table_id}/fresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fresh Table
+         * @description The values of the table's chosen rows and columns in the newest revision of its source
+         *     that was read, and that revision's ordinal, for updating the table from its source.
+         */
+        get: operations["get_fresh_table"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1030,7 +1154,7 @@ export interface paths {
         };
         /**
          * Get Source
-         * @description The source and all its revisions, newest first.
+         * @description The source, all its revisions newest first, and the articles that rest on it.
          */
         get: operations["get_source"];
         put?: never;
@@ -1038,6 +1162,10 @@ export interface paths {
         /**
          * Delete Source
          * @description Delete the source with its revisions and segments.
+         *
+         *     Never refused for the articles that rest on it: the claims linked to it are marked as
+         *     needing a recheck and the tables copied from it say their source is gone. The web app
+         *     names those articles first, from `used_by` of the source's detail.
          */
         delete: operations["delete_source"];
         options?: never;
@@ -1217,48 +1345,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/tables": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Table Links
-         * @description Each table of the saved article that has an origin, with whether its source has changed
-         *     and which of its cells were changed by hand.
-         */
-        get: operations["list_table_links"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{project_id}/tables/{table_id}/fresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Fresh Table
-         * @description The values of the table's chosen rows and columns in the newest revision of its source
-         *     that was read, and that revision's ordinal, for updating the table from its source.
-         */
-        get: operations["get_fresh_table"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/projects/{project_id}/traces": {
         parameters: {
             query?: never;
@@ -1271,8 +1357,9 @@ export interface paths {
          * @description The operations that worked on the project, newest first, with what their calls add up to.
          *
          *     A page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of
-         *     the page after it, `null` on the last. `job_id` keeps the operations that ran for that job.
-         *     Refused with 422 (`before`) when `before` is not a `next` this list gave.
+         *     the page after it, `null` on the last. `job_id` keeps the operations that ran for that job
+         *     and `article_id` those that worked on that article. Refused with 422 (`before`) when
+         *     `before` is not a `next` this list gave.
          */
         get: operations["list_project_traces"];
         put?: never;
@@ -1281,9 +1368,10 @@ export interface paths {
          * Delete Project Traces
          * @description Delete the project's operations, their calls and the requests and responses they stored.
          *
-         *     The article, its sources, claims and comments are not touched. An operation that is still being
-         *     written to keeps its record. The stored bytes stay until `groundscribe storage prune`
-         *     collects them. Answers 204 when there was nothing to delete, too.
+         *     The project, its articles, sources, claims and comments are not touched. An operation that
+         *     is still being written to keeps its record. The stored bytes stay until
+         *     `groundscribe storage prune` collects them. Answers 204 when there was nothing to delete,
+         *     too.
          */
         delete: operations["delete_project_traces"];
         options?: never;
@@ -1641,6 +1729,53 @@ export interface components {
             label: string;
         };
         /**
+         * ArticleList
+         * @description The articles of a project, the one whose document was saved last first.
+         */
+        ArticleList: {
+            /** Articles */
+            articles: components["schemas"]["ArticleSummary"][];
+        };
+        /**
+         * ArticleOut
+         * @description An article of a project.
+         */
+        ArticleOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            findings: components["schemas"]["Findings"];
+            /** Id */
+            id: string;
+            /** Project Id */
+            project_id: string;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Title */
+            title: string;
+            /** Title Is Custom */
+            title_is_custom: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Word Count */
+            word_count: number;
+        };
+        /**
+         * ArticleRef
+         * @description An article, named for a list that says where something is used.
+         */
+        ArticleRef: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * ArticleRevisionDecisionRequest
          * @description What the writer decided about the revision that was waiting.
          */
@@ -1695,6 +1830,38 @@ export interface components {
             /** Running Job Id */
             running_job_id: string | null;
             waiting: components["schemas"]["ArticleRevisionOut"] | null;
+        };
+        /**
+         * ArticleSummary
+         * @description An article in its project's list, with what the list shows of its comments and claims.
+         */
+        ArticleSummary: {
+            claim_summary: components["schemas"]["ClaimCounts"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            findings: components["schemas"]["Findings"];
+            /** Id */
+            id: string;
+            /** Open Comment Count */
+            open_comment_count: number;
+            /** Project Id */
+            project_id: string;
+            /** Revision Ordinal */
+            revision_ordinal: number;
+            /** Title */
+            title: string;
+            /** Title Is Custom */
+            title_is_custom: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Word Count */
+            word_count: number;
         };
         /** AttachEvidenceRequest */
         AttachEvidenceRequest: {
@@ -2124,6 +2291,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CreateArticleRequest */
+        CreateArticleRequest: {
+            /** Document */
+            document?: {
+                [key: string]: unknown;
+            } | null;
+            /** Title */
+            title?: string | null;
+        };
         /** CreateProjectRequest */
         CreateProjectRequest: {
             /** Document */
@@ -2158,6 +2334,31 @@ export interface components {
             name: string;
             /** Prefix */
             prefix: string;
+        };
+        /**
+         * CreatedProject
+         * @description A project just made, with the article it starts with.
+         */
+        CreatedProject: {
+            article: components["schemas"]["ArticleOut"];
+            /** Article Count */
+            article_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Source Count */
+            source_count: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * CurrentConnection
@@ -2399,7 +2600,7 @@ export interface components {
         EvidenceStance: "supports" | "contradicts" | "cited";
         /**
          * Findings
-         * @description The attached claims of a project that want the writer's attention, by state.
+         * @description The attached claims of an article that want the writer's attention, by state.
          */
         Findings: {
             /** Contradicted */
@@ -2524,6 +2725,8 @@ export interface components {
          * @description A background job, as shown to its owner.
          */
         JobOut: {
+            /** Article Id */
+            article_id: string | null;
             /** Completed At */
             completed_at: string | null;
             /**
@@ -2744,16 +2947,16 @@ export interface components {
         Op: "equal" | "insert" | "delete";
         /**
          * OpenedDocument
-         * @description What the editor needs to open a project.
+         * @description What the editor needs to open an article.
          */
         OpenedDocument: {
+            article: components["schemas"]["ArticleOut"];
             /** Document */
             document: {
                 [key: string]: unknown;
             };
             /** Etag */
             etag: string;
-            project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
         };
         /**
@@ -2761,6 +2964,8 @@ export interface components {
          * @description An operation with its calls, in the order they were made.
          */
         OperationDetail: {
+            /** Article Id */
+            article_id: string | null;
             /** Call Count */
             call_count: number;
             /** Calls */
@@ -2817,6 +3022,8 @@ export interface components {
          * @description One operation, such as a draft or a claim check, and what its calls add up to.
          */
         OperationSummaryOut: {
+            /** Article Id */
+            article_id: string | null;
             /** Call Count */
             call_count: number;
             /** Completed At */
@@ -2889,32 +3096,27 @@ export interface components {
         };
         /**
          * ProjectOut
-         * @description A project in its owner's list.
+         * @description A project in its owner's list: the sources its articles share, and the articles.
          */
         ProjectOut: {
+            /** Article Count */
+            article_count: number;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            findings: components["schemas"]["Findings"];
             /** Id */
             id: string;
-            /** Revision Ordinal */
-            revision_ordinal: number;
             /** Source Count */
             source_count: number;
             /** Title */
             title: string;
-            /** Title Is Custom */
-            title_is_custom: boolean;
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
-            /** Word Count */
-            word_count: number;
         };
         /** ProposalDecision */
         ProposalDecision: {
@@ -2954,6 +3156,11 @@ export interface components {
             detail: string;
             /** Field */
             field?: string | null;
+        };
+        /** RenameArticleRequest */
+        RenameArticleRequest: {
+            /** Title */
+            title: string;
         };
         /** RenameProjectRequest */
         RenameProjectRequest: {
@@ -2998,13 +3205,13 @@ export interface components {
         };
         /** RestoredDocument */
         RestoredDocument: {
+            article: components["schemas"]["ArticleOut"];
             /** Document */
             document: {
                 [key: string]: unknown;
             };
             /** Etag */
             etag: string;
-            project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
         };
         /**
@@ -3268,9 +3475,9 @@ export interface components {
         };
         /** SavedDocument */
         SavedDocument: {
+            article: components["schemas"]["ArticleOut"];
             /** Etag */
             etag: string;
-            project: components["schemas"]["ProjectOut"];
             revision: components["schemas"]["RevisionOut"];
             /**
              * Saved At
@@ -3412,6 +3619,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Used By */
+            used_by: components["schemas"]["ArticleRef"][];
         };
         /**
          * SourceOut
@@ -4514,6 +4723,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["CreatedProject"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["ProjectOut"];
                 };
             };
@@ -4646,6 +4904,210 @@ export interface operations {
             };
         };
     };
+    list_articles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    create_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateArticleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    delete_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    rename_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameArticleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     list_claims: {
         parameters: {
             query?: {
@@ -4654,6 +5116,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -4703,6 +5166,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -4756,6 +5220,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -4806,6 +5271,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -4857,6 +5323,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -4907,6 +5374,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -4970,6 +5438,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
                 evidence_id: string;
             };
@@ -5021,6 +5490,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -5071,6 +5541,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 claim_id: string;
             };
             cookie?: never;
@@ -5125,6 +5596,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5174,6 +5646,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5227,6 +5700,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5274,6 +5748,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 comment_id: string;
             };
             cookie?: never;
@@ -5337,6 +5812,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 comment_id: string;
             };
             cookie?: never;
@@ -5385,6 +5861,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5434,6 +5911,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5496,6 +5974,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5545,6 +6024,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5598,6 +6078,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5639,12 +6120,63 @@ export interface operations {
             };
         };
     };
+    duplicate_article: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
     decide_proposals: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5698,6 +6230,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5747,6 +6280,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5800,6 +6334,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5847,6 +6382,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 note_id: string;
             };
             cookie?: never;
@@ -5901,6 +6437,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -5950,6 +6487,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -6003,6 +6541,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -6050,6 +6589,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -6103,6 +6643,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
             };
             cookie?: never;
         };
@@ -6152,6 +6693,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 ordinal: number;
             };
             cookie?: never;
@@ -6202,6 +6744,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 ordinal: number;
             };
             cookie?: never;
@@ -6258,6 +6801,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 ordinal: number;
             };
             cookie?: never;
@@ -6308,6 +6852,7 @@ export interface operations {
             header?: never;
             path: {
                 project_id: string;
+                article_id: string;
                 ordinal: number;
             };
             cookie?: never;
@@ -6334,6 +6879,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaveConflict"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    list_table_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableLinkList"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidRequest"];
+                };
+            };
+            /** @description The database is busy; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+            /** @description The request was refused; `detail` says why. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refusal"];
+                };
+            };
+        };
+    };
+    get_fresh_table: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: string;
+                project_id: string;
+                article_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreshTableOut"];
                 };
             };
             /** @description The request is not valid. */
@@ -7141,111 +7787,13 @@ export interface operations {
             };
         };
     };
-    list_table_links: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TableLinkList"];
-                };
-            };
-            /** @description The request is not valid. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvalidRequest"];
-                };
-            };
-            /** @description The database is busy; try again. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Refusal"];
-                };
-            };
-            /** @description The request was refused; `detail` says why. */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Refusal"];
-                };
-            };
-        };
-    };
-    get_fresh_table: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                table_id: string;
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FreshTableOut"];
-                };
-            };
-            /** @description The request is not valid. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvalidRequest"];
-                };
-            };
-            /** @description The database is busy; try again. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Refusal"];
-                };
-            };
-            /** @description The request was refused; `detail` says why. */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Refusal"];
-                };
-            };
-        };
-    };
     list_project_traces: {
         parameters: {
             query?: {
                 before?: string | null;
                 limit?: number;
                 job_id?: string | null;
+                article_id?: string | null;
             };
             header?: never;
             path: {
@@ -7833,6 +8381,7 @@ export interface operations {
                 before?: string | null;
                 limit?: number;
                 job_id?: string | null;
+                article_id?: string | null;
             };
             header?: never;
             path?: never;

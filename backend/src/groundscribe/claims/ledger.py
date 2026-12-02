@@ -28,9 +28,9 @@ from groundscribe.claims.errors import NoSuchClaim
 from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.models import Claim, ClaimEvidence, PendingAnchor
-from groundscribe.db import lock_row
 from groundscribe.document.text import new_block_id
-from groundscribe.projects.models import Project, Revision
+from groundscribe.projects.locks import lock_article
+from groundscribe.projects.models import Article, Revision
 from groundscribe.sources.enums import LocatorKind
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
 
@@ -69,57 +69,57 @@ class EvidenceView:
 
 
 class ClaimLedger:
-    """Claims as the owner of their project sees them."""
+    """Claims as the owner of their article sees them."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def lock(self, project: Project) -> None:
-        """Take the project's row lock, and read its row again.
+    def lock(self, article: Article) -> None:
+        """Take the article's row lock, and read its row again.
 
         A save reconciles claims under this lock; whoever else changes a claim
         takes it first, so the two run one after the other. SQLite needs no
         row lock: a writing transaction there already holds the database's.
         """
-        lock_row(self._session, project)
+        lock_article(self._session, article)
 
     @staticmethod
     def is_pending(claim: Claim) -> bool:
         """A proposal: found by a check, and not marked in the article yet."""
         return not claim.attached and claim.pending_anchor is not None
 
-    def head_ordinal(self, project: Project) -> int:
-        """The number of the project's current revision: what an event is stamped with."""
+    def head_ordinal(self, article: Article) -> int:
+        """The number of the article's current revision: what an event is stamped with."""
         return self._session.execute(
-            select(Revision.ordinal).where(Revision.id == project.head_revision_id)
+            select(Revision.ordinal).where(Revision.id == article.head_revision_id)
         ).scalar_one()
 
-    def get(self, project: Project, claim_id: str) -> Claim:
+    def get(self, article: Article, claim_id: str) -> Claim:
         claim = self._session.get(Claim, claim_id)
-        if claim is None or claim.project_id != project.id:
+        if claim is None or claim.article_id != article.id:
             raise NoSuchClaim()
         return claim
 
-    def listing(self, project: Project) -> list[Claim]:
-        """Every claim of the project, attached or not, oldest first."""
+    def listing(self, article: Article) -> list[Claim]:
+        """Every claim of the article, attached or not, oldest first."""
         return list(
             self._session.scalars(
                 select(Claim)
-                .where(Claim.project_id == project.id)
+                .where(Claim.article_id == article.id)
                 .order_by(Claim.created_at, Claim.id)
             )
         )
 
-    def pending(self, project: Project) -> list[Claim]:
-        """The project's proposals that are not marked in the article yet, oldest first."""
-        return [claim for claim in self.listing(project) if self.is_pending(claim)]
+    def pending(self, article: Article) -> list[Claim]:
+        """The article's proposals that are not marked in the article yet, oldest first."""
+        return [claim for claim in self.listing(article) if self.is_pending(claim)]
 
     def discard(self, claim: Claim) -> None:
         """Delete a claim with its links and history. For a proposal nobody placed."""
         self._session.delete(claim)
 
     def discard_stale_pending(
-        self, project: Project, *, created_before: datetime, block_texts: Mapping[str, str]
+        self, article: Article, *, created_before: datetime, block_texts: Mapping[str, str]
     ) -> int:
         """Delete proposals that were never placed and can no longer be.
 
@@ -130,7 +130,7 @@ class ClaimLedger:
         """
         stale = [
             claim
-            for claim in self.pending(project)
+            for claim in self.pending(article)
             if claim.created_at < created_before
             or claim.pending_anchor is None
             or claim.pending_anchor["quote"]
@@ -171,20 +171,20 @@ class ClaimLedger:
         return found
 
     def findings(self, *conditions: ColumnElement[bool]) -> dict[str, dict[ClaimState, int]]:
-        """How many attached claims are in each state, by project, for the projects chosen."""
+        """How many attached claims are in each state, by article, for the articles chosen."""
         rows = self._session.execute(
-            select(Claim.project_id, Claim.state, func.count())
+            select(Claim.article_id, Claim.state, func.count())
             .where(Claim.attached, *conditions)
-            .group_by(Claim.project_id, Claim.state)
+            .group_by(Claim.article_id, Claim.state)
         )
         found: dict[str, dict[ClaimState, int]] = {}
-        for project_id, state, count in rows:
-            found.setdefault(project_id, {})[state] = count
+        for article_id, state, count in rows:
+            found.setdefault(article_id, {})[state] = count
         return found
 
     def create_pending(
         self,
-        project: Project,
+        article: Article,
         *,
         text: str,
         anchor: PendingAnchor,
@@ -202,7 +202,7 @@ class ClaimLedger:
         """
         claim = Claim(
             id=new_claim_id(),
-            project_id=project.id,
+            article_id=article.id,
             text=text,
             text_hash=claim_hash(text),
             state=ClaimState.UNCHECKED,
@@ -214,7 +214,7 @@ class ClaimLedger:
             updated_at=now,
         )
         self._session.add(claim)
-        History(self._session, project.id).created(
+        History(self._session, article.id).created(
             claim, summary, Stamp(now, revision_ordinal, EventActor.MODEL)
         )
         return claim
@@ -254,7 +254,7 @@ class ClaimLedger:
         claim.checked_reason = reason
         if claim.state is not ClaimState.RESOLVED:
             move(claim, outcome.state, reason, now)
-        History(self._session, claim.project_id).add(
+        History(self._session, claim.article_id).add(
             claim, EventKind.CHECKED, summary, Stamp(now, revision_ordinal, EventActor.MODEL)
         )
         return True

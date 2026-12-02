@@ -236,7 +236,7 @@ def test_a_file_that_is_read_for_the_first_time_does_not_make_its_own_links_stal
     writer: Browser, runtime: Runtime
 ) -> None:
     started = Article(writer, runtime, article())
-    waiting = uploaded(writer, started.id, "eval-run-notes.md", NOTES.encode())
+    waiting = uploaded(writer, started.project_id, "eval-run-notes.md", NOTES.encode())
     started.attach(**passage(waiting, None, note="Notes I have not seen read yet."))
 
     read_sources(runtime)
@@ -252,8 +252,14 @@ def test_a_revision_that_is_no_longer_current_when_it_is_read_changes_nothing(
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    assert replace(writer, started.id, notes["id"], "eval-run-notes.md", NINE).status_code == 201
-    assert replace(writer, started.id, notes["id"], "eval-run-notes.md", MOVED).status_code == 201
+    assert (
+        replace(writer, started.project_id, notes["id"], "eval-run-notes.md", NINE).status_code
+        == 201
+    )
+    assert (
+        replace(writer, started.project_id, notes["id"], "eval-run-notes.md", MOVED).status_code
+        == 201
+    )
 
     read_sources(runtime)
 
@@ -276,7 +282,7 @@ def test_nothing_is_queued_for_a_model(writer: Browser, runtime: Runtime) -> Non
     started, notes = _linked(writer, runtime)
 
     started.replace_source(notes, NINE)
-    writer.patch(f"/projects/{started.id}/sources/{notes['id']}", json={"role": "draft"})
+    writer.patch(f"/projects/{started.project_id}/sources/{notes['id']}", json={"role": "draft"})
 
     with runtime.read_transaction() as session:
         kinds = set(session.scalars(select(Job.kind)))
@@ -291,7 +297,7 @@ def test_deleting_the_source_removes_its_links_and_asks_for_a_recheck(
 ) -> None:
     started, notes = _linked(writer, runtime)
 
-    response = writer.delete(f"/projects/{started.id}/sources/{notes['id']}")
+    response = writer.delete(f"/projects/{started.project_id}/sources/{notes['id']}")
 
     assert response.status_code == 204
     found = started.claim()
@@ -310,7 +316,7 @@ def test_deleting_the_source_reopens_a_resolved_claim(writer: Browser, runtime: 
     started.check(CheckOutcome.CONTRADICTED)
     started.resolve(reason="source_wrong")
 
-    writer.delete(f"/projects/{started.id}/sources/{notes['id']}")
+    writer.delete(f"/projects/{started.project_id}/sources/{notes['id']}")
 
     assert (started.state(), started.claim()["resolution"]) == ("needs_rechecking", None)
     assert [kind for kind, _ in started.history()[-2:]] == ["source_changed", "reopened"]
@@ -323,7 +329,9 @@ def test_deleting_a_source_that_nothing_links_to_changes_no_claim(
     unused = started.add_source("retrieval-results.csv", b"suite,passed\nv2,6\n")
     events = started.history()
 
-    assert writer.delete(f"/projects/{started.id}/sources/{unused['id']}").status_code == 204
+    assert (
+        writer.delete(f"/projects/{started.project_id}/sources/{unused['id']}").status_code == 204
+    )
 
     assert (started.state(), started.history()) == ("evidence_linked", events)
 
@@ -333,7 +341,7 @@ def test_deleting_one_source_leaves_the_links_to_another(writer: Browser, runtim
     results = started.add_source("retrieval-results.csv", b"suite,passed\nv2,6\n")
     started.attach(**passage(results, 1))
 
-    writer.delete(f"/projects/{started.id}/sources/{notes['id']}")
+    writer.delete(f"/projects/{started.project_id}/sources/{notes['id']}")
 
     assert [link["source"]["name"] for link in started.claim()["evidence"]] == [
         "retrieval-results.csv"
@@ -345,7 +353,9 @@ def test_making_the_source_a_draft_keeps_its_links_as_stale_ones(
 ) -> None:
     started, notes = _linked(writer, runtime)
 
-    response = writer.patch(f"/projects/{started.id}/sources/{notes['id']}", json={"role": "draft"})
+    response = writer.patch(
+        f"/projects/{started.project_id}/sources/{notes['id']}", json={"role": "draft"}
+    )
 
     assert response.status_code == 200
     found = started.claim()
@@ -359,7 +369,7 @@ def test_making_a_draft_a_source_again_brings_the_links_and_the_judgement_back(
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
 
     writer.patch(url, json={"role": "source"})
@@ -381,7 +391,7 @@ def test_a_contradicted_claim_is_contradicted_again_when_its_draft_is_a_source_a
 ) -> None:
     started, notes = _linked(writer, runtime)
     started.check(CheckOutcome.CONTRADICTED, reason="The passage gives another count.")
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
 
     writer.patch(url, json={"role": "source"})
@@ -398,7 +408,7 @@ def test_a_resolution_outlasts_a_round_trip_through_draft(
     started, notes = _linked(writer, runtime)
     started.check(CheckOutcome.CONTRADICTED)
     assert started.resolve(reason="source_wrong", note="Typo in the notes.").status_code == 200
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
 
     writer.patch(url, json={"role": "draft"})
     during = started.claim()
@@ -415,7 +425,7 @@ def test_a_claim_changed_while_its_source_was_a_draft_waits_for_a_check_when_it_
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
     started.save(article("9 of 10 tests passed"))
 
@@ -429,7 +439,7 @@ def test_a_draft_that_was_replaced_stays_a_draft_and_its_links_stay_stale(
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
 
     started.replace_source(notes, NOTES.encode())
@@ -442,7 +452,7 @@ def test_a_draft_that_was_replaced_with_other_text_brings_no_link_back_as_a_sour
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     writer.patch(url, json={"role": "draft"})
     started.replace_source(notes, NINE)
 
@@ -598,7 +608,7 @@ def test_renaming_a_source_or_keeping_its_role_changes_no_claim(
     writer: Browser, runtime: Runtime
 ) -> None:
     started, notes = _linked(writer, runtime)
-    url = f"/projects/{started.id}/sources/{notes['id']}"
+    url = f"/projects/{started.project_id}/sources/{notes['id']}"
     events = started.history()
 
     writer.patch(url, json={"name": "run-notes.md", "role": "source"})

@@ -60,7 +60,7 @@ def resolve(
     claim.resolved_at = stamp.now
     claim.resolved_text_hash = claim.text_hash
     summary = sentence if note is None else f"{sentence} Your note: {note}"
-    History(session, claim.project_id).add(claim, EventKind.RESOLVED, summary, stamp)
+    History(session, claim.article_id).add(claim, EventKind.RESOLVED, summary, stamp)
 
 
 def reopen(session: Session, claim: Claim, stamp: Stamp) -> None:
@@ -69,7 +69,7 @@ def reopen(session: Session, claim: Claim, stamp: Stamp) -> None:
         raise NotResolved()
     move(claim, ClaimState.NEEDS_RECHECKING, REOPENED_BY_WRITER, stamp.now)
     clear_resolution(claim)
-    History(session, claim.project_id).add(
+    History(session, claim.article_id).add(
         claim, EventKind.REOPENED, "You reopened the finding.", stamp
     )
 

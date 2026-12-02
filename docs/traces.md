@@ -23,8 +23,9 @@ request made to the model on its behalf, the ones that failed and the retries in
 | `review_article` | An editorial review | One call |
 | `test_connection` | A model connection test | The few small requests the test makes (a model list is not a call to a model and is not recorded) |
 
-An operation says who started it, which project it worked on (none for a connection test),
-when it started and ended, whether it is still running or succeeded or failed, and, when it
+An operation says who started it, which project and which article it worked on (a connection
+test has neither, and one whose article was deleted afterwards has no article; reading a source
+is not a model call and makes no operation), when it started and ended, whether it is still running or succeeded or failed, and, when it
 failed, the sentence it stopped with. Work the writer stopped is recorded as `failed`, with
 the sentence "Cancelled by the writer." (or "Cancelled"): no operation has the status
 `cancelled`, though the contract lists it. The web app shows these as "Model calls", for
@@ -101,13 +102,14 @@ projects.
 ## How long it is kept
 
 Until it is deleted. There is no retention setting and nothing removes a trace by
-itself, and deleting a project does **not** delete its traces: they stay, with the
-project cleared, and appear under Settings only.
+itself, and deleting a project or an article does **not** delete its traces: they stay, with
+the project (or the article) cleared, and appear under Settings only (a deleted article's, in its
+project's list too).
 
 To delete:
 
-- **A project's traces**: "Delete traces" on the project's Model calls page, or
-  `DELETE /api/projects/{project_id}/traces`.
+- **A project's traces**, those of all its articles: "Delete traces" on the project's Model calls
+  page, or `DELETE /api/projects/{project_id}/traces`.
 - **All of one's traces**, including those of projects that were deleted and of work that
   belongs to no project, such as connection tests: `DELETE /api/settings/traces`.
 
@@ -151,9 +153,10 @@ wants a trace gone from the disk deletes it, waits an hour and prunes.
 
 ## In the web app
 
-**Model calls** is in two places: at the foot of the editor's left panel (and in the **More** menu of a
-project's screens on a narrow window or a phone), for one project; and under Settings,
-**Model calls**, for everything the person owns. The addresses are `/projects/{id}/model-calls` and
+**Model calls** is in two places: at the foot of the editor's left panel (and in the **More** menu of an
+article's screens on a narrow window or a phone), for the article's project, kept to the article; and under
+Settings, **Model calls**, for everything the person owns. The addresses are
+`/projects/{projectId}/model-calls` (with `?article={articleId}` when it is kept to one article) and
 `/settings/model-calls`, and each operation and call has an address of its own, so that one can be linked to
 and the browser's back button goes up a level.
 
@@ -161,7 +164,11 @@ and the browser's back button goes up a level.
   comments*, *Revise article*, *Review*, *Connection test*; a kind the application does not know is shown as
   stored), when, how long it took, how many calls it made and how many failed, the tokens in and out, and
   how it ended (with the sentence it stopped with, if it failed; a run the writer stopped is *Stopped*, as it is
-  recorded as failed with the error "Cancelled" or "Cancelled by the writer."). Under Settings a row also says which project
+  recorded as failed with the error "Cancelled" or "Cancelled by the writer."). A project's list shows the work of all its articles. It can be kept to one article (a filter
+  above the list, the server's `article_id` filter) and says the title of the article each row worked on, read
+  from the project's list of articles, since a row carries only the id; a row for work that belongs to no article, or to one
+  that was deleted, has no title. The editor's **Model calls** and **Show model calls** open it for the article being
+  edited. Under Settings a row also says which project
   it belonged to, *No project*, or *A deleted project*. Pages of 50 are read with **Load more**. At a phone's
   width the rows are cards.
 - **An operation** lists its calls in order. A call made because another one failed hangs under that one
@@ -175,11 +182,11 @@ and the browser's back button goes up a level.
   page asks for the copy shortcut) and, where it shows something other than the JSON, **Raw JSON**. Long text
   wraps and scrolls inside its own box; no syntax highlighting is applied, so a payload of megabytes does not
   freeze the page. A cut payload says so, and so does one with a `[REDACTED:...]` marker in it.
-- **Delete traces** (on the project's page) and **Delete all traces** (under Settings) ask first, and say that
+- **Delete traces** (on the project's model calls page, for all its articles) and **Delete all traces** (under Settings) ask first, and say that
   the article, sources, claims and comments are not touched and that work still running keeps its record.
 
 The links **Show model calls** next to a draft, a claim check, a fix, a revision or a review open the
-project's list kept to that run (`/projects/{id}/model-calls?job={job id}`), under a line that says so, with
+project's list kept to that run and to the article (`/projects/{projectId}/model-calls?job={job id}&article={articleId}`), under a line that says so, with
 **Show all** to leave it. A job's calls are found by its id: every job that calls a model has exactly one
 operation for each time it ran (`job_id` on the operation is the id the job routes give). Jobs of other kinds,
 such as reading a source, call no model and have none; a check that has nothing to judge and nothing to find
@@ -200,7 +207,7 @@ the CSRF header like any other change.
 
 | Route | Does |
 |---|---|
-| `GET /api/projects/{project_id}/traces` | A page of the project's operations, newest first |
+| `GET /api/projects/{project_id}/traces` | A page of the project's operations, newest first; `?article_id=` keeps those that worked on one article, `?job_id=` those of one job |
 | `GET /api/projects/{project_id}/traces/{operation_id}` | One operation with its calls |
 | `GET /api/projects/{project_id}/traces/{operation_id}/calls/{call_id}` | One call with its request and responses |
 | `DELETE /api/projects/{project_id}/traces` | Deletes the project's traces |

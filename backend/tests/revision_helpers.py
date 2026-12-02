@@ -72,37 +72,37 @@ def put_note(
     **extra: Any,
 ) -> ClientResponse:
     return article.browser.put(
-        f"/projects/{article.id}/comments/{note_id}",
+        f"{article.path}/comments/{note_id}",
         json={"body": body, "scope": "article", **extra},
     )
 
 
 def ask(article: Article, ids: Sequence[str] | None = None) -> ClientResponse:
     return article.browser.post(
-        f"/projects/{article.id}/revision",
+        f"{article.path}/revision",
         json={"comment_ids": None if ids is None else list(ids)},
     )
 
 
 def state(article: Article) -> dict[str, Any]:
-    response = article.browser.get(f"/projects/{article.id}/revision")
+    response = article.browser.get(f"{article.path}/revision")
     assert response.status_code == 200, response.text
     return dict(response.json())
 
 
 def decide(article: Article, job_id: str, decision: str) -> ClientResponse:
     return article.browser.post(
-        f"/projects/{article.id}/revision/decision", json={"job_id": job_id, "decision": decision}
+        f"{article.path}/revision/decision", json={"job_id": job_id, "decision": decision}
     )
 
 
 def stop(article: Article) -> ClientResponse:
-    return article.browser.delete(f"/projects/{article.id}/revision")
+    return article.browser.delete(f"{article.path}/revision")
 
 
 def notes_of(article: Article) -> dict[str, dict[str, Any]]:
     """The comments the article lists, by id."""
-    response = article.browser.get(f"/projects/{article.id}/comments")
+    response = article.browser.get(f"{article.path}/comments")
     assert response.status_code == 200, response.text
     return {item["id"]: item for item in response.json()["comments"]}
 
@@ -120,12 +120,12 @@ def revising_worker(runtime: Runtime, **options: Any) -> Worker:
     return Worker(transaction=runtime.transaction, handlers={REVISE_ARTICLE: handle}, **options)
 
 
-def revision_jobs(runtime: Runtime, project_id: str) -> list[Job]:
+def revision_jobs(runtime: Runtime, article_id: str) -> list[Job]:
     with runtime.read_transaction() as session:
         return list(
             session.scalars(
                 select(Job)
-                .where(Job.kind == REVISE_ARTICLE, Job.project_id == project_id)
+                .where(Job.kind == REVISE_ARTICLE, Job.article_id == article_id)
                 .order_by(Job.created_at, Job.id)
             )
         )
@@ -157,9 +157,9 @@ def deltas(runtime: Runtime, job_id: str) -> list[str]:
     return [body["text"] for name, body in events_of(runtime, job_id) if name == "revision.delta"]
 
 
-def comment_rows(runtime: Runtime, project_id: str) -> dict[str, Comment]:
+def comment_rows(runtime: Runtime, article_id: str) -> dict[str, Comment]:
     with runtime.read_transaction() as session:
-        rows = session.scalars(select(Comment).where(Comment.project_id == project_id))
+        rows = session.scalars(select(Comment).where(Comment.article_id == article_id))
         return {row.id: row for row in rows}
 
 

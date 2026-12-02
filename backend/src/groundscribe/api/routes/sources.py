@@ -20,6 +20,7 @@ from groundscribe.api.source_access import (
     download,
     newest_tables,
     read_upload,
+    resting_on,
     search_hit,
     segment_out,
     source_detail,
@@ -148,10 +149,12 @@ def get_source(
     session: ReadSessionDep,
     runtime: RuntimeDep,
 ) -> SourceDetail:
-    """The source and all its revisions, newest first."""
+    """The source, all its revisions newest first, and the articles that rest on it."""
+    project = owned_project(session, project_id, user)
     library = source_library(session, runtime)
-    source = library.get(owned_project(session, project_id, user), source_id)
-    return source_detail(source, library.current(source), library.revisions(source))
+    source = library.get(project, source_id)
+    used_by = resting_on(session, runtime, project).get(source.id, ())
+    return source_detail(source, library.current(source), library.revisions(source), used_by)
 
 
 @router.patch("/{source_id}", operation_id="update_source")
@@ -174,7 +177,12 @@ def update_source(
 def delete_source(
     project_id: str, source_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
 ) -> None:
-    """Delete the source with its revisions and segments."""
+    """Delete the source with its revisions and segments.
+
+    Never refused for the articles that rest on it: the claims linked to it are marked as
+    needing a recheck and the tables copied from it say their source is gone. The web app
+    names those articles first, from `used_by` of the source's detail.
+    """
     project = owned_project(session, project_id, user)
     library = source_library(session, runtime)
     library.delete(project, library.get(project, source_id))

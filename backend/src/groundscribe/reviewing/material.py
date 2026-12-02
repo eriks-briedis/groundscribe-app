@@ -4,7 +4,7 @@ No model is asked.
 The article is sent whole, as Markdown, or the review is not made: an editor who read half of
 an article cannot say whether it is ready. Of the rounds before, the editor is told what it found
 and what the writer did about it (:mod:`groundscribe.reviewing.rounds`). Nothing else of the
-project is sent: not the sources, and not what the claim check found, since whether the facts
+article is sent: not the sources, and not what the claim check found, since whether the facts
 hold is the claim check's business and the editor reads the writing.
 """
 

@@ -13,6 +13,7 @@ from groundscribe.document.annotations import (
     Piece,
     extract_annotations,
     extract_pieces,
+    without_annotations,
 )
 from groundscribe.document.canonical import Document, canonical_bytes, parse
 from groundscribe.document.errors import InvalidDocument
@@ -47,5 +48,6 @@ __all__ = [
     "table_texts",
     "title_of",
     "validate",
+    "without_annotations",
     "word_count",
 ]

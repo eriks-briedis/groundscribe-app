@@ -643,7 +643,7 @@ async def test_a_comment_removed_during_the_call_is_not_answered(
     article = await _started(writer, check_runtime, marked(FIRST), FIRST)
 
     def hook(request: LLMRequest) -> None:
-        writer.delete(f"/projects/{article.id}/comments/{FIRST}")
+        writer.delete(f"{article.path}/comments/{FIRST}")
 
     client = HookedClient(hook)
     serve(monkeypatch, client)
@@ -669,13 +669,13 @@ async def test_a_comment_whose_text_left_the_article_during_the_call_is_not_answ
     assert proposal_rows(check_runtime) == {}
 
 
-async def test_an_article_deleted_during_the_call_ends_the_run_with_nothing_stored(
+async def test_a_project_deleted_during_the_call_ends_the_run_with_nothing_stored(
     writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     article = await _started(writer, check_runtime, marked(FIRST), FIRST)
 
     def hook(request: LLMRequest) -> None:
-        assert writer.delete(f"/projects/{article.id}").status_code == 204
+        assert writer.delete(f"/projects/{article.project_id}").status_code == 204
 
     client = HookedClient(hook)
     serve(monkeypatch, client)
@@ -686,10 +686,28 @@ async def test_an_article_deleted_during_the_call_ends_the_run_with_nothing_stor
 
     with check_runtime.read_transaction() as session:
         job = session.get_one(Job, asked.json()["job_id"])
-    assert (job.status, job.result) == (
-        JobStatus.SUCCEEDED,
-        {"proposed": 0, "failed": 0, "skipped": 1, "stale": 0},
-    )
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
+    assert proposal_rows(check_runtime) == {}
+
+
+async def test_an_article_deleted_during_the_call_cancels_the_run_with_nothing_stored(
+    writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    article = await _started(writer, check_runtime, marked(FIRST), FIRST)
+
+    def hook(request: LLMRequest) -> None:
+        assert writer.delete(article.path).status_code == 204
+
+    client = HookedClient(hook)
+    serve(monkeypatch, client)
+    script(client, answer(SHORTER))
+    asked = fix(article)
+
+    await editing_worker(check_runtime).run_until_idle()
+
+    with check_runtime.read_transaction() as session:
+        job = session.get_one(Job, asked.json()["job_id"])
+    assert (job.status, job.article_id) == (JobStatus.CANCELLED, None)
     assert proposal_rows(check_runtime) == {}
 
 
@@ -848,7 +866,7 @@ class _Overfull(FakeLLMClient):
         raise LLMContextOverflow()
 
 
-async def test_a_run_for_a_project_that_is_gone_or_has_no_owner_is_dropped(
+async def test_a_run_for_an_article_that_is_gone_or_has_no_owner_is_dropped(
     check_runtime: Runtime,
 ) -> None:
     with check_runtime.transaction() as session:
@@ -905,9 +923,10 @@ async def test_the_model_calls_are_recorded_under_an_operation_that_ends_with_th
     with check_runtime.read_transaction() as session:
         (operation,) = session.scalars(select(Operation)).all()
         calls = session.scalars(select(ModelInvocation)).all()
-    assert (operation.kind, operation.user_id, operation.project_id) == (
+    assert (operation.kind, operation.user_id, operation.project_id, operation.article_id) == (
         PROPOSE_EDITS,
         me["id"],
+        article.project_id,
         article.id,
     )
     assert (operation.status, operation.error) == (OperationStatus.SUCCEEDED, None)

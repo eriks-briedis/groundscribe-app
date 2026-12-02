@@ -17,7 +17,7 @@ from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.provenance import traces
 from groundscribe.provenance.enums import InvocationOutcome, OperationStatus
 from groundscribe.storage.blob_store import BlobStore
-from project_helpers import create_project
+from project_helpers import create_article, create_project
 from trace_helpers import (
     ANSWER,
     PROMPT,
@@ -61,6 +61,7 @@ def test_the_list_is_newest_first_and_adds_up_what_each_operation_did(
         "kind": "draft_article",
         "status": "failed",
         "project_id": project,
+        "article_id": None,
         "job_id": "job-2",
         "started_at": "2026-03-01T10:00:01Z",
         "completed_at": "2026-03-01T10:00:04Z",
@@ -249,6 +250,11 @@ def test_an_identifier_with_a_nul_in_it_names_nothing_and_is_never_asked_of_the_
             422,
             {"detail": "This is not the id of a job.", "field": "job_id"},
         )
+        refused = writer.get(route, params={"article_id": "article-1\x00"})
+        assert (refused.status_code, refused.json()) == (
+            422,
+            {"detail": "This is not the id of an article.", "field": "article_id"},
+        )
         assert writer.get(f"{route}/%00").status_code == 404
         assert writer.get(f"{route}/{made.operation.id}%00").status_code == 404
         assert writer.get(f"{route}/{made.operation.id}/calls/%00").status_code == 404
@@ -266,6 +272,95 @@ def test_the_list_can_be_limited_to_what_ran_for_one_job(writer: Browser, runtim
     assert ids_of(listed(writer, project, job_id="job-1")) == [wanted.operation.id]
     assert ids_of(listed(writer, job_id="job-1")) == [wanted.operation.id]
     assert listed(writer, project, job_id="no-such-job") == {"operations": [], "next": None}
+
+
+def test_every_operation_says_which_article_it_worked_on_and_none_for_work_for_no_article(
+    writer: Browser, runtime: Runtime
+) -> None:
+    made = create_project(writer)
+    project, article = made["id"], made["article"]["id"]
+    me = user_id(writer)
+    on_article = trace(runtime, user_id=me, project_id=project, article_id=article)
+    on_project = trace(runtime, user_id=me, project_id=project, at=START + timedelta(minutes=1))
+
+    page = listed(writer, project)
+
+    assert {found["id"]: found["article_id"] for found in page["operations"]} == {
+        on_article.operation.id: article,
+        on_project.operation.id: None,
+    }
+    assert read(writer, on_article.operation.id, project_id=project).json()["article_id"] == article
+
+
+def test_the_list_can_be_limited_to_what_ran_for_one_article(
+    writer: Browser, runtime: Runtime
+) -> None:
+    made = create_project(writer)
+    project, first = made["id"], made["article"]["id"]
+    second = create_article(writer, made, title="Another article")["id"]
+    me = user_id(writer)
+    wanted = trace(runtime, user_id=me, project_id=project, article_id=first)
+    trace(
+        runtime,
+        user_id=me,
+        project_id=project,
+        article_id=second,
+        at=START + timedelta(minutes=1),
+    )
+    trace(runtime, user_id=me, project_id=project, at=START + timedelta(minutes=2))
+
+    assert ids_of(listed(writer, project, article_id=first)) == [wanted.operation.id]
+    assert ids_of(listed(writer, article_id=first)) == [wanted.operation.id]
+    assert listed(writer, project, article_id="no-such-article") == {
+        "operations": [],
+        "next": None,
+    }
+    assert len(listed(writer, project)["operations"]) == 3
+
+
+def test_an_article_of_another_project_limits_the_list_to_nothing(
+    writer: Browser, runtime: Runtime
+) -> None:
+    mine, other = create_project(writer), create_project(writer)
+    me = user_id(writer)
+    trace(runtime, user_id=me, project_id=mine["id"], article_id=mine["article"]["id"])
+    elsewhere = trace(
+        runtime,
+        user_id=me,
+        project_id=other["id"],
+        article_id=other["article"]["id"],
+        at=START + timedelta(minutes=1),
+    )
+
+    assert listed(writer, mine["id"], article_id=other["article"]["id"]) == {
+        "operations": [],
+        "next": None,
+    }
+    assert ids_of(listed(writer, other["id"], article_id=other["article"]["id"])) == [
+        elsewhere.operation.id
+    ]
+
+
+def test_the_job_and_the_article_filters_keep_only_what_both_name(
+    writer: Browser, runtime: Runtime
+) -> None:
+    made = create_project(writer)
+    project, article = made["id"], made["article"]["id"]
+    me = user_id(writer)
+    wanted = trace(runtime, user_id=me, project_id=project, article_id=article, job_id="job-1")
+    trace(
+        runtime,
+        user_id=me,
+        project_id=project,
+        article_id=article,
+        job_id="job-2",
+        at=START + timedelta(minutes=1),
+    )
+
+    assert ids_of(listed(writer, project, article_id=article, job_id="job-1")) == [
+        wanted.operation.id
+    ]
+    assert listed(writer, project, article_id=article, job_id="job-3")["operations"] == []
 
 
 def test_a_list_costs_the_same_number_of_queries_however_many_operations_it_holds(

@@ -39,6 +39,7 @@ def summary_out(summary: OperationSummary) -> OperationSummaryOut:
         kind=operation.kind,
         status=operation.status,
         project_id=operation.project_id,
+        article_id=operation.article_id,
         job_id=operation.job_id,
         started_at=operation.started_at,
         completed_at=operation.completed_at,
@@ -79,9 +80,14 @@ def call_out(call: Call) -> CallOut:
 
 
 def operation_list(
-    traces: Traces, *, before: str | None, limit: int, job_id: str | None
+    traces: Traces,
+    *,
+    before: str | None,
+    limit: int,
+    job_id: str | None,
+    article_id: str | None,
 ) -> OperationList:
-    page = traces.page(before=before, limit=limit, job_id=job_id)
+    page = traces.page(before=before, limit=limit, job_id=job_id, article_id=article_id)
     return OperationList(
         operations=[summary_out(found) for found in page.operations], next=page.next
     )

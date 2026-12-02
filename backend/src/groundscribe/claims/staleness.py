@@ -14,6 +14,7 @@ a claim that cannot be put back waits for a check.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.orm import Session
@@ -24,7 +25,7 @@ from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.ledger import ClaimLedger, clear_resolution, move
 from groundscribe.claims.models import Claim, ClaimEvent, ClaimEvidence
 from groundscribe.db import lock_row
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article, Project
 from groundscribe.sources.enums import SourceRole
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
 
@@ -58,7 +59,7 @@ class EvidenceWatcher:
         source = session.get_one(Source, revision.source_id)
         if source.current_revision_id != revision.id:
             return
-        project = _lock(session, source)
+        _lock(session, source)
         links = _links(session, source, ClaimEvidence.source_revision_ordinal < revision.ordinal)
         # A draft is not evidence: its links stay stale whatever it holds.
         stale = _stale_links(session, source) if source.role is SourceRole.SOURCE else []
@@ -76,24 +77,21 @@ class EvidenceWatcher:
                 link.segment_ordinal = ordinal
         self._unsettle(
             session,
-            project,
             gone,
             PASSAGE_CHANGED,
             f"{source.name} was replaced and the linked passage changed.",
         )
         self._settle(
             session,
-            project,
             _revive(stale, ordinals, revision),
             f"{source.name} was replaced and the linked passage is there again.",
         )
 
     def removed(self, session: Session, source: Source) -> None:
         """Drop the links to ``source``, which is being deleted."""
-        project = _lock(session, source)
+        _lock(session, source)
         self._unsettle(
             session,
-            project,
             _links(session, source),
             SOURCE_UNAVAILABLE,
             f"{source.name} was deleted, so the linked passage is gone.",
@@ -107,13 +105,12 @@ class EvidenceWatcher:
         changed, and the writer's decision does not rest on where the source is
         used, so it is there to come back to if the source becomes evidence again.
         """
-        project = _lock(session, source)
+        _lock(session, source)
         links = _links(session, source)
         for link in links:
             link.stale = True
         self._unsettle(
             session,
-            project,
             links,
             SOURCE_UNAVAILABLE,
             f"{source.name} is now a draft, so it no longer counts as evidence.",
@@ -122,14 +119,13 @@ class EvidenceWatcher:
 
     def became_source(self, session: Session, source: Source) -> None:
         """Find the links to ``source``, evidence again, in its current revision."""
-        project = _lock(session, source)
+        _lock(session, source)
         stale = _stale_links(session, source)
         if not stale:
             return
         revision = session.get_one(SourceRevision, source.current_revision_id)
         self._settle(
             session,
-            project,
             _revive(stale, _ordinals_by_hash(session, revision), revision),
             f"{source.name} is a source again, so the linked passage counts as evidence.",
         )
@@ -137,7 +133,6 @@ class EvidenceWatcher:
     def _unsettle(
         self,
         session: Session,
-        project: Project,
         links: Sequence[ClaimEvidence],
         reason: str,
         summary: str,
@@ -153,11 +148,11 @@ class EvidenceWatcher:
         if not claim_ids:
             return
         now = self._clock()
-        stamp = Stamp(now, ClaimLedger(session).head_ordinal(project), EventActor.SYSTEM)
-        history = History(session, project.id)
+        events = _Events(session, now)
         for claim in session.scalars(select(Claim).where(Claim.id.in_(claim_ids))):
             if claim.state not in _RESTING_ON_EVIDENCE:
                 continue
+            history, stamp = events.history(claim), events.stamp(claim)
             reopened = claim.state is ClaimState.RESOLVED
             if reopened and keep_resolutions:
                 history.add(claim, EventKind.SOURCE_CHANGED, summary, stamp)
@@ -176,7 +171,6 @@ class EvidenceWatcher:
     def _settle(
         self,
         session: Session,
-        project: Project,
         revived: Sequence[ClaimEvidence],
         summary: str,
     ) -> None:
@@ -192,8 +186,7 @@ class EvidenceWatcher:
             return
         session.flush()
         now = self._clock()
-        stamp = Stamp(now, ClaimLedger(session).head_ordinal(project), EventActor.SYSTEM)
-        history = History(session, project.id)
+        events = _Events(session, now)
         for claim in session.scalars(select(Claim).where(Claim.id.in_(claim_ids))):
             found = claim.checked_state
             if (
@@ -207,14 +200,47 @@ class EvidenceWatcher:
                 continue
             assert found is not None
             move(claim, found.state, claim.checked_reason, now)
-            history.add(claim, EventKind.SOURCE_CHANGED, summary, stamp)
+            events.history(claim).add(claim, EventKind.SOURCE_CHANGED, summary, events.stamp(claim))
 
 
-def _lock(session: Session, source: Source) -> Project:
-    """The source's project, locked as a save locks it, so the two do not interleave."""
-    project = session.get_one(Project, source.project_id)
-    lock_row(session, project)
-    return project
+def _lock(session: Session, source: Source) -> None:
+    """The project's articles, locked as a save locks one, so the two do not interleave.
+
+    Every article of the project, not those found to rest on the source: a link that is being
+    added to another one, in a transaction that has not committed, is not seen yet, and its
+    claim is rewritten here once it is. The project's row first and then the articles' in the
+    order of their ids, as everyone who writes an article does (see ``projects.locks``).
+    """
+    lock_row(session, session.get_one(Project, source.project_id))
+    for article in session.scalars(
+        select(Article).where(Article.project_id == source.project_id).order_by(Article.id)
+    ):
+        lock_row(session, article)
+
+
+class _Events:
+    """What writes the history of the claims a source change reaches: one history and one stamp
+    for each article, made when the first of its claims needs them."""
+
+    def __init__(self, session: Session, now: datetime) -> None:
+        self._session = session
+        self._now = now
+        self._histories: dict[str, History] = {}
+        self._stamps: dict[str, Stamp] = {}
+
+    def history(self, claim: Claim) -> History:
+        found = self._histories.get(claim.article_id)
+        if found is None:
+            found = self._histories[claim.article_id] = History(self._session, claim.article_id)
+        return found
+
+    def stamp(self, claim: Claim) -> Stamp:
+        found = self._stamps.get(claim.article_id)
+        if found is None:
+            article = self._session.get_one(Article, claim.article_id)
+            head = ClaimLedger(self._session).head_ordinal(article)
+            found = self._stamps[claim.article_id] = Stamp(self._now, head, EventActor.SYSTEM)
+        return found
 
 
 def _links(

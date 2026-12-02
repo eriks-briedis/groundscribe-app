@@ -43,7 +43,7 @@ class NoNotes(InvalidInput):
 
 
 class NotRevisable(InvalidInput):
-    """A named note is not a pending note on the whole article, or is not the project's."""
+    """A named note is not a pending note on the whole article, or is not the article's."""
 
     def __init__(self) -> None:
         super().__init__(

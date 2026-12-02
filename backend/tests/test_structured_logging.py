@@ -8,7 +8,7 @@ import logging
 
 import pytest
 
-from account_helpers import add_project, add_user
+from account_helpers import add_article, add_project, add_user
 from groundscribe.db import TransactionFactory
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
@@ -36,6 +36,7 @@ def test_the_correlation_vocabulary_is_fixed() -> None:
     assert CORRELATION_FIELDS == (
         "user_id",
         "project_id",
+        "article_id",
         "operation_id",
         "job_id",
         "model_invocation_id",
@@ -166,14 +167,24 @@ async def test_the_worker_logs_a_job_with_the_ids_behind_it(
     with transaction() as session:
         add_user(session, "u1")
         add_project(session, "p1", owner_id="u1")
-        job_id = JobQueue(session).enqueue(kind="explode", user_id="u1", project_id="p1").id
+        add_article(session, "a1", project_id="p1")
+        job_id = (
+            JobQueue(session)
+            .enqueue(kind="explode", user_id="u1", project_id="p1", article_id="a1")
+            .id
+        )
 
     await Worker(transaction=transaction, handlers={"explode": explode}).run_once()
 
     claimed, failed = captured.lines()
     assert (claimed["event"], claimed["level"]) == ("job.claimed", "INFO")
     assert (failed["event"], failed["level"]) == ("job.failed", "ERROR")
-    assert (failed["job_id"], failed["user_id"], failed["project_id"]) == (job_id, "u1", "p1")
+    assert (failed["job_id"], failed["user_id"], failed["project_id"], failed["article_id"]) == (
+        job_id,
+        "u1",
+        "p1",
+        "a1",
+    )
     assert failed["kind"] == "explode"
     assert failed["error_type"] == "RuntimeError"
     assert SECRET not in captured.received()

@@ -1,4 +1,4 @@
-"""The project and revision tables."""
+"""The project, article and revision tables."""
 
 from __future__ import annotations
 
@@ -14,17 +14,11 @@ from groundscribe.projects.enums import RevisionKind
 
 
 class Project(Base):
-    """One article and its owner.
+    """A user's project: the sources its articles share, and the articles themselves.
 
-    ``head_revision_id`` is the current revision and ``document_etag`` the hash
-    of its document: what a save must name as its base. Both are set in the
-    transaction that creates the project; the revision is nullable only because
-    the two tables point at each other.
-
-    ``title_is_custom`` records that the person named the project themselves.
-    Until then the title follows the document's.
-
-    ``review_brief`` is the line the writer asked the editor of a review to keep in mind.
+    ``title`` is the project's name. ``title_is_custom`` records that the person named the
+    project themselves, which they did by giving it a name when it was made or by renaming it.
+    Until then the name is the title of the project's oldest article, and follows it.
     """
 
     __tablename__ = "projects"
@@ -37,9 +31,37 @@ class Project(Base):
     title_is_custom: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class Article(Base):
+    """One article of a project, with the line of revisions of its document.
+
+    ``head_revision_id`` is the current revision and ``document_etag`` the hash
+    of its document: what a save must name as its base. Both are set in the
+    transaction that creates the article; the revision is nullable only because
+    the two tables point at each other.
+
+    ``title_is_custom`` records that the person named the article themselves.
+    Until then the title follows the document's.
+
+    ``review_brief`` is the line the writer asked the editor of a review to keep in mind.
+    """
+
+    __tablename__ = "articles"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey(Project.id, name="fk_articles_project_id_projects", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    title_is_custom: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     head_revision_id: Mapped[str | None] = mapped_column(
         # Added after both tables exist, since each references the other.
-        ForeignKey("revisions.id", name="fk_projects_head_revision_id_revisions", use_alter=True),
+        ForeignKey("revisions.id", name="fk_articles_head_revision_id_revisions", use_alter=True),
         nullable=True,
     )
     document_etag: Mapped[str] = mapped_column(String, nullable=False)
@@ -48,9 +70,9 @@ class Project(Base):
 
 
 class Revision(Base):
-    """One saved state of a project's document.
+    """One saved state of an article's document.
 
-    ``ordinal`` counts from 1 within the project and is how a revision is
+    ``ordinal`` counts from 1 within the article and is how a revision is
     addressed. The document itself is a snapshot in the content store.
 
     ``created_at`` is when the revision began and ``updated_at`` when its
@@ -63,12 +85,12 @@ class Revision(Base):
 
     __tablename__ = "revisions"
     __table_args__ = (
-        UniqueConstraint("project_id", "ordinal", name="uq_revisions_project_ordinal"),
+        UniqueConstraint("article_id", "ordinal", name="uq_revisions_article_ordinal"),
     )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_revisions_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_revisions_article_id_articles", ondelete="CASCADE"),
         nullable=False,
     )
     ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -88,4 +110,4 @@ class Revision(Base):
     )
 
 
-__all__ = ["Project", "Revision"]
+__all__ = ["Article", "Project", "Revision"]

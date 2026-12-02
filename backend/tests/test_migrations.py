@@ -49,6 +49,7 @@ def _tables(engine: Engine) -> set[str]:
 def test_the_revisions_form_one_line_from_the_baseline() -> None:
     script = ScriptDirectory.from_config(_config("sqlite+pysqlite://"))
     assert [revision.revision for revision in script.walk_revisions()] == [
+        "0014_articles",
         "0013_review_rounds",
         "0012_operation_job",
         "0011_editorial_review",
@@ -146,6 +147,7 @@ CLAIM_TABLES = {"claims", "claim_evidence", "claim_events"}
 COMMENT_TABLES = {"comments", "edit_proposals", "edit_proposal_comments"}
 MCP_TABLES = {"access_keys", "staged_uploads", "staged_imports"}
 REVIEW_TABLES = {"reviews", "review_notes"}
+ARTICLE_TABLES = {"articles"}
 
 _AT = "'2026-01-02 03:04:05'"
 
@@ -178,7 +180,18 @@ def _insert_operation(connection: Connection, operation_id: str, project_id: str
     )
 
 
+def _owner(connection: Connection) -> str:
+    """What the rows of an article name their owner by: from 0014 on, the article, and before
+    it the project, which was the article."""
+    return "article_id" if "articles" in inspect(connection).get_table_names() else "project_id"
+
+
 def _insert_project_with_a_revision(connection: Connection, project_id: str) -> None:
+    """A project and its one revision. From 0014 on the revision is its article's, an article
+    of the project's own id."""
+    if _owner(connection) == "article_id":
+        _insert_project_with_an_article(connection, project_id)
+        return
     connection.execute(
         text(
             "INSERT INTO projects (id, user_id, title, title_is_custom, created_at, updated_at, "
@@ -201,6 +214,38 @@ def _insert_project_with_a_revision(connection: Connection, project_id: str) -> 
     )
     connection.execute(
         text(f"UPDATE projects SET head_revision_id = 'r-{project_id}' WHERE id = '{project_id}'")
+    )
+
+
+def _insert_project_with_an_article(connection: Connection, project_id: str) -> None:
+    connection.execute(
+        text(
+            "INSERT INTO projects (id, user_id, title, title_is_custom, created_at, updated_at) "
+            f"VALUES ('{project_id}', 'writer', 'Project', 0, {_AT}, {_AT})"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO articles (id, project_id, title, title_is_custom, created_at, "
+            f"updated_at, document_etag) VALUES ('{project_id}', '{project_id}', 'Article', 0, "
+            f"{_AT}, {_AT}, 'etag')"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO artifact_snapshots (id, schema_version, artifact_type, content_hash, "
+            f"content_location, size) VALUES ('s-{project_id}', 1, 'document', 'h', 'h', 1)"
+        )
+    )
+    connection.execute(
+        text(
+            "INSERT INTO revisions (id, article_id, ordinal, snapshot_id, kind, word_count, "
+            f"created_at, updated_at) VALUES ('r-{project_id}', '{project_id}', 1, "
+            f"'s-{project_id}', 'created', 0, {_AT}, {_AT})"
+        )
+    )
+    connection.execute(
+        text(f"UPDATE articles SET head_revision_id = 'r-{project_id}' WHERE id = '{project_id}'")
     )
 
 
@@ -287,7 +332,7 @@ def test_a_migrated_database_numbers_a_projects_revisions_once_each(tmp_path: Pa
     with pytest.raises(IntegrityError), engine.begin() as connection:
         connection.execute(
             text(
-                "INSERT INTO revisions (id, project_id, ordinal, snapshot_id, kind, word_count, "
+                "INSERT INTO revisions (id, article_id, ordinal, snapshot_id, kind, word_count, "
                 f"created_at, updated_at) VALUES ('r2', 'p1', 1, 's-p1', 'autosave', 0, {_AT}, "
                 f"{_AT})"
             )
@@ -375,7 +420,7 @@ def test_adding_sources_keeps_the_projects_and_jobs_of_a_database_in_use(tmp_pat
     command.upgrade(cfg, "head")
 
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT id, head_revision_id FROM projects")).all() == [
+        assert connection.execute(text("SELECT id, head_revision_id FROM articles")).all() == [
             ("p1", "r-p1")
         ]
         assert connection.execute(text("SELECT project_id FROM jobs")).scalars().all() == ["p1"]
@@ -401,7 +446,12 @@ def test_downgrading_removes_the_sources_and_keeps_the_projects(tmp_path: Path) 
         for name in Base.metadata.tables
         if not name.startswith("source")
         and name
-        not in CONNECTION_TABLES | CLAIM_TABLES | COMMENT_TABLES | MCP_TABLES | REVIEW_TABLES
+        not in CONNECTION_TABLES
+        | CLAIM_TABLES
+        | COMMENT_TABLES
+        | MCP_TABLES
+        | REVIEW_TABLES
+        | ARTICLE_TABLES
     }
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM projects")).scalars().all() == ["p1"]
@@ -537,6 +587,7 @@ def test_downgrading_removes_the_connections_and_keeps_the_sources(tmp_path: Pat
         - COMMENT_TABLES
         - MCP_TABLES
         - REVIEW_TABLES
+        - ARTICLE_TABLES
     )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
@@ -578,8 +629,8 @@ def test_a_migrated_database_refuses_connections_and_tests_that_belong_to_nobody
 def _insert_claim(connection: Connection, claim_id: str, project_id: str) -> None:
     connection.execute(
         text(
-            "INSERT INTO claims (id, project_id, text, text_hash, state, kind, origin, attached, "
-            f"created_at, updated_at) VALUES ('{claim_id}', '{project_id}', "
+            f"INSERT INTO claims (id, {_owner(connection)}, text, text_hash, state, kind, origin, "
+            f"attached, created_at, updated_at) VALUES ('{claim_id}', '{project_id}', "
             f"'6 of 10 tests passed', 'h', 'unchecked', 'unknown', 'author', 1, {_AT}, {_AT})"
         )
     )
@@ -647,7 +698,12 @@ def test_downgrading_removes_the_claims_and_keeps_the_sources(tmp_path: Path) ->
     command.downgrade(cfg, "0005_model_connections")
 
     assert _tables(engine) == (
-        set(Base.metadata.tables) - CLAIM_TABLES - COMMENT_TABLES - MCP_TABLES - REVIEW_TABLES
+        set(Base.metadata.tables)
+        - CLAIM_TABLES
+        - COMMENT_TABLES
+        - MCP_TABLES
+        - REVIEW_TABLES
+        - ARTICLE_TABLES
     )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM sources")).scalars().all() == ["src-p1"]
@@ -767,8 +823,9 @@ def test_adding_the_writers_quote_keeps_the_evidence_of_a_database_in_use(tmp_pa
 def _insert_comment(connection: Connection, comment_id: str, project_id: str) -> None:
     connection.execute(
         text(
-            "INSERT INTO comments (project_id, id, body, quote, status, created_at, updated_at) "
-            f"VALUES ('{project_id}', '{comment_id}', 'Shorten this.', 'A long sentence.', "
+            f"INSERT INTO comments ({_owner(connection)}, id, body, quote, status, created_at, "
+            f"updated_at) VALUES ('{project_id}', '{comment_id}', 'Shorten this.', "
+            "'A long sentence.', "
             f"'pending', {_AT}, {_AT})"
         )
     )
@@ -777,7 +834,8 @@ def _insert_comment(connection: Connection, comment_id: str, project_id: str) ->
 def _insert_proposal(connection: Connection, proposal_id: str, project_id: str) -> None:
     connection.execute(
         text(
-            "INSERT INTO edit_proposals (id, project_id, job_id, in_scope, target, original, "
+            f"INSERT INTO edit_proposals (id, {_owner(connection)}, job_id, in_scope, target, "
+            "original, "
             "replacement, unverified_figures, revision_ordinal, status, created_at) VALUES "
             f"('{proposal_id}', '{project_id}', 'job-1', 1, '{{}}', 'A long sentence.', 'Short.', "
             f"'[]', 1, 'pending', {_AT})"
@@ -790,7 +848,7 @@ def _insert_answer(
 ) -> None:
     connection.execute(
         text(
-            "INSERT INTO edit_proposal_comments (proposal_id, comment_id, project_id) "
+            f"INSERT INTO edit_proposal_comments (proposal_id, comment_id, {_owner(connection)}) "
             f"VALUES ('{proposal_id}', '{comment_id}', '{project_id}')"
         )
     )
@@ -833,7 +891,7 @@ def test_downgrading_removes_the_comments_and_keeps_the_claims(tmp_path: Path) -
     command.downgrade(cfg, "0007_cited_quote")
 
     assert _tables(engine) == (
-        set(Base.metadata.tables) - COMMENT_TABLES - MCP_TABLES - REVIEW_TABLES
+        set(Base.metadata.tables) - COMMENT_TABLES - MCP_TABLES - REVIEW_TABLES - ARTICLE_TABLES
     )
     with engine.connect() as connection:
         assert connection.execute(text("SELECT id FROM claims")).scalars().all() == ["claim-p1"]
@@ -963,7 +1021,7 @@ def test_a_migrated_database_says_a_comment_is_about_a_passage_unless_told_other
         _insert_comment(connection, "c1", "p1")
         connection.execute(
             text(
-                "INSERT INTO comments (project_id, id, body, quote, scope, status, created_at, "
+                "INSERT INTO comments (article_id, id, body, quote, scope, status, created_at, "
                 f"updated_at) VALUES ('p1', 'c2', 'Open with the result.', '', 'article', "
                 f"'pending', {_AT}, {_AT})"
             )
@@ -988,7 +1046,7 @@ def test_downgrading_forgets_the_notes_on_the_whole_article_and_keeps_the_commen
         _project_with_a_comment(connection, "p1")
         connection.execute(
             text(
-                "INSERT INTO comments (project_id, id, body, quote, scope, status, created_at, "
+                "INSERT INTO comments (article_id, id, body, quote, scope, status, created_at, "
                 f"updated_at) VALUES ('p1', 'note', 'Open with the result.', '', 'article', "
                 f"'pending', {_AT}, {_AT})"
             )
@@ -1083,7 +1141,9 @@ def test_downgrading_removes_keys_and_staged_batches_and_the_origins_and_keeps_t
 
     command.downgrade(cfg, "0009_article_notes")
 
-    assert _tables(engine) == set(Base.metadata.tables) - MCP_TABLES - REVIEW_TABLES
+    assert _tables(engine) == (
+        set(Base.metadata.tables) - MCP_TABLES - REVIEW_TABLES - ARTICLE_TABLES
+    )
     sources = {column["name"] for column in inspect(engine).get_columns("sources")}
     revisions = {column["name"] for column in inspect(engine).get_columns("source_revisions")}
     assert "origin" not in sources
@@ -1226,7 +1286,8 @@ def test_the_migration_for_access_keys_and_origins_is_plain_sql_on_postgresql() 
 def _insert_review(connection: Connection, review_id: str, project_id: str) -> None:
     connection.execute(
         text(
-            "INSERT INTO reviews (id, project_id, job_id, verdict, summary, revision_ordinal, "
+            f"INSERT INTO reviews (id, {_owner(connection)}, job_id, verdict, summary, "
+            "revision_ordinal, "
             f"created_at) VALUES ('{review_id}', '{project_id}', 'job-1', 'nearly_ready', "
             f"'It reads well.', 1, {_AT})"
         )
@@ -1238,7 +1299,8 @@ def _insert_review_note(
 ) -> None:
     connection.execute(
         text(
-            "INSERT INTO review_notes (id, review_id, project_id, position, kind, body, scope, "
+            f"INSERT INTO review_notes (id, review_id, {_owner(connection)}, position, kind, "
+            "body, scope, "
             f"quote, status) VALUES ('{note_id}', '{review_id}', '{project_id}', 0, 'style', "
             "'Tighten the opening.', 'article', '', 'open')"
         )
@@ -1264,7 +1326,7 @@ def test_adding_reviews_keeps_the_projects_of_a_database_in_use_without_a_line_f
     command.upgrade(cfg, "head")
 
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT id, review_brief FROM projects")).all() == [
+        assert connection.execute(text("SELECT id, review_brief FROM articles")).all() == [
             ("p1", None)
         ]
         for table in REVIEW_TABLES:
@@ -1282,11 +1344,11 @@ def test_downgrading_removes_the_reviews_and_the_line_for_the_editor_and_keeps_t
     with engine.begin() as connection:
         _insert_user(connection, "writer")
         _project_with_a_review(connection, "p1")
-        connection.execute(text("UPDATE projects SET review_brief = 'for engineers'"))
+        connection.execute(text("UPDATE articles SET review_brief = 'for engineers'"))
 
     command.downgrade(cfg, "0010_mcp_import")
 
-    assert _tables(engine) == set(Base.metadata.tables) - REVIEW_TABLES
+    assert _tables(engine) == set(Base.metadata.tables) - REVIEW_TABLES - ARTICLE_TABLES
     assert "review_brief" not in {
         column["name"] for column in inspect(engine).get_columns("projects")
     }
@@ -1354,7 +1416,7 @@ def test_the_line_for_the_editor_is_held_to_the_length_the_model_is_given(tmp_pa
     command.upgrade(_config(_url(tmp_path)), "head")
     engine = create_engine(_url(tmp_path))
 
-    columns = {found["name"]: found for found in inspect(engine).get_columns("projects")}
+    columns = {found["name"]: found for found in inspect(engine).get_columns("articles")}
 
     assert (str(columns["review_brief"]["type"]), columns["review_brief"]["nullable"]) == (
         "VARCHAR(500)",
@@ -1397,7 +1459,7 @@ def test_a_migrated_database_keeps_the_kind_of_a_note_as_plain_text_so_a_new_kin
         for number, kind in enumerate(("accuracy", "language")):
             connection.execute(
                 text(
-                    "INSERT INTO review_notes (id, review_id, project_id, position, kind, body, "
+                    "INSERT INTO review_notes (id, review_id, article_id, position, kind, body, "
                     f"scope, quote, status) VALUES ('n{number}', 'r1', 'p1', {number}, '{kind}', "
                     "'Words.', 'article', '', 'open')"
                 )
@@ -1526,7 +1588,7 @@ def test_a_migrated_database_numbers_a_review_as_the_first_and_weighs_a_note_as_
         _project_with_a_review(connection, "p1")
         connection.execute(
             text(
-                "INSERT INTO review_notes (id, review_id, project_id, position, kind, weight, "
+                "INSERT INTO review_notes (id, review_id, article_id, position, kind, weight, "
                 "body, scope, quote, status) VALUES ('n2', 'review-p1', 'p1', 1, 'language', "
                 "'must', 'Cut it.', 'article', '', 'open')"
             )

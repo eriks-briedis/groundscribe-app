@@ -1,7 +1,7 @@
 """Saving a document, and restoring an earlier one.
 
 **Nothing is overwritten silently.** A save names the etag of the document it
-started from. If the project has moved on since (another tab saved), the save
+started from. If the article has moved on since (another tab saved), the save
 is refused with the current state, and the client decides: reload, or send its
 own again with ``force``.
 
@@ -28,7 +28,7 @@ from groundscribe.document import Document, parse
 from groundscribe.observability.logging import Correlation, event_logger
 from groundscribe.projects.content import Prepared, measured
 from groundscribe.projects.enums import RevisionKind
-from groundscribe.projects.models import Project, Revision
+from groundscribe.projects.models import Article, Revision
 from groundscribe.projects.revisions import RevisionLog
 
 #: How long an autosave revision keeps absorbing the autosaves that follow it,
@@ -36,16 +36,16 @@ from groundscribe.projects.revisions import RevisionLog
 AUTOSAVE_WINDOW = timedelta(minutes=10)
 
 #: Told of every new head document, in the transaction that stored it: the
-#: project, the document, the head revision's ordinal and the time. What a save
+#: article, the document, the head revision's ordinal and the time. What a save
 #: owes the rest of the application, without this module knowing what that is.
-Reconcile = Callable[[Project, Document, int, datetime], None]
+Reconcile = Callable[[Article, Document, int, datetime], None]
 
 _log = event_logger(__name__)
 
 
 @dataclass(frozen=True)
 class Saved:
-    """The project's state after a save: its etag and head revision."""
+    """The article's state after a save: its etag and head revision."""
 
     etag: str
     revision: Revision
@@ -60,7 +60,7 @@ class Conflict:
 
 
 class DocumentSaver:
-    """Writes to a project's document. Bound to a session; never commits."""
+    """Writes to an article's document. Bound to a session; never commits."""
 
     def __init__(
         self,
@@ -77,55 +77,55 @@ class DocumentSaver:
 
     def save(
         self,
-        project: Project,
+        article: Article,
         prepared: Prepared,
         *,
         base_etag: str,
         checkpoint: bool = False,
         force: bool = False,
     ) -> Saved | Conflict:
-        """Make ``prepared`` the project's document.
+        """Make ``prepared`` the article's document.
 
         ``checkpoint`` is the person pressing save: it always leaves a ``saved``
         revision. Without it this is an autosave, which may be absorbed.
         """
-        head = self._locked_head(project)
-        if prepared.etag == project.document_etag:
+        head = self._locked_head(article)
+        if prepared.etag == article.document_etag:
             # Already stored. Pressing save on an autosave still marks the spot.
             if checkpoint and _is_plain_autosave(head):
                 head.kind = RevisionKind.SAVED
-            return Saved(project.document_etag, head)
-        continues_head = base_etag == project.document_etag
+            return Saved(article.document_etag, head)
+        continues_head = base_etag == article.document_etag
         if not continues_head and not force:
-            return Conflict(project.document_etag, head)
+            return Conflict(article.document_etag, head)
 
         now = self._clock()
         # A forced save always adds a revision: even when it names the current
         # etag, as "keep mine" does after a 409, the head may be another tab's.
         if not checkpoint and not force and continues_head and _absorbs(head, now):
-            self._log.replace_head_document(project, prepared, now=now)
-            return self._reconciled(project, prepared, head, now)
+            self._log.replace_head_document(article, prepared, now=now)
+            return self._reconciled(article, prepared, head, now)
         kind = RevisionKind.SAVED if checkpoint else RevisionKind.AUTOSAVE
-        revision = self._log.append(project, prepared, kind=kind, now=now)
-        return self._reconciled(project, prepared, revision, now)
+        revision = self._log.append(article, prepared, kind=kind, now=now)
+        return self._reconciled(article, prepared, revision, now)
 
     def restore(
-        self, project: Project, ordinal: int, *, base_etag: str, force: bool = False
+        self, article: Article, ordinal: int, *, base_etag: str, force: bool = False
     ) -> Saved | Conflict:
         """Make revision ``ordinal``'s document current again, as a new revision.
 
         History is only added to: the restored revision and everything after it
         stay where they are.
         """
-        head = self._locked_head(project)
-        source = self._log.get(project, ordinal)
-        if base_etag != project.document_etag and not force:
-            return Conflict(project.document_etag, head)
+        head = self._locked_head(article)
+        source = self._log.get(article, ordinal)
+        if base_etag != article.document_etag and not force:
+            return Conflict(article.document_etag, head)
         content = self._log.content(source)
         prepared = measured(parse(content), content)
         now = self._clock()
         restored = self._log.append(
-            project,
+            article,
             prepared,
             kind=RevisionKind.RESTORED,
             now=now,
@@ -134,23 +134,23 @@ class DocumentSaver:
         )
         _log.info(
             "document.restored",
-            Correlation(user_id=project.user_id, project_id=project.id),
+            Correlation(project_id=article.project_id, article_id=article.id),
             ordinal=restored.ordinal,
             restored_from=ordinal,
         )
-        return self._reconciled(project, prepared, restored, now)
+        return self._reconciled(article, prepared, restored, now)
 
     def _reconciled(
-        self, project: Project, prepared: Prepared, revision: Revision, now: datetime
+        self, article: Article, prepared: Prepared, revision: Revision, now: datetime
     ) -> Saved:
         if self._reconcile is not None:
-            self._reconcile(project, prepared.document, revision.ordinal, now)
+            self._reconcile(article, prepared.document, revision.ordinal, now)
         return Saved(prepared.etag, revision)
 
-    def _locked_head(self, project: Project) -> Revision:
-        """The head revision, read after taking the project's row lock."""
-        self._log.lock(project)
-        return self._log.head(project)
+    def _locked_head(self, article: Article) -> Revision:
+        """The head revision, read after taking the article's row lock."""
+        self._log.lock(article)
+        return self._log.head(article)
 
 
 def _is_plain_autosave(revision: Revision) -> bool:

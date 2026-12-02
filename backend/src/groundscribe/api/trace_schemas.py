@@ -22,6 +22,10 @@ class OperationSummaryOut(BaseModel):
     #: The project it worked on; ``null`` for work that belongs to none, and once the
     #: project has been deleted.
     project_id: str | None
+    #: The article it worked on; ``null`` for work that belongs to none (reading a source,
+    #: testing a connection), for what was recorded before articles were kept apart from
+    #: projects and was not work on an article, and once the article has been deleted.
+    article_id: str | None
     #: The background job it ran for, to link a job to its calls; ``null`` when it ran for
     #: none, and for everything recorded before jobs were kept.
     job_id: str | None

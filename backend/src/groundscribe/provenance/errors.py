@@ -36,4 +36,17 @@ class InvalidJobFilter(InvalidInput):
         super().__init__("This is not the id of a job.", field="job_id")
 
 
-__all__ = ["InvalidCursor", "InvalidJobFilter", "NoSuchCall", "NoSuchOperation"]
+class InvalidArticleFilter(InvalidInput):
+    """The id of an article to filter by cannot be one."""
+
+    def __init__(self) -> None:
+        super().__init__("This is not the id of an article.", field="article_id")
+
+
+__all__ = [
+    "InvalidArticleFilter",
+    "InvalidCursor",
+    "InvalidJobFilter",
+    "NoSuchCall",
+    "NoSuchOperation",
+]

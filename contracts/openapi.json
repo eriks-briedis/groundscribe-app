@@ -142,6 +142,97 @@
         "title": "ApiTypeOut",
         "type": "object"
       },
+      "ArticleList": {
+        "description": "The articles of a project, the one whose document was saved last first.",
+        "properties": {
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleSummary"
+            },
+            "title": "Articles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "articles"
+        ],
+        "title": "ArticleList",
+        "type": "object"
+      },
+      "ArticleOut": {
+        "description": "An article of a project.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/Findings"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "title_is_custom": {
+            "title": "Title Is Custom",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "word_count": {
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title",
+          "title_is_custom",
+          "created_at",
+          "updated_at",
+          "revision_ordinal",
+          "word_count",
+          "findings"
+        ],
+        "title": "ArticleOut",
+        "type": "object"
+      },
+      "ArticleRef": {
+        "description": "An article, named for a list that says where something is used.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "ArticleRef",
+        "type": "object"
+      },
       "ArticleRevisionDecisionRequest": {
         "description": "What the writer decided about the revision that was waiting.",
         "properties": {
@@ -289,6 +380,70 @@
           "last"
         ],
         "title": "ArticleRevisionState",
+        "type": "object"
+      },
+      "ArticleSummary": {
+        "description": "An article in its project's list, with what the list shows of its comments and claims.",
+        "properties": {
+          "claim_summary": {
+            "$ref": "#/components/schemas/ClaimCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "findings": {
+            "$ref": "#/components/schemas/Findings"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "open_comment_count": {
+            "title": "Open Comment Count",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "revision_ordinal": {
+            "title": "Revision Ordinal",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "title_is_custom": {
+            "title": "Title Is Custom",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "word_count": {
+            "title": "Word Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "title",
+          "title_is_custom",
+          "created_at",
+          "updated_at",
+          "revision_ordinal",
+          "word_count",
+          "findings",
+          "open_comment_count",
+          "claim_summary"
+        ],
+        "title": "ArticleSummary",
         "type": "object"
       },
       "AttachEvidenceRequest": {
@@ -1525,6 +1680,36 @@
         "title": "CreateAccessKeyRequest",
         "type": "object"
       },
+      "CreateArticleRequest": {
+        "properties": {
+          "document": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CreateArticleRequest",
+        "type": "object"
+      },
       "CreateProjectRequest": {
         "properties": {
           "document": {
@@ -1624,6 +1809,51 @@
           "key"
         ],
         "title": "CreatedAccessKey",
+        "type": "object"
+      },
+      "CreatedProject": {
+        "description": "A project just made, with the article it starts with.",
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/ArticleOut"
+          },
+          "article_count": {
+            "title": "Article Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "source_count": {
+            "title": "Source Count",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "article_count",
+          "source_count",
+          "article"
+        ],
+        "title": "CreatedProject",
         "type": "object"
       },
       "CurrentConnection": {
@@ -2281,7 +2511,7 @@
         "type": "string"
       },
       "Findings": {
-        "description": "The attached claims of a project that want the writer's attention, by state.",
+        "description": "The attached claims of an article that want the writer's attention, by state.",
         "properties": {
           "contradicted": {
             "title": "Contradicted",
@@ -2552,6 +2782,17 @@
       "JobOut": {
         "description": "A background job, as shown to its owner.",
         "properties": {
+          "article_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Id"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -2624,6 +2865,7 @@
           "kind",
           "status",
           "project_id",
+          "article_id",
           "result",
           "error_type",
           "error_message",
@@ -3090,8 +3332,11 @@
         "type": "string"
       },
       "OpenedDocument": {
-        "description": "What the editor needs to open a project.",
+        "description": "What the editor needs to open an article.",
         "properties": {
+          "article": {
+            "$ref": "#/components/schemas/ArticleOut"
+          },
           "document": {
             "additionalProperties": true,
             "title": "Document",
@@ -3101,15 +3346,12 @@
             "title": "Etag",
             "type": "string"
           },
-          "project": {
-            "$ref": "#/components/schemas/ProjectOut"
-          },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
           }
         },
         "required": [
-          "project",
+          "article",
           "document",
           "etag",
           "revision"
@@ -3120,6 +3362,17 @@
       "OperationDetail": {
         "description": "An operation with its calls, in the order they were made.",
         "properties": {
+          "article_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Id"
+          },
           "call_count": {
             "title": "Call Count",
             "type": "integer"
@@ -3221,6 +3474,7 @@
           "kind",
           "status",
           "project_id",
+          "article_id",
           "job_id",
           "started_at",
           "completed_at",
@@ -3278,6 +3532,17 @@
       "OperationSummaryOut": {
         "description": "One operation, such as a draft or a claim check, and what its calls add up to.",
         "properties": {
+          "article_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Id"
+          },
           "call_count": {
             "title": "Call Count",
             "type": "integer"
@@ -3372,6 +3637,7 @@
           "kind",
           "status",
           "project_id",
+          "article_id",
           "job_id",
           "started_at",
           "completed_at",
@@ -3479,23 +3745,20 @@
         "type": "object"
       },
       "ProjectOut": {
-        "description": "A project in its owner's list.",
+        "description": "A project in its owner's list: the sources its articles share, and the articles.",
         "properties": {
+          "article_count": {
+            "title": "Article Count",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
           },
-          "findings": {
-            "$ref": "#/components/schemas/Findings"
-          },
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "revision_ordinal": {
-            "title": "Revision Ordinal",
-            "type": "integer"
           },
           "source_count": {
             "title": "Source Count",
@@ -3505,30 +3768,19 @@
             "title": "Title",
             "type": "string"
           },
-          "title_is_custom": {
-            "title": "Title Is Custom",
-            "type": "boolean"
-          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
-          },
-          "word_count": {
-            "title": "Word Count",
-            "type": "integer"
           }
         },
         "required": [
           "id",
           "title",
-          "title_is_custom",
           "created_at",
           "updated_at",
-          "revision_ordinal",
-          "word_count",
-          "source_count",
-          "findings"
+          "article_count",
+          "source_count"
         ],
         "title": "ProjectOut",
         "type": "object"
@@ -3627,6 +3879,20 @@
           "detail"
         ],
         "title": "Refusal",
+        "type": "object"
+      },
+      "RenameArticleRequest": {
+        "properties": {
+          "title": {
+            "maxLength": 1024,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "RenameArticleRequest",
         "type": "object"
       },
       "RenameProjectRequest": {
@@ -3730,6 +3996,9 @@
       },
       "RestoredDocument": {
         "properties": {
+          "article": {
+            "$ref": "#/components/schemas/ArticleOut"
+          },
           "document": {
             "additionalProperties": true,
             "title": "Document",
@@ -3739,9 +4008,6 @@
             "title": "Etag",
             "type": "string"
           },
-          "project": {
-            "$ref": "#/components/schemas/ProjectOut"
-          },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
           }
@@ -3750,7 +4016,7 @@
           "etag",
           "revision",
           "document",
-          "project"
+          "article"
         ],
         "title": "RestoredDocument",
         "type": "object"
@@ -4360,12 +4626,12 @@
       },
       "SavedDocument": {
         "properties": {
+          "article": {
+            "$ref": "#/components/schemas/ArticleOut"
+          },
           "etag": {
             "title": "Etag",
             "type": "string"
-          },
-          "project": {
-            "$ref": "#/components/schemas/ProjectOut"
           },
           "revision": {
             "$ref": "#/components/schemas/RevisionOut"
@@ -4380,7 +4646,7 @@
           "etag",
           "revision",
           "saved_at",
-          "project"
+          "article"
         ],
         "title": "SavedDocument",
         "type": "object"
@@ -4702,6 +4968,13 @@
             "format": "date-time",
             "title": "Updated At",
             "type": "string"
+          },
+          "used_by": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleRef"
+            },
+            "title": "Used By",
+            "type": "array"
           }
         },
         "required": [
@@ -4713,7 +4986,8 @@
           "created_at",
           "updated_at",
           "revision",
-          "revisions"
+          "revisions",
+          "used_by"
         ],
         "title": "SourceDetail",
         "type": "object"
@@ -6376,7 +6650,7 @@
         ]
       },
       "post": {
-        "description": "A new project, with ``document`` or an empty page as its first revision.",
+        "description": "A new project with its first article, whose first revision is `document` or an empty page.",
         "operationId": "create_project",
         "requestBody": {
           "content": {
@@ -6393,7 +6667,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProjectOut"
+                  "$ref": "#/components/schemas/CreatedProject"
                 }
               }
             },
@@ -6438,7 +6712,7 @@
     },
     "/projects/{project_id}": {
       "delete": {
-        "description": "Delete the project and every revision of it.",
+        "description": "Delete the project with its articles, their revisions and its sources.",
         "operationId": "delete_project",
         "parameters": [
           {
@@ -6491,8 +6765,69 @@
           "projects"
         ]
       },
+      "get": {
+        "description": "One of the signed-in user's projects.",
+        "operationId": "get_project",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Project",
+        "tags": [
+          "projects"
+        ]
+      },
       "patch": {
-        "description": "Give the project a title of its own; it no longer follows the document's.",
+        "description": "Give the project a new name. Its articles keep theirs.",
         "operationId": "rename_project",
         "parameters": [
           {
@@ -6563,7 +6898,286 @@
         ]
       }
     },
-    "/projects/{project_id}/claims": {
+    "/projects/{project_id}/articles": {
+      "get": {
+        "description": "The project's articles, the one whose document was saved last first.\n\nEach has what a list shows: its length, its version, how many comments are open and how\nmany of its claims are in each state. The list is made in a fixed number of queries.",
+        "operationId": "list_articles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Articles",
+        "tags": [
+          "articles"
+        ]
+      },
+      "post": {
+        "description": "A new article in the project, with `document` or an empty page as its first revision.\n\nWithout a `title` the article is titled by its first heading, and keeps following it.",
+        "operationId": "create_article",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateArticleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Create Article",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/projects/{project_id}/articles/{article_id}": {
+      "delete": {
+        "description": "Delete the article with its revisions, claims, comments and reviews. Its sources stay.\n\nWhatever it has waiting or running in the queue is stopped first.",
+        "operationId": "delete_article",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Delete Article",
+        "tags": [
+          "articles"
+        ]
+      },
+      "patch": {
+        "description": "Give the article a title of its own; it no longer follows the document's.",
+        "operationId": "rename_article",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameArticleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Rename Article",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/projects/{project_id}/articles/{article_id}/claims": {
       "get": {
         "description": "The claims marked in the current document, oldest first.\n\n``counts`` tallies those claims by state. With ``include=detached`` the\nclaims whose mark has left the document are listed too, flagged by\n``attached``; they are not counted. ``pending`` holds the claims a check\nfound that are not marked yet, and ``check`` says whether a check is\nwaiting or running and how the last one ended.",
         "operationId": "list_claims",
@@ -6574,6 +7188,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -6643,7 +7266,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/check": {
+    "/projects/{project_id}/articles/{article_id}/claims/check": {
       "post": {
         "description": "Ask for a check of the article's claims against its sources, by the saved model.\n\nAnswers 202 with the job to follow. Refused with 409 (`field: connection`) when there is\nno saved model connection and with 429 after six requests in a minute. A check still\nwaiting is replaced by this request; one already running is not\ninterrupted, and its job is the one returned. Nothing is sent to the model\nuntil the job runs, and saving and editing never wait for it.",
         "operationId": "check_claims",
@@ -6654,6 +7277,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -6716,7 +7348,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}": {
       "delete": {
         "description": "Delete a claim a check found that the web app could not mark in the article.\n\nRefused with 409 for any claim that is, or was, part of the article.",
         "operationId": "discard_claim",
@@ -6727,6 +7359,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -6795,6 +7436,15 @@
           },
           {
             "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
             "name": "claim_id",
             "required": true,
             "schema": {
@@ -6851,7 +7501,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}/candidates": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/candidates": {
       "get": {
         "description": "Passages of the project's sources that may bear on the claim.\n\nRanked for ``q``, or for the claim's own words when there is none. Files\nthat cannot be read as text are listed apart: they can be linked by hand.",
         "operationId": "suggest_evidence",
@@ -6862,6 +7512,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -6953,7 +7612,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}/evidence": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence": {
       "post": {
         "description": "Link a passage of a source to the claim, as the writer's own citation.\n\nA link says where to look; it does not say the passage supports the\nsentence. With a segment the claim waits for a check; a whole file, for\nsources that cannot be read, needs a ``note`` and counts as linked.",
         "operationId": "attach_evidence",
@@ -6964,6 +7623,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7045,7 +7713,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence/{evidence_id}": {
       "delete": {
         "description": "Take a link off the claim.",
         "operationId": "remove_evidence",
@@ -7056,6 +7724,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7126,7 +7803,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}/reopen": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/reopen": {
       "post": {
         "description": "Open a resolved claim again. Refused with 409 unless it is resolved.",
         "operationId": "reopen_claim",
@@ -7137,6 +7814,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7198,7 +7884,7 @@
         ]
       }
     },
-    "/projects/{project_id}/claims/{claim_id}/resolve": {
+    "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve": {
       "post": {
         "description": "Keep the sentence as written. The finding stays in the history.\n\nRefused with 409 for a claim that is linked or already resolved.",
         "operationId": "resolve_claim",
@@ -7209,6 +7895,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7280,7 +7975,7 @@
         ]
       }
     },
-    "/projects/{project_id}/comments": {
+    "/projects/{project_id}/articles/{article_id}/comments": {
       "get": {
         "description": "The comments whose mark is in the current document and the notes on the whole article,\nthe edits proposed for them and the state of the run.\n\nA comment whose mark has left the document is not listed, and neither is an\nedit for one. An edit the writer rejected is history and is not listed.",
         "operationId": "list_comments",
@@ -7291,6 +7986,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7343,7 +8047,7 @@
         ]
       }
     },
-    "/projects/{project_id}/comments/fix": {
+    "/projects/{project_id}/articles/{article_id}/comments/fix": {
       "delete": {
         "description": "Stop the run that is waiting or running. Edits it already stored stay.\n\nAnswers 204, also when there is none.",
         "operationId": "cancel_fixes",
@@ -7354,6 +8058,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7408,6 +8121,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7470,7 +8192,7 @@
         ]
       }
     },
-    "/projects/{project_id}/comments/{comment_id}": {
+    "/projects/{project_id}/articles/{article_id}/comments/{comment_id}": {
       "delete": {
         "description": "Remove the comment, and the edits that answered only it, whatever became of them. Its mark\nstays in the document until the editor removes it. A revision of the article that was\nwaiting to answer a note on the whole article is discarded with it.",
         "operationId": "delete_comment",
@@ -7481,6 +8203,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7544,6 +8275,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -7625,9 +8365,9 @@
         ]
       }
     },
-    "/projects/{project_id}/document": {
+    "/projects/{project_id}/articles/{article_id}/document": {
       "get": {
-        "description": "The project's current document, and the etag the next save must name.",
+        "description": "The article's current document, and the etag the next save must name.",
         "operationId": "open_document",
         "parameters": [
           {
@@ -7636,6 +8376,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7697,6 +8446,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7769,7 +8527,7 @@
         ]
       }
     },
-    "/projects/{project_id}/draft": {
+    "/projects/{project_id}/articles/{article_id}/draft": {
       "delete": {
         "description": "Stop the draft that is waiting or running. Answers 204 when there is none, too.",
         "operationId": "cancel_draft",
@@ -7780,6 +8538,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7836,6 +8603,15 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7886,7 +8662,7 @@
         ]
       },
       "post": {
-        "description": "Ask for a first draft of the article, written by the saved model.\n\nAnswers 202 with the job to follow. Refused with 409 (`field: connection`) when there is\nno saved model connection, with 422 when the request says nothing and no source has\ntext (`pointers`) or names a source that is not the project's\n(`source_ids`), and with 429 after five requests in a minute. A draft\nalready waiting or running is not replaced, and its job is the one\nreturned. Nothing is sent to the model until the job runs.",
+        "description": "Ask for a first draft of the article, written by the saved model.\n\nAnswers 202 with the job to follow. Refused with 409 (`field: connection`) when there is\nno saved model connection, with 422 when the request says nothing and no source has\ntext (`pointers`) or names a source that is not the article's\n(`source_ids`), and with 429 after five requests in a minute. A draft\nalready waiting or running is not replaced, and its job is the one\nreturned. Nothing is sent to the model until the job runs.",
         "operationId": "start_draft",
         "parameters": [
           {
@@ -7895,6 +8671,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -7957,9 +8742,81 @@
         ]
       }
     },
-    "/projects/{project_id}/proposals/decisions": {
+    "/projects/{project_id}/articles/{article_id}/duplicate": {
       "post": {
-        "description": "Record what the writer decided about edits, in order, and answer as the comment list does.\n\nAll or nothing: a decision that is not allowed for the edit's status refuses\nthe request with 409, and an edit that is not the project's with 404, and\nnone of the decisions is kept.",
+        "description": "A new article whose first revision is this one's current text, titled `(copy)`.\n\nIts comments, claims, reviews and revisions are not copied, and the marks of the claims and\ncomments are taken off its text. A table keeps the source it was copied from.",
+        "operationId": "duplicate_article",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Duplicate Article",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/projects/{project_id}/articles/{article_id}/proposals/decisions": {
+      "post": {
+        "description": "Record what the writer decided about edits, in order, and answer as the comment list does.\n\nAll or nothing: a decision that is not allowed for the edit's status refuses\nthe request with 409, and an edit that is not the article's with 404, and\nnone of the decisions is kept.",
         "operationId": "decide_proposals",
         "parameters": [
           {
@@ -7968,6 +8825,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8030,9 +8896,9 @@
         ]
       }
     },
-    "/projects/{project_id}/review": {
+    "/projects/{project_id}/articles/{article_id}/review": {
       "delete": {
-        "description": "Stop the review that is waiting or running; nothing is kept of it, and the review the\nproject already has stays. Answers 204 when there is none, too.",
+        "description": "Stop the review that is waiting or running; nothing is kept of it, and the review the\narticle already has stays. Answers 204 when there is none, too.",
         "operationId": "cancel_review",
         "parameters": [
           {
@@ -8041,6 +8907,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8095,6 +8970,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8158,6 +9042,15 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -8218,9 +9111,9 @@
         ]
       }
     },
-    "/projects/{project_id}/review/notes/{note_id}/decision": {
+    "/projects/{project_id}/articles/{article_id}/review/notes/{note_id}/decision": {
       "post": {
-        "description": "Record what the writer did with a note, and answer with the note.\n\n`accepted` and `discarded` are for an open note (409 \"This note has been decided already.\").\n`accepted` names the comment the note became, which must be one of the project's (422,\n`comment_id`), and no other decision names one. `reopened` puts a decided note back to open\nand forgets its comment (409 \"Only a note that was decided can be reopened.\"). The comment\nis neither made nor removed here.",
+        "description": "Record what the writer did with a note, and answer with the note.\n\n`accepted` and `discarded` are for an open note (409 \"This note has been decided already.\").\n`accepted` names the comment the note became, which must be one of the article's (422,\n`comment_id`), and no other decision names one. `reopened` puts a decided note back to open\nand forgets its comment (409 \"Only a note that was decided can be reopened.\"). The comment\nis neither made nor removed here.",
         "operationId": "decide_review_note",
         "parameters": [
           {
@@ -8229,6 +9122,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -8300,7 +9202,7 @@
         ]
       }
     },
-    "/projects/{project_id}/revision": {
+    "/projects/{project_id}/articles/{article_id}/revision": {
       "delete": {
         "description": "Stop the revision that is waiting or running; nothing is kept of it. Answers 204 when\nthere is none, too. A finished revision that waits for the writer is not touched.",
         "operationId": "cancel_article_revision",
@@ -8311,6 +9213,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8365,6 +9276,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8428,6 +9348,15 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -8488,7 +9417,7 @@
         ]
       }
     },
-    "/projects/{project_id}/revision/decision": {
+    "/projects/{project_id}/articles/{article_id}/revision/decision": {
       "post": {
         "description": "Record that the writer used the revision (`accepted`) or did not (`discarded`), and\nanswer as the comment list does.\n\nThe notes it answers become `applied` or wait again. Refused with 409 when `job_id` is not\nthe revision that is waiting. The article itself is changed by the web app, not here.",
         "operationId": "decide_article_revision",
@@ -8499,6 +9428,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8561,9 +9499,9 @@
         ]
       }
     },
-    "/projects/{project_id}/revisions": {
+    "/projects/{project_id}/articles/{article_id}/revisions": {
       "get": {
-        "description": "Every revision of the project, newest first.",
+        "description": "Every revision of the article, newest first.",
         "operationId": "list_revisions",
         "parameters": [
           {
@@ -8572,6 +9510,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           }
@@ -8628,7 +9575,7 @@
         ]
       }
     },
-    "/projects/{project_id}/revisions/{ordinal}": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}": {
       "get": {
         "description": "One revision with its document.",
         "operationId": "get_revision",
@@ -8639,6 +9586,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -8714,6 +9670,15 @@
           },
           {
             "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
             "name": "ordinal",
             "required": true,
             "schema": {
@@ -8780,7 +9745,7 @@
         ]
       }
     },
-    "/projects/{project_id}/revisions/{ordinal}/diff": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/diff": {
       "get": {
         "description": "What changed from this revision to ``against``: another ordinal, or the head.",
         "operationId": "diff_revision",
@@ -8791,6 +9756,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -8871,7 +9845,7 @@
         ]
       }
     },
-    "/projects/{project_id}/revisions/{ordinal}/restore": {
+    "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/restore": {
       "post": {
         "description": "Make this revision's document current again, as a new revision.\n\nRefused with 409 if the document changed since ``base_etag``, so work\nsaved from another tab is not replaced unseen.",
         "operationId": "restore_revision",
@@ -8882,6 +9856,15 @@
             "required": true,
             "schema": {
               "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
               "type": "string"
             }
           },
@@ -8960,6 +9943,159 @@
         "summary": "Restore Revision",
         "tags": [
           "revisions"
+        ]
+      }
+    },
+    "/projects/{project_id}/articles/{article_id}/tables": {
+      "get": {
+        "description": "Each table of the saved article that has an origin, with whether its source has changed\nand which of its cells were changed by hand.",
+        "operationId": "list_table_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableLinkList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "List Table Links",
+        "tags": [
+          "tables"
+        ]
+      }
+    },
+    "/projects/{project_id}/articles/{article_id}/tables/{table_id}/fresh": {
+      "get": {
+        "description": "The values of the table's chosen rows and columns in the newest revision of its source\nthat was read, and that revision's ordinal, for updating the table from its source.",
+        "operationId": "get_fresh_table",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "table_id",
+            "required": true,
+            "schema": {
+              "title": "Table Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshTableOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "The request is not valid."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The request was refused; `detail` says why."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            },
+            "description": "The database is busy; try again."
+          }
+        },
+        "summary": "Get Fresh Table",
+        "tags": [
+          "tables"
         ]
       }
     },
@@ -9266,7 +10402,7 @@
     },
     "/projects/{project_id}/sources/{source_id}": {
       "delete": {
-        "description": "Delete the source with its revisions and segments.",
+        "description": "Delete the source with its revisions and segments.\n\nNever refused for the articles that rest on it: the claims linked to it are marked as\nneeding a recheck and the tables copied from it say their source is gone. The web app\nnames those articles first, from `used_by` of the source's detail.",
         "operationId": "delete_source",
         "parameters": [
           {
@@ -9329,7 +10465,7 @@
         ]
       },
       "get": {
-        "description": "The source and all its revisions, newest first.",
+        "description": "The source, all its revisions newest first, and the articles that rest on it.",
         "operationId": "get_source",
         "parameters": [
           {
@@ -10201,144 +11337,9 @@
         ]
       }
     },
-    "/projects/{project_id}/tables": {
-      "get": {
-        "description": "Each table of the saved article that has an origin, with whether its source has changed\nand which of its cells were changed by hand.",
-        "operationId": "list_table_links",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TableLinkList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequest"
-                }
-              }
-            },
-            "description": "The request is not valid."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Refusal"
-                }
-              }
-            },
-            "description": "The request was refused; `detail` says why."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Refusal"
-                }
-              }
-            },
-            "description": "The database is busy; try again."
-          }
-        },
-        "summary": "List Table Links",
-        "tags": [
-          "tables"
-        ]
-      }
-    },
-    "/projects/{project_id}/tables/{table_id}/fresh": {
-      "get": {
-        "description": "The values of the table's chosen rows and columns in the newest revision of its source\nthat was read, and that revision's ordinal, for updating the table from its source.",
-        "operationId": "get_fresh_table",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "table_id",
-            "required": true,
-            "schema": {
-              "title": "Table Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreshTableOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequest"
-                }
-              }
-            },
-            "description": "The request is not valid."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Refusal"
-                }
-              }
-            },
-            "description": "The request was refused; `detail` says why."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Refusal"
-                }
-              }
-            },
-            "description": "The database is busy; try again."
-          }
-        },
-        "summary": "Get Fresh Table",
-        "tags": [
-          "tables"
-        ]
-      }
-    },
     "/projects/{project_id}/traces": {
       "delete": {
-        "description": "Delete the project's operations, their calls and the requests and responses they stored.\n\nThe article, its sources, claims and comments are not touched. An operation that is still being\nwritten to keeps its record. The stored bytes stay until `groundscribe storage prune`\ncollects them. Answers 204 when there was nothing to delete, too.",
+        "description": "Delete the project's operations, their calls and the requests and responses they stored.\n\nThe project, its articles, sources, claims and comments are not touched. An operation that\nis still being written to keeps its record. The stored bytes stay until\n`groundscribe storage prune` collects them. Answers 204 when there was nothing to delete,\ntoo.",
         "operationId": "delete_project_traces",
         "parameters": [
           {
@@ -10392,7 +11393,7 @@
         ]
       },
       "get": {
-        "description": "The operations that worked on the project, newest first, with what their calls add up to.\n\nA page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of\nthe page after it, `null` on the last. `job_id` keeps the operations that ran for that job.\nRefused with 422 (`before`) when `before` is not a `next` this list gave.",
+        "description": "The operations that worked on the project, newest first, with what their calls add up to.\n\nA page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of\nthe page after it, `null` on the last. `job_id` keeps the operations that ran for that job\nand `article_id` those that worked on that article. Refused with 422 (`before`) when\n`before` is not a `next` this list gave.",
         "operationId": "list_project_traces",
         "parameters": [
           {
@@ -10448,6 +11449,23 @@
                 }
               ],
               "title": "Job Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "article_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Article Id"
             }
           }
         ],
@@ -11185,6 +12203,23 @@
                 }
               ],
               "title": "Job Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "article_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Article Id"
             }
           }
         ],

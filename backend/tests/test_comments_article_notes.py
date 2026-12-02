@@ -22,7 +22,7 @@ from editing_helpers import (
 )
 from groundscribe.app.runtime import Runtime
 from groundscribe.comments.enums import CommentScope, CommentStatus
-from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_PROJECT
+from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_ARTICLE
 from groundscribe.comments.models import Comment
 from revision_helpers import NOTE_ONE, NOTE_TWO, comment_rows, notes_of, put_note
 
@@ -220,7 +220,7 @@ def test_restoring_an_earlier_version_leaves_a_note_as_it_was(
     run.save(NO_MARKS, checkpoint=True)
     put_note(run)
 
-    response = writer.post(f"/projects/{run.id}/revisions/1/restore", json={"base_etag": run.etag})
+    response = writer.post(f"{run.path}/revisions/1/restore", json={"base_etag": run.etag})
 
     assert response.status_code == 200
     assert comment_rows(runtime, run.id)[NOTE_ONE].detached_at is None
@@ -235,10 +235,10 @@ def test_notes_count_towards_the_comments_an_article_holds(
 ) -> None:
     run = _article(writer, runtime)
     with runtime.transaction() as session:
-        for number in range(MAX_COMMENTS_PER_PROJECT):
+        for number in range(MAX_COMMENTS_PER_ARTICLE):
             session.add(
                 Comment(
-                    project_id=run.id,
+                    article_id=run.id,
                     id=f"00000000-0000-4000-9000-{number:012d}",
                     body="Words.",
                     quote="",

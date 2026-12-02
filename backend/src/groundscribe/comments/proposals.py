@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from groundscribe.comments.enums import CommentStatus, ProposalStatus
 from groundscribe.comments.errors import NoSuchProposal
 from groundscribe.comments.models import Comment, EditProposal, EditProposalComment
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 #: The sentence on a comment whose proposal could not be placed.
 STALE_ERROR = (
@@ -40,23 +40,23 @@ class ShownProposal:
 
 
 class ProposalLedger:
-    """The edit proposals of a project."""
+    """The edit proposals of an article."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def get(self, project: Project, proposal_id: str) -> EditProposal:
+    def get(self, article: Article, proposal_id: str) -> EditProposal:
         proposal = self._session.get(EditProposal, proposal_id)
-        if proposal is None or proposal.project_id != project.id:
+        if proposal is None or proposal.article_id != article.id:
             raise NoSuchProposal()
         return proposal
 
-    def shown(self, project: Project) -> list[ShownProposal]:
+    def shown(self, article: Article) -> list[ShownProposal]:
         """The proposals to show: pending, accepted or out of date, whose comments are all still
         in the article. Oldest first."""
         proposals = self._session.scalars(
             select(EditProposal)
-            .where(EditProposal.project_id == project.id, EditProposal.status.in_(SHOWN))
+            .where(EditProposal.article_id == article.id, EditProposal.status.in_(SHOWN))
             .order_by(EditProposal.created_at, EditProposal.id)
         )
         rows = self._session.execute(
@@ -64,11 +64,11 @@ class ProposalLedger:
             .join(
                 Comment,
                 and_(
-                    Comment.project_id == EditProposalComment.project_id,
+                    Comment.article_id == EditProposalComment.article_id,
                     Comment.id == EditProposalComment.comment_id,
                 ),
             )
-            .where(EditProposalComment.project_id == project.id)
+            .where(EditProposalComment.article_id == article.id)
             .order_by(Comment.created_at, Comment.id)
         )
         answered: dict[str, list[str]] = {}
@@ -84,7 +84,7 @@ class ProposalLedger:
         ]
 
     def of_comment(
-        self, project: Project, comment_id: str, statuses: Iterable[ProposalStatus]
+        self, article: Article, comment_id: str, statuses: Iterable[ProposalStatus]
     ) -> list[EditProposal]:
         """The proposals in one of ``statuses`` that answer the comment, oldest first."""
         return list(
@@ -92,7 +92,7 @@ class ProposalLedger:
                 select(EditProposal)
                 .join(EditProposalComment, EditProposalComment.proposal_id == EditProposal.id)
                 .where(
-                    EditProposalComment.project_id == project.id,
+                    EditProposalComment.article_id == article.id,
                     EditProposalComment.comment_id == comment_id,
                     EditProposal.status.in_(list(statuses)),
                 )
@@ -108,7 +108,7 @@ class ProposalLedger:
                 .join(
                     EditProposalComment,
                     and_(
-                        Comment.project_id == EditProposalComment.project_id,
+                        Comment.article_id == EditProposalComment.article_id,
                         Comment.id == EditProposalComment.comment_id,
                     ),
                 )
@@ -154,7 +154,7 @@ class ProposalLedger:
             select(EditProposal.id)
             .join(EditProposalComment, EditProposalComment.proposal_id == EditProposal.id)
             .where(
-                EditProposalComment.project_id == comment.project_id,
+                EditProposalComment.article_id == comment.article_id,
                 EditProposalComment.comment_id == comment.id,
                 EditProposal.in_scope.is_(True),
                 EditProposal.status.in_(_LIVE),

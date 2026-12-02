@@ -15,7 +15,6 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.errors import NotFound
-from groundscribe.api.document_reconciler import document_reconciler
 from groundscribe.api.source_access import source_library, source_reader
 from groundscribe.app.runtime import Runtime, RuntimeFactory
 from groundscribe.document import empty_document
@@ -41,8 +40,9 @@ from groundscribe.mcp_server.schemas import (
 )
 from groundscribe.mcp_server.views import source_content, source_entry
 from groundscribe.projects.content import prepare
-from groundscribe.projects.library import MAX_TITLE_LENGTH, ProjectLibrary
+from groundscribe.projects.library import ProjectLibrary
 from groundscribe.projects.revisions import RevisionLog
+from groundscribe.projects.titles import MAX_TITLE_LENGTH
 from groundscribe.sources.enums import RevisionStatus, SourceRole
 
 #: The most characters of text one call to get_source returns.
@@ -83,12 +83,13 @@ def register_tools(server: MCPServer, runtime_factory: RuntimeFactory) -> None:
                 return ProjectList(
                     projects=[
                         ProjectEntry(
-                            id=project.id,
-                            title=project.title,
-                            updated_at=project.updated_at,
-                            source_count=count,
+                            id=row.project.id,
+                            title=row.project.title,
+                            updated_at=row.project.updated_at,
+                            article_count=row.article_count,
+                            source_count=row.source_count,
                         )
-                        for project, _head, count in owned
+                        for row in owned
                     ]
                 )
 
@@ -104,7 +105,7 @@ def register_tools(server: MCPServer, runtime_factory: RuntimeFactory) -> None:
         ctx: Context,
         title: Annotated[
             str,
-            Field(description=f"The article's working title, 1 to {MAX_TITLE_LENGTH} characters."),
+            Field(description=f"The project's name, 1 to {MAX_TITLE_LENGTH} characters."),
         ],
     ) -> CreatedProject:
         user, runtime = caller(ctx), runtime_factory()
@@ -112,8 +113,9 @@ def register_tools(server: MCPServer, runtime_factory: RuntimeFactory) -> None:
         def work() -> CreatedProject:
             with runtime.transaction() as session:
                 prepared = prepare(empty_document())
-                project = _projects(session, runtime).create(user, title=title, prepared=prepared)
-                document_reconciler(session)(project, prepared.document, 1, project.created_at)
+                project, _first = _projects(session, runtime).create(
+                    user, title=title, prepared=prepared
+                )
                 return CreatedProject(id=project.id, title=project.title)
 
         return await run(work)

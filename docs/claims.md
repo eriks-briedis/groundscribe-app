@@ -10,6 +10,13 @@ sources are linked to it, why, when it was last assessed, and what has
 happened to it since. The document never holds a state, so a check finishing
 does not change the article.
 
+A claim belongs to one article. The sources are the project's, so every article of a
+project can link its claims to the same passages: when a source is replaced, made a draft
+or deleted, the claims that rest on it are brought up to date in **every** article of the
+project, each in its own history. A claim's id is the id of its mark and is not used twice,
+so a mark whose id is another article's claim (a pasted paragraph, say) is not a claim of
+this article, and a copy of an article carries none of the marks.
+
 Claims are proposed by a check and marked by the web app, and a mark in a saved
 document is what the server counts; evidence can be linked by hand or by a check; a finding can be resolved; and
 every state below is kept correct when the text or a source changes. A check by
@@ -79,7 +86,7 @@ What the writer does:
 ## How checking works
 
 A check is a background job that the writer asks for (`POST
-/projects/{project_id}/claims/check`) or that the web app asks for by itself: it
+/projects/{project_id}/articles/{article_id}/claims/check`) or that the web app asks for by itself: it
 runs an `open` check after a pause in writing, and another after a check that had to
 discard results. The server never starts one on its own, and a source being added or
 changed only leaves claims waiting for a check. A check uses the writer's saved model
@@ -295,7 +302,7 @@ The code is in `backend/src/groundscribe/claims/`:
 |---|---|
 | `enums`, `models`, `errors`, `limits` | The vocabulary, the three tables (`claims`, `claim_evidence`, `claim_events`), the refusals |
 | `hashing` | `claim_hash`: what makes two wordings the same |
-| `sync` | `reconcile`: the claims of a project made to agree with a saved document, in the save's transaction |
+| `sync` | `reconcile`: the claims of an article made to agree with a saved document, in the save's transaction |
 | `staleness` | `EvidenceWatcher`: links and claims reacting to a source being read again, deleted, made a draft or made a source again |
 | `evidence`, `resolution` | Linking and unlinking, resolving and reopening |
 | `history` | Writing a claim's events |

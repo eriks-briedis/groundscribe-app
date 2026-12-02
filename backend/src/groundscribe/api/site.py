@@ -4,7 +4,7 @@ What ``groundscribe serve`` runs. The API application is mounted unchanged
 under ``/api``, which is where the web app looks for it (in development Vite
 proxies that prefix to a separate API process, so one build of the web app
 works in both). Everything else is the web app: its files, and its page for any
-other path, so a client-side route such as ``/projects/abc/editor`` survives a
+other path, so a client-side route such as ``/projects/abc/articles/def/editor`` survives a
 reload.
 
 ``/mcp`` is where a program that holds an access key finds the MCP server and its

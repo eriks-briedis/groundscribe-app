@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article, Project
 from groundscribe.provenance.enums import InvocationOutcome, OperationStatus, RetryType
 
 
@@ -33,8 +33,9 @@ class Operation(Base):
     with the product, and a closed column type would need a migration each time.
 
     ``user_id`` is the owner, empty when the operation was not started for a
-    person. ``project_id`` is the project it worked on, when there was one;
-    deleting the project clears it and keeps the record of the model calls.
+    person. ``project_id`` is the project it worked on, when there was one, and
+    ``article_id`` the article, when it worked on one; deleting either clears it and
+    keeps the record of the model calls.
 
     ``job_id`` is the background job the operation ran for, when there was one. A
     plain string, as it is wherever else a job is named: the job's row is not what
@@ -50,6 +51,11 @@ class Operation(Base):
     )
     project_id: Mapped[str | None] = mapped_column(
         ForeignKey(Project.id, name="fk_operations_project_id_projects", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    article_id: Mapped[str | None] = mapped_column(
+        ForeignKey(Article.id, name="fk_operations_article_id_articles", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )

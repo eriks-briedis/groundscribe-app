@@ -1,8 +1,8 @@
 """What the claim routes share: loading claims for their owner, and their shapes.
 
-Every route under ``/projects/{project_id}/claims`` starts with
-:func:`~groundscribe.api.project_access.owned_project`, and a claim is found
-only in its own project, so a claim of somebody else's, or of another of the
+Every route under ``/projects/{project_id}/articles/{article_id}/claims`` starts with
+:func:`~groundscribe.api.project_access.owned_article`, and a claim is found
+only in its own article, so a claim of somebody else's, or of another of the
 writer's articles, is not found whatever is asked of it.
 """
 
@@ -37,18 +37,18 @@ from groundscribe.claims.models import Claim
 from groundscribe.claims.sync import reconcile
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.queue import JobQueue
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.projects.saving import Reconcile
 
 
 def claim_reconciler(session: Session) -> Reconcile:
-    """What a save or restore owes the project's claims (see :mod:`groundscribe.claims.sync`)."""
+    """What a save or restore owes the article's claims (see :mod:`groundscribe.claims.sync`)."""
     return partial(reconcile, session)
 
 
-def author_stamp(session: Session, runtime: Runtime, project: Project) -> Stamp:
-    """Now, at the project's current revision, by the writer."""
-    return Stamp(runtime.clock(), ClaimLedger(session).head_ordinal(project), EventActor.AUTHOR)
+def author_stamp(session: Session, runtime: Runtime, article: Article) -> Stamp:
+    """Now, at the article's current revision, by the writer."""
+    return Stamp(runtime.clock(), ClaimLedger(session).head_ordinal(article), EventActor.AUTHOR)
 
 
 def counts_out(claims: Sequence[Claim]) -> ClaimCounts:
@@ -107,17 +107,17 @@ def claim_out(claim: Claim, evidence: Sequence[EvidenceView]) -> ClaimOut:
     )
 
 
-def claims_out(session: Session, project: Project, claims: Sequence[Claim]) -> list[ClaimOut]:
+def claims_out(session: Session, article: Article, claims: Sequence[Claim]) -> list[ClaimOut]:
     """The claims with their evidence, which is read for all of them in one query."""
-    evidence = ClaimLedger(session).evidence(Claim.project_id == project.id)
+    evidence = ClaimLedger(session).evidence(Claim.article_id == article.id)
     return [claim_out(claim, evidence.get(claim.id, [])) for claim in claims]
 
 
-def check_status_out(session: Session, project: Project) -> ClaimCheckState:
+def check_status_out(session: Session, article: Article) -> ClaimCheckState:
     """The check that is waiting or running, and how the last one that ended went."""
-    live = JobQueue(session).active(check_key(project.id))
+    live = JobQueue(session).active(check_key(article.id))
     ended = JobQueue(session).last_ended(
-        CHECK_CLAIMS, project.id, (JobStatus.SUCCEEDED, JobStatus.FAILED)
+        CHECK_CLAIMS, article.id, (JobStatus.SUCCEEDED, JobStatus.FAILED)
     )
     return ClaimCheckState(
         running_job_id=None if live is None else live.id,
@@ -140,7 +140,7 @@ def single_claim_out(session: Session, claim: Claim) -> ClaimOut:
 
 
 def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
-    events = History(session, claim.project_id).of(claim)
+    events = History(session, claim.article_id).of(claim)
     return ClaimDetail(
         **single_claim_out(session, claim).model_dump(),
         events=[

@@ -11,14 +11,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from groundscribe.comments.enums import CommentScope
 from groundscribe.db import Base, UTCDateTime, enum_column
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.reviewing.enums import NoteStatus, NoteWeight, ReviewNoteKind, ReviewVerdict
 
 
 class Review(Base):
     """What the editor made of the article, kept for the writer to go through.
 
-    A row exists only for a review that finished. A project keeps its latest reviews, the
+    A row exists only for a review that finished. An article keeps its latest reviews, the
     newest ``MAX_KEPT_ROUNDS``, so that the editor can be told what it found before and what the
     writer did about it. ``round`` counts them from 1; a review the writer started over
     deletes the earlier ones and is round 1 again. ``job_id`` is the run that made it,
@@ -29,8 +29,8 @@ class Review(Base):
     __tablename__ = "reviews"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_reviews_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_reviews_article_id_articles", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -62,8 +62,8 @@ class ReviewNote(Base):
         nullable=False,
         index=True,
     )
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_review_notes_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_review_notes_article_id_articles", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )

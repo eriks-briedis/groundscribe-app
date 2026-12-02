@@ -51,7 +51,12 @@ async def review_article(context: JobContext, *, runtime: Runtime) -> JobOutcome
         job = context.job
         _log.error(
             "review.failed_unexpectedly",
-            Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id),
+            Correlation(
+                user_id=job.user_id,
+                project_id=job.project_id,
+                article_id=job.article_id,
+                job_id=job.id,
+            ),
             error_type=type(exc).__name__,
             exception=exc,
         )
@@ -117,6 +122,7 @@ async def _ask(
         kind=REVIEW_ARTICLE,
         user_id=snapshot.user_id,
         project_id=snapshot.project_id,
+        article_id=snapshot.article_id,
         job_id=context.job.id,
     )
     failure: str | None = None
@@ -150,7 +156,7 @@ def _snapshot(context: JobContext, runtime: Runtime, fresh: bool) -> Snapshot | 
     # A read transaction: it needs no write lock, so it never makes a writer wait.
     with runtime.read_transaction() as session:
         return take_snapshot(
-            session, runtime, user_id=job.user_id, project_id=job.project_id, fresh=fresh
+            session, runtime, user_id=job.user_id, article_id=job.article_id, fresh=fresh
         )
 
 

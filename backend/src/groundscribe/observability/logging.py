@@ -33,6 +33,7 @@ from groundscribe.provenance.redaction import Redactor
 CORRELATION_FIELDS: tuple[str, ...] = (
     "user_id",
     "project_id",
+    "article_id",
     "operation_id",
     "job_id",
     "model_invocation_id",
@@ -53,7 +54,7 @@ _FIELDS_ATTRIBUTE = "groundscribe_fields"
 
 @dataclass(frozen=True)
 class Correlation:
-    """The ids that say which user, project, operation, job and call a line is about.
+    """The ids that say which user, project, article, operation, job and call a line is about.
 
     A value, not a context: it is passed explicitly, so two concurrent jobs in
     one process cannot end up sharing one.
@@ -61,6 +62,7 @@ class Correlation:
 
     user_id: str | None = None
     project_id: str | None = None
+    article_id: str | None = None
     operation_id: str | None = None
     job_id: str | None = None
     model_invocation_id: str | None = None

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from account_helpers import Browser
@@ -18,6 +19,7 @@ from groundscribe.db import BUSY_DETAIL
 from groundscribe.mcp_server.access import run
 from groundscribe.mcp_server.descriptions import INSTRUCTIONS
 from groundscribe.mcp_server.tools import MAX_TEXT_LIMIT
+from groundscribe.projects.models import Article
 from mcp_helpers import Agent
 from source_helpers import read_sources
 
@@ -168,7 +170,7 @@ def test_the_server_says_what_it_is_for_and_in_which_order_to_use_it(agent: Agen
 
 
 def test_create_project_makes_an_empty_project_the_writer_then_sees(
-    agent: Agent, writer: Browser
+    agent: Agent, writer: Browser, runtime: Runtime
 ) -> None:
     made = agent.call("create_project", title="  Notes on a failed eval  ")
 
@@ -176,7 +178,13 @@ def test_create_project_makes_an_empty_project_the_writer_then_sees(
     assert made.data["title"] == "Notes on a failed eval"
     (listed,) = writer.get("/projects").json()
     assert listed["id"] == made.data["id"]
-    assert (listed["title_is_custom"], listed["source_count"], listed["word_count"]) == (True, 0, 0)
+    assert listed["title"] == "Notes on a failed eval"
+    assert (listed["article_count"], listed["source_count"]) == (1, 0)
+    with runtime.read_transaction() as session:
+        (first,) = session.scalars(select(Article).where(Article.project_id == listed["id"]))
+        document = writer.get(f"/projects/{listed['id']}/articles/{first.id}/document").json()
+    assert document["article"]["revision_ordinal"] == 1
+    assert document["article"]["word_count"] == 0
 
 
 @pytest.mark.parametrize("title", ["", "   ", "x" * 201])
@@ -203,11 +211,23 @@ def test_list_projects_gives_the_callers_projects_newest_first_with_their_source
 
     listed = agent.call("list_projects").data["projects"]
 
-    assert [(p["id"], p["title"], p["source_count"]) for p in listed] == [
-        (second, "Second", 0),
-        (first, "First", 1),
+    assert [(p["id"], p["title"], p["article_count"], p["source_count"]) for p in listed] == [
+        (second, "Second", 1, 0),
+        (first, "First", 1, 1),
     ]
-    assert set(listed[0]) == {"id", "title", "updated_at", "source_count"}
+    assert set(listed[0]) == {"id", "title", "updated_at", "article_count", "source_count"}
+
+
+def test_list_projects_counts_the_articles_a_project_holds(agent: Agent, writer: Browser) -> None:
+    alone = _project(agent, "Alone")
+    shared = _project(agent, "Shared")
+    for title in ("Second article", "Third article"):
+        made = writer.post(f"/projects/{shared}/articles", json={"title": title})
+        assert made.status_code == 201, made.text
+
+    listed = {p["id"]: p["article_count"] for p in agent.call("list_projects").data["projects"]}
+
+    assert listed == {alone: 1, shared: 3}
 
 
 def test_list_projects_never_shows_another_users_project(agent: Agent, agent2: Agent) -> None:

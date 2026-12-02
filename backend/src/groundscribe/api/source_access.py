@@ -8,6 +8,7 @@ else's project is not found, whatever is asked of it.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import BinaryIO
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ from fastapi import Response
 from sqlalchemy.orm import Session
 
 from groundscribe.api.source_schemas import (
+    ArticleRef,
     SearchHit,
     SegmentOut,
     SourceDetail,
@@ -24,6 +26,8 @@ from groundscribe.api.source_schemas import (
 )
 from groundscribe.app.runtime import Runtime
 from groundscribe.claims.staleness import EvidenceWatcher
+from groundscribe.projects.models import Article, Project
+from groundscribe.projects.reliance import Reliance
 from groundscribe.sources.errors import TooLarge
 from groundscribe.sources.library import SourceLibrary
 from groundscribe.sources.limits import MAX_UPLOAD_BYTES
@@ -42,6 +46,11 @@ def source_library(session: Session, runtime: Runtime) -> SourceLibrary:
     return SourceLibrary(
         session, runtime.blobs, clock=runtime.clock, watcher=EvidenceWatcher(runtime.clock)
     )
+
+
+def resting_on(session: Session, runtime: Runtime, project: Project) -> dict[str, list[Article]]:
+    """For each source of the project that an article rests on, those articles."""
+    return Reliance(session, runtime.blobs).on_sources(project)
 
 
 def source_reader(session: Session, runtime: Runtime) -> SourceReader:
@@ -75,6 +84,7 @@ def revision_out(revision: SourceRevision) -> SourceRevisionOut:
 
 
 def source_out(source: Source, current: SourceRevision) -> SourceOut:
+    """The source with its current revision."""
     return SourceOut(
         id=source.id,
         name=source.name,
@@ -88,11 +98,16 @@ def source_out(source: Source, current: SourceRevision) -> SourceOut:
 
 
 def source_detail(
-    source: Source, current: SourceRevision, revisions: list[SourceRevision]
+    source: Source,
+    current: SourceRevision,
+    revisions: list[SourceRevision],
+    used_by: Sequence[Article],
 ) -> SourceDetail:
+    """The source, every revision of it, and the articles that rest on it."""
     return SourceDetail(
         **source_out(source, current).model_dump(),
         revisions=[revision_out(revision) for revision in revisions],
+        used_by=[ArticleRef(id=article.id, title=article.title) for article in used_by],
     )
 
 

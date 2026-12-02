@@ -13,6 +13,7 @@ from drafting_helpers import (
     ARTICLE,
     DRAFT,
     add_source,
+    article_id_of,
     ask,
     draft,
     drafting_worker,
@@ -27,6 +28,7 @@ from groundscribe.drafting.limits import MAX_DRAFTS_PER_MINUTE
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.fake import InjectableFailure
+from project_helpers import article_path, create_article
 from streaming_helpers import StreamingClient
 
 CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
@@ -50,10 +52,10 @@ def test_a_draft_is_refused_without_a_saved_model_connection(
     response = ask(writer, project, pointers="Why the eval failed")
 
     assert (response.status_code, response.json()) == (409, CONNECT_FIRST)
-    assert jobs(runtime, project) == []
+    assert jobs(runtime, article_id_of(project)) == []
 
 
-def test_a_draft_is_queued_for_the_owner_and_the_project_and_answers_with_its_job(
+def test_a_draft_is_queued_for_the_owner_the_project_and_the_article_and_answers_with_its_job(
     writer: Browser, runtime: Runtime
 ) -> None:
     saved(writer)
@@ -63,7 +65,7 @@ def test_a_draft_is_queued_for_the_owner_and_the_project_and_answers_with_its_jo
 
     assert response.status_code == 202
     assert set(response.json()) == {"job_id"}
-    (job,) = jobs(runtime, project)
+    (job,) = jobs(runtime, article_id_of(project))
     me = writer.user()
     assert me is not None
     assert (job.id, job.kind, job.status) == (
@@ -71,7 +73,12 @@ def test_a_draft_is_queued_for_the_owner_and_the_project_and_answers_with_its_jo
         "draft_article",
         JobStatus.PENDING,
     )
-    assert (job.user_id, job.project_id, job.dedupe_key) == (me["id"], project, f"draft:{project}")
+    assert (job.user_id, job.project_id, job.article_id, job.dedupe_key) == (
+        me["id"],
+        project["id"],
+        article_id_of(project),
+        f"draft:{article_id_of(project)}",
+    )
     assert writer.get(f"/jobs/{job.id}").json()["status"] == "pending"
 
 
@@ -90,7 +97,7 @@ def test_the_brief_is_stored_stripped_with_empty_entries_as_none_and_the_default
         voice=None,
     )
 
-    (job,) = jobs(runtime, project)
+    (job,) = jobs(runtime, article_id_of(project))
     assert job.payload == {
         "pointers": "Why the eval failed",
         "notes": None,
@@ -116,7 +123,7 @@ def test_every_part_of_the_brief_reaches_the_job(writer: Browser, runtime: Runti
         source_ids=[],
     )
 
-    (job,) = jobs(runtime, project)
+    (job,) = jobs(runtime, article_id_of(project))
     assert job.payload == {
         "pointers": "Why the eval failed",
         "notes": "I expected better.",
@@ -130,11 +137,11 @@ def test_every_part_of_the_brief_reaches_the_job(writer: Browser, runtime: Runti
 async def test_a_source_named_twice_is_named_once(writer: Browser, runtime: Runtime) -> None:
     saved(writer)
     project = new_project(writer)
-    notes = await add_source(runtime, writer, project)
+    notes = await add_source(runtime, writer, project["id"])
 
     ask(writer, project, source_ids=[notes["id"], notes["id"]])
 
-    assert jobs(runtime, project)[0].payload["source_ids"] == [notes["id"]]
+    assert jobs(runtime, article_id_of(project))[0].payload["source_ids"] == [notes["id"]]
 
 
 # ---------------------------------------------------------------- what a draft needs
@@ -157,7 +164,7 @@ def test_a_request_that_says_nothing_with_no_source_to_go_on_is_refused(
     response = ask(writer, project, **body)
 
     assert (response.status_code, response.json()) == (422, NOTHING_TO_DRAFT_FROM)
-    assert jobs(runtime, project) == []
+    assert jobs(runtime, article_id_of(project)) == []
 
 
 @pytest.mark.parametrize("body", [{"pointers": "Why"}, {"notes": "I expected better."}])
@@ -175,7 +182,7 @@ async def test_a_source_with_text_is_enough_to_draft_from(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(runtime, writer, project)
+    await add_source(runtime, writer, project["id"])
 
     assert ask(writer, project).status_code == 202
 
@@ -185,7 +192,7 @@ async def test_a_source_with_text_is_no_use_when_the_request_chooses_none_of_the
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(runtime, writer, project)
+    await add_source(runtime, writer, project["id"])
 
     response = ask(writer, project, source_ids=[])
 
@@ -195,9 +202,11 @@ async def test_a_source_with_text_is_no_use_when_the_request_chooses_none_of_the
 async def test_sources_without_text_to_send_do_not_count(writer: Browser, runtime: Runtime) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(runtime, writer, project, "old-draft.md", EVAL_NOTES.encode(), role="draft")
-    await add_source(runtime, writer, project, "whiteboard-photo.png", b"\x89PNG")
-    await add_source(runtime, writer, project, "waiting.md", b"Not read yet.\n", read=False)
+    await add_source(
+        runtime, writer, project["id"], "old-draft.md", EVAL_NOTES.encode(), role="draft"
+    )
+    await add_source(runtime, writer, project["id"], "whiteboard-photo.png", b"\x89PNG")
+    await add_source(runtime, writer, project["id"], "waiting.md", b"Not read yet.\n", read=False)
 
     response = ask(writer, project)
 
@@ -209,7 +218,9 @@ async def test_a_source_that_is_not_ready_is_skipped_and_not_an_error(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    waiting = await add_source(runtime, writer, project, "waiting.md", b"Not yet.\n", read=False)
+    waiting = await add_source(
+        runtime, writer, project["id"], "waiting.md", b"Not yet.\n", read=False
+    )
 
     response = ask(writer, project, pointers="Why", source_ids=[waiting["id"]])
 
@@ -221,14 +232,14 @@ async def test_a_source_of_another_project_or_that_does_not_exist_is_refused(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    elsewhere = await add_source(runtime, writer, new_project(writer))
-    mine = await add_source(runtime, writer, project)
+    elsewhere = await add_source(runtime, writer, new_project(writer)["id"])
+    mine = await add_source(runtime, writer, project["id"])
 
     for chosen in ([elsewhere["id"]], ["no-such-source"], [mine["id"], elsewhere["id"]]):
         response = ask(writer, project, pointers="Why", source_ids=chosen)
         assert (response.status_code, response.json()) == (422, UNKNOWN_SOURCE)
 
-    assert jobs(runtime, project) == []
+    assert jobs(runtime, article_id_of(project)) == []
 
 
 @pytest.mark.parametrize(
@@ -251,7 +262,7 @@ def test_a_request_outside_the_limits_is_refused(
     response = ask(writer, project, **({"pointers": "Why"} | body))
 
     assert response.status_code == 422
-    assert jobs(runtime, project) == []
+    assert jobs(runtime, article_id_of(project)) == []
 
 
 def test_the_longest_entries_allowed_are_taken(writer: Browser, runtime: Runtime) -> None:
@@ -270,12 +281,19 @@ def test_the_longest_entries_allowed_are_taken(writer: Browser, runtime: Runtime
     assert response.status_code == 202
 
 
-def test_an_article_that_does_not_exist_is_not_found(writer: Browser) -> None:
+def test_an_article_that_does_not_exist_or_is_under_another_project_is_not_found(
+    writer: Browser,
+) -> None:
     saved(writer)
+    project = new_project(writer)
+    nowhere = "/projects/no-such-project/articles/no-such-article/draft"
+    missing = f"/projects/{project['id']}/articles/no-such-article/draft"
+    elsewhere = f"/projects/no-such-project/articles/{article_id_of(project)}/draft"
 
-    assert ask(writer, "no-such-project", pointers="Why").status_code == 404
-    assert writer.get("/projects/no-such-project/draft").status_code == 404
-    assert writer.delete("/projects/no-such-project/draft").status_code == 404
+    for path in (nowhere, missing, elsewhere):
+        assert writer.post(path, json={"pointers": "Why"}).status_code == 404
+        assert writer.get(path).status_code == 404
+        assert writer.delete(path).status_code == 404
 
 
 def test_another_users_article_is_not_found_and_nothing_is_queued(
@@ -285,9 +303,9 @@ def test_another_users_article_is_not_found_and_nothing_is_queued(
     project = new_project(writer)
 
     assert ask(writer2, project, pointers="Why").status_code == 404
-    assert writer2.get(f"/projects/{project}/draft").status_code == 404
-    assert writer2.delete(f"/projects/{project}/draft").status_code == 404
-    assert jobs(runtime, project) == []
+    assert writer2.get(f"{article_path(project)}/draft").status_code == 404
+    assert writer2.delete(f"{article_path(project)}/draft").status_code == 404
+    assert jobs(runtime, article_id_of(project)) == []
 
 
 def test_a_request_without_the_forgery_token_is_refused(writer: Browser, runtime: Runtime) -> None:
@@ -296,11 +314,11 @@ def test_a_request_without_the_forgery_token_is_refused(writer: Browser, runtime
     token = writer.csrf_token()
     assert token
 
-    refused = writer.http.post(f"/projects/{project}/draft", json={"pointers": "Why"})
-    refused_delete = writer.http.delete(f"/projects/{project}/draft")
+    refused = writer.http.post(f"{article_path(project)}/draft", json={"pointers": "Why"})
+    refused_delete = writer.http.delete(f"{article_path(project)}/draft")
 
     assert (refused.status_code, refused_delete.status_code) == (403, 403)
-    assert jobs(runtime, project) == []
+    assert jobs(runtime, article_id_of(project)) == []
 
 
 # ---------------------------------------------------------------- one draft at a time
@@ -316,7 +334,7 @@ def test_a_draft_already_waiting_is_answered_instead_of_making_another(
     again = ask(writer, project, pointers="Something else entirely", length="long")
 
     assert (again.status_code, again.json()) == (202, {"job_id": first})
-    (only,) = jobs(runtime, project)
+    (only,) = jobs(runtime, article_id_of(project))
     assert only.payload["pointers"] == "Why the eval failed"
 
 
@@ -332,7 +350,7 @@ def test_a_draft_already_running_is_answered_instead_of_making_another(
     again = ask(writer, project, pointers="Why again")
 
     assert (again.status_code, again.json()) == (202, {"job_id": running})
-    assert len(jobs(runtime, project)) == 1
+    assert len(jobs(runtime, article_id_of(project))) == 1
 
 
 def test_a_live_draft_is_answered_even_when_the_limit_has_been_reached(
@@ -342,7 +360,7 @@ def test_a_live_draft_is_answered_even_when_the_limit_has_been_reached(
     project = new_project(writer)
     for _ in range(MAX_DRAFTS_PER_MINUTE - 1):
         ask(writer, project, pointers="Why")
-        writer.delete(f"/projects/{project}/draft")
+        writer.delete(f"{article_path(project)}/draft")
     live = ask(writer, project, pointers="Why").json()["job_id"]
 
     again = ask(writer, project, pointers="Why")
@@ -362,7 +380,7 @@ async def test_a_new_draft_is_taken_once_the_last_one_has_ended(
     second = ask(writer, project, pointers="Why")
 
     assert second.json()["job_id"] != first.id
-    assert [job.status for job in jobs(check_runtime, project)] == [
+    assert [job.status for job in jobs(check_runtime, article_id_of(project))] == [
         JobStatus.SUCCEEDED,
         JobStatus.PENDING,
     ]
@@ -375,7 +393,7 @@ def test_only_five_drafts_a_minute_are_taken_for_one_article(
     project = new_project(writer)
     for _ in range(MAX_DRAFTS_PER_MINUTE):
         assert ask(writer, project, pointers="Why").status_code == 202
-        assert writer.delete(f"/projects/{project}/draft").status_code == 204
+        assert writer.delete(f"{article_path(project)}/draft").status_code == 204
         clock.advance(seconds=5)
 
     refused = ask(writer, project, pointers="Why")
@@ -385,7 +403,7 @@ def test_only_five_drafts_a_minute_are_taken_for_one_article(
     assert refused.json() == {
         "detail": "Too many drafts in a short time. Wait a moment and try again."
     }
-    assert len(jobs(runtime, project)) == MAX_DRAFTS_PER_MINUTE
+    assert len(jobs(runtime, article_id_of(project))) == MAX_DRAFTS_PER_MINUTE
     clock.advance(seconds=36)
     assert ask(writer, project, pointers="Why").status_code == 202
 
@@ -393,13 +411,13 @@ def test_only_five_drafts_a_minute_are_taken_for_one_article(
 def test_the_limit_is_per_article(writer: Browser, runtime: Runtime) -> None:
     saved(writer)
     busy = new_project(writer)
-    other = new_project(writer)
+    sibling = create_article(writer, busy)
     for _ in range(MAX_DRAFTS_PER_MINUTE):
         ask(writer, busy, pointers="Why")
-        writer.delete(f"/projects/{busy}/draft")
+        writer.delete(f"{article_path(busy)}/draft")
 
     assert ask(writer, busy, pointers="Why").status_code == 429
-    assert ask(writer, other, pointers="Why").status_code == 202
+    assert ask(writer, busy, article=sibling, pointers="Why").status_code == 202
 
 
 # ---------------------------------------------------------------- stopping one
@@ -412,7 +430,7 @@ def test_a_draft_that_is_waiting_is_cancelled_and_never_runs(
     project = new_project(writer)
     asked = ask(writer, project, pointers="Why").json()["job_id"]
 
-    response = writer.delete(f"/projects/{project}/draft")
+    response = writer.delete(f"{article_path(project)}/draft")
 
     assert (response.status_code, response.content) == (204, b"")
     assert job_of(runtime, asked).status is JobStatus.CANCELLED
@@ -426,7 +444,7 @@ def test_a_draft_that_is_running_is_cancelled(writer: Browser, runtime: Runtime)
     with runtime.transaction() as session:
         JobQueue(session).claim(worker_id="w1")
 
-    assert writer.delete(f"/projects/{project}/draft").status_code == 204
+    assert writer.delete(f"{article_path(project)}/draft").status_code == 204
 
     assert job_of(runtime, asked).status is JobStatus.CANCELLED
     assert state(writer, project)["running_job_id"] is None
@@ -436,8 +454,8 @@ def test_stopping_when_nothing_is_running_is_still_204(writer: Browser, runtime:
     saved(writer)
     project = new_project(writer)
 
-    assert writer.delete(f"/projects/{project}/draft").status_code == 204
-    assert writer.delete(f"/projects/{project}/draft").status_code == 204
+    assert writer.delete(f"{article_path(project)}/draft").status_code == 204
+    assert writer.delete(f"{article_path(project)}/draft").status_code == 204
 
 
 def test_stopping_one_article_leaves_the_draft_of_another_running(
@@ -445,11 +463,11 @@ def test_stopping_one_article_leaves_the_draft_of_another_running(
 ) -> None:
     saved(writer)
     mine = new_project(writer)
-    other = new_project(writer)
+    sibling = create_article(writer, mine)
     ask(writer, mine, pointers="Why")
-    kept = ask(writer, other, pointers="Why").json()["job_id"]
+    kept = ask(writer, mine, article=sibling, pointers="Why").json()["job_id"]
 
-    writer.delete(f"/projects/{mine}/draft")
+    writer.delete(f"{article_path(mine)}/draft")
 
     assert job_of(runtime, kept).status is JobStatus.PENDING
 
@@ -460,7 +478,7 @@ def test_a_draft_can_be_asked_for_again_after_one_was_cancelled(
     saved(writer)
     project = new_project(writer)
     first = ask(writer, project, pointers="Why").json()["job_id"]
-    writer.delete(f"/projects/{project}/draft")
+    writer.delete(f"{article_path(project)}/draft")
 
     second = ask(writer, project, pointers="Why")
 
@@ -496,7 +514,7 @@ async def test_the_last_draft_is_the_article_the_newest_finished_job_wrote(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     say(drafter)
 
     job = await draft(
@@ -565,19 +583,19 @@ async def test_a_cancelled_draft_is_not_the_last_one(
     written = await draft(check_runtime, writer, project, pointers="Why")
     clock.advance(minutes=2)
     ask(writer, project, pointers="Why again")
-    writer.delete(f"/projects/{project}/draft")
+    writer.delete(f"{article_path(project)}/draft")
     clock.advance(minutes=2)
     ask(writer, project, pointers="And again")
     with check_runtime.transaction() as session:
         queue = JobQueue(session)
-        live = queue.active(f"draft:{project}")
+        live = queue.active(f"draft:{article_id_of(project)}")
         assert live is not None
         queue.cancel(live)
 
     last = state(writer, project)["last"]
 
     assert last["job_id"] == written.id
-    assert [job.status for job in jobs(check_runtime, project)] == [
+    assert [job.status for job in jobs(check_runtime, article_id_of(project))] == [
         JobStatus.SUCCEEDED,
         JobStatus.CANCELLED,
         JobStatus.CANCELLED,
@@ -606,8 +624,9 @@ async def test_a_draft_of_another_article_is_not_shown(
 ) -> None:
     saved(writer)
     project = new_project(writer)
+    sibling = create_article(writer, project)
     say(drafter)
-    await draft(check_runtime, writer, new_project(writer), pointers="Why")
+    await draft(check_runtime, writer, project, article=sibling, pointers="Why")
 
     assert state(writer, project) == {"running_job_id": None, "last": None}
 
@@ -618,7 +637,7 @@ async def test_the_worker_has_nothing_to_do_for_a_cancelled_draft_and_the_state_
     saved(writer)
     project = new_project(writer)
     ask(writer, project, pointers="Why")
-    writer.delete(f"/projects/{project}/draft")
+    writer.delete(f"{article_path(project)}/draft")
 
     ran = await drafting_worker(check_runtime).run_until_idle()
 

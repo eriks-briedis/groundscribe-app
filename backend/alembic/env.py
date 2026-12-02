@@ -56,6 +56,10 @@ def _configure(connection: Connection | None = None, url: str | None = None) -> 
         target_metadata=target_metadata,
         compare_type=True,
         render_as_batch=is_sqlite,
+        # SQLite changes DDL inside a transaction like any other statement, but Alembic
+        # assumes it does not, and commits after each migration: a later failure, such as the
+        # check that no row points at nothing, then came too late to undo the migration.
+        transactional_ddl=True if is_sqlite else None,
         literal_binds=url is not None,
         dialect_opts={"paramstyle": "named"} if url is not None else {},
     )

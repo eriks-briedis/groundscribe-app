@@ -55,6 +55,7 @@ from groundscribe.api.key_access import is_key_path
 from groundscribe.api.routes import (
     access_keys,
     admin,
+    articles,
     auth,
     claims,
     comments,
@@ -190,6 +191,7 @@ def create_app(
         admin.router,
         jobs.router,
         projects.router,
+        articles.router,
         documents.router,
         revisions.router,
         sources.router,

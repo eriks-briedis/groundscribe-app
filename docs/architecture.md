@@ -25,9 +25,9 @@ which serves the web app and proxies `/api` to the API with the prefix removed.
 The API's own routes therefore have no `/api` prefix in either arrangement, and
 one build of the web app works in both.
 
-This page describes the code as it is. Accounts, projects and the editor, sources,
-claims and their checking, drafting, comments with proposed edits, version history
-and export are all reachable from the browser. The job queue runs six kinds of
+This page describes the code as it is. Accounts, projects with their articles and the
+editor, sources, claims and their checking, drafting, comments with proposed edits,
+version history and export are all reachable from the browser. The job queue runs six kinds of
 job: reading a source's text, checking an article's claims, drafting an article,
 proposing edits for the writer's comments, revising the whole article and reviewing
 it as an editor. The five that call a model use the writer's saved connection and no
@@ -48,18 +48,18 @@ All under `backend/src/groundscribe/`.
 | `accounts` | Users, sessions, access keys, one-time links, sign-in throttling, the ownership rule |
 | `storage` | Content-addressed blob store and immutable snapshots on top of it |
 | `document` | Reading the article document: validation, plain text, annotations, diff, Markdown for the whole article, a table, a block or part of one |
-| `projects` | Projects, their revisions, saving and restoring |
+| `projects` | Projects, their articles (making, renaming, copying, deleting, finding), the revisions of an article, saving and restoring, and which articles rest on which sources (`reliance`) |
 | `sources` | Files and pasted text a writer supplies: stored originals, extracted text with its locations, search, the choice of source text a model is shown within a budget (`passages`, `selection`), the tables a writer can build from them and whether a table of the article is out of date (`tables`, `pipe_tables`, `table_links`) |
 | `importing` | Importing a batch of sources a program sends: previewing it against the project, staging what was previewed, committing exactly that through `sources` |
 | `mcp_server` | The MCP endpoint a program uses to do that: the tools, the server and its instructions, what the tools answer |
-| `jobs` | Durable job queue (the last ended job of a kind, and a project's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
+| `jobs` | Durable job queue (the last ended job of a kind, and an article's rate limit for one), worker loop, job event stream, how a stopped job is worded for the writer (`stopped`), how a streamed answer is paced (`pacing`) |
 | `claims` | The record kept for each claim: its state, linked passages and history, the rules that change a state when a sentence or a source changes, linking and resolving by the writer, and reconciling the claims with a saved document. It calls no model and enqueues no job |
 | `checking` | The `check_claims` job: finding the factual assertions of an article, judging each claim against passages of the sources with the writer's model, and recording the results without overwriting newer text |
 | `drafting` | The `draft_article` job: choosing the source text to send, asking the writer's model for a first draft in Markdown and passing its text on as it arrives, without touching the article |
 | `comments` | The writer's comments on selected text and notes on the whole article, and the edits proposed for the comments: the tables, reconciling comments with the document on save, the writer's decisions about proposals |
 | `editing` | The `propose_edits` job: locating each comment's text, grouping comments that overlap, asking the writer's model for an edit for each group, verifying the answer against the article, and storing it as a proposal without touching the article |
 | `revising` | The `revise_article` job: asking the writer's model for the whole article revised to answer the notes on it, checking the answer, keeping the revision for the writer's decision, without touching the article |
-| `reviewing` | The `review_article` job: asking the writer's model to read the article as an editor would, as writing and not as a matter of fact (it is not told what the claim check found), keeping its verdict, summary and weighed notes (each review a round, the newest ten of a project), telling the next round what the earlier ones found and what the writer did about it, finding the passage each note quotes in the article's blocks, and recording the writer's decisions about the notes, without touching the article |
+| `reviewing` | The `review_article` job: asking the writer's model to read the article as an editor would, as writing and not as a matter of fact (it is not told what the claim check found), keeping its verdict, summary and weighed notes (each review a round, the newest ten of an article), telling the next round what the earlier ones found and what the writer did about it, finding the passage each note quotes in the article's blocks, and recording the writer's decisions about the notes, without touching the article |
 | `llm` | Model client protocol, clients per API dialect, structured and streamed generation |
 | `connections` | A user's model connection: the stored endpoint with its encrypted key, checking the form, running and keeping a test, building a target from it |
 | `prompts` | Loader for versioned prompt templates, and the defusing of a prompt's tags in the text it quotes (`delimiters`) |
@@ -148,7 +148,8 @@ and no clock:
 | `extract_pieces` | Every unbroken stretch of each claim or comment, in order, where `extract_annotations` places only the first |
 | `markdown.block_markdown`, `range_markdown`, `marked_markdown` | The Markdown of a text block, of part of one, or of one with a passage marked in its place; ported from the web app's Markdown writer, for text blocks alone |
 | `markdown.table_markdown` | The Markdown of a table: a pipe table, whole. `document_markdown` writes it in its place among the blocks |
-| `title_of`, `word_count`, `plain_text` | What a list of projects shows |
+| `without_annotations` | A copy of a document with every claim and comment mark taken off, for the article that copies another's text |
+| `title_of`, `word_count`, `plain_text` | What a list of articles shows |
 | `canonical_bytes`, `parse` | The one byte form a document is stored and hashed in |
 | `diff.diff` | What changed between two documents, by block and by word |
 
@@ -175,25 +176,44 @@ the blocks, annotations, title and word count expected of it. They are written
 by hand from the format description, and the same fixture files are read by
 the backend tests and by a web test (`frontend/src/editor/fixtures.test.ts`).
 
-## Projects and revisions
+## Projects, articles and revisions
 
-A project is one article and belongs to one user. Its document is kept as a
-line of revisions numbered from 1. Each revision points at a snapshot holding
+A **project** belongs to one user and holds two things: its **sources**, which all its
+articles share, and its **articles**. It has a name of its own (`title`), set when it is
+made and changed only by renaming it, and it may have no article at all (after the last was
+deleted). An **article** is one document of the project. Its document is kept as a
+line of revisions numbered from 1 within the article. Each revision points at a snapshot holding
 the document's canonical JSON, and records how it came about (`created`,
 `autosave`, `saved`, `restored`; the enum also holds `model_draft` and `model_edit`,
 which nothing writes: the web app saves a draft or an accepted edit as an ordinary
 save), an
-optional name and its word count. The project row points at its current
-revision, the *head*, and carries that document's hash as `document_etag`.
+optional name and its word count. The article row points at its current
+revision, the *head*, and carries that document's hash as `document_etag` and the writer's
+line for the editor of a review (`review_brief`).
+
+Everything that describes one article hangs from it, not from the project: its revisions,
+claims, comments, edit proposals, reviews and review notes (all `article_id`, with the
+database deleting them with the article), and the jobs that work on it. A job or an operation
+(a trace) names the project it was for, and the article when it was work on one (`article_id`;
+reading a source and testing a connection have none), and keeps both when the article or the
+project is deleted, with the deleted one cleared. Sources, their revisions and segments, the
+batches a program stages, and access are the project's.
+
+An article reached through a route is found by `api.project_access.owned_article`: the
+project through the ownership rule (a project that is not the signed-in user's is "No such
+project."), then the article in that project (`projects.access.article_in_project`: one that
+does not exist or is in another project, of the same user or not, is "No such article."). A
+job that works on an article long after the request finds it by `projects.access.article_of_user`,
+and finds nothing when the article is gone.
 
 **Saving** (`projects.saving`) needs no model, no score and no approval.
 
 1. The document is validated, serialised and hashed before the database is
    touched, so the transaction that follows is short.
-2. If the hash equals the project's etag, the text is already stored: nothing
+2. If the hash equals the article's etag, the text is already stored: nothing
    is written.
 3. Otherwise the save must name, as `base_etag`, the etag of the document it
-   was edited from. If the project has moved on (another tab saved), the save
+   was edited from. If the article has moved on (another tab saved), the save
    is refused with 409 and the current etag and revision. The client offers to
    reload, or to keep its own text by sending it again with `force`. Nothing is
    overwritten silently.
@@ -210,12 +230,25 @@ revision, the *head*, and carries that document's hash as `document_etag`.
    A revision of any kind but `autosave`, or one with a name, is never updated
    in place.
 
-A save takes the project's row lock first (on SQLite, the database's write
-lock), so two saves to one project run one after the other and the second sees
-what the first wrote.
+A save takes the article's row lock first (on SQLite, the database's write
+lock), so two saves to one article run one after the other and the second sees
+what the first wrote. It also moves the project's `updated_at`, which orders the user's
+projects, to the time of the save.
+
+Whoever writes an article takes the project's row first and the article's second
+(`projects.locks.lock_article`), and whatever else a transaction locks in a project
+(its sources, the articles a source change reaches) after the project's. Deleting a
+project takes its row and then its articles' and sources', and a writer that took
+the article first and then wrote something that names the project (a save moves the
+project's `updated_at`, a job says which project it is for) would wait for a row the
+deletion holds while the deletion waited for its own: PostgreSQL would end one of them
+with a deadlock. A row that was deleted meanwhile is "not found" where it is locked
+(`db.lock_row`). Deleting a project or an article takes that lock before it cancels the
+jobs of the project or article, so work asked for at the same moment is either before the
+deletion and cancelled with it, or after it and finds nothing.
 
 A row lock taken only to make work on that row run one at a time is PostgreSQL's
-`FOR NO KEY UPDATE` (`db.lock_row`), not `FOR UPDATE`. A source and its project
+`FOR NO KEY UPDATE` (`db.lock_row`), not `FOR UPDATE`. A source and an article
 are locked in opposite orders by replacing a source and by a check that writes a
 link, and every row written with a foreign key takes a share of the row it points
 at: with `FOR UPDATE` on both, each would wait for the other. This weaker lock
@@ -227,22 +260,41 @@ everything after it stay where they are, so a restore can itself be undone. It
 takes a `base_etag` like a save, so work saved from another tab is not replaced
 unseen.
 
-**Titles.** A project's title is its own field. Until the person renames the
-project it follows the document's title on every save: the first level-1
+**Titles.** An article's title is its own field. Until the person renames the
+article it follows the document's title on every save: the first level-1
 heading, else how the text begins. `title_is_custom` says which, and a save
-or restore answers with the project, so the client shows the title the server
-derived.
+or restore answers with the article, so the client shows the title the server
+derived. A project's name follows its oldest article's title
+(`projects.titles.follow_oldest_article`) until the person has named the project: by giving
+it a title when it was made, or by renaming it (`title_is_custom` of the project). When
+the oldest article is deleted it follows the next oldest, and with no article left it keeps
+the name it has.
 
-**Naming** a revision takes the project's row lock too, before it reads the
+**Naming** a revision takes the article's row lock too, before it reads the
 revision, so a save cannot replace the document of a head that is being named.
 Opening a document only reads: it writes nothing and does not wait for a
 writer.
 
-**Deleting** a project deletes its revisions. Jobs and operations that named
-the project stay, with the project cleared (its traces stay readable, under
+**Making an article** (`projects.articles.ArticleLibrary`) gives it a first revision of kind
+`created`: an empty page, a document it is given, or the current text of another article (**copying**). A
+copy has the original's title and ` (copy)` as its own (so it stops following its document), no
+version history, and no claims, comments or reviews; since they are not copied, the claim and
+comment marks are taken off its text (`document.without_annotations`), while a table keeps its `origin`,
+so it still says which source it came from.
+
+**Deleting** an article first cancels its jobs that are waiting or running, then deletes it, and
+the database deletes its revisions, claims, comments, edit proposals, reviews and notes with it;
+the snapshot rows of its revisions go too. Sources are not touched. **Deleting** a project does the same for
+every article, and for the sources and the batches staged for it. Jobs and operations that named
+the article or the project stay, with what was deleted cleared (their traces stay readable, under
 Settings, until the user deletes them: [traces.md](traces.md)). Stored bytes are content-addressed
 and may be shared, so they are left in place until someone runs
 `groundscribe storage prune`.
+
+**Which articles rest on a source** (`projects.reliance`) is worked out when asked, from the
+claims marked in each article that are linked to the source and the tables of each article's
+head document that have it as their `origin`. It is information shown beside a source and
+before it is removed, and it holds nothing back.
 
 **Comparing** two revisions (`document.diff`) pairs blocks by id, then pairs
 the rest by their text, and marks each block unchanged, changed, added, removed
@@ -263,8 +315,8 @@ failed save, an ended session or a closed tab loses nothing. The code is in
 `frontend/src/screens/editor/` (`localBackup.ts`, `backupKeys.ts`,
 `tabId.ts`, `documentSaver.ts`, `openForEditing.ts`).
 
-**What is stored, and where.** One entry in `localStorage` per user, project
-and tab, under `groundscribe:unsaved:<userId>:<projectId>:<tabId>`, holding
+**What is stored, and where.** One entry in `localStorage` per user, article
+and tab, under `groundscribe:unsaved:<userId>:<articleId>:<tabId>`, holding
 `{version: 2, baseEtag, document, storedAt}`: the document, the etag of the
 server's document it was edited from, and the time. The tab id is a random
 string kept in `sessionStorage` (`groundscribe:tab`), or in memory when the
@@ -274,7 +326,14 @@ that starts announces its tab id on a `BroadcastChannel`
 newcomer takes a new one. Without `BroadcastChannel` nothing is checked. A
 tab therefore writes and clears only its own entry, and the editor only ever
 reads the signed-in user's entries. Entries of version 1, which were kept per
-project only, are still read, as copies of an unknown tab.
+article only (the key had no user or tab), are still read, as copies of an unknown tab.
+
+**Copies from before a project held several articles.** Those entries were keyed by the
+project's id. Migration 0014 gives each existing project one article with the same id, so
+the key already names that article and nothing is renamed or moved: the editor of that
+article finds the copy and offers it as it would any other. The keys
+of the other things the browser remembers per article follow the same rule
+([Routes and what the browser remembers](#routes-and-what-the-browser-remembers)).
 
 **When it is written and cleared.** The entry is written 300 ms after the last
 change while text is unsaved or a request is still in flight, because that
@@ -315,15 +374,15 @@ Export screens show a notice when the user has any entry for the article.
 that ended, and they are readable by any script of the same origin in the same
 browser profile; they are never sent anywhere. `localStorage` holds a few
 megabytes per origin. When a write is refused, the user's entries for other
-projects that are more than 30 days old are removed and the write is tried
+articles that are more than 30 days old are removed and the write is tried
 once more; if the browser still refuses, the editor says under the save status
 that it cannot keep a safety copy and that the tab should stay open until it
 says Saved.
 
 ## Sources
 
-A source is a file or pasted text that a writer supplies for an article, kept
-in a project. The original is stored unchanged, its text is read out by plain
+A source is a file or pasted text that a writer supplies for the articles of a project, kept
+in that project and shared by all of them. The original is stored unchanged, its text is read out by plain
 code (no model is involved), and every passage of that text knows where it
 came from, so that a later check can open the exact excerpt. [sources.md](sources.md)
 is the description for users and for anyone adding a format.
@@ -338,7 +397,8 @@ is the description for users and for anyone adding a format.
 
 A source belongs to its project and is reached only through it, so a project
 that is not the caller's, or a source that is not in that project, is "no such
-project" or "no such source" (404). Deleting a source or a project deletes the
+project" or "no such source" (404). Every article of the project may draw on every
+one of its sources, and none is expected to use them all. Deleting a source or a project deletes the
 revisions and segments with it, and the rows of their snapshots; the bytes are
 content-addressed and stay until `groundscribe storage prune`.
 
@@ -504,22 +564,25 @@ passages and history are rows in `claims`, `claim_evidence` and `claim_events`.
 connections matter here.
 
 - **Saving.** `DocumentSaver` is given a `reconcile` callable and calls it with
-  the new head document in the same transaction, under the project lock the
-  save already holds. The routes that save, restore and create a project pass
+  the new head document in the same transaction, under the article lock the
+  save already holds. The routes that save, restore and create an article or a project pass
   `api.document_reconciler.document_reconciler`, which tells `claims.sync` and
   `comments.sync` in turn; `projects.saving` knows nothing about either.
   It runs only when a document was stored, so a save refused for a conflict
-  reconciles nothing. It reads the project's claims once and takes a bounded
+  reconciles nothing. It reads the article's claims once and takes a bounded
   number of queries however many there are.
 - **Sources.** `sources` defines a `SourceWatcher` and does not import
   `claims`. The extraction job and `SourceLibrary` are given a watcher, which
   is told when a revision's text was read or found to be missing, before a
   source is deleted, and when its role becomes `draft`.
   `claims.staleness.EvidenceWatcher` is the one implementation. The served
-  application passes it in `app.bootstrap` and `api.source_access`.
+  application passes it in `app.bootstrap` and `api.source_access`. A change to a
+  source reaches the claims of every article that has one resting on it, each article
+  locked as a save locks it, in the order of their ids.
 - **Changes by the writer** (linking, unlinking, resolving, reopening) take the
-  project's row lock before they read the claim, so they cannot interleave
-  with a save.
+  article's row lock before they read the claim, so they cannot interleave
+  with a save. A claim id is the id of its mark in the document and is unique across
+  articles: a mark of a claim that belongs to another article is not this article's.
 
 Nothing in the package calls a model or enqueues a job. The checking job
 (`checking`, below) records its results through `ClaimLedger.record_check`,
@@ -529,7 +592,7 @@ which is guarded by the hash of the words that were checked.
 
 `checking` is the one place claims and a model meet. `POST .../claims/check`
 refuses without a saved connection and enqueues a `check_claims` job with the
-key `check:<project_id>` and `supersede=True`: a waiting check is replaced by
+key `check:<article_id>` and `supersede=True`: a waiting check is replaced by
 the newer request, and one already running is returned as it is. The handler
 (`checking.job`) only orchestrates. It reads the article, its claims, their
 links, the sources' passages and the owner's saved connection in one short
@@ -544,14 +607,14 @@ snapshot holds (`CheckRequest.judges`): a claim that was settled and has not
 changed is left alone. An article with no source text still gets its assertions
 found, as unchecked claims, by a check of scope `all`; a table's cells are not scanned, since
 they hold values and not sentences. Results are written one group at a time (`apply`), each in its own transaction
-under the project lock and each guarded by the hash of the words it judged and by
+under the article lock and each guarded by the hash of the words it judged and by
 the links the claim had, so a check that fails or is cancelled keeps what it had
 written, and a result for text or links that changed meanwhile is discarded and
-counted. Asking for a check takes the project's row lock first, so two requests at
+counted. Asking for a check takes the article's row lock first, so two requests at
 once are handed one job. The check's provenance operation is closed in a `finally`,
 cancellation included. No transaction is held
 across a model call, and a model failure fails the job with a sentence for the
-writer. Check status for the web app is read from the project's `check_claims`
+writer. Check status for the web app is read from the article's `check_claims`
 jobs, so no table was added.
 
 ### Drafting
@@ -559,9 +622,9 @@ jobs, so no table was added.
 `drafting` is the second place a model is called. `POST .../draft` refuses without
 a saved connection, refuses a request that says nothing and has no source text
 (422) or names a source that is not the project's (422), answers the live draft
-if there is one (key `draft:<project_id>`, no supersede) and otherwise enqueues a
-`draft_article` job, at most five a minute per project. The handler
-(`drafting.job`) reads the project's ready source passages (and those of its
+if there is one (key `draft:<article_id>`, no supersede) and otherwise enqueues a
+`draft_article` job, at most five a minute per article. The handler
+(`drafting.job`) reads the project's ready source passages, which are all the article's to draw on (and those of its
 draft-role sources, for a voice sample) and the owner's prepared model in one
 short transaction (`snapshot`), chooses the text to send without a model
 (`material`, which asks `sources.selection` and so ranks with `sources.search.rank`
@@ -573,13 +636,13 @@ transaction open. The text becomes `draft.delta` events in pieces (`jobs.pacing`
 `draft.done` carries the cleaned Markdown. The job's result is that event's
 payload: nothing is written to the article, a revision or a claim, because
 turning Markdown into the editor's content is done by the web app. The last
-draft for the web app is read from the project's `draft_article` jobs, so no
+draft for the web app is read from the article's `draft_article` jobs, so no
 table was added. A cancelled job stops reading the stream at its next piece.
 
 ## Comments and edits
 
 A comment is a `comment` mark in the document that carries only an id, and a row
-in `comments` keyed by the project and that id. The web app makes both. The
+in `comments` keyed by the article and that id. The web app makes both. The
 words, the status and the error live in the row; the document never holds a
 status. [comments.md](comments.md) describes them for writers and contributors.
 Three connections matter here.
@@ -587,8 +650,8 @@ Three connections matter here.
 - **Saving.** `comments.sync.reconcile` runs where claims are reconciled, in the
   same transaction under the same lock: a comment whose mark is gone gets
   `detached_at`, and one whose mark is back has it cleared. It reads the
-  project's comments once and creates nothing.
-- **The routes** (`api.routes.comments`) take the project's row lock before they
+  article's comments once and creates nothing.
+- **The routes** (`api.routes.comments`) take the article's row lock before they
   change a comment, so a change cannot interleave with a save. Changing a
   comment's words, removing one, and every decision about a proposal go through
   `comments.ledger` and `comments.proposals`, which keep one rule: a comment's
@@ -607,9 +670,9 @@ revision of the whole article, below.
 
 ### Editing
 
-`POST .../comments/fix` takes the project's row lock, chooses the comments
+`POST .../comments/fix` takes the article's row lock, chooses the comments
 (`editing.request.choose_comments`), refuses without a saved connection, and
-enqueues a `propose_edits` job with the key `edits:<project_id>`; a run waiting
+enqueues a `propose_edits` job with the key `edits:<article_id>`; a run waiting
 or running is refused rather than replaced, and at most six requests a minute
 are taken. The handler (`editing.job`) only orchestrates. In one read
 transaction it reads what a check reads (`editing.snapshot` calls
@@ -635,7 +698,7 @@ proposal out of date when its passage has moved into a table meanwhile. `verify`
 kept. An answer the model cannot be held to (not JSON, not the schema, cut
 off, declined) fails its group alone; any other `GenerationFailed` is the
 endpoint's and stops the run. `apply` stores each group in its own transaction
-under the project's lock, and only if the comments are as they were read and the
+under the article's lock, and only if the comments are as they were read and the
 text is still there: it finds the passage again from the comments' marks in the
 head document, so text added earlier in the block moves the edit instead of
 spoiling it, and stores the offsets it finds. Otherwise the proposal is stored out
@@ -644,18 +707,18 @@ is told one sentence (`jobs.stopped`, `api.job_failures`), the same in the run's
 state and in the job's events; the log keeps the exception. The provenance operation is closed in a `finally`, cancellation
 included, as a check's is. No transaction is held across a model call.
 
-The last run for the web app is read from the project's `propose_edits` jobs,
+The last run for the web app is read from the article's `propose_edits` jobs,
 so the run needed no table of its own.
 
 ### Revising
 
 `POST .../revision` is the third place a model is called, and the one whose answer
-is the whole article. It takes the project's row lock
+is the whole article. It takes the article's row lock
 (`revising.request.choose_notes`), refuses while a revision, a draft or a run of
 edits is waiting or running, discards the revision that was finished and not
 decided (its notes wait again), chooses the notes, refuses an article without
 text and a missing connection, and enqueues a `revise_article` job with the key
-`revision:<project_id>`, at most five a minute per project. The handler
+`revision:<article_id>`, at most five a minute per article. The handler
 (`revising.job`) follows the draft's shape: one read transaction (`snapshot`: the
 head revision's document, the waiting notes, the sources' passages, the saved
 connection), the material without a model (`material`: the article as Markdown by
@@ -672,7 +735,7 @@ article says, and lists the figures neither the article, the notes nor the sourc
 shown state (the prose reading of `editing.verify`). A table in the article is shown as a
 pipe table and `verify` refuses an answer whose pipe tables (header and rows, not spacing or
 alignment) are not the article's, since the writer's table may be linked to a source. `apply` records the result
-under the project's lock, and only if every note is still waiting with the words
+under the article's lock, and only if every note is still waiting with the words
 the run read and the job is still running; otherwise the run fails whole, since the
 writer takes a revision entirely or not at all.
 
@@ -689,14 +752,14 @@ stopped between recording and finishing leaves nothing behind.
 
 `POST .../review` is the fourth place a model is called, and the one whose answer is
 a judgement of the article, not text for it. It refuses an article without text and a
-missing connection, then takes the project's row lock (`reviewing.request`), refuses
+missing connection, then takes the article's row lock (`reviewing.request`), refuses
 while a review is waiting or running and while a draft, a revision or a run of edits
-is, applies the writer's line (a given one is kept on the project, `projects.review_brief`;
+is, applies the writer's line (a given one is kept on the article, `articles.review_brief`;
 an empty one clears it), and enqueues a `review_article` job with the key
-`review:<project_id>`, at most five a minute per project. The handler
+`review:<article_id>`, at most five a minute per article. The handler
 (`reviewing.job`) has the check's shape rather than the draft's, since its answer is
 structured and short: one read transaction (`snapshot`: the head revision's document, the earlier rounds
-of the project (`rounds`: the newest three, each note with what became of it, in words,
+of the article (`rounds`: the newest three, each note with what became of it, in words,
 unless the writer started over) and the saved connection), the material without a model
 (`material`: the article as Markdown, the earlier rounds and the writer's line; neither the sources nor what the claim check found are read, because
 the editor judges the writing and whether the facts hold is the check's business), one provenance operation of kind `review_article`
@@ -711,8 +774,8 @@ like any answer that does not fit. `verify` decides what is kept of the answer: 
 `locating` found in one block of the saved document (exactly, then with whitespace,
 quotation marks and Markdown emphasis marks read alike, taking the first place) or else a
 note on the whole article that says which passage it was about. `apply` records it under
-the project's lock and only while the job is still running, numbering the review after the
-project's last round and deleting the rounds beyond the newest ten (all of them, when the
+the article's lock and only while the job is still running, numbering the review after the
+article's last round and deleting the rounds beyond the newest ten (all of them, when the
 writer started over, which makes it round 1), so that a review that was cancelled, or that
 failed, changes nothing. The review and its notes are two tables, `reviews` and `review_notes`;
 a note's `target` is the JSON of an edit proposal's range target. Deciding a note
@@ -727,6 +790,15 @@ Slow work runs in the worker, not in a request.
 - **Queue.** A job has a `kind`, a JSON payload, an owner and a status. Jobs
   with the same `dedupe_key` collapse into one active job; `supersede` replaces
   a pending one with newer input.
+- **One job at a time for an article.** The keys of the jobs that work on an article
+  name the article (`check:<article_id>`, `draft:<article_id>`, `edits:<article_id>`,
+  `revision:<article_id>`, `review:<article_id>`), and so do their rate limits (five or six
+  requests a minute for each kind and article). A draft, a run of edits, a revision and a
+  review of one article keep each other out as the pages of each say, and never the jobs of
+  another article: two articles of one project can have a draft and a review running at the
+  same time, each with the writer's saved connection. Reading a source is the project's
+  work (`dedupe_key` `extract:<revision id>`) and takes no part. Deleting an article cancels
+  what it has waiting or running first.
 - **Claiming.** A worker claims a job with a conditional update, so two workers
   never run the same job. A running job renews a heartbeat; a job whose
   heartbeat stops is reclaimed after its lease expires.
@@ -823,7 +895,7 @@ endpoint.
 
 ## Provenance
 
-Every piece of model-assisted work is an `operation` (who, which project, which
+Every piece of model-assisted work is an `operation` (who, which project and article, which
 job, what kind, outcome). Each attempt at a model call is a `model_invocation`
 linked to it, with the template id and version, the model, token usage, and
 snapshots of the exact request and response. Requests and responses pass through a
@@ -840,7 +912,7 @@ started (a plain string, as the other tables name a job; operations that predate
 have none). A job that calls a model makes one operation each time it runs.
 
 **Reading them** is `provenance.traces`: a `Traces` object bound to a session, the blob
-store and a `TraceScope` (a user, and optionally a project). Every query is limited to the
+store and a `TraceScope` (a user, and optionally a project; the list may also be kept to one job or one article). Every query is limited to the
 scope's user, so an operation of somebody else, or one with no user, is not found; the routes
 (`api.routes.traces`) differ only in the scope they build, for a project and for the user's
 Settings. A page of operations is read in one query and its calls counted and summed in a
@@ -905,8 +977,10 @@ under the limit, and so the count survives the refusal.
 `accounts.ownership.load_owned`, which raises `NotFound` both when the row does
 not exist and when it belongs to someone else. The API answers 404 in both
 cases, never 403, so an identifier cannot be probed. Jobs and projects are
-under the rule, and a project's revisions, sources and claims are reached only through
-their project. A model connection is addressed by no identifier at all: its
+under the rule, and a project's sources and its articles are reached only through
+their project, and an article's revisions, claims, comments and reviews only through the
+article, found in the project it is asked for in (an article of another project of the same
+user, asked for under the wrong project, is as much "not found" as another user's). A model connection is addressed by no identifier at all: its
 routes read and write the signed-in user's own row, so there is nothing to
 change. Later tables follow the same pattern. The administrator role is
 not an exception: no admin route returns anything but account records.
@@ -947,7 +1021,7 @@ Where each could be seen, and what stands in the way:
 | Provenance records and stored prompts and answers | `provenance.redaction.Redactor`, holding the connection's key as well as the shapes of credentials, runs before anything is written |
 | Logs | `observability.logging` redacts the event, its fields and the traceback before `logging` sees the record, and an exception is logged as text; the access log hides link tokens; the engine does not quote the values of a failed statement: PostgreSQL's message carries the row (`DETAIL:  Key (login)=(...) already exists.`, `Failing row contains (...)`, or the value it could not read), so an event on every engine, `db._without_row_values`, keeps only the primary message, the error class, the SQLSTATE and the constraint name, on the driver's error as well as on SQLAlchemy's, because a traceback prints both. `is_unique_violation` and the API's contention check read what is kept |
 | What the command line prints | `users reset` prints the link it exists to print and nothing else secret; a crash prints no local variables |
-| What is sent to the model | Only what [models.md](models.md), [claims.md](claims.md), [drafting.md](drafting.md) and [comments.md](comments.md) say: no account name, no id, nothing of another project or another user |
+| What is sent to the model | Only what [models.md](models.md), [claims.md](claims.md), [drafting.md](drafting.md) and [comments.md](comments.md) say: no account name, no id, nothing of another project, another user or another article |
 | Files under the data directory | A data directory the application makes is 0700; the database is made 0600 (and SQLite gives its `-wal` and `-shm` the same); blob files are 0600; keys as above |
 
 **How it is checked.** `backend/tests/secret_scan.py` plants one value for each
@@ -1075,12 +1149,29 @@ directory is only where blobs and keys are.
 |---|---|
 | `api/` | The only place that talks to the network: one client, and typed functions per area |
 | `app/` | Router, route table and guards, session, header, page layouts, theme |
-| `screens/` | One folder per area: `auth/`, `settings/` (model connection, password, sessions, `keys/` for access keys and `accounts/` for administrators), `projects/`, `sources/`, `draft/` (the page that asks for a first draft), `editor/` (with the claims, comments, review, revision, tables and in-editor drafting panels), `tables/` (the dialog that builds a table from a source), `modelCalls/` (the traces of model calls), `versions/` (history and restore), `export/`, and `shared/` for what forms have in common; one file per screen |
+| `screens/` | One folder per area: `auth/`, `settings/` (model connection, password, sessions, `keys/` for access keys and `accounts/` for administrators), `projects/` (the list of projects), `articles/` (a project's page with its articles and sources, the article switcher in the header, and the screen that sends an old address to the article saved last), `sources/` (project level; where it starts work on an article it asks which, through `useTargetArticle` and `ChooseArticleDialog`), `draft/` (the page that asks for a first draft), `editor/` (with the claims, comments, review, revision, tables and in-editor drafting panels), `tables/` (the dialog that builds a table from a source), `modelCalls/` (the traces of model calls, for a project with a filter by article, or for the account; the addresses of its pages are built in `app/modelCallPlaces.ts`, which the header's menu uses too), `versions/` (history and restore), `export/`, and `shared/` for what forms have in common; one file per screen |
 | `editor/` | The rich-text editor: its schema (tables included, written for the document format and not taken from a package), annotations and anchors, commands, toolbar, and conversion to and from Markdown |
 | `dev/` | Pages served in development only: the gallery of primitives and an editor playground |
 | `ui/` | Form controls, dialog, banner, badges, tabs, table, icons |
 | `components/` | Larger shared pieces |
 | `styles/` | Design tokens (`tokens.css`), base styles, prose and highlight styles |
+
+**Which project and which article.** A screen of an article is given the two ids from
+the address (`projectId`, `articleId`) and holds them as one `ArticleRef`
+(`{projectId, articleId}`, `api/articles.ts`; `useArticleRef` keeps it stable). The
+functions of `api/` for anything an article owns (document, versions, claims,
+comments, edits, revision, review, draft, tables) take it first, and build the
+path under `/projects/{project_id}/articles/{article_id}`. What belongs to the
+project (sources, a source's tables, traces) takes the project's id alone. The
+header (`app/AppHeader.tsx`) shows the project's name, as a link to its page, then
+the article's title and **Switch article**, a menu of the project's articles ending in
+**New article**; on a phone the same entries are in the **More** menu.
+`screens/articles/useArticleHeader.ts` reads the project and its articles for it, and
+reads them again when the menu is opened or the open article's title changes (the
+project's name follows its first article's title until it is renamed). Every link of
+the header, and every item of its menu, moves through the screen's own `goTo` when it has one, so that
+the editor can send unsaved text first; a late answer to a request navigates only if the person
+is still on the page it was asked from (`navigateFromHere` in `app/router.tsx`).
 
 **API client.** `contracts/api-types.ts` is generated from
 `contracts/openapi.json`, and `api/client.ts` builds one typed client on it.
@@ -1119,3 +1210,38 @@ Colours, type and spacing are CSS custom properties taken from the mock-ups in
 `design/`, with a light and a dark set. Fonts are bundled, so the app makes no
 third-party requests. Guard tests enforce that network access stays in `api/`
 and colour literals stay in `tokens.css`.
+
+### Routes and what the browser remembers
+
+| Address | Screen |
+|---|---|
+| `/` | The editor of the article the person was last in, else `/projects` |
+| `/projects` | The projects, each with its number of articles and sources; New project opens the editor of its first article |
+| `/projects/:projectId` | The project's page: its name (renamable in place), its articles with New article, Open, Rename, Duplicate and Delete, and a summary of its sources |
+| `/projects/:projectId/sources` | The sources of the project; what the removal of one asks is read from `GET .../sources/{id}`, which alone says which articles rest on it. Its way on leads to the editor of the project's only article, or of the one the person came from, else to the project's page |
+| `/projects/:projectId/articles/:articleId/editor` | The editor |
+| `/projects/:projectId/articles/:articleId/versions` | Version history of the article |
+| `/projects/:projectId/articles/:articleId/export` | Export of the article |
+| `/projects/:projectId/articles/:articleId/draft` | The brief for a draft of the article |
+| `/projects/:projectId/model-calls`, `.../:operationId`, `.../:operationId/calls/:callId` | The model calls of the whole project; `?article=` keeps the list to one article, and the operation and call pages under it carry it on, `?job=` keeps it to one job |
+| `/projects/:projectId/editor`, `/versions`, `/export`, `/draft` | Addresses from before a project held several articles: they lead to the same screen of the article saved last, with the query string kept, or to the project's page when the project has no article |
+| `/settings/...` | Settings; `/settings/model-calls...` shows the model calls of the whole account |
+
+An address with an article of another project, or of another user, shows the
+not-found screen, as the server answers 404 for it.
+
+What the browser keeps, besides the safety copies above, is keyed by the article's id
+where it belongs to one article, and was keyed by the project's id before articles. Migration 0014
+gives a project that existed before it one article with the same id, so these entries
+still match without being moved:
+
+| Key | Holds | Kept in |
+|---|---|---|
+| `groundscribe:unsaved:<userId>:<articleId>:<tabId>` | Unsaved text | `localStorage` |
+| `groundscribe:last-article` | `<projectId>/<articleId>` of the article last opened; where `/` leads. When it is missing, the older `groundscribe:last-project` is read: its value is the id of the project and of the article it became, so it names both | `localStorage` |
+| `groundscribe:draft-handled:<articleId>` | The draft job that was already inserted or discarded | `localStorage` |
+| `groundscribe:brief:<articleId>` | The draft brief that was typed and not sent | `sessionStorage` |
+| `groundscribe:rail-collapsed`, `groundscribe:side-panel-collapsed` | Whether each panel of the editor is folded; one choice for the browser | `localStorage` |
+| `groundscribe:tab`, `groundscribe:theme` | The tab's id, the theme | `sessionStorage`, `localStorage` |
+
+The first four are removed when their article is deleted, or when its project is (`screens/editor/forgetDeleted.ts`), in the browser that deletes. Another browser forgets where it was last open when the article it names turns out to be gone, and keeps the rest.

@@ -62,16 +62,23 @@ def _blobs(runtime: Runtime) -> set[str]:
 def test_deleting_a_projects_traces_removes_its_operations_calls_and_snapshots(
     writer: Browser, runtime: Runtime
 ) -> None:
-    project = create_project(writer)["id"]
-    trace(runtime, user_id=user_id(writer), project_id=project, retried=True)
-    trace(runtime, user_id=user_id(writer), project_id=project, at=START + timedelta(hours=1))
+    made = create_project(writer)
+    project, article = made["id"], made["article"]["id"]
+    trace(runtime, user_id=user_id(writer), project_id=project, article_id=article, retried=True)
+    trace(
+        runtime,
+        user_id=user_id(writer),
+        project_id=project,
+        article_id=article,
+        at=START + timedelta(hours=1),
+    )
     # Three calls: a request each, and the two answers of the calls that were answered.
     assert _rows(runtime) == (2, 3, 3 + 2 + 2)
 
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 
     assert _rows(runtime) == (0, 0, 0)
-    assert open_document(writer, project)["revision"]["ordinal"] == 1
+    assert open_document(writer, made)["revision"]["ordinal"] == 1
     assert listed(writer, project) == {"operations": [], "next": None}
     assert listed(writer) == {"operations": [], "next": None}
 
@@ -79,22 +86,29 @@ def test_deleting_a_projects_traces_removes_its_operations_calls_and_snapshots(
 def test_deleting_a_projects_traces_leaves_the_article_and_every_other_trace_alone(
     writer: Browser, writer2: Browser, runtime: Runtime
 ) -> None:
-    project, other = (create_project(writer)["id"] for _ in range(2))
+    made, elsewhere = (create_project(writer) for _ in range(2))
+    project, other = made["id"], elsewhere["id"]
     me = user_id(writer)
-    doomed = trace(runtime, user_id=me, project_id=project)
-    kept_elsewhere = trace(runtime, user_id=me, project_id=other, at=START + timedelta(minutes=1))
+    doomed = trace(runtime, user_id=me, project_id=project, article_id=made["article"]["id"])
+    kept_elsewhere = trace(
+        runtime,
+        user_id=me,
+        project_id=other,
+        article_id=elsewhere["article"]["id"],
+        at=START + timedelta(minutes=1),
+    )
     kept_unplaced = trace(runtime, user_id=me, project_id=None, at=START + timedelta(minutes=2))
     kept_by_another = trace(
         runtime, user_id=user_id(writer2), project_id=None, at=START + timedelta(minutes=3)
     )
-    article = open_document(writer, project)
+    article = open_document(writer, made)
 
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 
     assert ids_of(listed(writer)) == [kept_unplaced.operation.id, kept_elsewhere.operation.id]
     assert ids_of(listed(writer2)) == [kept_by_another.operation.id]
     assert read(writer, doomed.operation.id).status_code == 404
-    assert open_document(writer, project) == article
+    assert open_document(writer, made) == article
     assert read(writer, kept_elsewhere.operation.id, kept_elsewhere.calls[0].id).status_code == 200
 
 
@@ -135,18 +149,19 @@ def test_the_stored_bytes_stay_until_a_prune_and_a_prune_keeps_what_another_row_
 def test_a_revision_that_names_a_deleted_operation_stays_and_forgets_the_name(
     writer: Browser, runtime: Runtime
 ) -> None:
-    project = create_project(writer)["id"]
-    made = trace(runtime, user_id=user_id(writer), project_id=project)
+    created = create_project(writer)
+    project, article = created["id"], created["article"]["id"]
+    made = trace(runtime, user_id=user_id(writer), project_id=project, article_id=article)
     with runtime.transaction() as session:
-        revision = session.scalars(select(Revision).where(Revision.project_id == project)).one()
+        revision = session.scalars(select(Revision).where(Revision.article_id == article)).one()
         revision.operation_id = made.operation.id
 
     assert writer.delete(f"/projects/{project}/traces").status_code == 204
 
     with runtime.read_transaction() as session:
-        revision = session.scalars(select(Revision).where(Revision.project_id == project)).one()
+        revision = session.scalars(select(Revision).where(Revision.article_id == article)).one()
         assert revision.operation_id is None
-    assert open_document(writer, project)["revision"]["ordinal"] == 1
+    assert open_document(writer, created)["revision"]["ordinal"] == 1
 
 
 def _running_since(runtime: Runtime, user: str, project: str | None, **ago: float) -> Operation:

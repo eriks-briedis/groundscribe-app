@@ -1,7 +1,7 @@
 """Storing what a run found, without overwriting what the writer did meanwhile.
 
 A run reads the article and the comments at one moment and writes minutes
-later. Every group is therefore written under the project's lock and only if
+later. Every group is therefore written under the article's lock and only if
 what it rests on is still there: the comments as they were read (waiting, with
 the same words, their mark in the article), and the text at its place. A group
 whose comments changed is not recorded. A proposal is placed where the comments'
@@ -34,11 +34,12 @@ from groundscribe.comments.proposals import ProposalLedger
 from groundscribe.document import Document, blocks
 from groundscribe.document.utf16 import utf16_length, utf16_slice
 from groundscribe.editing.errors import no_change
-from groundscribe.editing.material import Article, Material, passage_of
+from groundscribe.editing.material import Article as ArticleText
+from groundscribe.editing.material import Material, passage_of
 from groundscribe.editing.scopes import Group, scope_of_comments
 from groundscribe.editing.snapshot import CommentView, Snapshot
 from groundscribe.editing.verify import Verified, target_of
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.storage.blob_store import BlobStorage
 
@@ -89,15 +90,15 @@ class Recorder:
         self, group: Group, material: Material, verified: Verified, target: Target
     ) -> Outcome:
         """Store the proposal for ``group`` and the suggestions that came with it."""
-        project = self._locked_project()
-        rows = None if project is None else self._unchanged(project, group.comments)
-        if project is None or rows is None:
+        article = self._locked_article()
+        rows = None if article is None else self._unchanged(article, group.comments)
+        if article is None or rows is None:
             return Outcome(Result.SKIPPED)
-        texts = _Texts(self._session, project, self._blobs)
+        texts = _Texts(self._session, article, self._blobs)
         for comment in rows:
-            self._supersede(project, comment)
-        answer = self._answer(project, rows, material, verified, target, texts)
-        suggestions, dropped = self._suggestions(project, rows, verified, texts)
+            self._supersede(article, comment)
+        answer = self._answer(article, rows, material, verified, target, texts)
+        suggestions, dropped = self._suggestions(article, rows, verified, texts)
         made = [*([] if answer is None else [answer]), *suggestions]
         proposal_ids = tuple(proposal.id for proposal in made)
         ids = tuple(comment.id for comment in group.comments)
@@ -108,7 +109,7 @@ class Recorder:
 
     def _answer(
         self,
-        project: Project,
+        article: Article,
         comments: list[Comment],
         material: Material,
         verified: Verified,
@@ -125,7 +126,7 @@ class Recorder:
             return None
         placed = texts.where_now(comments, material)
         proposal = self._add(
-            project,
+            article,
             comments,
             in_scope=True,
             target=target if placed is None else placed,
@@ -141,12 +142,12 @@ class Recorder:
         return proposal
 
     def _suggestions(
-        self, project: Project, comments: list[Comment], verified: Verified, texts: _Texts
+        self, article: Article, comments: list[Comment], verified: Verified, texts: _Texts
     ) -> tuple[list[EditProposal], int]:
         """The suggestions whose text is still where it was read, and how many were dropped."""
         kept = [
             self._add(
-                project,
+                article,
                 comments,
                 in_scope=False,
                 target=suggestion.target,
@@ -165,26 +166,26 @@ class Recorder:
 
         Returns how many were told.
         """
-        project = self._locked_project()
-        rows = [] if project is None else self._still(project, comments)
+        article = self._locked_article()
+        rows = [] if article is None else self._still(article, comments)
         self._comments_become(rows, CommentStatus.PENDING, sentence)
         return len(rows)
 
-    def _locked_project(self) -> Project | None:
-        project = self._session.get(Project, self._snapshot.project_id)
-        if project is not None:
-            self._comments.lock(project)
-        return project
+    def _locked_article(self) -> Article | None:
+        article = self._session.get(Article, self._snapshot.article_id)
+        if article is not None:
+            self._comments.lock(article)
+        return article
 
-    def _unchanged(self, project: Project, views: Sequence[CommentView]) -> list[Comment] | None:
+    def _unchanged(self, article: Article, views: Sequence[CommentView]) -> list[Comment] | None:
         """The comments as rows, if every one is still as the run read it; otherwise ``None``."""
-        rows = self._still(project, views)
+        rows = self._still(article, views)
         return rows if len(rows) == len(views) else None
 
-    def _still(self, project: Project, views: Sequence[CommentView]) -> list[Comment]:
+    def _still(self, article: Article, views: Sequence[CommentView]) -> list[Comment]:
         """The comments that are still waiting, in the article, with the same words as when the
         run read them."""
-        found = (self._session.get(Comment, (project.id, view.id)) for view in views)
+        found = (self._session.get(Comment, (article.id, view.id)) for view in views)
         return [
             row
             for row, view in zip(found, views, strict=True)
@@ -194,18 +195,18 @@ class Recorder:
             and row.detached_at is None
         ]
 
-    def _supersede(self, project: Project, comment: Comment) -> None:
+    def _supersede(self, article: Article, comment: Comment) -> None:
         """Reject what an earlier run left for the comment that this run answers anew: its
         suggestions that wait, and an edit of its own that went out of date."""
         for proposal in self._proposals.of_comment(
-            project, comment.id, [ProposalStatus.PENDING, ProposalStatus.STALE]
+            article, comment.id, [ProposalStatus.PENDING, ProposalStatus.STALE]
         ):
             if proposal.status is ProposalStatus.STALE or not proposal.in_scope:
                 self._proposals.reject(proposal, self._now)
 
     def _add(
         self,
-        project: Project,
+        article: Article,
         comments: Iterable[Comment],
         *,
         in_scope: bool,
@@ -217,7 +218,7 @@ class Recorder:
     ) -> EditProposal:
         proposal = EditProposal(
             id=uuid.uuid4().hex,
-            project_id=project.id,
+            article_id=article.id,
             job_id=self._job_id,
             in_scope=in_scope,
             target=dict(target),
@@ -232,7 +233,7 @@ class Recorder:
         self._session.add(proposal)
         self._session.add_all(
             EditProposalComment(
-                proposal_id=proposal.id, comment_id=comment.id, project_id=project.id
+                proposal_id=proposal.id, comment_id=comment.id, article_id=article.id
             )
             for comment in comments
         )
@@ -251,9 +252,9 @@ class Recorder:
 class _Texts:
     """The text of the article's blocks as it is now, to see whether a place still holds."""
 
-    def __init__(self, session: Session, project: Project, blobs: BlobStorage) -> None:
+    def __init__(self, session: Session, article: Article, blobs: BlobStorage) -> None:
         revisions = RevisionLog(session, blobs)
-        self._document: Document = revisions.document(revisions.head(project))
+        self._document: Document = revisions.document(revisions.head(article))
         self._by_id = {block.id: block.text for block in blocks(self._document)}
 
     def where_now(self, comments: Sequence[Comment], material: Material) -> Target | None:
@@ -266,10 +267,10 @@ class _Texts:
         scope = scope_of_comments(self._document, [comment.id for comment in comments])
         if scope is None:
             return None
-        article = Article.read(self._document, (), ())
-        if article.in_a_table(scope):
+        text = ArticleText.read(self._document, (), ())
+        if text.in_a_table(scope):
             return None
-        now = passage_of(article, scope)
+        now = passage_of(text, scope)
         if (now.kind, now.quote, now.in_place) != (
             material.kind,
             material.quote,
@@ -278,7 +279,7 @@ class _Texts:
             return None
         if scope.last - scope.first + 1 != max(material.block_count, 1):
             return None
-        return target_of(article, scope, now.quote)
+        return target_of(text, scope, now.quote)
 
     def holds(self, target: RangeTarget) -> bool:
         """Whether the text a suggestion quotes is still where its target says."""

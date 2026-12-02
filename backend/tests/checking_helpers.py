@@ -138,15 +138,15 @@ async def add_source(
     article: Article, name: str = "eval-run-notes.md", data: bytes = EVAL_NOTES.encode()
 ) -> dict[str, Any]:
     """A source added and read, from a test that is already running a loop."""
-    added = uploaded(article.browser, article.id, name, data)
+    added = uploaded(article.browser, article.project_id, name, data)
     await extraction_worker(article.runtime).run_until_idle()
-    return source(article.browser, article.id, added["id"])
+    return source(article.browser, article.project_id, added["id"])
 
 
 async def replace_source(
     article: Article, found: dict[str, Any], data: bytes, name: str = "eval-run-notes.md"
 ) -> None:
-    assert replace(article.browser, article.id, found["id"], name, data).status_code == 201
+    assert replace(article.browser, article.project_id, found["id"], name, data).status_code == 201
     await extraction_worker(article.runtime).run_until_idle()
 
 
@@ -159,17 +159,15 @@ async def started(browser: Browser, runtime: Runtime, document: Document | None 
 
 
 def ask(article: Article, scope: str = "all", **body: Any) -> ClientResponse:
-    return article.browser.post(
-        f"/projects/{article.id}/claims/check", json={"scope": scope, **body}
-    )
+    return article.browser.post(f"{article.path}/claims/check", json={"scope": scope, **body})
 
 
-def jobs(runtime: Runtime, project_id: str) -> list[Job]:
+def jobs(runtime: Runtime, article_id: str) -> list[Job]:
     with runtime.read_transaction() as session:
         return list(
             session.scalars(
                 select(Job)
-                .where(Job.kind == CHECK_CLAIMS, Job.project_id == project_id)
+                .where(Job.kind == CHECK_CLAIMS, Job.article_id == article_id)
                 .order_by(Job.created_at, Job.id)
             )
         )

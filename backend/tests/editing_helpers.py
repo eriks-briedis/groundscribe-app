@@ -44,7 +44,7 @@ def marked(*ids: str, sentence: str = SENTENCE) -> Document:
 
 
 def comment_url(article: Article, *tail: str) -> str:
-    return "/".join([f"/projects/{article.id}", *tail])
+    return "/".join([article.path, *tail])
 
 
 def put(
@@ -107,12 +107,12 @@ def editing_worker(runtime: Runtime, **options: Any) -> Worker:
     return Worker(transaction=runtime.transaction, handlers={PROPOSE_EDITS: handle}, **options)
 
 
-def edit_jobs(runtime: Runtime, project_id: str) -> list[Job]:
+def edit_jobs(runtime: Runtime, article_id: str) -> list[Job]:
     with runtime.read_transaction() as session:
         return list(
             session.scalars(
                 select(Job)
-                .where(Job.kind == PROPOSE_EDITS, Job.project_id == project_id)
+                .where(Job.kind == PROPOSE_EDITS, Job.article_id == article_id)
                 .order_by(Job.created_at, Job.id)
             )
         )
@@ -166,7 +166,7 @@ def propose(
         session.add(
             EditProposal(
                 id=proposal_id,
-                project_id=article.id,
+                article_id=article.id,
                 job_id=job_id,
                 in_scope=in_scope,
                 target={
@@ -189,7 +189,7 @@ def propose(
         for comment_id in comment_ids:
             session.add(
                 EditProposalComment(
-                    proposal_id=proposal_id, comment_id=comment_id, project_id=article.id
+                    proposal_id=proposal_id, comment_id=comment_id, article_id=article.id
                 )
             )
             if comment_status is not None:

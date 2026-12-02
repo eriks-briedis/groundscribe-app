@@ -40,13 +40,16 @@ from ownership_harness import (
     assert_cannot_reach,
     send,
 )
-from project_helpers import create_project, open_document
+from project_helpers import article_path, create_article, create_project, open_document
 from project_helpers import saved as saved_document
 from source_helpers import read_sources, source, sources, uploaded
 from trace_helpers import trace
 
 #: The id of the note of the review the writer has.
 REVIEW_NOTE = "reviewnote01"
+
+#: The id of a claim in the article that is not the writer's first.
+OTHER_CLAIM = "claim00002"
 
 #: The writer's source: a sentence to cite, and a table to copy from.
 NOTES = b"6 of 10 tests passed.\n\n| test | passed |\n| --- | --- |\n| Q1 | yes |\n"
@@ -82,24 +85,25 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
     read_sources(runtime)
     saved_document(
         writer,
-        project["id"],
+        project,
         _with_a_table(article(), notes["id"]),
-        open_document(writer, project["id"])["etag"],
+        open_document(writer, project)["etag"],
     )
     linked = writer.post(
-        f"/projects/{project['id']}/claims/{CLAIM}/evidence",
+        f"{article_path(project)}/claims/{CLAIM}/evidence",
         json=passage(source(writer, project["id"], notes["id"]), 0),
     )
     assert linked.status_code == 201, linked.text
     comment_id = "00000000-0000-4000-8000-000000000001"
     made = writer.put(
-        f"/projects/{project['id']}/comments/{comment_id}",
+        f"{article_path(project)}/comments/{comment_id}",
         json={"body": COMMENT_BODY, "quote": "A sentence."},
     )
     assert made.status_code == 201, made.text
-    _suggest(runtime, project["id"], comment_id)
-    _review(runtime, project["id"])
-    traced = trace(runtime, user_id=me["id"], project_id=project["id"])
+    article_id = project["article"]["id"]
+    _suggest(runtime, article_id, comment_id)
+    _review(runtime, article_id)
+    traced = trace(runtime, user_id=me["id"], project_id=project["id"], article_id=article_id)
     return {
         "operation_id": traced.operation.id,
         "call_id": traced.calls[0].id,
@@ -109,6 +113,7 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
         "key_id": key["id"],
         "session_id": own_session["id"],
         "project_id": project["id"],
+        "article_id": article_id,
         "source_id": notes["id"],
         "table_id": table_id(1),
         "claim_id": CLAIM,
@@ -116,13 +121,13 @@ def writers_rows(writer: Browser, runtime: Runtime) -> dict[str, str]:
     }
 
 
-def _review(runtime: Runtime, project_id: str) -> None:
+def _review(runtime: Runtime, article_id: str) -> None:
     """A finished review of the article, with one note that is still open."""
     with runtime.transaction() as session:
         session.add(
             Review(
                 id="review0001",
-                project_id=project_id,
+                article_id=article_id,
                 job_id="job-2",
                 verdict=ReviewVerdict.NEARLY_READY,
                 summary="It reads well.",
@@ -136,7 +141,7 @@ def _review(runtime: Runtime, project_id: str) -> None:
             ReviewNote(
                 id=REVIEW_NOTE,
                 review_id="review0001",
-                project_id=project_id,
+                article_id=article_id,
                 position=0,
                 kind=ReviewNoteKind.STYLE,
                 body="Tighten the opening.",
@@ -148,13 +153,13 @@ def _review(runtime: Runtime, project_id: str) -> None:
         )
 
 
-def _suggest(runtime: Runtime, project_id: str, comment_id: str) -> None:
+def _suggest(runtime: Runtime, article_id: str, comment_id: str) -> None:
     """An edit suggested for the comment about text elsewhere, which leaves the comment alone."""
     with runtime.transaction() as session:
         session.add(
             EditProposal(
                 id=PROPOSAL,
-                project_id=project_id,
+                article_id=article_id,
                 job_id="job-1",
                 in_scope=False,
                 target={
@@ -174,7 +179,7 @@ def _suggest(runtime: Runtime, project_id: str, comment_id: str) -> None:
         )
         session.flush()
         session.add(
-            EditProposalComment(proposal_id=PROPOSAL, comment_id=comment_id, project_id=project_id)
+            EditProposalComment(proposal_id=PROPOSAL, comment_id=comment_id, article_id=article_id)
         )
 
 
@@ -191,10 +196,10 @@ def test_a_second_user_cannot_reach_anything_of_the_first(
 
     assert writer.get(f"/jobs/{writers_rows['job_id']}").status_code == 200
     assert writer.user() is not None
-    _assert_project_untouched(writer, writers_rows["project_id"])
+    _assert_project_untouched(writer, writers_rows)
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
-    _assert_draft_untouched(writer, writers_rows["project_id"])
+    _assert_draft_untouched(writer, writers_rows)
     _assert_comments_untouched(writer, writers_rows)
     _assert_review_untouched(writer, writers_rows)
     _assert_traces_untouched(writer, writers_rows)
@@ -206,19 +211,26 @@ def test_an_administrator_cannot_reach_a_users_rows_either(
     assert_cannot_reach(admin, writers_rows)
 
     assert writer.user() is not None
-    _assert_project_untouched(writer, writers_rows["project_id"])
+    _assert_project_untouched(writer, writers_rows)
     _assert_source_untouched(writer, writers_rows)
     _assert_claim_untouched(writer, writers_rows)
-    _assert_draft_untouched(writer, writers_rows["project_id"])
+    _assert_draft_untouched(writer, writers_rows)
     _assert_comments_untouched(writer, writers_rows)
     _assert_review_untouched(writer, writers_rows)
     _assert_traces_untouched(writer, writers_rows)
 
 
-def _assert_project_untouched(writer: Browser, project_id: str) -> None:
-    """Neither saved over, restored, renamed nor deleted by the walk."""
-    opened = open_document(writer, project_id)
-    assert opened["project"]["title"] == "The writer's article"
+def _article_of(rows: dict[str, str]) -> str:
+    """The route prefix of the writer's article."""
+    return f"/projects/{rows['project_id']}/articles/{rows['article_id']}"
+
+
+def _assert_project_untouched(writer: Browser, rows: dict[str, str]) -> None:
+    """Neither saved over, restored, renamed nor deleted by the walk, and holding one article."""
+    project = writer.get(f"/projects/{rows['project_id']}").json()
+    assert (project["title"], project["article_count"]) == ("The writer's article", 1)
+    opened = writer.get(f"{_article_of(rows)}/document").json()
+    assert opened["article"]["id"] == rows["article_id"]
     assert (opened["revision"]["ordinal"], opened["revision"]["name"]) == (2, None)
 
 
@@ -235,7 +247,7 @@ def _assert_source_untouched(writer: Browser, rows: dict[str, str]) -> None:
 
 def _assert_claim_untouched(writer: Browser, rows: dict[str, str]) -> None:
     """Neither resolved, reopened, linked to, nor unlinked by the walk."""
-    found = writer.get(f"/projects/{rows['project_id']}/claims/{rows['claim_id']}").json()
+    found = writer.get(f"{_article_of(rows)}/claims/{rows['claim_id']}").json()
     assert (found["state"], [link["id"] for link in found["evidence"]]) == (
         "needs_rechecking",
         [rows["evidence_id"]],
@@ -243,9 +255,9 @@ def _assert_claim_untouched(writer: Browser, rows: dict[str, str]) -> None:
     assert [event["kind"] for event in found["events"]] == ["created", "evidence_attached"]
 
 
-def _assert_draft_untouched(writer: Browser, project_id: str) -> None:
+def _assert_draft_untouched(writer: Browser, rows: dict[str, str]) -> None:
     """Neither asked for nor stopped by the walk."""
-    assert writer.get(f"/projects/{project_id}/draft").json() == {
+    assert writer.get(f"{_article_of(rows)}/draft").json() == {
         "running_job_id": None,
         "last": None,
     }
@@ -253,7 +265,7 @@ def _assert_draft_untouched(writer: Browser, project_id: str) -> None:
 
 def _assert_comments_untouched(writer: Browser, rows: dict[str, str]) -> None:
     """Neither changed, removed, fixed, nor decided about by the walk."""
-    listed = writer.get(f"/projects/{rows['project_id']}/comments").json()
+    listed = writer.get(f"{_article_of(rows)}/comments").json()
     assert [(item["id"], item["body"], item["status"]) for item in listed["comments"]] == [
         (rows["comment_id"], COMMENT_BODY, "pending")
     ]
@@ -263,7 +275,7 @@ def _assert_comments_untouched(writer: Browser, rows: dict[str, str]) -> None:
 
 def _assert_review_untouched(writer: Browser, rows: dict[str, str]) -> None:
     """Neither asked for, stopped, given a line, nor decided about by the walk."""
-    shown = writer.get(f"/projects/{rows['project_id']}/review").json()
+    shown = writer.get(f"{_article_of(rows)}/review").json()
     assert (shown["brief"], shown["running"]) == (None, None)
     assert REVIEW_BRIEF not in str(shown)
     assert [(item["id"], item["status"]) for item in shown["review"]["notes"]] == [
@@ -279,10 +291,32 @@ def _assert_traces_untouched(writer: Browser, rows: dict[str, str]) -> None:
     assert call.status_code == 200
 
 
-def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(
+def test_an_article_is_not_reached_through_another_project_of_the_same_writer(
     writer: Browser, writers_rows: dict[str, str]
 ) -> None:
     elsewhere = {**writers_rows, "project_id": create_project(writer)["id"]}
+
+    for method, template in OWNED_ROUTES:
+        if "{article_id}" in template:
+            response = send(writer, method, template, elsewhere)
+            assert (response.status_code, response.json()) == (
+                404,
+                {"detail": "No such article."},
+            ), f"{method} {template}"
+    _assert_project_untouched(writer, writers_rows)
+    _assert_source_untouched(writer, writers_rows)
+    _assert_claim_untouched(writer, writers_rows)
+    _assert_draft_untouched(writer, writers_rows)
+    _assert_comments_untouched(writer, writers_rows)
+    _assert_review_untouched(writer, writers_rows)
+    _assert_traces_untouched(writer, writers_rows)
+
+
+def test_a_claim_is_not_reached_through_another_article_of_the_same_project(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    other = create_article(writer, {"id": writers_rows["project_id"]})
+    elsewhere = {**writers_rows, "article_id": other["id"]}
 
     for method, template in OWNED_ROUTES:
         if "{claim_id}" in template:
@@ -291,6 +325,91 @@ def test_a_claim_is_not_reached_through_another_project_of_the_same_writer(
                 f"{method} {template}"
             )
     _assert_claim_untouched(writer, writers_rows)
+
+
+def test_a_comment_is_not_reached_through_another_article_of_the_same_project(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    other = create_article(writer, {"id": writers_rows["project_id"]})
+    elsewhere = {**writers_rows, "article_id": other["id"]}
+
+    for method, template in OWNED_ROUTES:
+        if template.endswith("/comments/{comment_id}") and method == "DELETE":
+            response = send(writer, method, template, elsewhere)
+            assert (response.status_code, response.json()) == (
+                404,
+                {"detail": "No such comment."},
+            ), f"{method} {template}"
+    _assert_comments_untouched(writer, writers_rows)
+
+
+def _sibling(writer: Browser, rows: dict[str, str], **fields: str) -> dict[str, str]:
+    """The rows as the walk names them, with the article of the project that is not theirs."""
+    other = create_article(
+        writer, {"id": rows["project_id"]}, document=article(claim_id=OTHER_CLAIM)
+    )
+    return {**rows, "article_id": other["id"], **fields}
+
+
+def _walk(
+    writer: Browser, rows: dict[str, str], *, ending: str, method: str | None = None
+) -> list[tuple[int, object]]:
+    """What each route ending in ``ending`` answers to ``rows``."""
+    return [
+        (response.status_code, response.json())
+        for verb, template in OWNED_ROUTES
+        if template.endswith(ending) and method in (None, verb)
+        for response in [send(writer, verb, template, rows)]
+    ]
+
+
+def test_a_review_note_is_not_decided_through_another_article_of_the_same_project(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    elsewhere = _sibling(writer, writers_rows)
+
+    assert _walk(writer, elsewhere, ending="/notes/{note_id}/decision") == [
+        (404, {"detail": "No such note."})
+    ]
+    _assert_review_untouched(writer, writers_rows)
+
+
+def test_an_edit_is_not_decided_through_another_article_of_the_same_project(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    elsewhere = _sibling(writer, writers_rows)
+
+    assert _walk(writer, elsewhere, ending="/proposals/decisions") == [
+        (404, {"detail": "No such edit."})
+    ]
+    _assert_comments_untouched(writer, writers_rows)
+
+
+def test_a_link_of_another_article_is_not_removed_through_a_claim_of_this_one(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    elsewhere = _sibling(writer, writers_rows, claim_id=OTHER_CLAIM)
+
+    assert _walk(writer, elsewhere, ending="/evidence/{evidence_id}", method="DELETE") == [
+        (404, {"detail": "No such evidence."})
+    ]
+    _assert_claim_untouched(writer, writers_rows)
+
+
+def test_a_comment_written_through_another_article_of_the_same_project_is_that_ones_own(
+    writer: Browser, writers_rows: dict[str, str]
+) -> None:
+    elsewhere = _sibling(writer, writers_rows)
+    written = writer.put(
+        f"{_article_of(elsewhere)}/comments/{writers_rows['comment_id']}",
+        json={"body": "Written through the other article.", "quote": "A sentence."},
+    )
+
+    assert (written.status_code, written.json()["body"]) == (
+        201,
+        "Written through the other article.",
+    )
+    _assert_comments_untouched(writer, writers_rows)
 
 
 def test_the_owner_reaches_every_row_the_harness_denies_to_others(

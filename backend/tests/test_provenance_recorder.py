@@ -41,7 +41,7 @@ def test_an_operation_is_opened_running_and_attributed(harness: Harness) -> None
         stored = session.get_one(models.Operation, harness.operation.id)
 
     assert stored.kind == "check_claims"
-    assert (stored.user_id, stored.project_id) == ("u1", "p1")
+    assert (stored.user_id, stored.project_id, stored.article_id) == ("u1", "p1", "a1")
     assert stored.status is OperationStatus.RUNNING
     assert stored.started_at == FIXED_TIME
     assert stored.completed_at is None

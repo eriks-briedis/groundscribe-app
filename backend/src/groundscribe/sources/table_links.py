@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.accounts.errors import NotFound
 from groundscribe.document import table_nodes, table_texts
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.sources.errors import NotReady
 from groundscribe.sources.models import Source, SourceRevision
@@ -101,7 +101,7 @@ class FreshTable:
 
 
 class TableLinks:
-    """The links of a project's tables. Bound to a session; reads only."""
+    """The links of an article's tables. Bound to a session; reads only."""
 
     def __init__(self, session: Session, blobs: BlobStorage) -> None:
         self._session = session
@@ -109,11 +109,11 @@ class TableLinks:
         self._tables = SourceTables(session, blobs)
         self._read: dict[tuple[str, int], list[SourceTable]] = {}
 
-    def of_project(self, project: Project) -> list[TableLink]:
+    def of_article(self, article: Article) -> list[TableLink]:
         """The state of each table with an origin in the saved article, in article order."""
-        return [self._link(project, table) for table in self._linked(project)]
+        return [self._link(article, table) for table in self._linked(article)]
 
-    def fresh(self, project: Project, table_id: str) -> FreshTable:
+    def fresh(self, article: Article, table_id: str) -> FreshTable:
         """The values of the table's chosen cells in the newest revision of its source that was
         read.
 
@@ -121,11 +121,11 @@ class TableLinks:
         such table with an origin, or its source is gone, and
         :class:`~groundscribe.sources.errors.NotReady` if no revision of the source was read.
         """
-        table = next((t for t in self._linked(project) if t["attrs"]["id"] == table_id), None)
+        table = next((t for t in self._linked(article) if t["attrs"]["id"] == table_id), None)
         if table is None:
             raise NotFound("No such table.")
         origin = table["attrs"]["origin"]
-        source = self._source(project, origin["sourceId"])
+        source = self._source(article, origin["sourceId"])
         if source is None:
             raise NotFound("The source of this table has been removed.")
         newest = self._tables.newest_read(source)
@@ -143,13 +143,13 @@ class TableLinks:
             ),
         )
 
-    def _linked(self, project: Project) -> list[dict[str, Any]]:
-        document = self._log.document(self._log.head(project))
+    def _linked(self, article: Article) -> list[dict[str, Any]]:
+        document = self._log.document(self._log.head(article))
         return [table for table in table_nodes(document) if table["attrs"].get("origin")]
 
-    def _source(self, project: Project, source_id: str) -> Source | None:
+    def _source(self, article: Article, source_id: str) -> Source | None:
         source = self._session.get(Source, source_id)
-        return source if source is not None and source.project_id == project.id else None
+        return source if source is not None and source.project_id == article.project_id else None
 
     def _table(
         self, source: Source, revision: SourceRevision | None, index: int
@@ -163,10 +163,10 @@ class TableLinks:
         found = self._read[key]
         return found[index] if index < len(found) else None
 
-    def _link(self, project: Project, table: dict[str, Any]) -> TableLink:
+    def _link(self, article: Article, table: dict[str, Any]) -> TableLink:
         origin = table["attrs"]["origin"]
         rows, columns = tuple(origin["rows"]), tuple(origin["columns"])
-        source = self._source(project, origin["sourceId"])
+        source = self._source(article, origin["sourceId"])
         if source is None:
             return TableLink(
                 table_id=table["attrs"]["id"],

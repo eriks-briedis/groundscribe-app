@@ -26,9 +26,9 @@ UPLOAD_HOURS = int(UPLOAD_LIFETIME.total_seconds() // 3600)
 INSTRUCTIONS = """\
 GroundScribe is a writing editor in which every factual claim of an article is checked \
 against the writer's own sources. This server adds source material to one of the writer's \
-projects; it never writes, edits or publishes an article.
+projects, whose articles all draw on them; it never writes, edits or publishes an article.
 
-Order of use: list_projects (or create_project if the writer has no project for this article \
+Order of use: list_projects (or create_project if the writer has no project for this material \
 yet), then preview_source_import with the material, then show the writer what the preview says \
 will happen (what is new, what changed, what is rejected and why), and only then \
 commit_source_import with the import_id. Do not commit a preview the writer has not seen.
@@ -44,13 +44,14 @@ what was imported takes a moment after the commit; list_sources shows status rea
 """
 
 LIST_PROJECTS = (
-    "List the caller's projects, newest first, with how many sources each holds. "
-    "Use it to find the project an article belongs to. Read-only."
+    "List the caller's projects, newest first, with how many articles and sources each holds. "
+    "A project's sources are shared by its articles. Use it to find the project the material "
+    "belongs to. Read-only."
 )
 
 CREATE_PROJECT = (
-    "Make a new, empty project for an article, for when the writer has no project for it yet. "
-    "Check list_projects first so that a project is not made twice."
+    "Make a new project, with one empty article, for when the writer has no project for this "
+    "material yet. Check list_projects first so that a project is not made twice."
 )
 
 LIST_SOURCES = (

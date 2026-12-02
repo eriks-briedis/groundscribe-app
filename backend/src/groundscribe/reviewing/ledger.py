@@ -1,6 +1,6 @@
-"""The reviews of a project, the latest of them, and what the writer's decisions do to its notes.
+"""The reviews of an article, the latest of them, and what the writer's decisions do to its notes.
 
-Bound to a session; never commits. Whoever decides a note takes the project's row lock first,
+Bound to a session; never commits. Whoever decides a note takes the article's row lock first,
 as the recording of a review does, so a decision cannot interleave with the review that
 replaces the notes it is about.
 """
@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from groundscribe.comments.models import Comment
-from groundscribe.db import lock_row
-from groundscribe.projects.models import Project
+from groundscribe.projects.locks import lock_article
+from groundscribe.projects.models import Article
 from groundscribe.reviewing.enums import NoteDecision, NoteStatus
 from groundscribe.reviewing.errors import (
     CommentNotAllowed,
@@ -28,30 +28,30 @@ from groundscribe.reviewing.models import Review, ReviewNote
 
 
 class ReviewLedger:
-    """The review of a project as its owner sees it."""
+    """The review of an article as its owner sees it."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def lock(self, project: Project) -> None:
-        """Take the project's row lock, and read its row again."""
-        lock_row(self._session, project)
+    def lock(self, article: Article) -> None:
+        """Take the article's row lock, and read its row again."""
+        lock_article(self._session, article)
 
-    def latest(self, project: Project) -> Review | None:
-        """The review the project keeps, if one finished."""
+    def latest(self, article: Article) -> Review | None:
+        """The review the article keeps, if one finished."""
         return self._session.scalars(
             select(Review)
-            .where(Review.project_id == project.id)
+            .where(Review.article_id == article.id)
             .order_by(Review.round.desc(), Review.created_at.desc(), Review.id)
             .limit(1)
         ).first()
 
-    def reviews(self, project: Project) -> list[Review]:
-        """The reviews the project keeps, the newest first."""
+    def reviews(self, article: Article) -> list[Review]:
+        """The reviews the article keeps, the newest first."""
         return list(
             self._session.scalars(
                 select(Review)
-                .where(Review.project_id == project.id)
+                .where(Review.article_id == article.id)
                 .order_by(Review.round.desc(), Review.created_at.desc(), Review.id)
             )
         )
@@ -66,12 +66,12 @@ class ReviewLedger:
             )
         )
 
-    def note(self, project: Project, note_id: str) -> ReviewNote:
+    def note(self, article: Article, note_id: str) -> ReviewNote:
         """A note of the latest review. The notes of the rounds before are history: they are
         told to the editor, and the writer decides about no more of them."""
         found = self._session.get(ReviewNote, note_id)
-        latest = self.latest(project)
-        if found is None or found.project_id != project.id or latest is None:
+        latest = self.latest(article)
+        if found is None or found.article_id != article.id or latest is None:
             raise NoSuchNote()
         if found.review_id != latest.id:
             raise NoSuchNote()
@@ -79,7 +79,7 @@ class ReviewLedger:
 
     def decide(
         self,
-        project: Project,
+        article: Article,
         note: ReviewNote,
         decision: NoteDecision,
         comment_id: str | None,
@@ -88,7 +88,7 @@ class ReviewLedger:
         """Record what the writer decided about the note.
 
         Only an open note is accepted or discarded, and an accepted note names a comment of the
-        project, which the writer's app made first. Only a decided note is reopened, and it
+        article, which the writer's app made first. Only a decided note is reopened, and it
         forgets the comment. Raises the refusal that says what is wrong.
         """
         if comment_id is not None and decision is not NoteDecision.ACCEPTED:
@@ -99,7 +99,7 @@ class ReviewLedger:
                     raise NoteDecided()
                 if comment_id is None:
                     raise CommentNotNamed()
-                if self._session.get(Comment, (project.id, comment_id)) is None:
+                if self._session.get(Comment, (article.id, comment_id)) is None:
                     raise NoSuchCommentForNote()
                 self._move(note, NoteStatus.ACCEPTED, comment_id, now)
             case NoteDecision.DISCARDED:

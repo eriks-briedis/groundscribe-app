@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from groundscribe.comments.enums import CommentScope, CommentStatus, ProposalStatus
 from groundscribe.db import Base, UTCDateTime, enum_column
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 
 class RangeTarget(TypedDict):
@@ -52,7 +52,7 @@ class Comment(Base):
     """What the writer asked the model to do with a selected passage, or with the whole article.
 
     ``id`` is the ``commentId`` of the mark in the document, made by the web app,
-    and is unique within the project. ``quote`` is the passage as selected, for
+    and is unique within the article. ``quote`` is the passage as selected, for
     showing the comment when its mark is far away. ``detached_at`` is set while
     a save of the document no longer holds the mark.
 
@@ -62,8 +62,8 @@ class Comment(Base):
 
     __tablename__ = "comments"
 
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_comments_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_comments_article_id_articles", ondelete="CASCADE"),
         primary_key=True,
     )
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -97,8 +97,8 @@ class EditProposal(Base):
     __tablename__ = "edit_proposals"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_edit_proposals_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_edit_proposals_article_id_articles", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -121,8 +121,8 @@ class EditProposalComment(Base):
     __tablename__ = "edit_proposal_comments"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["project_id", "comment_id"],
-            ["comments.project_id", "comments.id"],
+            ["article_id", "comment_id"],
+            ["comments.article_id", "comments.id"],
             name="fk_edit_proposal_comments_comments",
             ondelete="CASCADE",
         ),
@@ -137,7 +137,7 @@ class EditProposalComment(Base):
         primary_key=True,
     )
     comment_id: Mapped[str] = mapped_column(String, primary_key=True)
-    project_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    article_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
 
 
 __all__ = [

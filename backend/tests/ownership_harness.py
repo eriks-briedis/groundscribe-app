@@ -25,21 +25,24 @@ from account_helpers import Browser, ClientResponse
 OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/jobs/{job_id}"),
     ("GET", "/jobs/{job_id}/events"),
-    ("GET", "/projects/{project_id}/document"),
-    ("GET", "/projects/{project_id}/tables"),
-    ("GET", "/projects/{project_id}/tables/{table_id}/fresh"),
-    ("GET", "/projects/{project_id}/comments"),
-    ("PUT", "/projects/{project_id}/comments/{comment_id}"),
-    ("POST", "/projects/{project_id}/comments/fix"),
-    ("DELETE", "/projects/{project_id}/comments/fix"),
-    ("POST", "/projects/{project_id}/proposals/decisions"),
-    ("DELETE", "/projects/{project_id}/comments/{comment_id}"),
-    ("PUT", "/projects/{project_id}/document"),
-    ("GET", "/projects/{project_id}/revisions"),
-    ("GET", "/projects/{project_id}/revisions/{ordinal}"),
-    ("PATCH", "/projects/{project_id}/revisions/{ordinal}"),
-    ("GET", "/projects/{project_id}/revisions/{ordinal}/diff"),
-    ("POST", "/projects/{project_id}/revisions/{ordinal}/restore"),
+    ("GET", "/projects/{project_id}"),
+    ("GET", "/projects/{project_id}/articles"),
+    ("POST", "/projects/{project_id}/articles"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/document"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/tables"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/tables/{table_id}/fresh"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/comments"),
+    ("PUT", "/projects/{project_id}/articles/{article_id}/comments/{comment_id}"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/comments/fix"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/comments/fix"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/proposals/decisions"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/comments/{comment_id}"),
+    ("PUT", "/projects/{project_id}/articles/{article_id}/document"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/revisions"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}"),
+    ("PATCH", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/diff"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/restore"),
     ("GET", "/projects/{project_id}/sources"),
     ("POST", "/projects/{project_id}/sources"),
     ("POST", "/projects/{project_id}/sources/text"),
@@ -47,26 +50,29 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/projects/{project_id}/sources/{source_id}"),
     ("GET", "/projects/{project_id}/sources/{source_id}/tables"),
     ("GET", "/projects/{project_id}/sources/{source_id}/tables/{index}"),
-    ("GET", "/projects/{project_id}/claims"),
-    ("POST", "/projects/{project_id}/claims/check"),
-    ("GET", "/projects/{project_id}/claims/{claim_id}"),
-    ("GET", "/projects/{project_id}/claims/{claim_id}/candidates"),
-    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"),
-    ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"),
-    ("POST", "/projects/{project_id}/claims/{claim_id}/reopen"),
-    ("DELETE", "/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}"),
-    ("DELETE", "/projects/{project_id}/claims/{claim_id}"),
-    ("POST", "/projects/{project_id}/draft"),
-    ("GET", "/projects/{project_id}/draft"),
-    ("DELETE", "/projects/{project_id}/draft"),
-    ("POST", "/projects/{project_id}/revision"),
-    ("GET", "/projects/{project_id}/revision"),
-    ("DELETE", "/projects/{project_id}/revision"),
-    ("POST", "/projects/{project_id}/revision/decision"),
-    ("POST", "/projects/{project_id}/review"),
-    ("GET", "/projects/{project_id}/review"),
-    ("DELETE", "/projects/{project_id}/review"),
-    ("POST", "/projects/{project_id}/review/notes/{note_id}/decision"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/claims"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/check"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/candidates"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/reopen"),
+    (
+        "DELETE",
+        "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence/{evidence_id}",
+    ),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/draft"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/draft"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/draft"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/revision"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/revision"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision/decision"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/review"),
+    ("GET", "/projects/{project_id}/articles/{article_id}/review"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/review"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/review/notes/{note_id}/decision"),
     ("GET", "/projects/{project_id}/traces"),
     ("GET", "/projects/{project_id}/traces/{operation_id}"),
     ("GET", "/projects/{project_id}/traces/{operation_id}/calls/{call_id}"),
@@ -81,6 +87,9 @@ OWNED_ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/projects/{project_id}/sources/{source_id}/revisions/{ordinal}/original"),
     ("DELETE", "/projects/{project_id}/sources/{source_id}"),
     ("DELETE", "/projects/{project_id}/traces"),
+    ("PATCH", "/projects/{project_id}/articles/{article_id}"),
+    ("POST", "/projects/{project_id}/articles/{article_id}/duplicate"),
+    ("DELETE", "/projects/{project_id}/articles/{article_id}"),
     ("PATCH", "/projects/{project_id}"),
     ("DELETE", "/projects/{project_id}"),
     ("DELETE", "/settings/access-keys/{key_id}"),
@@ -98,7 +107,7 @@ REVIEW_BRIEF = "Set by whoever asked."
 #: accepted. A body that failed validation would be refused before the route
 #: looked for the row, and the walk would prove nothing.
 BODIES: dict[tuple[str, str], dict[str, Any]] = {
-    ("PUT", "/projects/{project_id}/document"): {
+    ("PUT", "/projects/{project_id}/articles/{article_id}/document"): {
         "document": {
             "type": "doc",
             "content": [
@@ -112,46 +121,60 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "base_etag": "",
         "force": True,
     },
-    ("PATCH", "/projects/{project_id}/revisions/{ordinal}"): {"name": "Named by whoever asked"},
-    ("POST", "/projects/{project_id}/revisions/{ordinal}/restore"): {
+    ("PATCH", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}"): {
+        "name": "Named by whoever asked"
+    },
+    ("POST", "/projects/{project_id}/articles/{article_id}/revisions/{ordinal}/restore"): {
         "base_etag": "",
         "force": True,
     },
     ("PATCH", "/projects/{project_id}"): {"title": "Renamed by whoever asked"},
+    ("PATCH", "/projects/{project_id}/articles/{article_id}"): {
+        "title": "Renamed by whoever asked"
+    },
+    ("POST", "/projects/{project_id}/articles"): {"title": "Added by whoever asked"},
     ("POST", "/projects/{project_id}/sources/text"): {
         "name": "eval-run-notes",
         "text": "Added by whoever asked.",
     },
     ("PATCH", "/projects/{project_id}/sources/{source_id}"): {"name": "Renamed by whoever asked"},
     # The passage the owner already linked, in the source named by BODY_IDS.
-    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"): {
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence"): {
         "revision_ordinal": 1,
         "segment_ordinal": 0,
     },
-    ("POST", "/projects/{project_id}/claims/{claim_id}/resolve"): {"reason": "source_wrong"},
-    ("POST", "/projects/{project_id}/claims/check"): {"scope": "all"},
-    ("POST", "/projects/{project_id}/draft"): {"pointers": "Drafted by whoever asked."},
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve"): {
+        "reason": "source_wrong"
+    },
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/check"): {"scope": "all"},
+    ("POST", "/projects/{project_id}/articles/{article_id}/draft"): {
+        "pointers": "Drafted by whoever asked."
+    },
     # What the owner's comment already says, so the owner's request changes nothing.
-    ("PUT", "/projects/{project_id}/comments/{comment_id}"): {
+    ("PUT", "/projects/{project_id}/articles/{article_id}/comments/{comment_id}"): {
         "body": COMMENT_BODY,
         "quote": "A sentence.",
     },
-    ("POST", "/projects/{project_id}/comments/fix"): {"comment_ids": None},
-    ("POST", "/projects/{project_id}/revision"): {"comment_ids": None},
-    ("POST", "/projects/{project_id}/revision/decision"): {
+    ("POST", "/projects/{project_id}/articles/{article_id}/comments/fix"): {"comment_ids": None},
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision"): {"comment_ids": None},
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision/decision"): {
         "job_id": "no-such-job",
         "decision": "accepted",
     },
-    ("POST", "/projects/{project_id}/proposals/decisions"): {
+    ("POST", "/projects/{project_id}/articles/{article_id}/proposals/decisions"): {
         "decisions": [{"proposal_id": PROPOSAL, "decision": "accepted"}]
     },
-    ("POST", "/projects/{project_id}/review"): {"brief": REVIEW_BRIEF},
-    ("POST", "/projects/{project_id}/review/notes/{note_id}/decision"): {"decision": "discarded"},
+    ("POST", "/projects/{project_id}/articles/{article_id}/review"): {"brief": REVIEW_BRIEF},
+    ("POST", "/projects/{project_id}/articles/{article_id}/review/notes/{note_id}/decision"): {
+        "decision": "discarded"
+    },
 }
 
 #: Fields of a body that name a row, and which identifier fills them in.
 BODY_IDS: dict[tuple[str, str], dict[str, str]] = {
-    ("POST", "/projects/{project_id}/claims/{claim_id}/evidence"): {"source_id": "source_id"},
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence"): {
+        "source_id": "source_id"
+    },
 }
 
 #: What each route that takes a query string is sent.
@@ -168,23 +191,25 @@ FILES: dict[tuple[str, str], tuple[str, bytes, str]] = {
 
 #: What its owner is answered where it is not 200 or 204.
 OWNER_STATUS: dict[tuple[str, str], int] = {
+    ("POST", "/projects/{project_id}/articles"): 201,
+    ("POST", "/projects/{project_id}/articles/{article_id}/duplicate"): 201,
     ("POST", "/projects/{project_id}/sources"): 201,
     ("POST", "/projects/{project_id}/sources/text"): 201,
     ("POST", "/projects/{project_id}/sources/{source_id}/revisions"): 201,
     # The source is read, so there is nothing to retry: refused, but found.
     ("POST", "/projects/{project_id}/sources/{source_id}/retry"): 409,
-    ("POST", "/projects/{project_id}/claims/check"): 202,
-    ("POST", "/projects/{project_id}/draft"): 202,
-    ("POST", "/projects/{project_id}/comments/fix"): 202,
-    ("POST", "/projects/{project_id}/review"): 202,
+    ("POST", "/projects/{project_id}/articles/{article_id}/claims/check"): 202,
+    ("POST", "/projects/{project_id}/articles/{article_id}/draft"): 202,
+    ("POST", "/projects/{project_id}/articles/{article_id}/comments/fix"): 202,
+    ("POST", "/projects/{project_id}/articles/{article_id}/review"): 202,
     # The owner's article has no note on the whole of it, and no revision waits: refused, but found.
-    ("POST", "/projects/{project_id}/revision"): 422,
-    ("POST", "/projects/{project_id}/revision/decision"): 409,
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision"): 422,
+    ("POST", "/projects/{project_id}/articles/{article_id}/revision/decision"): 409,
     # Its claim is in the article, so it is not a proposal to discard: refused, but found.
-    ("DELETE", "/projects/{project_id}/claims/{claim_id}"): 409,
+    ("DELETE", "/projects/{project_id}/articles/{article_id}/claims/{claim_id}"): 409,
 }
 
-#: Path parameters that are a position, not an identifier. Every project has a
+#: Path parameters that are a position, not an identifier. Every article has a
 #: revision 1, and every table is counted from 0, so the number names nothing and cannot leak.
 POSITIONS: dict[str, str] = {"ordinal": "1", "index": "0"}
 

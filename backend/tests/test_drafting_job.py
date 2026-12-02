@@ -25,6 +25,7 @@ from drafting_helpers import (
     ARTICLE,
     DRAFT,
     add_source,
+    article_id_of,
     ask,
     deltas,
     draft,
@@ -52,6 +53,7 @@ from groundscribe.provenance.enums import InvocationOutcome, OperationStatus
 from groundscribe.provenance.models import ModelInvocation, Operation
 from job_helpers import transactions
 from log_helpers import Captured
+from project_helpers import article_path
 from streaming_helpers import StreamingClient
 
 # ---------------------------------------------------------------- the draft arriving
@@ -62,7 +64,7 @@ async def test_the_draft_arrives_in_pieces_and_ends_with_the_article_and_what_it
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     wrapped = f"```markdown\n{ARTICLE * 3}```"
     say(drafter, wrapped, size=30)
 
@@ -120,7 +122,7 @@ async def test_the_model_is_called_with_the_brief_the_sources_and_the_budget_of_
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     say(drafter)
 
     await draft(
@@ -209,7 +211,7 @@ async def test_with_no_sources_chosen_the_sources_of_the_project_are_not_sent(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     say(drafter)
 
     job = await draft(check_runtime, writer, project, pointers="Why", source_ids=[])
@@ -225,9 +227,9 @@ async def test_only_the_chosen_sources_are_sent(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     lunch = await add_source(
-        check_runtime, writer, project, "lunch-plans.md", b"Lunch is at noon on Friday.\n"
+        check_runtime, writer, project["id"], "lunch-plans.md", b"Lunch is at noon on Friday.\n"
     )
     say(drafter)
 
@@ -244,11 +246,13 @@ async def test_every_source_that_was_read_is_sent_when_none_are_chosen_and_the_r
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     clock.advance(seconds=1)
-    await add_source(check_runtime, writer, project, "lunch-plans.md", b"Lunch is at noon.\n")
-    await add_source(check_runtime, writer, project, "whiteboard-photo.png", b"\x89PNG")
-    await add_source(check_runtime, writer, project, "later.md", b"Not read yet.\n", read=False)
+    await add_source(check_runtime, writer, project["id"], "lunch-plans.md", b"Lunch is at noon.\n")
+    await add_source(check_runtime, writer, project["id"], "whiteboard-photo.png", b"\x89PNG")
+    await add_source(
+        check_runtime, writer, project["id"], "later.md", b"Not read yet.\n", read=False
+    )
     say(drafter)
 
     job = await draft(check_runtime, writer, project, pointers="Why")
@@ -270,7 +274,7 @@ async def test_an_earlier_draft_of_the_writer_is_a_sample_of_their_voice_and_not
     await add_source(
         check_runtime,
         writer,
-        project,
+        project["id"],
         "old-draft.md",
         b"I keep my sentences short. I distrust adverbs.\n",
         role="draft",
@@ -298,7 +302,7 @@ async def test_source_text_over_the_limit_is_cut_to_the_passages_that_matter_and
     monkeypatch.setattr("groundscribe.sources.selection.MAX_SOURCE_CHARS", 60)
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     say(drafter)
 
     job = await draft(check_runtime, writer, project, pointers="Which tests failed? Q3?")
@@ -315,7 +319,7 @@ async def test_a_brief_with_only_sources_to_go_on_is_written_from_them(
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     say(drafter)
 
     job = await draft(check_runtime, writer, project)
@@ -331,10 +335,13 @@ async def test_a_brief_with_nothing_to_go_on_by_the_time_it_runs_stops_without_c
 ) -> None:
     saved(writer)
     project = new_project(writer)
-    notes = await add_source(check_runtime, writer, project)
+    notes = await add_source(check_runtime, writer, project["id"])
     asked = ask(writer, project)
     assert asked.status_code == 202
-    assert writer.delete(f"/projects/{project}/sources/{notes['id']}").status_code in (200, 204)
+    assert writer.delete(f"/projects/{project['id']}/sources/{notes['id']}").status_code in (
+        200,
+        204,
+    )
 
     await drafting_worker(check_runtime).run_until_idle()
 
@@ -536,13 +543,35 @@ async def test_a_draft_for_a_project_that_is_gone_does_nothing(
     saved(writer)
     project = new_project(writer)
     asked = ask(writer, project, pointers="Why")
-    assert writer.delete(f"/projects/{project}").status_code == 204
+    assert writer.delete(f"/projects/{project['id']}").status_code == 204
 
     await drafting_worker(check_runtime).run_until_idle()
 
     job = job_of(check_runtime, asked.json()["job_id"])
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
     assert drafter.streams == []
+
+
+async def test_an_article_deleted_while_the_model_writes_cancels_the_draft_with_nothing_stored(
+    writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch, captured: Captured
+) -> None:
+    saved(writer)
+    project = new_project(writer)
+    path = article_path(project)
+
+    def the_writer_deletes_the_article(pieces: int) -> None:
+        if pieces == 1:
+            assert writer.delete(path).status_code == 204
+
+    client = StreamingClient(after_piece=the_writer_deletes_the_article)
+    serve(monkeypatch, client)
+    say(client)
+
+    job = await draft(check_runtime, writer, project, pointers="Why")
+
+    assert (job.status, job.article_id) == (JobStatus.CANCELLED, None)
+    assert writer.get(f"{path}/document").status_code == 404
+    assert [record for record in captured.records if record.levelname == "ERROR"] == []
 
 
 async def test_a_draft_with_no_owner_is_dropped(check_runtime: Runtime) -> None:
@@ -582,7 +611,7 @@ async def test_a_cancelled_draft_stops_reading_the_stream_and_says_nothing_more(
 
     def the_writer_cancels(piece: int) -> None:
         if piece == cancelled_after:
-            assert writer.delete(f"/projects/{project}/draft").status_code == 204
+            assert writer.delete(f"{article_path(project)}/draft").status_code == 204
 
     client = StreamingClient(after_piece=the_writer_cancels)
     serve(monkeypatch, client)
@@ -613,7 +642,7 @@ async def test_a_draft_cancelled_before_it_ran_is_never_run(
     saved(writer)
     project = new_project(writer)
     asked = ask(writer, project, pointers="Why")
-    assert writer.delete(f"/projects/{project}/draft").status_code == 204
+    assert writer.delete(f"{article_path(project)}/draft").status_code == 204
 
     await drafting_worker(check_runtime).run_until_idle()
 
@@ -639,11 +668,12 @@ async def test_the_model_call_is_recorded_under_an_operation_that_ends_with_the_
         (operation,) = session.scalars(select(Operation)).all()
         (call,) = session.scalars(select(ModelInvocation)).all()
         connection = session.scalars(select(ModelConnection)).one()
-    assert (operation.kind, operation.user_id, operation.project_id) == (
-        "draft_article",
-        me["id"],
-        project,
-    )
+    assert (
+        operation.kind,
+        operation.user_id,
+        operation.project_id,
+        operation.article_id,
+    ) == ("draft_article", me["id"], project["id"], article_id_of(project))
     assert (operation.status, operation.error) == (OperationStatus.SUCCEEDED, None)
     assert operation.completed_at is not None
     assert (call.template_id, call.operation_id, call.outcome) == (
@@ -707,7 +737,7 @@ async def test_the_key_is_in_no_job_event_record_or_log_even_when_the_endpoint_q
 ) -> None:
     saved(writer, api_key=KEY)
     project = new_project(writer)
-    await add_source(check_runtime, writer, project)
+    await add_source(check_runtime, writer, project["id"])
     endpoint = Clients(refusing(status, f"Refused {KEY}"))
     monkeypatch.setattr("groundscribe.connections.targets.build_client", endpoint)
 
@@ -738,7 +768,7 @@ async def test_a_credential_in_a_source_is_sent_to_the_model_and_kept_out_of_the
     project = new_project(writer)
     credential = "sk-live-Zq7Kx9f3a7c1e5b2d4086abcd"
     data = f"The suite ran. Its token is {credential}.\n".encode()
-    await add_source(check_runtime, writer, project, "run.md", data)
+    await add_source(check_runtime, writer, project["id"], "run.md", data)
     say(drafter)
 
     await draft(check_runtime, writer, project, pointers="Why")

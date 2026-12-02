@@ -189,7 +189,7 @@ def test_a_revision_that_has_not_been_read_has_no_passage_to_link(
     writer: Browser, runtime: Runtime
 ) -> None:
     started = Article(writer, runtime, article())
-    waiting = uploaded(writer, started.id, "eval-run-notes.md", NOTES.encode())
+    waiting = uploaded(writer, started.project_id, "eval-run-notes.md", NOTES.encode())
 
     response = started.attach(source_id=waiting["id"], revision_ordinal=1, segment_ordinal=0)
 
@@ -475,7 +475,7 @@ def test_removing_a_link_leaves_the_source_alone(writer: Browser, runtime: Runti
 
     writer.delete(started.url(CLAIM, "evidence", link["id"]))
 
-    assert writer.get(f"/projects/{started.id}/sources/{notes['id']}").status_code == 200
+    assert writer.get(f"/projects/{started.project_id}/sources/{notes['id']}").status_code == 200
 
 
 # ---------------------------------------------------------------- words for a place
@@ -512,7 +512,9 @@ def test_a_replaced_file_with_no_change_is_still_linked_by_its_current_revision(
 ) -> None:
     started, notes = _started(writer, runtime)
     assert (
-        replace(writer, started.id, notes["id"], "eval-run-notes.md", NOTES.encode()).status_code
+        replace(
+            writer, started.project_id, notes["id"], "eval-run-notes.md", NOTES.encode()
+        ).status_code
         == 201
     )
     read_sources(runtime)

@@ -14,7 +14,7 @@ from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.claims.models import Claim, ClaimEvent
 from groundscribe.document import Document
-from project_helpers import create_project, saved
+from project_helpers import article_path, create_article, create_project, saved
 from source_helpers import read_sources, replace, source, uploaded
 
 CLAIM = "claim00001"
@@ -44,32 +44,50 @@ def two_claims() -> Document:
 
 
 class Article:
-    """A project the test saves documents to, with the claims the saves left."""
+    """The first article of a project the test made, which it saves documents to, with the
+    claims the saves left. ``project_id`` is the project's, ``id`` the article's, and ``path``
+    the start of the article's routes."""
 
     def __init__(
-        self, browser: Browser, runtime: Runtime, document: Document | None = None
+        self,
+        browser: Browser,
+        runtime: Runtime,
+        document: Document | None = None,
+        *,
+        beside: Article | None = None,
     ) -> None:
+        """A new project and its first article, or, with ``beside``, another article in the
+        project of that one."""
         self.browser = browser
         self.runtime = runtime
-        project = create_project(browser, **({} if document is None else {"document": document}))
-        self.id: str = project["id"]
-        opened = browser.get(f"/projects/{self.id}/document").json()
+        body = {} if document is None else {"document": document}
+        if beside is None:
+            self.project = create_project(browser, **body)
+            made = self.project["article"]
+        else:
+            self.project = beside.project
+            made = create_article(browser, self.project, **body)
+        self.project_id: str = self.project["id"]
+        self._made = made
+        self.id: str = made["id"]
+        self.path = article_path(self.project, made)
+        opened = browser.get(f"{self.path}/document").json()
         self.etag: str = opened["etag"]
 
-    def save(self, document: Document, **flags: bool) -> dict[str, Any]:
-        result = saved(self.browser, self.id, document, self.etag, **flags)
+    def save(self, document: Document, **flags: Any) -> dict[str, Any]:
+        result = saved(self.browser, self.project, document, self.etag, article=self._made, **flags)
         self.etag = result["etag"]
         return result
 
     def claims(self, include: str | None = None) -> dict[str, Any]:
         response = self.browser.get(
-            f"/projects/{self.id}/claims", params={"include": include} if include else None
+            f"{self.path}/claims", params={"include": include} if include else None
         )
         assert response.status_code == 200, response.text
         return dict(response.json())
 
     def claim(self, claim_id: str = CLAIM) -> dict[str, Any]:
-        response = self.browser.get(f"/projects/{self.id}/claims/{claim_id}")
+        response = self.browser.get(f"{self.path}/claims/{claim_id}")
         assert response.status_code == 200, response.text
         return dict(response.json())
 
@@ -107,20 +125,20 @@ class Article:
         self, name: str = "eval-run-notes.md", data: bytes = NOTES.encode(), **options: Any
     ) -> dict[str, Any]:
         """A source added and read; it as the sources route shows it."""
-        added = uploaded(self.browser, self.id, name, data, **options)
+        added = uploaded(self.browser, self.project_id, name, data, **options)
         read_sources(self.runtime)
-        return source(self.browser, self.id, added["id"])
+        return source(self.browser, self.project_id, added["id"])
 
     def replace_source(
         self, found: dict[str, Any], data: bytes, name: str = "eval-run-notes.md"
     ) -> dict[str, Any]:
         """A new revision of the source, added and read."""
-        assert replace(self.browser, self.id, found["id"], name, data).status_code == 201
+        assert replace(self.browser, self.project_id, found["id"], name, data).status_code == 201
         read_sources(self.runtime)
-        return source(self.browser, self.id, found["id"])
+        return source(self.browser, self.project_id, found["id"])
 
     def url(self, claim_id: str = CLAIM, *tail: str) -> str:
-        return "/".join([f"/projects/{self.id}/claims/{claim_id}", *tail])
+        return "/".join([f"{self.path}/claims/{claim_id}", *tail])
 
     def attach(self, claim_id: str = CLAIM, **body: Any) -> ClientResponse:
         return self.browser.post(self.url(claim_id, "evidence"), json=body)

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from groundscribe.accounts.models import User
 from groundscribe.db import Base, UTCDateTime, enum_column
 from groundscribe.jobs.enums import JobStatus
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article, Project
 
 
 class Job(Base):
@@ -30,7 +30,9 @@ class Job(Base):
 
     ``user_id`` is the owner, empty for work that belongs to the system rather
     than to a person. ``project_id`` is the project the work is for, when it is
-    for one; deleting the project clears it rather than deleting the job.
+    for one; deleting the project clears it rather than deleting the job. ``article_id`` is
+    the article, for work that is one article's (a check, a draft, a revision, a review);
+    reading a source and testing a connection have none. Deleting the article clears it too.
     """
 
     __tablename__ = "jobs"
@@ -48,6 +50,11 @@ class Job(Base):
     )
     project_id: Mapped[str | None] = mapped_column(
         ForeignKey(Project.id, name="fk_jobs_project_id_projects", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    article_id: Mapped[str | None] = mapped_column(
+        ForeignKey(Article.id, name="fk_jobs_article_id_articles", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )

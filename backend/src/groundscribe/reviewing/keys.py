@@ -4,9 +4,9 @@ the other jobs that write against the article can ask whether a review is being 
 from __future__ import annotations
 
 
-def review_key(project_id: str) -> str:
-    """What makes two requests the same work: one live review per project."""
-    return f"review:{project_id}"
+def review_key(article_id: str) -> str:
+    """What makes two requests the same work: one live review per article."""
+    return f"review:{article_id}"
 
 
 __all__ = ["review_key"]

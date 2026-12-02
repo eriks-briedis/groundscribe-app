@@ -16,8 +16,15 @@ from groundscribe.claims.enums import CheckOutcome, ClaimKind, ClaimOrigin
 from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.claims.models import Claim, ClaimEvent, PendingAnchor
 from groundscribe.claims.sync import EDITED_REASON
-from groundscribe.projects.models import Project
-from project_helpers import revisions, save, saved
+from groundscribe.projects.models import Article as ArticleRow
+from project_helpers import (
+    article_path,
+    create_article,
+    open_document,
+    revisions,
+    save,
+    saved,
+)
 from source_helpers import read_sources, replace, uploaded
 
 NINE = "9 of 10 tests passed"
@@ -289,10 +296,13 @@ def test_a_changed_number_asks_for_a_recheck_keeps_the_link_and_changing_it_back
     """The source says 6 of 10; the writer says 9; the link stays and the old judgement goes."""
     started = _new(writer, runtime)
     notes = uploaded(
-        writer, started.id, "eval-run-notes.md", b"Suite: retrieval-v2. 6 of 10 tests passed."
+        writer,
+        started.project_id,
+        "eval-run-notes.md",
+        b"Suite: retrieval-v2. 6 of 10 tests passed.",
     )
     read_sources(runtime)
-    source = writer.get(f"/projects/{started.id}/sources").json()[0]
+    source = writer.get(f"/projects/{started.project_id}/sources").json()[0]
     assert (
         started.attach(source_id=source["id"], revision_ordinal=1, segment_ordinal=0).status_code
         == 201
@@ -342,7 +352,9 @@ def test_changing_the_words_back_does_not_restore_a_check_whose_passage_has_gone
     started.check(CheckOutcome.EVIDENCE_LINKED, reason=CHECKED)
     started.save(article(NINE))
     assert (
-        replace(writer, started.id, source["id"], "eval-run-notes.md", b"Suite: v3.").status_code
+        replace(
+            writer, started.project_id, source["id"], "eval-run-notes.md", b"Suite: v3."
+        ).status_code
         == 201
     )
     read_sources(runtime)
@@ -373,9 +385,14 @@ def test_changing_the_words_back_does_not_restore_a_check_for_a_claim_waiting_on
 
 
 def _read_source(writer: Browser, runtime: Runtime, started: Article) -> dict[str, Any]:
-    uploaded(writer, started.id, "eval-run-notes.md", b"Suite: retrieval-v2. 6 of 10 tests passed.")
+    uploaded(
+        writer,
+        started.project_id,
+        "eval-run-notes.md",
+        b"Suite: retrieval-v2. 6 of 10 tests passed.",
+    )
     read_sources(runtime)
-    source: dict[str, Any] = writer.get(f"/projects/{started.id}/sources").json()[0]
+    source: dict[str, Any] = writer.get(f"/projects/{started.project_id}/sources").json()[0]
     return source
 
 
@@ -444,9 +461,7 @@ def test_restoring_an_earlier_revision_reattaches_the_claim_as_it_was(
     started.save(doc(heading(1, "Notes"), paragraph(2, "Nothing marked now.")), checkpoint=True)
     assert started.claims()["claims"] == []
 
-    restored = writer.post(
-        f"/projects/{started.id}/revisions/1/restore", json={"base_etag": started.etag}
-    )
+    restored = writer.post(f"{started.path}/revisions/1/restore", json={"base_etag": started.etag})
 
     assert restored.status_code == 200
     found = started.claim()
@@ -461,9 +476,7 @@ def test_restoring_a_revision_where_the_words_differ_asks_for_a_recheck(
     started = _linked(writer, runtime)
     started.save(article(NINE), checkpoint=True)
 
-    restored = writer.post(
-        f"/projects/{started.id}/revisions/1/restore", json={"base_etag": started.etag}
-    )
+    restored = writer.post(f"{started.path}/revisions/1/restore", json={"base_etag": started.etag})
 
     assert restored.status_code == 200
     assert started.state() == "evidence_linked"
@@ -488,7 +501,7 @@ def test_a_claim_marked_again_with_other_words_is_reattached_and_edited(
 # ---------------------------------------------------------------- somebody else's id
 
 
-def test_a_mark_with_the_id_of_another_projects_claim_is_ignored(
+def test_a_mark_with_the_id_of_another_articles_claim_is_ignored(
     writer: Browser, runtime: Runtime
 ) -> None:
     owner = _linked(writer, runtime)
@@ -501,7 +514,7 @@ def test_a_mark_with_the_id_of_another_projects_claim_is_ignored(
     assert writer.get(intruder.url()).status_code == 404
     assert (owner.claim(), [(e.kind, e.summary) for e in events_of(runtime)]) == before
     with runtime.read_transaction() as session:
-        assert session.get_one(Claim, CLAIM).project_id == owner.id
+        assert session.get_one(Claim, CLAIM).article_id == owner.id
 
 
 def test_a_mark_with_the_id_of_another_users_claim_is_ignored_too(
@@ -516,7 +529,7 @@ def test_a_mark_with_the_id_of_another_users_claim_is_ignored_too(
     assert owner.claim()["state"] == "evidence_linked"
 
 
-def test_removing_a_foreign_mark_leaves_the_other_projects_claim_attached(
+def test_removing_a_foreign_mark_leaves_the_other_articles_claim_attached(
     writer: Browser, runtime: Runtime
 ) -> None:
     owner = _linked(writer, runtime)
@@ -528,6 +541,29 @@ def test_removing_a_foreign_mark_leaves_the_other_projects_claim_attached(
     assert owner.claim()["attached"] is True
 
 
+def test_a_mark_with_the_id_of_a_claim_of_another_article_of_the_project_is_ignored(
+    writer: Browser, runtime: Runtime
+) -> None:
+    owner = _linked(writer, runtime)
+    second = create_article(writer, owner.project)
+    before = (owner.claim(), [(e.kind, e.summary) for e in events_of(runtime)])
+
+    opened = open_document(writer, owner.project, second)
+    saved(
+        writer,
+        owner.project,
+        article("9 of 10 something else entirely"),
+        opened["etag"],
+        article=second,
+    )
+
+    second_claims = writer.get(f"{article_path(owner.project, second)}/claims").json()
+    assert second_claims["claims"] == []
+    assert (owner.claim(), [(e.kind, e.summary) for e in events_of(runtime)]) == before
+    with runtime.read_transaction() as session:
+        assert session.get_one(Claim, CLAIM).article_id == owner.id
+
+
 # ---------------------------------------------------------------- a claim waiting to be marked
 
 
@@ -537,9 +573,9 @@ def test_a_claim_that_was_waiting_to_be_marked_is_attached_without_a_new_event(
     started = Article(writer, runtime)
     anchor: PendingAnchor = {"block_id": "b000000002", "start": 20, "end": 40, "quote": PASSED}
     with runtime.transaction() as session:
-        project = session.get_one(Project, started.id)
+        article_row = session.get_one(ArticleRow, started.id)
         pending = ClaimLedger(session).create_pending(
-            project,
+            article_row,
             text=PASSED,
             anchor=anchor,
             origin=ClaimOrigin.MODEL_CHECK,
@@ -580,7 +616,7 @@ def test_a_save_refused_for_a_conflict_reconciles_nothing(
     other_tab = doc(heading(1, "Edited in another tab"), claimed(2, CLAIM, PASSED))
     started.save(other_tab, checkpoint=True)
 
-    refused = save(writer, started.id, article(NINE), stale_base)
+    refused = save(writer, started.project, article(NINE), stale_base)
 
     assert refused.status_code == 409
     assert started.claim()["text"] == PASSED
@@ -591,7 +627,7 @@ def test_a_save_refused_for_a_conflict_reconciles_nothing(
 def test_a_forced_save_reconciles_like_any_other(writer: Browser, runtime: Runtime) -> None:
     started = _linked(writer, runtime)
 
-    forced = saved(writer, started.id, article(NINE), "an etag nobody has", force=True)
+    forced = saved(writer, started.project, article(NINE), "an etag nobody has", force=True)
 
     assert forced["revision"]["ordinal"] == 2
     assert started.state() == "needs_rechecking"
@@ -622,7 +658,7 @@ def test_autosaves_into_one_revision_keep_the_events_in_step_with_it(
     clock.advance(minutes=1)
     started.save(article(PASSED))
 
-    assert [r["ordinal"] for r in revisions(writer, started.id)] == [2, 1]
+    assert [r["ordinal"] for r in revisions(writer, started.project)] == [2, 1]
     assert [(e.sequence, e.revision_ordinal) for e in events_of(runtime)] == [
         (1, 1),
         (2, 1),

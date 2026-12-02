@@ -62,7 +62,7 @@ def _comment(
     run: Article, comment_id: str = COMMENT, body: str = "Say what multi-hop means."
 ) -> None:
     made = run.browser.put(
-        f"/projects/{run.id}/comments/{comment_id}",
+        f"{run.path}/comments/{comment_id}",
         json={"body": "Say what multi-hop means.", "quote": SECOND},
     )
     assert made.status_code == 201, made.text
@@ -88,7 +88,12 @@ async def test_a_review_is_queued_for_the_owner_and_the_article_and_answers_with
         REVIEW_ARTICLE,
         JobStatus.PENDING,
     )
-    assert (job.user_id, job.project_id, job.dedupe_key) == (me["id"], run.id, f"review:{run.id}")
+    assert (job.user_id, job.project_id, job.article_id, job.dedupe_key) == (
+        me["id"],
+        run.project_id,
+        run.id,
+        f"review:{run.id}",
+    )
     assert job.payload == {"brief": None, "fresh": False}
     assert writer.get(f"/jobs/{job.id}").json()["status"] == "pending"
     assert state(run) == {"brief": None, "running": {"job_id": job.id}, "review": None}
@@ -139,10 +144,10 @@ async def test_nothing_is_started_while_a_draft_a_revision_or_a_run_of_edits_is_
     put(run, FIRST)
     assert fix(run).status_code == 202
     during_edits = ask(run)
-    assert writer.delete(f"/projects/{run.id}/comments/fix").status_code == 204
-    assert ask_for_a_draft(writer, run.id, pointers="Why").status_code == 202
+    assert writer.delete(f"{run.path}/comments/fix").status_code == 204
+    assert ask_for_a_draft(writer, run.project, pointers="Why").status_code == 202
     during_a_draft = ask(run)
-    assert writer.delete(f"/projects/{run.id}/draft").status_code == 204
+    assert writer.delete(f"{run.path}/draft").status_code == 204
     assert put_note(run).status_code == 201
     assert ask_for_a_revision(run).status_code == 202
     during_a_revision = ask(run, brief="for engineers")
@@ -164,16 +169,16 @@ async def test_nothing_is_written_for_the_article_while_a_review_is_being_writte
 
     during_a_review = [
         fix(run),
-        ask_for_a_draft(writer, run.id, pointers="Why"),
+        ask_for_a_draft(writer, run.project, pointers="Why"),
         ask_for_a_revision(run),
     ]
 
     assert [(r.status_code, r.json()) for r in during_a_review] == [(409, BUSY)] * 3
     assert stop(run).status_code == 204
-    assert ask_for_a_draft(writer, run.id, pointers="Why").status_code == 202
-    assert writer.delete(f"/projects/{run.id}/draft").status_code == 204
+    assert ask_for_a_draft(writer, run.project, pointers="Why").status_code == 202
+    assert writer.delete(f"{run.path}/draft").status_code == 204
     assert ask_for_a_revision(run).status_code == 202
-    assert writer.delete(f"/projects/{run.id}/revision").status_code == 204
+    assert writer.delete(f"{run.path}/revision").status_code == 204
     assert fix(run).status_code == 202
 
 
@@ -181,11 +186,11 @@ async def test_a_draft_that_is_already_waiting_is_still_handed_back_after_a_revi
     writer: Browser, check_runtime: Runtime
 ) -> None:
     run = article_to_review(writer, check_runtime)
-    first = ask_for_a_draft(writer, run.id, pointers="Why")
+    first = ask_for_a_draft(writer, run.project, pointers="Why")
     assert first.status_code == 202
     assert ask(run).status_code == 409
 
-    again = ask_for_a_draft(writer, run.id, pointers="Why")
+    again = ask_for_a_draft(writer, run.project, pointers="Why")
 
     assert (again.status_code, again.json()) == (202, first.json())
 
@@ -202,7 +207,9 @@ async def test_a_stopped_review_leaves_room_for_another(
 
 async def test_one_review_at_a_time_is_per_article(writer: Browser, check_runtime: Runtime) -> None:
     run = article_to_review(writer, check_runtime)
-    other = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")))
+    other = Article(
+        writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")), beside=run
+    )
 
     assert ask(run).status_code == 202
     assert ask(other).status_code == 202
@@ -294,7 +301,7 @@ async def test_a_line_over_the_limit_is_refused_and_the_one_there_is_stays(
     assert len(review_jobs(check_runtime, run.id)) == 2
 
 
-async def test_the_line_is_the_projects_own(writer: Browser, check_runtime: Runtime) -> None:
+async def test_the_line_is_the_articles_own(writer: Browser, check_runtime: Runtime) -> None:
     run = article_to_review(writer, check_runtime)
     other = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")))
 
@@ -413,11 +420,13 @@ async def test_a_reopened_note_can_be_decided_again(
     assert (accepted.status_code, accepted.json()["status"]) == (200, "accepted")
 
 
-async def test_an_accepted_note_names_a_comment_of_the_project(
+async def test_an_accepted_note_names_a_comment_of_the_article(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run, notes = await _reviewed(writer, check_runtime, model)
-    other = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")))
+    other = Article(
+        writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")), beside=run
+    )
     _comment(other)
 
     refused = [
@@ -479,7 +488,9 @@ async def test_a_note_that_is_not_there_is_not_found(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run, notes = await _reviewed(writer, check_runtime, model)
-    elsewhere = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Words.")))
+    elsewhere = Article(
+        writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Words.")), beside=run
+    )
 
     refused = [
         decide(run, "no-such-note", "discarded"),
@@ -507,12 +518,12 @@ async def test_deciding_a_note_does_not_change_the_comment_or_the_article(
 ) -> None:
     run, notes = await _reviewed(writer, check_runtime, model)
     _comment(run)
-    before = writer.get(f"/projects/{run.id}/comments").json()
+    before = writer.get(f"{run.path}/comments").json()
 
     decide(run, notes[0]["id"], "accepted", COMMENT)
 
-    assert writer.get(f"/projects/{run.id}/comments").json() == before
-    assert writer.get(f"/projects/{run.id}/document").json()["etag"] == run.etag
+    assert writer.get(f"{run.path}/comments").json() == before
+    assert writer.get(f"{run.path}/document").json()["etag"] == run.etag
 
 
 # ---------------------------------------------------------------- what it never does
@@ -537,7 +548,7 @@ async def test_a_review_for_another_user_is_not_found(
 
 
 def test_signing_in_is_needed(browser: Browser) -> None:
-    assert browser.get("/projects/anything/review").status_code == 401
+    assert browser.get("/projects/anything/articles/anything/review").status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -554,7 +565,7 @@ async def test_a_change_without_the_forgery_token_is_refused_and_changes_nothing
     run = article_to_review(writer, check_runtime)
     writer.csrf_token()
 
-    response = writer.http.request(method, f"/projects/{run.id}/review{tail}", json=body)
+    response = writer.http.request(method, f"{run.path}/review{tail}", json=body)
 
     assert (response.status_code, response.json()) == (403, {"detail": MISSING_TOKEN})
     assert review_jobs(check_runtime, run.id) == []
@@ -575,7 +586,7 @@ async def test_a_malformed_body_is_a_422_that_does_not_echo_it(
 ) -> None:
     run = article_to_review(writer, check_runtime)
 
-    response = writer.post(f"/projects/{run.id}/review{tail}", json=body)
+    response = writer.post(f"{run.path}/review{tail}", json=body)
 
     assert response.status_code == 422
     assert "detail" in response.json() and "kept" not in response.text.replace("decision", "")

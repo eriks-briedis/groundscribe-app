@@ -45,8 +45,8 @@ from review_helpers import (
 NOT_FOUND = {"detail": "No such note."}
 
 
-def _rounds(runtime: Runtime, project_id: str) -> list[tuple[int, int]]:
-    """The rounds the project keeps, oldest first, each with how many notes it has."""
+def _rounds(runtime: Runtime, article_id: str) -> list[tuple[int, int]]:
+    """The rounds the article keeps, oldest first, each with how many notes it has."""
     with runtime.read_transaction() as session:
         return [
             (
@@ -58,7 +58,7 @@ def _rounds(runtime: Runtime, project_id: str) -> list[tuple[int, int]]:
                 ),
             )
             for found in session.scalars(
-                select(Review).where(Review.project_id == project_id).order_by(Review.round)
+                select(Review).where(Review.article_id == article_id).order_by(Review.round)
             )
         ]
 
@@ -83,7 +83,7 @@ async def test_each_review_is_the_next_round_and_the_earlier_ones_are_kept(
     assert _rounds(check_runtime, run.id) == [(1, 1), (2, 1), (3, 1)]
 
 
-async def test_a_project_keeps_the_newest_ten_rounds_and_forgets_the_older_with_their_notes(
+async def test_an_article_keeps_the_newest_ten_rounds_and_forgets_the_older_with_their_notes(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = article_to_review(writer, check_runtime)
@@ -91,7 +91,7 @@ async def test_a_project_keeps_the_newest_ten_rounds_and_forgets_the_older_with_
         for number in range(1, MAX_KEPT_ROUNDS + 1):
             kept = Review(
                 id=f"review{number:02d}",
-                project_id=run.id,
+                article_id=run.id,
                 job_id="job",
                 round=number,
                 verdict="ready",
@@ -105,7 +105,7 @@ async def test_a_project_keeps_the_newest_ten_rounds_and_forgets_the_older_with_
                 ReviewNote(
                     id=f"note{number:02d}",
                     review_id=kept.id,
-                    project_id=run.id,
+                    article_id=run.id,
                     position=0,
                     kind="style",
                     weight="could",
@@ -204,7 +204,7 @@ async def _two_rounds_after_deciding(
         session.execute(
             update(Comment).where(Comment.id == COMMENT_SECOND).values(status=CommentStatus.APPLIED)
         )
-    assert writer.delete(f"/projects/{run.id}/comments/{THIRD}").status_code == 204
+    assert writer.delete(f"{run.path}/comments/{THIRD}").status_code == 204
     return run
 
 
@@ -314,7 +314,9 @@ async def test_a_review_of_another_article_is_told_nothing_of_this_ones_rounds(
     run = article_to_review(writer, check_runtime)
     say(model, note(body="A secret of the first article."))
     await run_review(check_runtime, run)
-    other = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")))
+    other = Article(
+        writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")), beside=run
+    )
     say(model)
 
     await run_review(check_runtime, other)

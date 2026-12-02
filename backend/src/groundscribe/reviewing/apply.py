@@ -1,9 +1,9 @@
-"""Storing a finished review, as the project's latest round.
+"""Storing a finished review, as the article's latest round.
 
-A review is written minutes after the article was read, so it is recorded under the project's
+A review is written minutes after the article was read, so it is recorded under the article's
 lock and only while the run is still wanted: a review that was stopped while the model wrote
 must not touch the reviews the writer is going through. Recording it numbers it after the
-project's last round and deletes the rounds beyond the newest ``MAX_KEPT_ROUNDS`` with their
+article's last round and deletes the rounds beyond the newest ``MAX_KEPT_ROUNDS`` with their
 notes; one the writer started over deletes every earlier round, and is round 1.
 """
 
@@ -16,10 +16,10 @@ from typing import Any
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session
 
-from groundscribe.db import lock_row
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
-from groundscribe.projects.models import Project
+from groundscribe.projects.locks import lock_article
+from groundscribe.projects.models import Article
 from groundscribe.reviewing.enums import NoteStatus
 from groundscribe.reviewing.limits import MAX_KEPT_ROUNDS
 from groundscribe.reviewing.models import Review, ReviewNote
@@ -37,23 +37,23 @@ def record(
     fresh: bool = False,
     now: datetime,
 ) -> dict[str, Any] | None:
-    """Keep the review as the project's latest round, and give the job's result.
+    """Keep the review as the article's latest round, and give the job's result.
 
-    ``None`` when there is nothing to record it for: the project is gone, or the run was
+    ``None`` when there is nothing to record it for: the article is gone, or the run was
     stopped while the model wrote.
     """
-    project = session.get(Project, snapshot.project_id)
-    if project is None:
+    article = session.get(Article, snapshot.article_id)
+    if article is None:
         return None
-    lock_row(session, project)
+    lock_article(session, article)
     job = session.get(Job, job_id, populate_existing=True)
     if job is None or job.status is not JobStatus.RUNNING:
         return None
-    last = session.scalar(select(func.max(Review.round)).where(Review.project_id == project.id))
+    last = session.scalar(select(func.max(Review.round)).where(Review.article_id == article.id))
     number = 1 if fresh or last is None else last + 1
     # A round is gone when it is older than the newest MAX_KEPT_ROUNDS, this one included.
     oldest_kept = number - MAX_KEPT_ROUNDS + 1
-    forgotten: ColumnElement[bool] = Review.project_id == project.id
+    forgotten: ColumnElement[bool] = Review.article_id == article.id
     if not fresh:
         forgotten = forgotten & (Review.round < oldest_kept)
     session.execute(
@@ -62,7 +62,7 @@ def record(
     session.execute(delete(Review).where(forgotten))
     kept = Review(
         id=uuid.uuid4().hex,
-        project_id=project.id,
+        article_id=article.id,
         job_id=job_id,
         round=number,
         verdict=review.verdict,
@@ -77,7 +77,7 @@ def record(
         ReviewNote(
             id=uuid.uuid4().hex,
             review_id=kept.id,
-            project_id=project.id,
+            article_id=article.id,
             position=position,
             kind=note.kind,
             weight=note.weight,

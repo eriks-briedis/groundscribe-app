@@ -36,6 +36,7 @@ from groundscribe.connections.models import ModelConnection
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.provenance.enums import InvocationOutcome
 from groundscribe.provenance.errors import (
+    InvalidArticleFilter,
     InvalidCursor,
     InvalidJobFilter,
     NoSuchCall,
@@ -125,10 +126,13 @@ class Traces:
         self._blobs = blobs
         self._scope = scope
 
-    def page(self, *, before: str | None, limit: int, job_id: str | None) -> Page:
+    def page(
+        self, *, before: str | None, limit: int, job_id: str | None, article_id: str | None
+    ) -> Page:
         """Up to ``limit`` operations after the place ``before`` names, newest first.
 
-        ``job_id`` keeps only the operations that ran for that job. Raises
+        ``job_id`` keeps only the operations that ran for that job, and ``article_id`` only
+        those that worked on that article. Raises
         :class:`~groundscribe.provenance.errors.InvalidCursor` for a ``before`` that no
         page ended at.
         """
@@ -137,6 +141,10 @@ class Traces:
             if NUL in job_id:
                 raise InvalidJobFilter()
             statement = statement.where(Operation.job_id == job_id)
+        if article_id is not None:
+            if NUL in article_id:
+                raise InvalidArticleFilter()
+            statement = statement.where(Operation.article_id == article_id)
         if before is not None:
             started_at, last_id = _place(before)
             statement = statement.where(

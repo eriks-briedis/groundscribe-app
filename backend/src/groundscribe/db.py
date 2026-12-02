@@ -16,13 +16,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import DateTime, Dialect, Engine, Enum, event, text
+from sqlalchemy import DateTime, Dialect, Engine, Enum, event, inspect, text
 from sqlalchemy import create_engine as sa_create_engine
 from sqlalchemy.engine import ExceptionContext, make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
+
+from groundscribe.accounts.errors import NotFound
 
 DEFAULT_URL = "sqlite+pysqlite:///:memory:"
 
@@ -302,8 +304,17 @@ def lock_row(session: Session, row: Base) -> None:
 
     SQLite needs no row lock: a writing transaction there already holds the
     database's one write lock.
+
+    A row that another transaction deleted since it was loaded is not there to lock:
+    that is "not found", the answer for a row nobody has.
     """
-    session.refresh(row, with_for_update={"key_share": True})
+    identity = inspect(row).identity
+    assert identity is not None, "only a row that is stored can be locked"
+    locked = session.get(
+        type(row), identity, with_for_update={"key_share": True}, populate_existing=True
+    )
+    if locked is None:
+        raise NotFound("It was deleted a moment ago.")
 
 
 def is_unique_violation(error: IntegrityError) -> bool:

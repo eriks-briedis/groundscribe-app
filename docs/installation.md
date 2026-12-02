@@ -90,7 +90,7 @@ example with `uv tool install` or `pip install`) and no directory is given.
 
 | Path | Contents |
 |---|---|
-| `groundscribe.db` (and `-wal`, `-shm` beside it) | The database: accounts, projects, version history, jobs. |
+| `groundscribe.db` (and `-wal`, `-shm` beside it) | The database: accounts, projects, their sources and articles, version history, jobs. |
 | `blobs/` | Stored content: the text of every version of every article, the original of every uploaded source, and the records of model calls (each request, with anything shaped like a credential removed, and its reply). |
 | `keys/` | Encryption keys, generated on the first start. |
 
@@ -196,6 +196,23 @@ uv run groundscribe serve
 
 There is no automatic downgrade. To go back to an older version, restore the
 backup taken before the upgrade.
+
+**Version with several articles per project (migration 0014).** This upgrade changes the
+shape of the data: until now a project *was* its article, and now a project holds its
+sources and any number of articles. The first start after the upgrade gives each
+project exactly one article, which takes over everything the project held of it
+(every version, claim, comment, edit, review, the line for the editor and the title)
+and keeps the project's title as the project's name (a project the writer named stays
+named as they chose; one named for its document is named for its first article from now
+on); the article takes the project's id, and no row or id is lost. The sources stay with the
+project. **Back up first** (section 3). The migration runs in one transaction on SQLite and on
+PostgreSQL, so a start that fails (a row that points at nothing is refused, for one) changes
+nothing, and the next start tries again; but a copy taken before is the only way back to a
+version that does not know articles. Going back by hand with Alembic, from the repository root
+(`uv run alembic downgrade 0013_review_rounds`), is possible only while every project has at
+most one article, and refuses, naming the projects and how many articles each has, otherwise;
+a project with no article goes back as a project with no document, which the older version
+does not list.
 
 ## 5. From other devices: local network and Tailscale
 

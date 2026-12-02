@@ -39,15 +39,16 @@ pages: the contract is the file named above.
 
 | Status | Body | When |
 |---|---|---|
-| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title`, `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`; for a review `brief`, and for the decision about one of its notes `comment_id`; for a page of traces `before`) |
+| 400, 401, 403, 404, 409 | `{"detail": "<message>", "field"?: "<name>"}` | The message is written for the person at the screen. `field` is present when the refusal is about one input, and names it as the request does (`login`, `password`, `new_password`, `current_password`, `display_name`, `title` (of a project or an article), `name`, and for a model connection `api_type`, `base_url`, `api_key`, `model`; for a draft `pointers`, `source_ids`; for a note on the whole article `quote`; for a revision `comment_ids`; for a review `brief`, and for the decision about one of its notes `comment_id`; for a page of traces `before`, `job_id` and `article_id`) |
 | 409 | `{"detail": "Add a model connection in Settings first.", "field": "connection"}` | A check, a draft, a request for edits, a revision or a review needs the saved model connection and there is none. `field` is `connection` on every route that says this, so a client tells it from the other 409s (a run already going, a comment already accepted) by the field and not by the words |
 | 409 | `{"detail"}` | Also: two requests made the same thing at the same moment, and this one lost. Nothing was changed |
 | 404 | `{"detail": "No such project."}` | The row does not exist **or belongs to someone else**; the two are not told apart |
+| 404 | `{"detail": "No such article."}` | The article does not exist, or is not in the project named in the path (whoever's it is: an article of another of the user's projects is not found under this one either) |
 | 409 from a save or restore | `{"detail", "current_etag", "current_revision"}` | The document changed since `base_etag` |
 | 422 | `{"detail": [{"loc", "msg", "type"}]}` | The request body or a parameter is malformed; the input is not echoed |
 | 422 | `{"detail": "<message>", "field"?: "<name>"}` | A rule was broken: a password too short, a title too long, a document that does not validate |
 | 413 | `{"detail"}` | The request body is over 3 MB; or, on a route that adds a file, the file is over 25 MB |
-| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, more than five drafts, five revisions or five reviews for one article in a minute |
+| 429 | `{"detail", "field"?}` and `Retry-After` | Password checks for the account are paused after failed attempts: at sign-in, and at `POST /auth/password` (`field` is `current_password`). Also: more than six connection tests in a minute, more than five drafts, five revisions or five reviews, or six checks or runs of edits, for one article in a minute (the limits are the article's: another article of the project has its own) |
 | 503 | `{"detail"}` and `Retry-After` | The database is busy; nothing was changed |
 
 ## Routes
@@ -89,21 +90,68 @@ No admin route returns anything a user has written.
 
 | Route | Does |
 |---|---|
-| `GET /jobs/{job_id}` | The state of one of the user's background jobs |
+| `GET /jobs/{job_id}` | The state of one of the user's background jobs: `{id, kind, status, project_id, article_id, result, error_type, error_message, created_at, completed_at}`. `article_id` is the article the work is for (a check, a draft, edits, a revision, a review) and null for work that is the project's (reading a source) and after the article was deleted. A job is followed by its own id, whatever it is for |
 | `GET /jobs/{job_id}/events` | Its progress as server-sent events; resumes after `Last-Event-ID`; ends when the job does or the session stops being valid. A job of a check, a draft, edits, a revision or a review that failed has an `error_message` in its `job.status` frames and its `job.failed` event that is a sentence for the writer, as the listings give: what it said when it stopped for a reason it knows, else "The check/draft/edits/revision/review stopped because of an unexpected error. Try again." The raw error is never sent |
 
 ### Projects
 
+A project holds the sources its articles share, and the articles. It belongs to one user, and
+another user's is "No such project." (404).
+
 | Route | Does |
 |---|---|
-| `GET /projects` | The user's projects, most recently edited first |
-| `POST /projects` | Creates one from `{title?, document?}`; with no document, an empty page |
-| `PATCH /projects/{project_id}` | Renames it; the title then stops following the document |
-| `DELETE /projects/{project_id}` | Deletes it and its revisions |
+| `GET /projects` | The user's projects, the one with the article saved last first |
+| `POST /projects` | Creates one with its first article from `{title?, document?}`: `title` names the project as the person's own name, which then never follows anything (without one, the project is named for its first article, as below), `document` is the article's first version (without one, an empty page). Answers 201 with the project and, as `article`, its first article, so that the editor can be opened in one step |
+| `GET /projects/{project_id}` | The project |
+| `PATCH /projects/{project_id}` | Renames it: `{title}`. The name is then the person's own and never follows an article again. Its articles keep their titles. It is not a change of the project: `updated_at` does not move |
+| `DELETE /projects/{project_id}` | Deletes it with its articles (their versions, claims, comments and reviews), its sources and what was staged for it. 204 |
+
+A project is `{id, title, created_at, updated_at, article_count, source_count}`. `title` is the
+project's name. A project made with a `title`, or renamed, has the name the person chose and
+keeps it. One made without keeps the title of its oldest article: its name changes when that
+article's title does (a save that changes the first heading, a rename of the article), and when
+the oldest article is deleted it becomes the title of the one that is then the oldest; while
+the project has no article it keeps the name it has. `updated_at` is when the current document
+of one of its articles last changed (a save, a restore, a draft or revision taken, a new or
+copied article), which is what orders the list; renaming the project or an article, adding or
+changing a source, and deleting an article do not move it.
+`article_count` is how many articles it holds, and may be 0; `source_count` how many sources,
+whatever their role or state. What `POST /projects` answers is that and `article`, an
+[article](#articles) as below.
+
+### Articles
+
+An article is one document of a project, with its own versions, claims, comments, edits, reviews and
+drafts, and the project's sources to draw on: every article sees all of them, and none is expected to use
+all of them. It is owned through the project: a project that is not the user's is "No such project."
+(404), and an article that is not in the project is "No such article." (404), whoever's it is.
+The routes of an article in the other sections are all under `/projects/{project_id}/articles/{article_id}`.
+
+| Route | Does |
+|---|---|
+| `GET /projects/{project_id}/articles` | `{articles: [...]}`: the project's articles, the one whose document was saved last first, each with what a list shows. It takes a fixed number of queries however many articles there are |
+| `POST /projects/{project_id}/articles` | Makes an article from `{title?, document?}`: `title` is its own title (without one, it follows the document's first heading), `document` its first version (without one, an empty page). Answers 201 with the article |
+| `PATCH /projects/{project_id}/articles/{article_id}` | Renames it: `{title}`; the title then stops following the document. Answers the article. Renaming is not an edit: `updated_at` does not move |
+| `DELETE /projects/{project_id}/articles/{article_id}` | Deletes it with its versions, claims, comments, edits and reviews. The sources stay. Whatever it has waiting or running in the queue is cancelled first, and the traces of its model calls stay (`article_id` cleared). 204. The project may be left with no article |
+| `POST /projects/{project_id}/articles/{article_id}/duplicate` | Makes a new article whose first version is the current text of this one, titled with the original's title and ` (copy)` (and so no longer following its document). Its comments, claims, reviews and versions are not copied, so the claim and comment marks are taken off its text; a table keeps the source it was copied from. Answers 201 with the new article |
+
+An article is `{id, project_id, title, title_is_custom, created_at, updated_at, revision_ordinal, word_count,
+findings}`. `title` follows the document's first heading on every save until the article is renamed
+(`title_is_custom`: the person named it), so a save or a restore answers with the article and the client shows
+the title the server derived. `updated_at` is when its document was last saved, `revision_ordinal` and
+`word_count` are those of its current version. `findings` is `{contradicted, unsupported, needs_rechecking}`: how many of
+the claims marked in the current document are in each of those states.
+
+An entry of the list is an article and also `open_comment_count` and `claim_summary`.
+`open_comment_count` counts the comments whose mark is in the document, and the notes on the whole
+article, that no accepted edit or revision has answered yet. `claim_summary` has the six states as keys
+(`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`),
+all always present, and counts the claims marked in the current document, as
+[the claims list](#claims) does.
 
 ### Sources
 
-A source is a file or pasted text in a project, owned through the project: a
+A source is a file or pasted text in a project, shared by all its articles, owned through the project: a
 project that is not the user's is "No such project." (404), and a source that
 is not in the project is "No such source." (404). Revisions are addressed by
 `ordinal`, counted from 1 within the source. How sources are read and what
@@ -111,13 +159,13 @@ they hold is in [sources.md](sources.md).
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/sources` | The project's sources, in the order they were added, each with its current revision |
+| `GET /projects/{project_id}/sources` | The project's sources, in the order they were added, each with its current revision. The web app polls it while sources are being read, so it does not say which articles rest on them |
 | `POST /projects/{project_id}/sources` | Adds a file: `multipart/form-data` with the part `file` and optionally the field `role` (`source`, the default, or `draft`). Answers 201 at once; the text is read in the background |
 | `POST /projects/{project_id}/sources/text` | Adds pasted text from `{name, text, role?}`, kept as a Markdown file called `name` |
 | `GET /projects/{project_id}/sources/search?q=&limit=` | The passages that best match `q` (1 to 200 characters; `limit` 10 by default, at most 50): `[{source: {id, name}, revision_ordinal, segment, score}]`, best first |
-| `GET /projects/{project_id}/sources/{source_id}` | The source and all its revisions, newest first |
+| `GET /projects/{project_id}/sources/{source_id}` | The source, all its revisions, newest first, and the articles that rest on it (`used_by`) |
 | `PATCH /projects/{project_id}/sources/{source_id}` | Renames it or changes its `role`: `{name?, role?}` |
-| `DELETE /projects/{project_id}/sources/{source_id}` | Deletes it with its revisions and segments |
+| `DELETE /projects/{project_id}/sources/{source_id}` | Deletes it with its revisions and segments. It is never refused because articles rest on it: the claims linked to it, in every article of the project, are marked as needing a check (their link says the source is no longer available), and a table copied from it says its source is gone. Name the articles first from `used_by` of the source's detail |
 | `POST /projects/{project_id}/sources/{source_id}/revisions` | Replaces the file: `multipart/form-data` with `file` and optionally `name`. Adds a revision and makes it current; the earlier ones stay |
 | `POST /projects/{project_id}/sources/{source_id}/retry` | Reads the current revision again; 409 unless it is `unreadable` or `failed`, or says `processing` though its job is gone or finished |
 | `GET .../{source_id}/revisions/{ordinal}/segments?offset=&limit=&around=&before=` | `{total, segments}`, in ascending order; `limit` 200 by default, at most 1000; `around` (a segment's ordinal) centres the page on it; `before` (a segment's ordinal) gives the `limit` segments just before it, for reading backwards: take the first ordinal of the page as the next `before`, and an empty page is the start. `before` with `around` or a non-zero `offset` is 422 (`field: "before"`) |
@@ -128,7 +176,14 @@ they hold is in [sources.md](sources.md).
 | `GET .../{source_id}/tables/{index}?offset=&limit=` | `{columns, rows: [{row, cells}], row_count, revision}`: a page of that table's rows, in order, `offset` 0 and `limit` 100 by default, at most 500; 404 "No such table." when the source has no table `index` |
 
 A source is `{id, name, origin, media_type, role, created_at, updated_at,
-revision}`, and its `revision` is `{ordinal, status, status_detail,
+revision}`; one read on its own (`GET .../{source_id}`) also has `revisions` and `used_by`. `used_by` is
+`[{id, title}]`: the articles of the project that rest on the source, the one saved last first, and empty when
+none does (a new source, or one no article uses, which is nothing to be told about). An article rests on a
+source when a claim marked in its current document is linked to a passage of it (a link that went stale
+included), or when one of its tables was copied from it ([tables.md](tables.md)). The tables are known only
+from the saved documents, so telling it means reading the current document of every article of the project:
+that is why it is only in the detail, which is read when it is asked for, and not in the list. Replacing a file marks the
+claims that rest on its changed passages in every article of the project as needing a check. A source's `revision` is `{ordinal, status, status_detail,
 locator_kind, segment_count, char_count, size_bytes, content_hash, created_at,
 extracted_at, job_id, origin_revision, origin_author, origin_recorded_at}`.
 `content_hash` is the SHA-256 of the file. `origin` (where the original lives)
@@ -159,14 +214,15 @@ source revision the page was read from: the newest that was read.
 ### Tables of the article
 
 The tables of the saved article that were built from a source, and where each stands
-against it ([tables.md](tables.md)). Owned through the project, like the document: a
-project that is not the user's is "No such project." (404). Both routes read the
+against it ([tables.md](tables.md)). Owned through the article, like the document: a
+project that is not the user's is "No such project." (404), and an article that is not in it "No such article." (404).
+Both routes read the
 **saved** article and never change it.
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/tables` | `{tables: [...]}`: one entry for each table that has an `origin`, in article order. A table without one is not listed |
-| `GET /projects/{project_id}/tables/{table_id}/fresh` | The values of the table's chosen rows and columns in the newest revision of its source that was read, for "Update from source". 404 "No such table." for an id that is not a table with an origin in the saved article, 404 "The source of this table has been removed." when the source is gone, and 409 "No revision of the source has been read." when none of its revisions was read |
+| `GET /projects/{project_id}/articles/{article_id}/tables` | `{tables: [...]}`: one entry for each table that has an `origin`, in article order. A table without one is not listed |
+| `GET /projects/{project_id}/articles/{article_id}/tables/{table_id}/fresh` | The values of the table's chosen rows and columns in the newest revision of its source that was read, for "Update from source". 404 "No such table." for an id that is not a table with an origin in the saved article, 404 "The source of this table has been removed." when the source is gone, and 409 "No revision of the source has been read." when none of its revisions was read |
 
 An entry of the list is `{table_id, source_id, source_title, state, rows, columns,
 changed_by_hand, stale, missing_rows, missing_columns}`:
@@ -200,22 +256,23 @@ are replaced.
 
 A claim is a factual sentence marked in the article, with a state, linked
 source passages and a history ([claims.md](claims.md)). Claims are owned
-through the project: a project that is not the user's is "No such project."
-(404), a claim that is not in the project is "No such claim." (404), and a
+through the article: a project that is not the user's is "No such project."
+(404), an article that is not in it "No such article." (404), a claim that is not in the
+article (a claim of another article of the project included) is "No such claim." (404), and a
 link that is not the claim's is "No such evidence." (404). They are created by
 saving a document that marks a sentence; there is no route to create one.
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/claims` | `{counts, claims, pending, check}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted. `pending` holds the claims a check found that were never marked in the document (each has a `pending_anchor`), oldest first: the web app marks each one and saves. `check` is `{running_job_id, last}`: the id of a check that is waiting or running, or null, and `last`, the newest check that ended, `{finished_at, revision_ordinal, checked, proposed, discarded, error}` (`error` is the sentence it stopped with, else null; `revision_ordinal` is null when it stopped or had no sources), or null |
-| `POST /projects/{project_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection, and only then; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made, also when two requests arrive at the same moment (the project's row lock makes the second wait and then see the first). With no source text a check of scope `all` still finds the assertions, as unchecked claims, and the job's result says `note: "no_sources"`; the other scopes call no model |
-| `DELETE /projects/{project_id}/claims/{claim_id}` | Discards a claim a check found that was never marked in the document (one in `pending`). Answers 204; 409 "This claim is part of the article. Remove its mark in the editor instead." for any other claim |
-| `GET /projects/{project_id}/claims/{claim_id}` | The claim with `events`, oldest first |
-| `POST /projects/{project_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
-| `DELETE /projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}` | Removes a link; answers the claim |
-| `POST /projects/{project_id}/claims/{claim_id}/resolve` | Keeps the sentence as written: `{reason, note?}`; answers the claim |
-| `POST /projects/{project_id}/claims/{claim_id}/reopen` | Opens a resolved claim again; answers the claim |
-| `GET /projects/{project_id}/claims/{claim_id}/candidates?q=&limit=` | Where evidence may be: `{hits, unreadable}` |
+| `GET /projects/{project_id}/articles/{article_id}/claims` | `{counts, claims, pending, check}`: the claims marked in the current document, oldest first. `counts` has the six states as keys (`unchecked`, `evidence_linked`, `needs_rechecking`, `unsupported`, `contradicted`, `resolved`), always all present, and counts attached claims only. `?include=detached` also lists the claims whose mark has left the document, flagged `attached: false` and not counted. `pending` holds the claims a check found that were never marked in the document (each has a `pending_anchor`), oldest first: the web app marks each one and saves. `check` is `{running_job_id, last}`: the id of a check that is waiting or running, or null, and `last`, the newest check that ended, `{finished_at, revision_ordinal, checked, proposed, discarded, error}` (`error` is the sentence it stopped with, else null; `revision_ordinal` is null when it stopped or had no sources), or null |
+| `POST /projects/{project_id}/articles/{article_id}/claims/check` | Asks for a check by the saved model: `{scope: "all" \| "open" \| "claims", claim_ids}`. `claim_ids` is 1 to 200 claim ids for `claims` and must be absent or null for the others (422 with `field: "claim_ids"`). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection, and only then; 429 with `Retry-After` after six requests for one article in a minute. A check still waiting is replaced by the newer request (the older job ends `superseded`); a check already running is not interrupted and its job is what is answered, so no second job is made, also when two requests arrive at the same moment (the article's row lock makes the second wait and then see the first). With no source text a check of scope `all` still finds the assertions, as unchecked claims, and the job's result says `note: "no_sources"`; the other scopes call no model |
+| `DELETE /projects/{project_id}/articles/{article_id}/claims/{claim_id}` | Discards a claim a check found that was never marked in the document (one in `pending`). Answers 204; 409 "This claim is part of the article. Remove its mark in the editor instead." for any other claim |
+| `GET /projects/{project_id}/articles/{article_id}/claims/{claim_id}` | The claim with `events`, oldest first |
+| `POST /projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence` | Links a passage as the writer's own citation: `{source_id, revision_ordinal, segment_ordinal, quote?, note?}`. Answers 201 with the claim, or 200 when that passage was already linked |
+| `DELETE /projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence/{evidence_id}` | Removes a link; answers the claim |
+| `POST /projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve` | Keeps the sentence as written: `{reason, note?}`; answers the claim |
+| `POST /projects/{project_id}/articles/{article_id}/claims/{claim_id}/reopen` | Opens a resolved claim again; answers the claim |
+| `GET /projects/{project_id}/articles/{article_id}/claims/{claim_id}/candidates?q=&limit=` | Where evidence may be: `{hits, unreadable}` |
 
 A check's job is of kind `check_claims`, with the payload `{scope, claim_ids}`.
 Its events are `claims.progress` `{done, total}` after each group of claims
@@ -276,14 +333,15 @@ text to read, which can be linked whole by hand.
 The model writes a first draft of the article in Markdown, from the writer's
 pointers and, when there are any, their sources ([drafting.md](drafting.md)).
 The server never changes the article: the web app inserts the Markdown. Drafts
-are owned through the project: a project that is not the user's is "No such
-project." (404).
+are owned through the article: a project that is not the user's is "No such
+project." (404), and an article that is not in it "No such article." (404). The sources it
+draws on are all those of the project.
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`: the article is asked to have 400 to 600, 900 to 1,200 or 1,500 to 2,000 words, the larger number being a limit. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered. Otherwise 409 "Something is still being written for this article. Wait for it or stop it." while a review is waiting or running |
-| `GET /projects/{project_id}/draft` | `{running_job_id, last}`: the id of a draft that is waiting or running, or null, and `last`, the newest draft that succeeded or failed (a cancelled one is skipped), `{job_id, finished_at, brief, error, markdown, words, sources_used, sources_cut}`, or null. `brief` has the shape of the request, as stored. `error` is the sentence it stopped with, else null; `markdown` is the article, null on failure; `words` is 0 on failure; `sources_used` is how many sources had text sent; `sources_cut` says that not all the text of the sources fitted |
-| `DELETE /projects/{project_id}/draft` | Cancels the draft that is waiting or running. Answers 204, also when there is none |
+| `POST /projects/{project_id}/articles/{article_id}/draft` | Asks for a draft by the saved model: `{pointers?, notes?, reader?, length?, voice?, source_ids?}`. `pointers` and `notes` are up to 8,000 characters, `reader` up to 500, `voice` up to 2,000; text is stripped and an empty entry counts as null. `length` is `short`, `medium` (the default) or `long`: the article is asked to have 400 to 600, 900 to 1,200 or 1,500 to 2,000 words, the larger number being a limit. `source_ids` is the sources to draw on: null is every source that has been read, `[]` is none. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 422 with `field: "pointers"` when `pointers` and `notes` are both empty and no source with text would be sent, and with `field: "source_ids"` when an id is not a source of the project (a source that exists but has not been read is skipped, not an error); 429 with `Retry-After` after five requests for one article in a minute. A draft already waiting or running is not replaced and does not count towards the limit: its job is answered. Otherwise 409 "Something is still being written for this article. Wait for it or stop it." while a review is waiting or running |
+| `GET /projects/{project_id}/articles/{article_id}/draft` | `{running_job_id, last}`: the id of a draft that is waiting or running, or null, and `last`, the newest draft that succeeded or failed (a cancelled one is skipped), `{job_id, finished_at, brief, error, markdown, words, sources_used, sources_cut}`, or null. `brief` has the shape of the request, as stored. `error` is the sentence it stopped with, else null; `markdown` is the article, null on failure; `words` is 0 on failure; `sources_used` is how many sources had text sent; `sources_cut` says that not all the text of the sources fitted |
+| `DELETE /projects/{project_id}/articles/{article_id}/draft` | Cancels the draft that is waiting or running. Answers 204, also when there is none |
 
 A draft's job is of kind `draft_article`, with the request as its payload. Its
 events are `draft.delta` `{text}`, the next piece of the Markdown as the model
@@ -302,20 +360,22 @@ so). A cancelled job ends `cancelled`, sends no further event and has no result.
 A comment is an instruction the writer leaves on selected text, and the model
 answers it with a proposed edit ([comments.md](comments.md)). The server never
 changes the article: the web app applies an edit the writer accepts. Comments are
-owned through the project: a project that is not the user's is "No such project."
-(404), a comment that is not in the project is "No such comment." (404), and an
-edit that is not the project's is "No such edit." (404). A comment is a `comment`
+owned through the article: a project that is not the user's is "No such project."
+(404), an article that is not in it "No such article." (404), a comment that is not in the
+article is "No such comment." (404), and an
+edit that is not the article's is "No such edit." (404). A comment is a `comment`
 mark in the document plus a row that the web app makes with the mark's id; the
-routes are all under `/projects/{project_id}`.
+routes are all under `/projects/{project_id}/articles/{article_id}`, and a comment id is unique
+within its article (the same id may be used in another).
 
 | Route | Does |
 |---|---|
 | `GET /comments` | `{comments, proposals, run}`. `comments` are those whose mark is in the current document, oldest first. `proposals` are the edits that are `pending`, `accepted` or `stale` and whose comments are all in the document, oldest first; a rejected edit is not listed. `run` is `{running_job_id, last}`: the id of a run that is waiting or running, or null, and `last`, the newest run that ended, or null |
-| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote?, scope?}`. Answers 201 when it was made and 200 when it was there, with the comment. `scope` is `selection` (the default) or `article`, a note on the whole article, see [below](#notes-on-the-whole-article-and-their-revision): its `quote` must be empty or left out (422 "A note on the whole article has no quoted text.", `field: "quote"`), and the scope of a comment cannot change (409 "A note on the whole article cannot become a comment on a passage, or the reverse. Add a new one instead."). `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments: those whose marks are in it, and the notes on the whole article (409 "An article can hold 200 comments. Remove one to add another."). A project keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead.", and for a note whose revision was accepted 409 "The revision for this note was accepted. Add a new note instead." |
+| `PUT /comments/{comment_id}` | Makes the comment, or changes its words: `{body, quote?, scope?}`. Answers 201 when it was made and 200 when it was there, with the comment. `scope` is `selection` (the default) or `article`, a note on the whole article, see [below](#notes-on-the-whole-article-and-their-revision): its `quote` must be empty or left out (422 "A note on the whole article has no quoted text.", `field: "quote"`), and the scope of a comment cannot change (409 "A note on the whole article cannot become a comment on a passage, or the reverse. Add a new one instead."). `comment_id` must be a UUID in lower case (422 "A comment id must be a UUID.", `field: "comment_id"`). `body` is trimmed and must be 1 to 2,000 characters (422 "Write what the model should do with the text." or "A comment can be up to 2000 characters.", `field: "body"`). `quote` is the selected text, kept up to 2,000 characters and only when the comment is made. An article holds 200 comments: those whose marks are in it, and the notes on the whole article (409 "An article can hold 200 comments. Remove one to add another."). An article keeps 1,000 comments in all, the removed ones included: making a comment past that forgets the ones removed longest ago. New words for a comment make it `pending` again and reject the edits waiting for it; the same words change nothing; new words for a comment whose edit was accepted are 409 "The edit for this comment was accepted. Add a new comment instead.", and for a note whose revision was accepted 409 "The revision for this note was accepted. Add a new note instead." |
 | `DELETE /comments/{comment_id}` | Removes the comment. Answers 204. The edits that answered it alone are deleted, whatever became of them; one shared with other comments stays for them. A revision of the article that was waiting to answer a note is discarded |
-| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. Notes on the whole article are never taken: without names they are left out, and a named one is 422 "A note on the whole article is answered by revising the article." with `field: "comment_ids"`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a review is; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the project's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
+| `POST /comments/fix` | Asks for edits by the saved model: `{comment_ids}`, a list of up to 50 comments or null for every comment that is waiting (at most the 50 oldest). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. Notes on the whole article are never taken: without names they are left out, and a named one is 422 "A note on the whole article is answered by revising the article." with `field: "comment_ids"`. A named comment must be in the document and `pending`, else 422 "Only comments that are in the article and waiting for an edit can be fixed." with `field: "comment_ids"`; more than 50 names is 422 "Name up to 50 comments to fix at once." with the same field; with none waiting, or `[]`, 422 "There are no pending comments."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Edits are still being written. Wait for them or stop them." while a run is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a review is; 429 with `Retry-After` after six requests for one article in a minute. Asking takes the article's row lock, so two requests at once are answered one after the other. Nothing is sent to the model until the job runs |
 | `DELETE /comments/fix` | Cancels the run that is waiting or running; edits it already stored stay. Answers 204, also when there is none |
-| `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the project's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
+| `POST /proposals/decisions` | Records the writer's decisions: `{decisions: [{proposal_id, decision}]}`, 1 to 100, in order. `decision` is `accepted`, `rejected`, `undone` or `stale`. Answers 200 with the same body as `GET /comments`. All or nothing: an edit that is not the article's is 404 "No such edit."; a decision the edit's status does not allow is 409 "Only an edit that is waiting for a decision can be accepted.", "Only an edit that is waiting or out of date can be rejected.", "Only an accepted edit can be undone." or "Only an edit that is waiting for a decision can be marked out of date."; in both cases no decision of the request is kept |
 
 A comment is `{id, body, quote, scope, status, error, created_at, updated_at}`.
 `scope` is `selection` or `article`; `quote` is empty for a note on the whole
@@ -375,14 +435,14 @@ A note on the whole article is a comment with `scope: "article"`; the model answ
 the notes with a revision of the whole article, which the writer takes entirely or
 not at all ([comments.md](comments.md#notes-on-the-whole-article)). The server
 never changes the article: the web app compares the revision with the saved text
-and replaces it. The routes are owned through the project, as the draft's are.
+and replaces it. The routes are owned through the article, as the draft's are.
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/revision` | Asks for a revision by the saved model: `{comment_ids}`, a list of notes (up to 50, 16,000 characters of words together) or null for every note that is `pending` (the oldest that fit). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named id must be a `pending` note on the whole article, else 422 "Only notes on the whole article that are waiting for an answer can be revised." and more than the limits 422 "A revision can answer up to 50 notes, 16,000 characters together. Name fewer.", both with `field: "comment_ids"`; with no such note, or `[]`, 422 "There are no notes on the whole article."; an article without text 422 "There is nothing to revise yet."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Something is still being written for this article. Wait for it or stop it." while a revision, a draft, a run of edits or a review is waiting or running; 429 with `Retry-After` after five requests for one article in a minute. A finished revision still waiting for the writer is discarded first, its notes `pending` again, and the notes asked for are taken after that. Nothing is sent to the model until the job runs |
-| `GET /projects/{project_id}/revision` | `{running_job_id, waiting, last}`: the id of a revision that is waiting or running, or null; `waiting`, the finished revision the writer has not decided on, or null; and `last`, the newest revision that ended, or null |
-| `DELETE /projects/{project_id}/revision` | Cancels the revision that is waiting or running; nothing is kept of it, and a finished revision that waits for the writer is not touched. Answers 204, also when there is none |
-| `POST /projects/{project_id}/revision/decision` | Records what the writer did with the revision that waits: `{job_id, decision}`, `decision` being `accepted` (its notes become `applied`) or `discarded` (its notes are `pending` again). Either way it stops waiting. Answers 200 with the same body as `GET /comments`. 409 "That revision is no longer waiting." when `job_id` is not the revision that waits (it was decided, discarded by a new request or by changing a note, or never existed) |
+| `POST /projects/{project_id}/articles/{article_id}/revision` | Asks for a revision by the saved model: `{comment_ids}`, a list of notes (up to 50, 16,000 characters of words together) or null for every note that is `pending` (the oldest that fit). Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. A named id must be a `pending` note on the whole article, else 422 "Only notes on the whole article that are waiting for an answer can be revised." and more than the limits 422 "A revision can answer up to 50 notes, 16,000 characters together. Name fewer.", both with `field: "comment_ids"`; with no such note, or `[]`, 422 "There are no notes on the whole article."; an article without text 422 "There is nothing to revise yet."; 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "Something is still being written for this article. Wait for it or stop it." while a revision, a draft, a run of edits or a review is waiting or running; 429 with `Retry-After` after five requests for one article in a minute. A finished revision still waiting for the writer is discarded first, its notes `pending` again, and the notes asked for are taken after that. Nothing is sent to the model until the job runs |
+| `GET /projects/{project_id}/articles/{article_id}/revision` | `{running_job_id, waiting, last}`: the id of a revision that is waiting or running, or null; `waiting`, the finished revision the writer has not decided on, or null; and `last`, the newest revision that ended, or null |
+| `DELETE /projects/{project_id}/articles/{article_id}/revision` | Cancels the revision that is waiting or running; nothing is kept of it, and a finished revision that waits for the writer is not touched. Answers 204, also when there is none |
+| `POST /projects/{project_id}/articles/{article_id}/revision/decision` | Records what the writer did with the revision that waits: `{job_id, decision}`, `decision` being `accepted` (its notes become `applied`) or `discarded` (its notes are `pending` again). Either way it stops waiting. Answers 200 with the same body as `GET /comments`. 409 "That revision is no longer waiting." when `job_id` is not the revision that waits (it was decided, discarded by a new request or by changing a note, or never existed) |
 
 `waiting` is `{job_id, comment_ids, markdown, words, note, unverified_figures,
 revision_ordinal, sources_used, sources_cut, finished_at}`: `markdown` is the whole
@@ -419,22 +479,22 @@ rounds before, with what the writer did about each note, but nothing of the clai
 it quotes or about the article as a whole ([review.md](review.md)). The server
 never changes the article and never writes an edit: the web app makes a comment of
 a note the writer accepts, through the comment routes, and tells the server which
-one. A project keeps its newest ten reviews, each a round. The routes are owned through the
-project, as the draft's are; a note that is not in the project's latest review is "No such
+one. An article keeps its newest ten reviews, each a round. The routes are owned through the
+article, as the draft's are; a note that is not in the article's latest review is "No such
 note." (404).
 
 | Route | Does |
 |---|---|
-| `POST /projects/{project_id}/review` | Asks the saved model for a review: `{brief?, fresh?}`. With `fresh: true` (default false) the editor is not told of the earlier rounds, and the new review replaces them as round 1 once it is recorded (a review that fails or is cancelled leaves them). A `brief` is the writer's line for the editor, up to 500 characters once it is on one line: it is kept for the next review, and an empty one clears it; left out or `null`, the kept line is used. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 422 "There is nothing to review yet." for an article without text; 422 "The line for the editor can be up to 500 characters." (`field: "brief"`); 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "A review of this article is already under way. Wait for it or stop it." while a review is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a draft, a revision or a run of edits is; 429 with `Retry-After` after five requests for one article in a minute. A request that is refused keeps the line as it was. Nothing is sent to the model until the job runs |
-| `GET /projects/{project_id}/review` | `{brief, running, review}`: the line kept for the next review, or null; `running`, `{job_id}` of a review that is waiting or running, or null; and `review`, the latest review that finished (the highest round), or null |
-| `DELETE /projects/{project_id}/review` | Cancels the review that is waiting or running; nothing is kept of it, and the rounds the project already has stay. Answers 204, also when there is none |
-| `POST /projects/{project_id}/review/notes/{note_id}/decision` | Records what the writer did with a note: `{decision, comment_id?}`, and answers 200 with the note. `decision` is `accepted` or `discarded`, both for an `open` note (409 "This note has been decided already."), or `reopened`, for a note that was decided (409 "Only a note that was decided can be reopened."). `accepted` needs the `comment_id` of a comment of the project, made first through `PUT /comments/{comment_id}` (422 "Name the comment this note became." when it is missing, and 422 "That comment is not in this article." when there is no such comment in the project, both with `field: "comment_id"`); any other decision with a `comment_id` is 422 "Only an accepted note names a comment." Reopening clears the comment id. The comment is neither made nor removed here, and the article is not touched |
+| `POST /projects/{project_id}/articles/{article_id}/review` | Asks the saved model for a review: `{brief?, fresh?}`. With `fresh: true` (default false) the editor is not told of the earlier rounds, and the new review replaces them as round 1 once it is recorded (a review that fails or is cancelled leaves them). A `brief` is the writer's line for the editor, up to 500 characters once it is on one line: it is kept for the next review, and an empty one clears it; left out or `null`, the kept line is used. Answers 202 `{job_id}`; follow it with `GET /jobs/{job_id}/events`. 422 "There is nothing to review yet." for an article without text; 422 "The line for the editor can be up to 500 characters." (`field: "brief"`); 409 "Add a model connection in Settings first." (`field: "connection"`) without a saved connection; 409 "A review of this article is already under way. Wait for it or stop it." while a review is waiting or running; 409 "Something is still being written for this article. Wait for it or stop it." while a draft, a revision or a run of edits is; 429 with `Retry-After` after five requests for one article in a minute. A request that is refused keeps the line as it was. Nothing is sent to the model until the job runs |
+| `GET /projects/{project_id}/articles/{article_id}/review` | `{brief, running, review}`: the line kept for the next review, or null; `running`, `{job_id}` of a review that is waiting or running, or null; and `review`, the latest review that finished (the highest round), or null |
+| `DELETE /projects/{project_id}/articles/{article_id}/review` | Cancels the review that is waiting or running; nothing is kept of it, and the rounds the article already has stay. Answers 204, also when there is none |
+| `POST /projects/{project_id}/articles/{article_id}/review/notes/{note_id}/decision` | Records what the writer did with a note: `{decision, comment_id?}`, and answers 200 with the note. `decision` is `accepted` or `discarded`, both for an `open` note (409 "This note has been decided already."), or `reopened`, for a note that was decided (409 "Only a note that was decided can be reopened."). `accepted` needs the `comment_id` of a comment of the article, made first through `PUT /comments/{comment_id}` (422 "Name the comment this note became." when it is missing, and 422 "That comment is not in this article." when there is no such comment in the article, both with `field: "comment_id"`); any other decision with a `comment_id` is 422 "Only an accepted note names a comment." Reopening clears the comment id. The comment is neither made nor removed here, and the article is not touched |
 
 The review is `{id, round, verdict, summary, brief, revision_ordinal,
 current_revision_ordinal, created_at, notes}`. `round` is 1, 2, 3 and so on: which round of the writer's work with the editor it is. `verdict` is `ready`, `nearly_ready` or
 `not_ready`, and agrees with the weights of the notes (`ready` when none is `must`); `summary` is a few sentences from the editor; `brief` is the line the
 editor was given for this review, or null. `revision_ordinal` is the saved revision
-of the article the editor read, and `current_revision_ordinal` the one the project is
+of the article the editor read, and `current_revision_ordinal` the one the article is
 at now: the article has changed since the review when they differ. `notes` are in the
 order the editor gave them, the most important first, at most 30.
 
@@ -461,7 +521,7 @@ that stops on an error fails the job, and its `error_message` is a sentence for 
 writer beginning "The review stopped: " (or "The review stopped because of an
 unexpected error. Try again." for anything unforeseen). A cancelled job ends
 `cancelled`, sends no further event and has no result. A review that failed or was
-cancelled leaves no row: the rounds the project had stay.
+cancelled leaves no row: the rounds the article had stay.
 
 ### Traces of model calls (`traces`)
 
@@ -475,21 +535,25 @@ every operation of the user, including the ones that belong to no project.
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/traces?before=&limit=&job_id=` | `{operations, next}`: the project's operations, newest first. `limit` is 1 to 100, 50 by default (422 otherwise). `next` is the `before` to ask for the page after this one, or null on the last. A `before` that is not a `next` this list gave is 422 "This is not a place in the list. Start again from the top." (`field: "before"`). `job_id` keeps the operations that ran for that job |
+| `GET /projects/{project_id}/traces?before=&limit=&job_id=&article_id=` | `{operations, next}`: the project's operations, those of all its articles, newest first. `limit` is 1 to 100, 50 by default (422 otherwise). `next` is the `before` to ask for the page after this one, or null on the last. A `before` that is not a `next` this list gave is 422 "This is not a place in the list. Start again from the top." (`field: "before"`). `job_id` keeps the operations that ran for that job, and `article_id` those that worked on that article (an id that is not one of the project's articles keeps none; one that cannot be an id is 422, `field: "article_id"`) |
 | `GET /projects/{project_id}/traces/{operation_id}` | The operation with `calls`, in the order they were made |
 | `GET /projects/{project_id}/traces/{operation_id}/calls/{call_id}` | `{call, request, raw_response, parsed_response, truncated}` |
 | `DELETE /projects/{project_id}/traces` | Deletes the project's operations and calls and the requests and responses they stored. 204, also when there were none |
-| `GET /settings/traces?before=&limit=&job_id=`, `GET /settings/traces/{operation_id}`, `GET /settings/traces/{operation_id}/calls/{call_id}` | The same three, over every operation of the user |
+| `GET /settings/traces?before=&limit=&job_id=&article_id=`, `GET /settings/traces/{operation_id}`, `GET /settings/traces/{operation_id}/calls/{call_id}` | The same three, over every operation of the user |
 | `DELETE /settings/traces` | Deletes all of the user's traces: the projects' that exist, the deleted projects' and what belongs to no project. 204 |
 
-An operation in a list is `{id, kind, status, project_id, job_id, started_at,
+An operation in a list is `{id, kind, status, project_id, article_id, job_id, started_at,
 completed_at, duration_ms, call_count, failed_call_count, input_tokens, output_tokens,
 error}`. `kind` is what the application named the work: `draft_article`,
 `check_claims`, `propose_edits`, `revise_article`, `review_article` or
 `test_connection`; a kind a later version adds is returned as stored. `status` is
 `running`, `succeeded` or `failed`; `cancelled` is in the contract and is not written: work the
 writer stopped is `failed`, with `error` "Cancelled by the writer." or "Cancelled". `project_id` is null for work that
-belongs to no project and after the project was deleted. `job_id` is the job the work ran
+belongs to no project and after the project was deleted. `article_id` is the article the work was
+for (a draft, a claim check, a run of edits, a revision, a review); it is null for work that is for
+none (a connection test), after the article was deleted, and for what was recorded before articles were
+kept apart from projects and was not work on an article. Work of an earlier version on a project's article
+is that article's: a project made before articles is now one article, of the same id. `job_id` is the job the work ran
 for (the id `POST .../draft`, `.../claims/check`, `.../comments/fix`, `.../revision` and
 `.../review` answer), null for a connection test and for everything recorded before
 the column existed. `completed_at` and `duration_ms` are null while it runs (and for work a
@@ -599,46 +663,42 @@ or a CSRF token. A call body may be at most 16 MB, and an upload 25 MB.
 
 | Route | Does |
 |---|---|
-| `POST /mcp` | The [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP: stateless, one JSON answer per request, no stream. Tools: `list_projects`, `create_project`, `list_sources`, `get_source`, `preview_source_import`, `commit_source_import`, all described in [mcp.md](mcp.md#the-tools). Any other method is 405 |
+| `POST /mcp` | The [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP: stateless, one JSON answer per request, no stream. Tools (they add sources to a project, shared by its articles, and write no article): `list_projects`, `create_project`, `list_sources`, `get_source`, `preview_source_import`, `commit_source_import`, all described in [mcp.md](mcp.md#the-tools). Any other method is 405 |
 | `POST /mcp/uploads` | Keeps a file for 24 hours to be named in a preview: `multipart/form-data` with the part `file` (up to 25 MB, in a format that is read). Answers 201 `{upload_id, file_name, size_bytes, content_hash, expires_at}` |
 
 ### Document
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/document` | The current document, its `etag` and head revision. It only reads |
-| `PUT /projects/{project_id}/document` | Saves `{document, base_etag, checkpoint?, force?}` |
+| `GET /projects/{project_id}/articles/{article_id}/document` | The current document, its `etag` and head revision. It only reads |
+| `PUT /projects/{project_id}/articles/{article_id}/document` | Saves `{document, base_etag, checkpoint?, force?}` |
 
-A save names the `etag` it was edited from. The answer is `{etag, revision,
-saved_at, project}`; keep the new `etag` for the next save. `project` is the
-project as the save left it, with the title the server derived from the first
-heading unless the person renamed the project (`title_is_custom`). On 409, show
+Opening answers `{article, document, etag, revision}`. A save names the `etag` it was edited from. The answer is `{etag, revision,
+saved_at, article}`; keep the new `etag` for the next save. `article` is the
+[article](#articles) as the save left it, with the title the server derived from the first
+heading unless the person renamed the article (`title_is_custom`). On 409, show
 the person the choice: reload, or keep their text by sending the same save with
 `force: true` (the `current_etag` from the 409 may be used as `base_etag`).
 Without `checkpoint` the save is an autosave and may update the latest revision
 in place; with `checkpoint` or `force`, the save always leaves a revision of its
-own. The rules are in [architecture.md](architecture.md#projects-and-revisions).
+own. The rules are in [architecture.md](architecture.md#projects-articles-and-revisions).
+Saving moves the project's `updated_at` too.
 
-A project is `{id, title, title_is_custom, created_at, updated_at,
-revision_ordinal, word_count, source_count, findings}`. `findings` is
-`{contradicted, unsupported, needs_rechecking}`: how many of the claims marked
-in the current document are in each of those states.
-
-A save or restore also reconciles the project's claims with the new document,
+A save or restore also reconciles the article's claims and comments with the new document,
 in the same transaction ([claims.md](claims.md)). It never fails because of
 them and is never refused for what they say.
 
 ### Revisions
 
-Revisions are addressed by `ordinal`, counted from 1 within the project.
+Revisions are addressed by `ordinal`, counted from 1 within the article.
 
 | Route | Does |
 |---|---|
-| `GET /projects/{project_id}/revisions` | Lists them, newest first, without documents |
-| `GET /projects/{project_id}/revisions/{ordinal}` | One revision with its document |
-| `PATCH /projects/{project_id}/revisions/{ordinal}` | Names it (`{"name": "..."}`, 1 to 80 characters) or clears the name (`null`) |
-| `POST /projects/{project_id}/revisions/{ordinal}/restore` | Makes its document current again as a new revision; takes `{base_etag, force?}` like a save and answers `{etag, revision, document, project}` |
-| `GET /projects/{project_id}/revisions/{ordinal}/diff?against=` | What changed from this revision to `against` (an ordinal, or `head`, the default) |
+| `GET /projects/{project_id}/articles/{article_id}/revisions` | Lists them, newest first, without documents |
+| `GET /projects/{project_id}/articles/{article_id}/revisions/{ordinal}` | One revision with its document |
+| `PATCH /projects/{project_id}/articles/{article_id}/revisions/{ordinal}` | Names it (`{"name": "..."}`, 1 to 80 characters) or clears the name (`null`) |
+| `POST /projects/{project_id}/articles/{article_id}/revisions/{ordinal}/restore` | Makes its document current again as a new revision; takes `{base_etag, force?}` like a save and answers `{etag, revision, document, article}` |
+| `GET /projects/{project_id}/articles/{article_id}/revisions/{ordinal}/diff?against=` | What changed from this revision to `against` (an ordinal, or `head`, the default) |
 
 A diff is `{revision, against, granularity, identical, only_formatting,
 summary, blocks}`. `identical` says the two documents are the same bytes;

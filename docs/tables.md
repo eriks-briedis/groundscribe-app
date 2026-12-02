@@ -44,7 +44,10 @@ source's revision it was copied from, which table of the source, and the column
 names and row numbers it took. The source's revisions are all kept with their text,
 so the table can always be compared with the revision it was copied from.
 
-Where it stands is worked out when asked (`GET /projects/{id}/tables`), from the
+A table keeps its `origin` when its article is copied: the copy is a new article of the same
+project, which has the same sources, so the link still holds.
+
+Where it stands is worked out when asked (`GET /projects/{id}/articles/{article_id}/tables`), from the
 saved article and from the sources. Nothing about it is stored, and nothing is ever
 updated by itself.
 
@@ -76,7 +79,7 @@ cell text is compared, not the formatting. Header cells are the writer's to rena
 and are never compared. A table changed by hand is still `current` or `out_of_date`
 by what the source says.
 
-**Update from source** (`GET /projects/{id}/tables/{table_id}/fresh`) answers the
+**Update from source** (`GET /projects/{id}/articles/{article_id}/tables/{table_id}/fresh`) answers the
 values of the table's chosen rows and columns in the newest revision that was read,
 and that revision's ordinal. The web app replaces the cells in the editor, as one
 undoable change, and sets the table's `origin.sourceRevision` to that ordinal. Cells

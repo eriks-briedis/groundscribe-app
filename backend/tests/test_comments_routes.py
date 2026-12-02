@@ -30,10 +30,11 @@ from groundscribe.comments.enums import CommentStatus, ProposalStatus
 from groundscribe.comments.limits import (
     MAX_BODY_CHARS,
     MAX_COMMENTS_KEPT,
-    MAX_COMMENTS_PER_PROJECT,
+    MAX_COMMENTS_PER_ARTICLE,
     MAX_QUOTE_CHARS,
 )
 from groundscribe.comments.models import Comment, EditProposal
+from project_helpers import article_path, create_article
 
 
 def _article(writer: Browser, runtime: Runtime, *ids: str) -> Article:
@@ -241,10 +242,10 @@ def test_an_article_holds_at_most_200_comments_in_its_text(
 ) -> None:
     run = _article(writer, runtime)
     with runtime.transaction() as session:
-        for number in range(MAX_COMMENTS_PER_PROJECT):
+        for number in range(MAX_COMMENTS_PER_ARTICLE):
             session.add(
                 Comment(
-                    project_id=run.id,
+                    article_id=run.id,
                     id=f"00000000-0000-4000-9000-{number:012d}",
                     body="Words.",
                     quote="",
@@ -269,10 +270,10 @@ def test_comments_whose_marks_left_the_article_do_not_count_towards_the_limit(
 ) -> None:
     run = _article(writer, runtime)
     with runtime.transaction() as session:
-        for number in range(MAX_COMMENTS_PER_PROJECT):
+        for number in range(MAX_COMMENTS_PER_ARTICLE):
             session.add(
                 Comment(
-                    project_id=run.id,
+                    article_id=run.id,
                     id=f"00000000-0000-4000-9000-{number:012d}",
                     body="Words.",
                     quote="",
@@ -287,13 +288,13 @@ def test_comments_whose_marks_left_the_article_do_not_count_towards_the_limit(
     assert [item["id"] for item in listing(run)["comments"]] == [FIRST]
 
 
-def _removed_comments(runtime: Runtime, project_id: str, count: int) -> None:
+def _removed_comments(runtime: Runtime, article_id: str, count: int) -> None:
     """``count`` comments whose marks left the article, removed in the order of their numbers."""
     with runtime.transaction() as session:
         for number in range(count):
             session.add(
                 Comment(
-                    project_id=project_id,
+                    article_id=article_id,
                     id=f"00000000-0000-4000-9000-{number:012d}",
                     body="Words.",
                     quote="",
@@ -305,12 +306,12 @@ def _removed_comments(runtime: Runtime, project_id: str, count: int) -> None:
             )
 
 
-def _comment_ids(runtime: Runtime, project_id: str) -> set[str]:
+def _comment_ids(runtime: Runtime, article_id: str) -> set[str]:
     with runtime.read_transaction() as session:
-        return set(session.scalars(select(Comment.id).where(Comment.project_id == project_id)))
+        return set(session.scalars(select(Comment.id).where(Comment.article_id == article_id)))
 
 
-def test_a_project_keeps_a_thousand_comments_and_forgets_the_ones_removed_longest_ago(
+def test_an_article_keeps_a_thousand_comments_and_forgets_the_ones_removed_longest_ago(
     writer: Browser, runtime: Runtime
 ) -> None:
     run = _article(writer, runtime)
@@ -335,6 +336,20 @@ def test_two_articles_may_use_one_comment_id(writer: Browser, runtime: Runtime) 
     assert put(second, body="Two.").status_code == 201
     assert comment_status(first)["body"] == "One."
     assert comment_status(second)["body"] == "Two."
+
+
+def test_the_comments_of_another_article_of_the_project_are_not_listed(
+    writer: Browser, runtime: Runtime
+) -> None:
+    run = _article(writer, runtime)
+    assert put(run).status_code == 201
+    other = create_article(writer, run.project)
+
+    response = writer.get(f"{article_path(run.project, other)}/comments")
+
+    assert response.status_code == 200
+    assert response.json()["comments"] == []
+    assert [item["id"] for item in listing(run)["comments"]] == [FIRST]
 
 
 # ---------------------------------------------------------------- removing

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-#: Comments a project holds whose mark is in the article.
-MAX_COMMENTS_PER_PROJECT = 200
+#: Comments an article holds whose mark is in the article.
+MAX_COMMENTS_PER_ARTICLE = 200
 
-#: Comments a project keeps in all. One whose mark left the article is kept, with its edits,
+#: Comments an article keeps in all. One whose mark left the article is kept, with its edits,
 #: so that undoing the removal brings it back as it was; when making a comment would pass this,
 #: the ones removed longest ago are forgotten first.
 MAX_COMMENTS_KEPT = 1_000

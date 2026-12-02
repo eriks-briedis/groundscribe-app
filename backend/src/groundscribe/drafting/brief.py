@@ -14,7 +14,6 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from groundscribe.accounts.context import Clock
-from groundscribe.db import lock_row
 from groundscribe.drafting.errors import NothingToDraftFrom, TooManyDrafts, UnknownSource
 from groundscribe.drafting.limits import (
     MAX_DRAFTS_PER_MINUTE,
@@ -23,7 +22,8 @@ from groundscribe.drafting.limits import (
 )
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
-from groundscribe.projects.models import Project
+from groundscribe.projects.locks import lock_article
+from groundscribe.projects.models import Article
 from groundscribe.reviewing.keys import review_key
 from groundscribe.revising.errors import SomethingIsBeingWritten
 from groundscribe.sources.passages import any_unknown, has_source_text
@@ -31,9 +31,9 @@ from groundscribe.sources.passages import any_unknown, has_source_text
 DRAFT_ARTICLE = "draft_article"
 
 
-def draft_key(project_id: str) -> str:
-    """What makes two requests the same work: one live draft per project."""
-    return f"draft:{project_id}"
+def draft_key(article_id: str) -> str:
+    """What makes two requests the same work: one live draft per article."""
+    return f"draft:{article_id}"
 
 
 class DraftLength(StrEnum):
@@ -102,8 +102,10 @@ class Brief:
         }
 
 
-def enqueue_draft(session: Session, project: Project, brief: Brief, *, clock: Clock) -> Job:
-    """Queue a draft of the project, or hand back the one already waiting or running.
+def enqueue_draft(
+    session: Session, article: Article, brief: Brief, *, user_id: str, clock: Clock
+) -> Job:
+    """Queue a draft of the article, or hand back the one already waiting or running.
 
     Refused with :class:`UnknownSource` for a source that is not the project's,
     and with :class:`NothingToDraftFrom` when the brief says nothing and no
@@ -112,28 +114,29 @@ def enqueue_draft(session: Session, project: Project, brief: Brief, *, clock: Cl
     :class:`TooManyDrafts` after ``MAX_DRAFTS_PER_MINUTE`` requests in the last
     minute, and with :class:`~groundscribe.revising.errors.SomethingIsBeingWritten` while a
     review is waiting or running (unless a draft is: that one is handed back). Takes the
-    project's row lock, so that a review asked for at the same moment sees the draft.
+    article's row lock, so that a review asked for at the same moment sees the draft.
     """
-    if brief.source_ids and any_unknown(session, project.id, brief.source_ids):
+    if brief.source_ids and any_unknown(session, article.project_id, brief.source_ids):
         raise UnknownSource()
-    if brief.is_blank and not has_source_text(session, project.id, brief.source_ids):
+    if brief.is_blank and not has_source_text(session, article.project_id, brief.source_ids):
         raise NothingToDraftFrom()
-    lock_row(session, project)
+    lock_article(session, article)
     queue = JobQueue(session, clock=clock)
-    live = queue.active(draft_key(project.id))
+    live = queue.active(draft_key(article.id))
     if live is not None:
         return live
-    if queue.active(review_key(project.id)) is not None:
+    if queue.active(review_key(article.id)) is not None:
         raise SomethingIsBeingWritten()
-    wait = queue.wait_for_room(DRAFT_ARTICLE, project.id, limit=MAX_DRAFTS_PER_MINUTE)
+    wait = queue.wait_for_room(DRAFT_ARTICLE, article.id, limit=MAX_DRAFTS_PER_MINUTE)
     if wait is not None:
         raise TooManyDrafts(wait)
     return queue.enqueue(
         kind=DRAFT_ARTICLE,
         payload=brief.to_payload(),
-        dedupe_key=draft_key(project.id),
-        user_id=project.user_id,
-        project_id=project.id,
+        dedupe_key=draft_key(article.id),
+        user_id=user_id,
+        project_id=article.project_id,
+        article_id=article.id,
     )
 
 

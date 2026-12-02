@@ -70,7 +70,7 @@ def locator_in_words(locator: dict[str, Any] | None) -> str:
 
 
 class EvidenceLinks:
-    """The links of a project's claims. Bound to a session; never commits."""
+    """The links of an article's claims. Bound to a session; never commits."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -147,7 +147,7 @@ class EvidenceLinks:
         self._session.add(evidence)
         who = "You" if attached_by is EvidenceAttacher.AUTHOR else "A check"
         locator = None if passage.segment is None else passage.segment.locator
-        History(self._session, claim.project_id).add(
+        History(self._session, claim.article_id).add(
             claim,
             EventKind.EVIDENCE_ATTACHED,
             f"{who} linked {passage.source.name}, {locator_in_words(locator)}.",
@@ -198,7 +198,7 @@ class EvidenceLinks:
         if claim.state in (ClaimState.EVIDENCE_LINKED, ClaimState.CONTRADICTED):
             move(claim, ClaimState.NEEDS_RECHECKING, LINK_REMOVED, stamp.now)
         locator = None if view.segment is None else view.segment.locator
-        History(self._session, claim.project_id).add(
+        History(self._session, claim.article_id).add(
             claim,
             EventKind.EVIDENCE_REMOVED,
             f"You removed the link to {view.source_name}, {locator_in_words(locator)}.",

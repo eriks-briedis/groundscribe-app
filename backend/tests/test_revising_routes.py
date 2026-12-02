@@ -17,13 +17,17 @@ from groundscribe.api.csrf import CSRF_HEADER, MISSING_TOKEN
 from groundscribe.app.runtime import Runtime
 from groundscribe.comments.enums import CommentStatus
 from groundscribe.comments.models import Comment
+from groundscribe.drafting.brief import draft_key
+from groundscribe.editing.request import edit_key
 from groundscribe.jobs.enums import JobStatus
+from groundscribe.jobs.queue import JobQueue
+from groundscribe.reviewing.keys import review_key
 from groundscribe.revising.limits import (
     MAX_NOTES_CHARS,
     MAX_NOTES_PER_REVISION,
     MAX_REVISIONS_PER_MINUTE,
 )
-from groundscribe.revising.waiting import REVISE_ARTICLE
+from groundscribe.revising.waiting import REVISE_ARTICLE, revision_key
 from revision_helpers import (
     ARTICLE_MARKDOWN,
     NOTE_ONE,
@@ -46,6 +50,7 @@ from revision_helpers import (
     stop,
 )
 from streaming_helpers import StreamingClient
+from trace_helpers import user_id
 
 CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 BUSY = {"detail": "Something is still being written for this article. Wait for it or stop it."}
@@ -76,8 +81,9 @@ async def test_a_revision_is_queued_for_the_owner_and_the_article_and_answers_wi
         REVISE_ARTICLE,
         JobStatus.PENDING,
     )
-    assert (job.user_id, job.project_id, job.dedupe_key) == (
+    assert (job.user_id, job.project_id, job.article_id, job.dedupe_key) == (
         me["id"],
+        run.project_id,
         run.id,
         f"revision:{run.id}",
     )
@@ -199,8 +205,8 @@ async def test_nothing_is_started_while_a_draft_or_a_run_of_edits_is_being_writt
     assert fix(run).status_code == 202
 
     during_edits = ask(run)
-    assert writer.delete(f"/projects/{run.id}/comments/fix").status_code == 204
-    assert ask_for_a_draft(writer, run.id, pointers="Why").status_code == 202
+    assert writer.delete(f"{run.path}/comments/fix").status_code == 204
+    assert ask_for_a_draft(writer, run.project, pointers="Why").status_code == 202
     during_a_draft = ask(run)
 
     assert [(r.status_code, r.json()) for r in (during_edits, during_a_draft)] == [(409, BUSY)] * 2
@@ -221,11 +227,38 @@ async def test_one_revision_at_a_time_is_per_article(
     writer: Browser, check_runtime: Runtime
 ) -> None:
     run = await article_with_notes(writer, check_runtime)
-    other = Article(writer, check_runtime, article_document())
+    other = Article(writer, check_runtime, article_document(), beside=run)
     put_note(other)
 
     assert ask(run).status_code == 202
     assert ask(other).status_code == 202
+    assert [job.dedupe_key for job in revision_jobs(check_runtime, other.id)] == [
+        revision_key(other.id)
+    ]
+
+
+async def test_a_revision_is_accepted_while_the_sibling_article_has_other_work_waiting(
+    writer: Browser, check_runtime: Runtime
+) -> None:
+    run = await article_with_notes(writer, check_runtime)
+    sibling = Article(writer, check_runtime, article_document(), beside=run)
+    put_note(sibling)
+    with check_runtime.transaction() as session:
+        for kind, key in (
+            ("draft_article", draft_key(sibling.id)),
+            ("review_article", review_key(sibling.id)),
+            ("propose_edits", edit_key(sibling.id)),
+        ):
+            JobQueue(session).enqueue(
+                kind=kind,
+                user_id=user_id(writer),
+                project_id=run.project_id,
+                article_id=sibling.id,
+                dedupe_key=key,
+            )
+
+    assert ask(run).status_code == 202
+    assert ask(sibling).status_code == 409
 
 
 async def test_there_are_at_most_five_requests_for_one_article_in_a_minute(
@@ -600,7 +633,7 @@ async def test_removing_a_note_a_revision_answers_discards_the_revision(
     say(drafter)
     await revise(check_runtime, run)
 
-    assert writer.delete(f"/projects/{run.id}/comments/{NOTE_ONE}").status_code == 204
+    assert writer.delete(f"{run.path}/comments/{NOTE_ONE}").status_code == 204
 
     assert state(run)["waiting"] is None
     assert set(comment_rows(check_runtime, run.id)) == {NOTE_TWO}
@@ -615,7 +648,7 @@ async def test_changing_a_note_no_revision_answers_leaves_the_revision_that_wait
     await revise(check_runtime, run, [NOTE_ONE])
 
     assert put_note(run, NOTE_TWO, body="Other words.").status_code == 200
-    assert writer.delete(f"/projects/{run.id}/comments/{NOTE_TWO}").status_code == 204
+    assert writer.delete(f"{run.path}/comments/{NOTE_TWO}").status_code == 204
 
     assert state(run)["waiting"]["comment_ids"] == [NOTE_ONE]
     assert status_of(run, NOTE_ONE) == "proposed"
@@ -630,7 +663,7 @@ async def test_somebody_elses_article_is_not_found(
     run = await article_with_notes(writer, check_runtime)
     say(drafter)
     job = await revise(check_runtime, run)
-    url = f"/projects/{run.id}/revision"
+    url = f"{run.path}/revision"
     refused: list[Any] = [
         writer2.get(url),
         writer2.post(url, json={"comment_ids": None}),
@@ -646,7 +679,7 @@ async def test_somebody_elses_article_is_not_found(
 
 
 def test_signing_in_is_needed(browser: Browser) -> None:
-    assert browser.get("/projects/anything/revision").status_code == 401
+    assert browser.get("/projects/anything/articles/anything/revision").status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -663,7 +696,7 @@ async def test_a_change_without_the_forgery_token_is_refused_and_changes_nothing
     run = await article_with_notes(writer, check_runtime)
     writer.csrf_token()
 
-    response = writer.http.request(method, f"/projects/{run.id}/{tail}", json=body)
+    response = writer.http.request(method, f"{run.path}/{tail}", json=body)
 
     assert (response.status_code, response.json()) == (403, {"detail": MISSING_TOKEN})
     assert revision_jobs(check_runtime, run.id) == []
@@ -675,7 +708,7 @@ async def test_a_malformed_body_is_a_422_that_does_not_echo_it(
 ) -> None:
     run = await article_with_notes(writer, check_runtime)
 
-    response = writer.post(f"/projects/{run.id}/revision", json={"comment_ids": 7})
+    response = writer.post(f"{run.path}/revision", json={"comment_ids": 7})
 
     assert response.status_code == 422
     assert "detail" in response.json() and "7" not in response.text.replace("comment_ids", "")

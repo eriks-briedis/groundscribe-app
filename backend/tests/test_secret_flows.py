@@ -54,6 +54,7 @@ from groundscribe.llm.endpoint import MAX_ERROR_DETAIL, REDACTED_KEY, spellings
 from groundscribe.llm.fake import FakeLLMClient
 from groundscribe.llm.generation import StructuredGenerator
 from hostile_endpoints import FAILURES
+from project_helpers import article_path
 from review_helpers import article_to_review, run_review
 from review_helpers import decide as decide_note
 from review_helpers import note as review_note
@@ -300,7 +301,7 @@ async def test_a_draft_against_a_failing_endpoint_leaves_no_secret(
 ) -> None:
     saved(scene.writer, api_key=MODEL_KEY)
     project = new_project(scene.writer)
-    await add_draft_source(check_runtime, scene.writer, project)
+    await add_draft_source(check_runtime, scene.writer, project["id"])
     endpoint = _served_by(monkeypatch, FAILURES[behaviour])
 
     job = await draft(check_runtime, scene.writer, project, pointers="Why the eval failed")
@@ -310,7 +311,7 @@ async def test_a_draft_against_a_failing_endpoint_leaves_no_secret(
     _told_briefly_and_without_the_key(behaviour, job)
     _was_sent_the_key(endpoint)
     _watched(scene.writer, job.id)
-    assert scene.writer.get(f"/projects/{project}/draft").json()["last"]["error"] == (
+    assert scene.writer.get(f"{article_path(project)}/draft").json()["last"]["error"] == (
         job.error_message
     )
     _read_every_trace(scene.writer)
@@ -322,14 +323,14 @@ async def test_a_streamed_draft_leaves_no_secret(
 ) -> None:
     saved(scene.writer, api_key=MODEL_KEY)
     project = new_project(scene.writer)
-    await add_draft_source(check_runtime, scene.writer, project)
+    await add_draft_source(check_runtime, scene.writer, project["id"])
     say(drafter, ARTICLE * 3, size=30)
 
     job = await draft(check_runtime, scene.writer, project, pointers="Why the eval failed")
 
     assert job.status is JobStatus.SUCCEEDED
     _watched(scene.writer, job.id)
-    scene.writer.get(f"/projects/{project}/draft")
+    scene.writer.get(f"{article_path(project)}/draft")
     _read_every_trace(scene.writer)
     assert_nothing_leaked(scene.evidence)
 
@@ -343,7 +344,7 @@ async def test_a_draft_cancelled_while_it_streams_leaves_no_secret(
 
     def the_writer_cancels(piece: int) -> None:
         if piece == 4:
-            assert scene.writer.delete(f"/projects/{project}/draft").status_code == 204
+            assert scene.writer.delete(f"{article_path(project)}/draft").status_code == 204
 
     client = StreamingClient(after_piece=the_writer_cancels)
     monkeypatch.setattr(

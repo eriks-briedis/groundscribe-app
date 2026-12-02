@@ -81,7 +81,7 @@ class CommentNotAllowed(InvalidInput):
 
 
 class NoSuchCommentForNote(InvalidInput):
-    """The comment a note is said to have become is not in the project."""
+    """The comment a note is said to have become is not in the article."""
 
     def __init__(self) -> None:
         super().__init__("That comment is not in this article.", field="comment_id")

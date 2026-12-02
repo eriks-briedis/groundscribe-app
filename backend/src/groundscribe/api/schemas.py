@@ -163,6 +163,8 @@ class JobOut(BaseModel):
     kind: str
     status: JobStatus
     project_id: str | None
+    #: The article the work is for; ``null`` for work that is for none (reading a source).
+    article_id: str | None
     result: dict[str, Any]
     error_type: str | None
     error_message: str | None

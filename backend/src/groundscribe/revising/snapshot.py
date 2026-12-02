@@ -18,7 +18,7 @@ from groundscribe.comments.enums import CommentScope, CommentStatus
 from groundscribe.comments.models import Comment
 from groundscribe.connections.targets import SavedConnection, read_connection
 from groundscribe.document import Document
-from groundscribe.projects.models import Project
+from groundscribe.projects.access import article_of_user
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.revising.request import RevisionRequest
 from groundscribe.sources.enums import SourceRole
@@ -37,6 +37,7 @@ class NoteView:
 class Snapshot:
     user_id: str
     project_id: str
+    article_id: str
     #: The saved revision of the article that is read.
     revision_ordinal: int
     document: Document
@@ -54,25 +55,25 @@ def take_snapshot(
     runtime: Runtime,
     *,
     user_id: str,
-    project_id: str | None,
+    article_id: str | None,
     request: RevisionRequest,
 ) -> Snapshot | None:
-    """The project as the revision reads it, or ``None`` if it is gone or not the user's.
+    """The article as the revision reads it, or ``None`` if it is gone or not the user's.
 
     Raises :class:`~groundscribe.connections.errors.NoModelConnection` if the
     user has no saved connection, and
     :class:`~groundscribe.connections.errors.KeyUnreadable` if its key cannot be read.
     Reads only, and builds no client: it is meant to run in a read transaction.
     """
-    project = None if project_id is None else session.get(Project, project_id)
-    if project is None or project.user_id != user_id:
+    article = article_of_user(session, article_id, user_id)
+    if article is None:
         return None
     revisions = RevisionLog(session, runtime.blobs)
-    head = revisions.head(project)
+    head = revisions.head(article)
     waiting = session.scalars(
         select(Comment)
         .where(
-            Comment.project_id == project.id,
+            Comment.article_id == article.id,
             Comment.id.in_(request.comment_ids),
             Comment.scope == CommentScope.ARTICLE,
             Comment.status == CommentStatus.PENDING,
@@ -81,11 +82,12 @@ def take_snapshot(
     )
     return Snapshot(
         user_id=user_id,
-        project_id=project.id,
+        project_id=article.project_id,
+        article_id=article.id,
         revision_ordinal=head.ordinal,
         document=revisions.document(head),
         notes=tuple(NoteView(note.id, note.body) for note in waiting),
-        passages=ready_passages(session, project.id, None, SourceRole.SOURCE),
+        passages=ready_passages(session, article.project_id, None, SourceRole.SOURCE),
         connection=read_connection(session, runtime, user_id),
     )
 

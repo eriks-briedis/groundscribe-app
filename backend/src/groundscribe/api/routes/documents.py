@@ -1,4 +1,4 @@
-"""A project's current document: open it, save it.
+"""An article's current document: open it, save it.
 
 Saving never calls a model and never waits on one. The document is checked
 before the database is touched, so the transaction a save holds is short.
@@ -14,8 +14,8 @@ from groundscribe.api.document_reconciler import document_reconciler
 from groundscribe.api.project_access import (
     CONFLICT_RESPONSE,
     conflict_response,
-    current_project_out,
-    owned_project,
+    current_article_out,
+    owned_article,
     revision_log,
     revision_out,
 )
@@ -23,22 +23,28 @@ from groundscribe.api.project_schemas import OpenedDocument, SavedDocument, Save
 from groundscribe.projects.content import prepare
 from groundscribe.projects.saving import Conflict, DocumentSaver
 
-router = APIRouter(prefix="/projects/{project_id}/document", tags=["document"])
+router = APIRouter(
+    prefix="/projects/{project_id}/articles/{article_id}/document", tags=["document"]
+)
 
 
 @router.get("", operation_id="open_document")
 def open_document(
-    project_id: str, user: CurrentUser, session: ReadSessionDep, runtime: RuntimeDep
+    project_id: str,
+    article_id: str,
+    user: CurrentUser,
+    session: ReadSessionDep,
+    runtime: RuntimeDep,
 ) -> OpenedDocument:
-    """The project's current document, and the etag the next save must name."""
-    project = owned_project(session, project_id, user)
+    """The article's current document, and the etag the next save must name."""
+    article = owned_article(session, project_id, article_id, user)
     log = revision_log(session, runtime)
-    head = log.head(project)
+    head = log.head(article)
     return OpenedDocument(
-        project=current_project_out(session, runtime, project, head),
+        article=current_article_out(session, article, head),
         document=log.document(head),
-        etag=project.document_etag,
-        revision=revision_out(head, project),
+        etag=article.document_etag,
+        revision=revision_out(head, article),
     )
 
 
@@ -47,6 +53,7 @@ def open_document(
 )
 def save_document(
     project_id: str,
+    article_id: str,
     body: SaveDocumentRequest,
     user: CurrentUser,
     session: SessionDep,
@@ -58,7 +65,7 @@ def save_document(
     leaves a revision of its own.
     """
     prepared = prepare(body.document)
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     saver = DocumentSaver(
         session,
         revision_log(session, runtime),
@@ -66,15 +73,15 @@ def save_document(
         reconcile=document_reconciler(session),
     )
     outcome = saver.save(
-        project, prepared, base_etag=body.base_etag, checkpoint=body.checkpoint, force=body.force
+        article, prepared, base_etag=body.base_etag, checkpoint=body.checkpoint, force=body.force
     )
     if isinstance(outcome, Conflict):
-        return conflict_response(outcome, project)
+        return conflict_response(outcome, article)
     return SavedDocument(
         etag=outcome.etag,
-        revision=revision_out(outcome.revision, project),
+        revision=revision_out(outcome.revision, article),
         saved_at=outcome.revision.updated_at,
-        project=current_project_out(session, runtime, project, outcome.revision),
+        article=current_article_out(session, article, outcome.revision),
     )
 
 

@@ -16,6 +16,7 @@ class ProjectEntry(BaseModel):
     id: str
     title: str
     updated_at: datetime
+    article_count: int = Field(description="Articles in the project.")
     source_count: int = Field(description="Sources in the project, whatever their role or state.")
 
 

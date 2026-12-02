@@ -1,7 +1,7 @@
 # User guide
 
 This guide is for the people who write in GroundScribe. It follows the order
-of a normal piece of work: a project, its sources, a model connection, a first
+of a normal piece of work: a project with its articles and sources, a model connection, a first
 draft, writing, checking claims, comments, an editorial review and export. For each task it says
 what happens and what, if anything, is sent to your model.
 
@@ -19,13 +19,13 @@ while you type, save or export.
 
 | What you do | What is sent to your endpoint | What is never sent |
 |---|---|---|
-| Projects, sources, writing, versions, export, accounts | Nothing | |
+| Projects, articles, sources, writing, versions, export, accounts | Nothing | |
 | Test the connection | A few small requests with fixed text, and your key | Anything from your projects |
-| Draft | The brief you typed; the text of the sources you ticked (all of it up to 60,000 characters, else the passages that match your brief best); optionally the start of your own earlier drafts, up to 6,000 characters, as a sample of your voice | The article as it is now, your other projects, other people's work |
-| Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other projects |
-| Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other projects, other people's work |
-| Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other projects, other people's work |
-| Review the article | The article as last saved, as Markdown (up to 60,000 characters); your line for the editor; from the second round on, what the editor noted in the last three rounds and what you did about each note | The text and names of your sources, what the claim check found, your earlier drafts, other projects, other people's work |
+| Draft | The brief you typed; the text of the sources you ticked (all of it up to 60,000 characters, else the passages that match your brief best); optionally the start of your own earlier drafts, up to 6,000 characters, as a sample of your voice | The article as it is now, your other articles and projects, other people's work |
+| Check claims | The article's text blocks, to find factual sentences; each claim with up to eight passages of your sources, to judge it | Anything that is not a text block, sources marked as drafts, files that could not be read, other articles, other projects |
+| Fix comments | For each group of comments: your instructions, the commented passage, the article as Markdown (up to 24,000 characters), and up to twelve source passages | Other articles, other projects, other people's work |
+| Revise the article | Your notes on the whole article; the article as last saved, as Markdown (up to 40,000 characters); the text of your sources (up to 60,000 characters, else the passages that match your notes and article best) | Your earlier drafts, other articles, other projects, other people's work |
+| Review the article | The article as last saved, as Markdown (up to 60,000 characters); your line for the editor; from the second round on, what the editor noted in the last three rounds and what you did about each note | The text and names of your sources, what the claim check found, your earlier drafts, other articles, other projects, other people's work |
 
 What is sent goes to whoever runs the endpoint. If it is a hosted service, that
 service sees it. A model on your own machine or network keeps it there.
@@ -45,11 +45,16 @@ Details: [models.md](models.md#what-is-sent-and-when),
 
 ## Moving around
 
-The bar at the top shows the project you are in with its screens: **Sources**
-and **Editor**. The editor's own bar has **Draft**, **Review article**,
+The bar at the top shows the project you are in, as a link to the project's
+page, with its screens: **Articles** (the project's page), **Sources** and, once you are
+in an article, **Editor**. In an article the bar also shows the article's title (in the editor you can click it to rename the article), and **Switch article**, a menu of the project's articles
+with **New article** at its end. The editor's own bar has **Draft**, **Review article**,
 **Versions** and **Export**. **Settings** (model connection, password, sessions, access keys, model calls) is at the top
-right, and its menu lists **Accounts** last for administrators. The theme switch
-beside it offers Auto, Light and Dark.
+right of the pages that have no buttons of their own in that corner. The editor has saving, undo and
+its buttons there, and the model calls, and the Sources page when you came from an article, have **Back to editor**, so from them
+the logo leads to Projects and **Settings** is one click further; on a narrower window the **More**
+menu has it. Settings lists **Accounts** last, for administrators. The theme switch beside it changes between light and
+dark; until you press it the page follows your system, and the **More** menu offers System, Light and Dark.
 
 **The left and right panels.** In the editor the panel on the left lists your
 claims by state, your sources and where checking stands. The button at its top,
@@ -62,16 +67,16 @@ comments**. Its strip has a button for the evidence, one for the comments and on
 for the review, the last two with their number, and each opens the panel on that tab. While it is folded, a
 click or the cursor in the article leaves it folded; choosing a state in the left
 panel, or Alt+Enter on a claim or on a comment that is not beside the text,
-opens it. The browser remembers your choice for each panel, for all projects. On
+opens it. The browser remembers your choice for each panel, for all articles and projects. On
 a window without room for the right panel as a column, the evidence and comments
 open in a dialog and there is nothing to fold.
 
-The foot of the left panel has **Model calls**, which opens everything the project
+The foot of the left panel has **Model calls**, which opens what this article
 asked a model for ([section 10](#10-model-calls)); on a narrow window or a phone it is
 in the **More** menu.
 
 **On a phone.** The header is one row with a **More** menu that leads to the same
-places, with the page you are on marked. The editor's menu also has **Add
+places, with the page you are on marked, and the project's articles to switch to. The editor's menu also has **Add
 sources**, **Paste text**, **Comments**, **Claims and sources**, **Review** and
 **Review article**: the panels open as sheets over the article, because there is
 no room for them beside it. The formatting bar scrolls sideways, its buttons are the size of a
@@ -81,28 +86,46 @@ revision fills the screen. On a window between a phone and a desktop the left pa
 stays, and the comments, the editor's review and the evidence open in a dialog; the
 menu has **Review** and **Review article** there too.
 
-## 1. Projects
+## 1. Projects and articles
 
-A project is one article, with its sources, versions and findings. It is
-private to your account: no other user, an administrator included, can open it.
+A project holds **sources** and the **articles** that draw on them. Each article has
+its own text, versions, findings, comments, review and drafts. The sources are the
+project's: every article can use all of them, and none has to. An article that rests
+on some of its project's sources is as it should be. A project is private to your
+account: no other user, an administrator included, can open it.
 
-- **Create** one with **New project** on the Projects page. It starts with an
-  empty page and needs no model. Dropping files on the Projects page starts a
-  project with those files as its sources.
-- **The title** follows the article's first heading until you rename the
-  project. Rename it from its row on the Projects page.
-- **Each row** shows the number of sources, the revision, the word count, when
-  it was last edited, and how many claims are contradicted, unsupported or
-  waiting to be rechecked.
-- **Delete** removes the article, all its versions and its sources. It cannot
-  be undone.
+- **Create** a project with **New project** on the Projects page. It opens in the
+  editor of its first article, an empty page, and needs no model. Dropping files on
+  the Projects page starts a project with those files as its sources.
+- **The Projects page** shows each project with how many articles and sources it
+  has. Opening one leads to its page.
+- **The project's page** has the project's name, which you click to rename, then
+  **Articles** and **Sources**. Each article is listed with its title, when it was
+  last changed, its word count and, where there is something to say, its open
+  comments and the claims that need attention. **New article** adds an empty one,
+  and each article has **Open**, **Rename**, **Duplicate** and **Delete**. **Sources**
+  says how many there are, leads to the Sources page and has **Add sources**. A
+  project with no article says *No articles yet.*
+- **Names.** An article's title follows its first heading until you rename the
+  article. A project you start with **New project** is called *Untitled* until its
+  first article has a title, and then takes it: the project's name follows the title of its
+  first (oldest) article. If that article is deleted, the name follows the oldest one left,
+  and stays as it was when none is left. Renaming the project ends this for good: the name is
+  then yours. A project made with a name of its own, by the API or an assistant, has that name
+  from the start.
+- **Duplicate** makes a new article titled with the old one's title and *(copy)*,
+  holding the text as it is now. Its versions, comments and claims are not copied.
+- **Delete** an article removes it with its versions, claims and comments. The
+  project's sources stay, and a project may be left with no article. Deleting a
+  project removes all its articles and its sources. Neither can be undone.
 
 Nothing is sent to a model by any of this.
 
 ## 2. Sources
 
-A source is a file, or text you paste, that the article should rest on: notes,
-a report, a table of results, an earlier draft. Open **Sources** in a project,
+A source is a file, or text you paste, that the project's articles can draw on: notes,
+a report, a table of results, an earlier draft. All of a project's articles see all of
+its sources, and an article does not have to use them all. Open **Sources** in a project,
 then drop files on the page, press **Choose files**, or press **Paste text**,
 give it a name and add it.
 
@@ -133,21 +156,34 @@ evidence to a claim ([section 6](#6-claims)).
 **Source or draft.** A source is evidence. From a source's menu, **Use as
 existing draft** marks a file as an earlier draft of your own instead. A draft is
 never searched, never used as evidence and never checked against. Drafting uses
-the start of it as a sample of your voice, and **Open in the editor as the
-article** puts its text into the editor (the text that was there stays in
-Versions). **Use as source instead** reverses it. Claims linked to a
+the start of it as a sample of your voice, and **Open in the editor as an
+article** puts its text into an article: the only one the project has (when that
+one has text, it asks first and also offers **New article instead**), one you
+choose (**Which article?**) when it has several, or a new one when it has none (the
+text an article had stays in its Versions). **Use as source instead** reverses it. Claims linked to a
 source that becomes a draft go back to needing a recheck, unless you resolved
 them.
 
 **Replacing, renaming, removing.** **Replace file** adds a new revision and
 keeps the earlier ones, which stay readable. A claim whose linked passage is no
-longer there as it was goes back to needing a recheck. **Download original**
-gives the file back byte for byte. **Remove** deletes the source and its
-revisions.
+longer there as it was goes back to needing a recheck, in every article of the
+project. **Download original** gives the file back byte for byte. **Remove** deletes
+the source and its revisions. If articles rest on the source, the confirmation says
+*Used by:* and lists them, and that their claims will need rechecking. An article rests on a
+source when a claim marked in it has a link to a passage of the source, or when a table of it was
+copied from the source; the confirmation reads this from the articles as last saved when you
+press **Remove**, which takes a moment (*Checking which articles use it…*). A source no article
+uses is removed without that line.
 
 The left panel of the editor lists the sources too, with **Add sources** and
 **Paste text**, and you can drop files anywhere on the page. A warning mark beside
 a source means it could not be read.
+
+When sources are added, **Open editor** at the foot of the Sources page goes on to the editor of the
+project's only article. With several articles it goes to the one you came from, and when no
+article is known it says **Open the project** and leads to the project's page, as it does when
+the project has none. If you came from an article, **Back to editor** at the top right of the Sources
+page returns to it.
 
 Originals are private to your account and are never shown inline by the
 browser. Nothing is sent to a model when you add, read or replace a source.
@@ -223,7 +259,9 @@ model or provider. More: [models.md](models.md).
 
 A draft is optional. You can write in an empty page, bring an earlier draft as a
 source, or draft from a short brief. Press **Draft** in the editor, or follow
-**draft from pointers** on an empty page.
+**draft from pointers** on an empty page. A draft is written for one article, the one
+you pressed it in; where Sources starts a draft, it asks which article first when the
+project has several.
 
 The brief:
 
@@ -235,7 +273,7 @@ The brief:
 | Approximate length | Short (400 to 600 words), medium (900 to 1,200) or long (1,500 to 2,000). The upper figure is a limit the model is told not to pass. | |
 | Voice guidance | How it should sound. Optional. | 2,000 characters |
 
-Beside the brief, **Sources to draw on** lists the sources that have been read,
+Beside the brief, **Sources to draw on** lists the project's sources that have been read,
 all ticked to start with. Untick any you do not want. Sources still being read or
 not readable are greyed out. Your own earlier drafts are listed as writing
 examples, used for voice and never as evidence. You can add sources from this
@@ -314,8 +352,10 @@ stops or your session ends, the text is still there:
 - If the browser cannot keep a copy, a warning says so: do not close the tab
   until it says Saved.
 
-These copies stay in this browser for this user, are never sent anywhere, and
-can be read by anyone using the same browser profile.
+These copies are kept for each article, stay in this browser for this user, are never sent anywhere, and
+can be read by anyone using the same browser profile. Copies kept before a project could
+hold several articles are found as before: they are offered for the article that project
+became.
 
 **Two tabs, or two devices.** If another tab or device saved a newer version, the
 editor says *This article was changed somewhere else* and nothing is overwritten.
@@ -323,7 +363,7 @@ Choose **Load the newer version** (your unsaved changes in this tab are
 discarded) or **Keep mine** (your text is saved on top and the other version
 stays in Versions).
 
-Details: [architecture.md](architecture.md#projects-and-revisions).
+Details: [architecture.md](architecture.md#projects-articles-and-revisions).
 
 ### Tables from a source
 
@@ -352,7 +392,9 @@ A table holds up to 12 columns and 100 rows, and the dialog says so in words and
 **Insert table** off while the choice is larger. The limit is on the table, not on the
 source: from 40 columns and 20,000 rows you can take 3 columns and the rows 500 to 560.
 From the editor the table goes after the paragraph the cursor is in. From Sources it goes at
-the end of the article, and the editor opens at it.
+the end of an article, and the editor opens at it. With several articles in the project,
+Sources asks which one first (a small list of the articles, ending in **New article**); with one it
+does not ask, and a project with none gets a new one.
 
 **The link.** Under the table a line says where it is from: *From results.csv, rows 2 to 11.*
 The name opens the source (for a CSV or TSV file at the first row). Deleting a row or a
@@ -465,7 +507,7 @@ limits are in [claims.md](claims.md#how-checking-works).
 **What is sent.** To find sentences, the article's text blocks, in groups. To
 judge them, each claim with up to eight passages of your sources, each cut to its
 first 2,000 characters. Sources marked as drafts, files that could not be read,
-other projects and other users' work are never sent.
+other articles, other projects and other users' work are never sent.
 
 ## 7. Comments and proposed edits
 
@@ -720,9 +762,18 @@ paragraph, so those are left out. The mapping is in
 Every time GroundScribe asks a model for something (a draft, a claim check, a fix for
 comments, a revision of the article, a review, a test of the connection) it keeps what it
 asked, what the model answered and what that cost. **Model calls** shows it: in the
-left panel of the editor for one project, and under Settings, **Model calls**, for
+left panel of the editor for the project, kept to the article you are in, and under Settings, **Model calls**, for
 everything you have done, including work that belongs to no project and projects you
 have deleted. Only you can read them.
+
+The project's list shows the work of all its articles, with the article's title on
+each row, and a filter above the list keeps it to one article (the address keeps the
+choice, as `?article=`, which the pages under the list keep). Work that belongs to no article has no title there:
+a connection test, and the work of an article that has since been deleted. Reading a source asks
+no model and so is not listed. **Back to editor** leads to the article the list is
+kept to, and **Back to the project** when it is not. If the titles cannot be read the list says that
+it is kept to one article, with **Show all articles**; articles of the same title are told apart by when each
+was changed.
 
 - **The list** has a row for each piece of work: what it was (*Draft*, *Claim check*,
   *Fix comments*, *Revise article*, *Review*, *Connection test*), when, how long it
@@ -747,7 +798,8 @@ have deleted. Only you can read them.
 - **Secrets are removed before anything is stored.** A marker such as
   `[REDACTED:api_key]` stands where one was, and the page says so. Your article, your
   sources and your comments are part of what was sent, and so are shown.
-- **Delete traces** on a project's page, or **Delete all traces** under Settings,
+- **Delete traces** on a project's model calls page (all its articles', so only on the list that is
+  not kept to one article or one run), or **Delete all traces** under Settings,
   removes them after asking. It never touches an article, a source, a claim or a
   comment, and work that is still running keeps its record until it ends. Nothing
   deletes them otherwise.

@@ -3,7 +3,7 @@
 The web app applies an accepted edit in the editor and tells the server;
 the server only records it. Each decision is allowed from certain statuses of
 a proposal. A decision that is not allowed, or names a proposal that is not the
-project's, refuses the whole request: the caller's transaction ends in an error
+article's, refuses the whole request: the caller's transaction ends in an error
 and rolls back every decision made before it.
 """
 
@@ -15,12 +15,12 @@ from datetime import datetime
 from groundscribe.comments.enums import DecisionKind, ProposalStatus
 from groundscribe.comments.errors import CannotAccept, CannotMarkStale, CannotReject, CannotUndo
 from groundscribe.comments.proposals import ProposalLedger
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 
 def decide(
     ledger: ProposalLedger,
-    project: Project,
+    article: Article,
     decisions: Sequence[tuple[str, DecisionKind]],
     now: datetime,
 ) -> None:
@@ -31,7 +31,7 @@ def decide(
     commit after a raise: earlier decisions were made in its session.
     """
     for proposal_id, decision in decisions:
-        proposal = ledger.get(project, proposal_id)
+        proposal = ledger.get(article, proposal_id)
         match decision:
             case DecisionKind.ACCEPTED:
                 if proposal.status is not ProposalStatus.PENDING:

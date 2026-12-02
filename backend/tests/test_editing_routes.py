@@ -32,15 +32,19 @@ from groundscribe.editing.request import PROPOSE_EDITS
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
+from project_helpers import create_project
 
 CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 NOTHING = {"detail": "There are no pending comments."}
 
 
-def _article(writer: Browser, runtime: Runtime, *ids: str) -> Article:
-    """An article with a saved connection and a comment made for each of ``ids``."""
+def _article(
+    writer: Browser, runtime: Runtime, *ids: str, beside: Article | None = None
+) -> Article:
+    """An article with a saved connection and a comment made for each of ``ids``, in a project
+    of its own or, with ``beside``, in the project of that article."""
     saved(writer)
-    run = Article(writer, runtime, marked(*(ids or (FIRST,))))
+    run = Article(writer, runtime, marked(*(ids or (FIRST,))), beside=beside)
     for comment_id in ids or (FIRST,):
         assert put(run, comment_id).status_code == 201
     return run
@@ -73,7 +77,12 @@ def test_edits_are_queued_for_the_owner_and_the_article_and_answer_with_their_jo
         PROPOSE_EDITS,
         JobStatus.PENDING,
     )
-    assert (job.user_id, job.project_id, job.dedupe_key) == (me["id"], run.id, f"edits:{run.id}")
+    assert (job.user_id, job.project_id, job.article_id, job.dedupe_key) == (
+        me["id"],
+        run.project_id,
+        run.id,
+        f"edits:{run.id}",
+    )
     assert job.payload == {"comment_ids": [FIRST, SECOND]}
     assert writer.get(f"/jobs/{job.id}").json()["status"] == "pending"
     assert listing(run)["run"] == {"running_job_id": job.id, "last": None}
@@ -163,7 +172,7 @@ def test_a_named_comment_that_is_not_waiting_in_the_article_is_refused_and_nothi
 
 def test_a_comment_of_another_article_cannot_be_named(writer: Browser, runtime: Runtime) -> None:
     run = _article(writer, runtime)
-    other = _article(writer, runtime, SECOND)
+    other = _article(writer, runtime, SECOND, beside=run)
 
     assert fix(run, [SECOND]).status_code == 422
     assert fix(other, [SECOND]).status_code == 202
@@ -222,6 +231,23 @@ def test_a_run_of_another_article_does_not_get_in_the_way(
     assert fix(other).status_code == 202
 
 
+def test_a_run_of_another_article_of_the_same_project_does_not_get_in_the_way(
+    writer: Browser, runtime: Runtime
+) -> None:
+    busy = _article(writer, runtime)
+    sibling = _article(writer, runtime, beside=busy)
+    assert fix(busy).status_code == 202
+
+    response = fix(sibling)
+
+    assert (response.status_code, response.json()["job_id"]) == (
+        202,
+        edit_jobs(runtime, sibling.id)[0].id,
+    )
+    assert [job.dedupe_key for job in edit_jobs(runtime, sibling.id)] == [f"edits:{sibling.id}"]
+    assert len(edit_jobs(runtime, busy.id)) == 1
+
+
 def test_only_six_requests_a_minute_are_taken_for_one_article(
     writer: Browser, runtime: Runtime, clock: SteppedClock
 ) -> None:
@@ -230,7 +256,9 @@ def test_only_six_requests_a_minute_are_taken_for_one_article(
         queue = JobQueue(session, clock=clock)
         for _ in range(MAX_EDIT_REQUESTS_PER_MINUTE):
             clock.advance(seconds=5)
-            job = queue.enqueue(kind=PROPOSE_EDITS, project_id=run.id, user_id=None)
+            job = queue.enqueue(
+                kind=PROPOSE_EDITS, project_id=run.project_id, article_id=run.id, user_id=None
+            )
             queue.cancel(job)
 
     refused = fix(run)
@@ -249,17 +277,30 @@ def test_the_limit_is_per_article(writer: Browser, runtime: Runtime, clock: Step
     with runtime.transaction() as session:
         queue = JobQueue(session, clock=clock)
         for _ in range(MAX_EDIT_REQUESTS_PER_MINUTE):
-            queue.cancel(queue.enqueue(kind=PROPOSE_EDITS, project_id=busy.id))
+            queue.cancel(
+                queue.enqueue(kind=PROPOSE_EDITS, project_id=busy.project_id, article_id=busy.id)
+            )
 
     assert (fix(busy).status_code, fix(other).status_code) == (429, 202)
 
 
-def test_an_article_that_does_not_exist_is_not_found(writer: Browser) -> None:
-    saved(writer)
+def test_an_article_that_does_not_exist_is_not_found(writer: Browser, runtime: Runtime) -> None:
+    run = _article(writer, runtime)
+    body = {"comment_ids": None}
 
-    response = writer.post("/projects/no-such-project/comments/fix", json={"comment_ids": None})
+    no_project = writer.post("/projects/no-such-project/articles/anything/comments/fix", json=body)
+    no_article = writer.post(
+        f"/projects/{run.project_id}/articles/no-such-article/comments/fix", json=body
+    )
+    wrong_project = writer.post(
+        f"/projects/{create_project(writer)['id']}/articles/{run.id}/comments/fix", json=body
+    )
 
-    assert (response.status_code, response.json()) == (404, {"detail": "No such project."})
+    assert [(r.status_code, r.json()) for r in (no_project, no_article, wrong_project)] == [
+        (404, {"detail": "No such project."}),
+        (404, {"detail": "No such article."}),
+        (404, {"detail": "No such article."}),
+    ]
 
 
 # ---------------------------------------------------------------- stopping
@@ -307,7 +348,7 @@ def test_after_stopping_edits_may_be_asked_for_again(writer: Browser, runtime: R
 
 def test_stopping_one_article_leaves_the_run_of_another(writer: Browser, runtime: Runtime) -> None:
     stopped = _article(writer, runtime)
-    kept = _article(writer, runtime)
+    kept = _article(writer, runtime, beside=stopped)
     fix(stopped)
     fix(kept)
 
@@ -423,7 +464,7 @@ def test_the_newest_ended_run_is_the_last_one(
 
 def test_a_run_of_another_article_is_not_shown(writer: Browser, runtime: Runtime) -> None:
     run = _article(writer, runtime)
-    other = _article(writer, runtime)
+    other = _article(writer, runtime, beside=run)
     _end(runtime, other, JobStatus.SUCCEEDED, result={"proposed": 1})
 
     assert listing(run)["run"] == {"running_job_id": None, "last": None}
@@ -432,7 +473,9 @@ def test_a_run_of_another_article_is_not_shown(writer: Browser, runtime: Runtime
 def test_the_state_reads_only_the_jobs_of_this_kind(writer: Browser, runtime: Runtime) -> None:
     run = _article(writer, runtime)
     with runtime.transaction() as session:
-        job = JobQueue(session).enqueue(kind="check_claims", project_id=run.id)
+        job = JobQueue(session).enqueue(
+            kind="check_claims", project_id=run.project_id, article_id=run.id
+        )
         session.get_one(Job, job.id).status = JobStatus.SUCCEEDED
 
     assert listing(run)["run"] == {"running_job_id": None, "last": None}

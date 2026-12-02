@@ -25,7 +25,7 @@ from groundscribe.editing.request import PROPOSE_EDITS, edit_key
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 #: The ways a run ends that are shown, as the contract names them.
 _ENDED: dict[JobStatus, Literal["succeeded", "failed", "cancelled"]] = {
@@ -76,20 +76,20 @@ def _target_out(stored: dict[str, Any]) -> EditTargetRange | EditTargetBlocks:
     return EditTargetBlocks.model_validate({"in_place": False, **stored})
 
 
-def comment_list(session: Session, project: Project) -> CommentList:
+def comment_list(session: Session, article: Article) -> CommentList:
     """The comments in the article, the proposals to show, and the run's state."""
     return CommentList(
-        comments=[comment_out(comment) for comment in CommentLedger(session).live(project)],
-        proposals=[proposal_out(shown) for shown in ProposalLedger(session).shown(project)],
-        run=run_state(session, project),
+        comments=[comment_out(comment) for comment in CommentLedger(session).live(article)],
+        proposals=[proposal_out(shown) for shown in ProposalLedger(session).shown(article)],
+        run=run_state(session, article),
     )
 
 
-def run_state(session: Session, project: Project) -> EditRun:
+def run_state(session: Session, article: Article) -> EditRun:
     """The run that is waiting or running, and how the last one that ended went."""
     queue = JobQueue(session)
-    live = queue.active(edit_key(project.id))
-    ended = queue.last_ended(PROPOSE_EDITS, project.id, _ENDED)
+    live = queue.active(edit_key(article.id))
+    ended = queue.last_ended(PROPOSE_EDITS, article.id, _ENDED)
     return EditRun(
         running_job_id=None if live is None else live.id,
         last=None if ended is None else _last(session, ended),

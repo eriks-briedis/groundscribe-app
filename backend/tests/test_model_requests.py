@@ -71,7 +71,7 @@ async def _project_with(
     browser: Browser, runtime: Runtime, marker: str, title: str
 ) -> tuple[Article, list[str]]:
     article = Article(browser, runtime, doc(heading(1, title), paragraph(2, f"{marker} {LURE}")))
-    pasted(browser, article.id, "notes.md", f"{marker} {LURE}")
+    pasted(browser, article.project_id, "notes.md", f"{marker} {LURE}")
     await extraction_worker(runtime).run_until_idle()
     return article, [marker]
 
@@ -89,12 +89,20 @@ async def world(admin: Browser, new_browser: Any, check_runtime: Runtime) -> Wor
     article = Article(writer, check_runtime, document)
     saved(writer, api_key=MODEL_KEY)
     await add_source(article)
-    uploaded(writer, article.id, "earlier.md", DRAFT_SAMPLE.encode(), role="draft")
+    uploaded(writer, article.project_id, "earlier.md", DRAFT_SAMPLE.encode(), role="draft")
     await extraction_worker(check_runtime).run_until_idle()
     assert put(article).status_code == 201
     _, second = await _project_with(writer, check_runtime, SECOND_PROJECT, "Another article")
     _, others = await _project_with(other, check_runtime, OTHER_USERS, "Their article")
-    names = [LOGIN, DISPLAY_NAME, OTHER_LOGIN, OTHER_DISPLAY_NAME, me["id"], article.id]
+    names = [
+        LOGIN,
+        DISPLAY_NAME,
+        OTHER_LOGIN,
+        OTHER_DISPLAY_NAME,
+        me["id"],
+        article.project_id,
+        article.id,
+    ]
     return World(writer, article, check_runtime, [*names, *second, *others])
 
 
@@ -152,7 +160,7 @@ async def test_a_draft_sends_the_brief_and_the_sources_and_nothing_of_the_articl
     job = await draft(
         world.runtime,
         world.writer,
-        world.article.id,
+        world.article.project,
         pointers="Why the eval failed",
         notes="Keep it short",
         reader="Engineers",
@@ -228,7 +236,7 @@ async def test_what_goes_over_the_wire_is_the_documented_request_and_the_key_in_
     if feature == "check":
         await check(world.runtime, world.article, "all")
     elif feature == "draft":
-        await draft(world.runtime, world.writer, world.article.id, pointers="Why")
+        await draft(world.runtime, world.writer, world.article.project, pointers="Why")
     elif feature == "revise":
         assert put_note(world.article).status_code == 201
         await revise(world.runtime, world.article)

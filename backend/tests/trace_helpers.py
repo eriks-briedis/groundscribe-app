@@ -62,6 +62,7 @@ def trace(
     *,
     user_id: str | None,
     project_id: str | None = None,
+    article_id: str | None = None,
     job_id: str | None = None,
     kind: str = "check_claims",
     at: datetime = START,
@@ -76,7 +77,7 @@ def trace(
     """
     recorder = ProvenanceRecorder(runtime.transaction, runtime.blobs, clock=Ticking(at))
     operation = recorder.start_operation(
-        kind=kind, user_id=user_id, project_id=project_id, job_id=job_id
+        kind=kind, user_id=user_id, project_id=project_id, article_id=article_id, job_id=job_id
     )
     shared: dict[str, Any] = {
         "request": request(prompt),

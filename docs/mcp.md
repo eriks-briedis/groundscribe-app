@@ -11,9 +11,10 @@ does not have to guess.
 What it does and does not do:
 
 - It **adds sources to a project**: the originals, unchanged, with where each
-  came from. A file that changed since the last import becomes a new revision of
-  the same source, so the claims that rested on the old text are marked out of
-  date, as when a writer replaces a file in the web app.
+  came from. The sources are shared by all the articles of the project. A file that
+  changed since the last import becomes a new revision of the same source, so the
+  claims that rested on the old text, in any of the project's articles, are marked
+  out of date, as when a writer replaces a file in the web app.
 - It **never writes, edits or publishes an article**, and it **calls no model**.
   The text is kept in the project and is sent to the writer's own model
   connection only when they draft or check claims, as for any source.
@@ -128,7 +129,7 @@ deletes anything.
 | Tool | Does | Read-only |
 |---|---|---|
 | `list_projects` | The caller's projects, newest first | yes |
-| `create_project` | A new empty project, for when there is none for the article yet | no |
+| `create_project` | A new project with one empty article, for when there is none for this material yet | no |
 | `list_sources` | A project's sources, with origin, revision, hash and whether the text is read | yes |
 | `get_source` | One source and its extracted text, in pieces | yes |
 | `preview_source_import` | What importing a batch would do; adds nothing | yes |
@@ -136,12 +137,14 @@ deletes anything.
 
 ### `list_projects()`
 
-`{projects: [{id, title, updated_at, source_count}]}`
+`{projects: [{id, title, updated_at, article_count, source_count}]}`: `article_count` is how many
+articles the project holds (it may be none), and `source_count` the sources, whatever their role or state.
 
 ### `create_project(title)`
 
-`title` is 1 to 200 characters. Answers `{id, title}`. The project is empty, and
-the writer sees it in the web app at once.
+`title` is the project's name, 1 to 200 characters, and stays as given: it does not follow the title of an article, which the web app does for a project made there without a name. Answers `{id, title}`. The project is
+empty and holds one empty article, and the writer sees it in the web app at once. No tool
+writes an article.
 
 ### `list_sources(project_id)`
 

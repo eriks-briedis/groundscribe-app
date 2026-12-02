@@ -66,6 +66,6 @@ def test_each_length_has_a_word_range_and_an_output_budget(
     assert (length.min_words, length.words, length.output_tokens) == (fewest, most, tokens)
 
 
-def test_one_draft_is_live_per_project() -> None:
-    assert draft_key("p1") == "draft:p1"
-    assert draft_key("p1") != draft_key("p2")
+def test_one_draft_is_live_per_article() -> None:
+    assert draft_key("a1") == "draft:a1"
+    assert draft_key("a1") != draft_key("a2")

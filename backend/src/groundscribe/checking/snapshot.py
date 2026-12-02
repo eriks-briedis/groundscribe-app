@@ -22,7 +22,7 @@ from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.claims.models import Claim, PendingAnchor
 from groundscribe.connections.targets import SavedConnection, read_connection
 from groundscribe.document import Document
-from groundscribe.projects.models import Project
+from groundscribe.projects.access import article_of_user
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.sources.enums import RevisionStatus, SourceRole
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
@@ -70,6 +70,7 @@ class ClaimView:
 class Snapshot:
     user_id: str
     project_id: str
+    article_id: str
     #: The article revision the check reads.
     revision_ordinal: int
     document: Document
@@ -94,26 +95,27 @@ class Snapshot:
 
 
 def take_snapshot(
-    session: Session, runtime: Runtime, *, user_id: str, project_id: str | None
+    session: Session, runtime: Runtime, *, user_id: str, article_id: str | None
 ) -> Snapshot | None:
-    """The project as the check reads it, or ``None`` if it is gone or not the user's.
+    """The article as the check reads it, or ``None`` if it is gone or not the user's.
 
     Raises :class:`~groundscribe.connections.errors.NoModelConnection` if the
     user has no saved connection, and
     :class:`~groundscribe.connections.errors.KeyUnreadable` if its key cannot be read.
     Reads only, and builds no client: it is meant to run in a read transaction.
     """
-    project = None if project_id is None else session.get(Project, project_id)
-    if project is None or project.user_id != user_id:
+    article = article_of_user(session, article_id, user_id)
+    if article is None:
         return None
     ledger = ClaimLedger(session)
     revisions = RevisionLog(session, runtime.blobs)
-    head = revisions.head(project)
-    claims = ledger.listing(project)
-    linked = ledger.evidence(Claim.project_id == project.id, Claim.attached.is_(True))
+    head = revisions.head(article)
+    claims = ledger.listing(article)
+    linked = ledger.evidence(Claim.article_id == article.id, Claim.attached.is_(True))
     return Snapshot(
         user_id=user_id,
-        project_id=project.id,
+        project_id=article.project_id,
+        article_id=article.id,
         revision_ordinal=head.ordinal,
         document=revisions.document(head),
         claims=tuple(
@@ -151,36 +153,36 @@ def take_snapshot(
             for claim in claims
             if ledger.is_pending(claim) and claim.pending_anchor is not None
         ),
-        segments=_segments(session, project),
+        segments=_segments(session, article.project_id),
         connection=read_connection(session, runtime, user_id),
         declined=frozenset(
             session.scalars(
                 select(Claim.text_hash).where(
-                    Claim.project_id == project.id,
+                    Claim.article_id == article.id,
                     Claim.attached.is_(False),
                     Claim.detached_at.is_not(None),
                 )
             )
         ),
-        sources_ready_at=_sources_ready_at(session, project),
+        sources_ready_at=_sources_ready_at(session, article.project_id),
         taken_at=runtime.clock(),
     )
 
 
-def _sources_ready_at(session: Session, project: Project) -> datetime | None:
+def _sources_ready_at(session: Session, project_id: str) -> datetime | None:
     """When the newest text among the current revisions of the project's evidence was read."""
     return session.execute(
         select(func.max(SourceRevision.extracted_at))
         .join(Source, Source.current_revision_id == SourceRevision.id)
         .where(
-            Source.project_id == project.id,
+            Source.project_id == project_id,
             Source.role == SourceRole.SOURCE,
             SourceRevision.status == RevisionStatus.READY,
         )
     ).scalar_one()
 
 
-def _segments(session: Session, project: Project) -> tuple[Segment, ...]:
+def _segments(session: Session, project_id: str) -> tuple[Segment, ...]:
     """Every passage of the current revisions of the project's evidence that were read."""
     rows = session.execute(
         select(
@@ -194,7 +196,7 @@ def _segments(session: Session, project: Project) -> tuple[Segment, ...]:
         .join(SourceRevision, SourceRevision.id == Source.current_revision_id)
         .join(SourceSegment, SourceSegment.revision_id == SourceRevision.id)
         .where(
-            Source.project_id == project.id,
+            Source.project_id == project_id,
             Source.role == SourceRole.SOURCE,
             SourceRevision.status == RevisionStatus.READY,
         )

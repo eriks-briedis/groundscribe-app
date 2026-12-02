@@ -14,17 +14,17 @@ from groundscribe.comments.models import Comment
 NO_MARKS = doc(paragraph(1, "Nothing is marked any more."))
 
 
-def _rows(runtime: Runtime, project_id: str) -> dict[str, Comment]:
+def _rows(runtime: Runtime, article_id: str) -> dict[str, Comment]:
     with runtime.read_transaction() as session:
         return {
             row.id: row
-            for row in session.scalars(select(Comment).where(Comment.project_id == project_id))
+            for row in session.scalars(select(Comment).where(Comment.article_id == article_id))
         }
 
 
 def _restore(run: Article, ordinal: int) -> None:
     response = run.browser.post(
-        f"/projects/{run.id}/revisions/{ordinal}/restore", json={"base_etag": run.etag}
+        f"{run.path}/revisions/{ordinal}/restore", json={"base_etag": run.etag}
     )
     assert response.status_code == 200, response.text
     run.etag = response.json()["etag"]
@@ -149,7 +149,7 @@ def test_a_save_refused_for_a_conflict_reconciles_nothing(
     run.save(marked(FIRST, sentence="Changed."), checkpoint=True)
 
     refused = writer.put(
-        f"/projects/{run.id}/document", json={"document": NO_MARKS, "base_etag": stale_etag}
+        f"{run.path}/document", json={"document": NO_MARKS, "base_etag": stale_etag}
     )
 
     assert refused.status_code == 409

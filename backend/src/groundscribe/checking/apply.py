@@ -1,7 +1,7 @@
 """Writing what a check found, without overwriting what the writer did meanwhile.
 
 A check reads the article and the sources at one moment and writes minutes
-later. Every result is therefore written under the project's lock and only if
+later. Every result is therefore written under the article's lock and only if
 what it rests on is still there: the claim's words (the ledger refuses a hash
 that has changed), the links the claim had when it was read, the paragraph a
 proposal was found in, and the source passage it points to. Anything else is
@@ -37,7 +37,7 @@ from groundscribe.claims.ledger import ClaimLedger, EvidenceView, move
 from groundscribe.claims.limits import MAX_EVIDENCE_PER_CLAIM
 from groundscribe.claims.models import Claim, ClaimEvidence
 from groundscribe.document import blocks
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.sources.models import Source, SourceRevision
 from groundscribe.storage.blob_store import BlobStorage
@@ -74,7 +74,7 @@ def apply_judgements(
     blobs: BlobStorage,
     now: datetime,
 ) -> Tally:
-    """Record ``judgements`` in the project, in the transaction ``session`` holds."""
+    """Record ``judgements`` in the article, in the transaction ``session`` holds."""
     tally = Tally()
     if not judgements:
         return tally
@@ -119,12 +119,12 @@ def apply_unjudged(
 def _writer(
     session: Session, snapshot: Snapshot, blobs: BlobStorage, now: datetime
 ) -> _Writer | None:
-    """The writer for the snapshot's project, locked; ``None`` if the project is gone."""
-    project = session.get(Project, snapshot.project_id)
-    if project is None:
+    """The writer for the snapshot's article, locked; ``None`` if the article is gone."""
+    article = session.get(Article, snapshot.article_id)
+    if article is None:
         return None
-    ClaimLedger(session).lock(project)
-    return _Writer(session, snapshot, project, blobs, now)
+    ClaimLedger(session).lock(article)
+    return _Writer(session, snapshot, article, blobs, now)
 
 
 class _Writer:
@@ -132,13 +132,13 @@ class _Writer:
         self,
         session: Session,
         snapshot: Snapshot,
-        project: Project,
+        article: Article,
         blobs: BlobStorage,
         now: datetime,
     ) -> None:
         self._session = session
         self._snapshot = snapshot
-        self._project = project
+        self._article = article
         self._blobs = blobs
         self._now = now
         self._stamp = Stamp(now, snapshot.revision_ordinal, EventActor.MODEL)
@@ -152,7 +152,7 @@ class _Writer:
         claim = self._session.get(Claim, view.id)
         if (
             claim is None
-            or claim.project_id != self._project.id
+            or claim.article_id != self._article.id
             or not claim.attached
             or self._links_changed(claim, view)
         ):
@@ -196,7 +196,7 @@ class _Writer:
 
     def _create(self, proposal: Proposal) -> Claim:
         return self._ledger.create_pending(
-            self._project,
+            self._article,
             text=proposal.quote,
             anchor=proposal.anchor,
             origin=ClaimOrigin.MODEL_CHECK,
@@ -247,19 +247,19 @@ class _Writer:
         """
         if self._cover is None:
             revisions = RevisionLog(self._session, self._blobs)
-            document = revisions.document(revisions.head(self._project))
+            document = revisions.document(revisions.head(self._article))
             self._texts = {block.id: block.text for block in blocks(document)}
             self._ledger.discard_stale_pending(
-                self._project, created_before=self._now - PENDING_TTL, block_texts=self._texts
+                self._article, created_before=self._now - PENDING_TTL, block_texts=self._texts
             )
             attached = set(
                 self._session.scalars(
-                    select(Claim.id).where(Claim.project_id == self._project.id, Claim.attached)
+                    select(Claim.id).where(Claim.article_id == self._article.id, Claim.attached)
                 )
             )
             pending = [
                 claim.pending_anchor
-                for claim in self._ledger.pending(self._project)
+                for claim in self._ledger.pending(self._article)
                 if claim.pending_anchor is not None
             ]
             self._cover = covered_ranges(document, attached, pending)
@@ -311,7 +311,7 @@ class _Writer:
         the same stance is left alone, so rechecking an unchanged claim does not
         fill its history with removals.
         """
-        history = History(self._session, claim.project_id)
+        history = History(self._session, claim.article_id)
         resting_on_a_link = False
         for view in self._ledger.evidence(ClaimEvidence.claim_id == claim.id).get(claim.id, []):
             evidence = view.evidence

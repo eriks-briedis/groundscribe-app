@@ -1,4 +1,4 @@
-"""Reconciling the claims of a project with its document, on every save and restore.
+"""Reconciling the claims of an article with its document, on every save and restore.
 
 The document says which sentences are claims, by id. This module makes the
 rows agree with it and nothing more: it never calls a model, never decides
@@ -6,7 +6,7 @@ whether a sentence is supported, and never fails a save. What it does is keep
 a judgement for as long as its words stand and drop it when the words change.
 
 The work is proportional to the number of claims and takes a bounded number of
-queries: the project's claims are read once, and so is whatever else is needed.
+queries: the article's claims are read once, and so is whatever else is needed.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from groundscribe.claims.history import History, Stamp
 from groundscribe.claims.ledger import CLAIM_ID, clear_resolution, move
 from groundscribe.claims.models import Claim, ClaimEvidence
 from groundscribe.document import Annotation, Document, extract_annotations
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 EDITED_REASON = "The sentence was changed after it was last checked."
 
@@ -42,23 +42,23 @@ _LOOKUP_BATCH = 1000
 
 
 def reconcile(
-    session: Session, project: Project, document: Document, revision_ordinal: int, now: datetime
+    session: Session, article: Article, document: Document, revision_ordinal: int, now: datetime
 ) -> None:
-    """Bring the project's claims in step with ``document``, its new current one.
+    """Bring the article's claims in step with ``document``, its new current one.
 
     ``revision_ordinal`` is the head revision the document now belongs to, and
-    goes on every event. Runs in the save's transaction, under the project's
+    goes on every event. Runs in the save's transaction, under the article's
     lock.
     """
-    _Reconciliation(session, project, Stamp(now, revision_ordinal, EventActor.AUTHOR)).run(document)
+    _Reconciliation(session, article, Stamp(now, revision_ordinal, EventActor.AUTHOR)).run(document)
 
 
 class _Reconciliation:
-    def __init__(self, session: Session, project: Project, stamp: Stamp) -> None:
+    def __init__(self, session: Session, article: Article, stamp: Stamp) -> None:
         self._session = session
-        self._project = project
+        self._article = article
         self._stamp = stamp
-        self._history = History(session, project.id)
+        self._history = History(session, article.id)
         self._with_stale_evidence: set[str] = set()
 
     def run(self, document: Document) -> None:
@@ -71,7 +71,7 @@ class _Reconciliation:
         known = {
             claim.id: claim
             for claim in self._session.scalars(
-                select(Claim).where(Claim.project_id == self._project.id)
+                select(Claim).where(Claim.article_id == self._article.id)
             )
         }
         elsewhere = self._owned_elsewhere(marked.keys() - known.keys())
@@ -88,7 +88,7 @@ class _Reconciliation:
                 self._detach(claim)
 
     def _owned_elsewhere(self, ids: set[str]) -> set[str]:
-        """Which of ``ids`` are claims of other projects, whose marks are not this project's."""
+        """Which of ``ids`` are claims of other articles, whose marks are not this article's."""
         found: set[str] = set()
         for batch in batched(sorted(ids), _LOOKUP_BATCH):
             found.update(self._session.scalars(select(Claim.id).where(Claim.id.in_(batch))))
@@ -118,7 +118,7 @@ class _Reconciliation:
         now = self._stamp.now
         claim = Claim(
             id=annotation.id,
-            project_id=self._project.id,
+            article_id=self._article.id,
             text=annotation.text,
             text_hash=text_hash,
             state=ClaimState.UNCHECKED,

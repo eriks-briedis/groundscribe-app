@@ -7,7 +7,7 @@ when it is about one input, its name as ``field``.
 from __future__ import annotations
 
 from groundscribe.accounts.errors import Conflict, InvalidInput, NotFound
-from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_PROJECT
+from groundscribe.comments.limits import MAX_BODY_CHARS, MAX_COMMENTS_PER_ARTICLE
 
 
 class NoSuchComment(NotFound):
@@ -57,7 +57,7 @@ class ScopeChanged(Conflict):
 class TooManyComments(Conflict):
     def __init__(self) -> None:
         super().__init__(
-            f"An article can hold {MAX_COMMENTS_PER_PROJECT} comments. Remove one to add another."
+            f"An article can hold {MAX_COMMENTS_PER_ARTICLE} comments. Remove one to add another."
         )
 
 

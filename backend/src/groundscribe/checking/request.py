@@ -21,10 +21,10 @@ from groundscribe.accounts.errors import InvalidInput
 from groundscribe.checking.limits import MAX_CHECKS_PER_MINUTE, MAX_CLAIM_IDS
 from groundscribe.claims.enums import ClaimState
 from groundscribe.claims.errors import TooManyChecks
-from groundscribe.db import lock_row
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.queue import JobQueue
-from groundscribe.projects.models import Project
+from groundscribe.projects.locks import lock_article
+from groundscribe.projects.models import Article
 
 if TYPE_CHECKING:
     from groundscribe.checking.snapshot import ClaimView
@@ -32,9 +32,9 @@ if TYPE_CHECKING:
 CHECK_CLAIMS = "check_claims"
 
 
-def check_key(project_id: str) -> str:
-    """What makes two requests the same work: one live check per project."""
-    return f"check:{project_id}"
+def check_key(article_id: str) -> str:
+    """What makes two requests the same work: one live check per article."""
+    return f"check:{article_id}"
 
 
 class CheckScope(StrEnum):
@@ -113,30 +113,31 @@ def _may_have_a_new_answer(claim: ClaimView, sources_ready_at: datetime | None) 
 
 
 def enqueue_check(
-    session: Session, project: Project, request: CheckRequest, *, clock: Clock
+    session: Session, article: Article, request: CheckRequest, *, user_id: str, clock: Clock
 ) -> Job:
-    """Queue a check of the project, or hand back the one already waiting or running.
+    """Queue a check of the article, or hand back the one already waiting or running.
 
     A check still waiting is replaced by this newer request. One already
     running is not interrupted, and is what is returned: it has read the article
     as it was, and the next request after a pause covers what changed since.
     Refused with :class:`TooManyChecks` after ``MAX_CHECKS_PER_MINUTE`` requests
-    in the last minute. Takes the project's row lock, so a second request made at
+    in the last minute. Takes the article's row lock, so a second request made at
     the same moment waits and is then handed the first one's job.
     """
     # One request at a time per article: two tabs asking at once would both find no
     # active check, and the second would meet the unique key of the first.
-    lock_row(session, project)
+    lock_article(session, article)
     queue = JobQueue(session, clock=clock)
-    wait = queue.wait_for_room(CHECK_CLAIMS, project.id, limit=MAX_CHECKS_PER_MINUTE)
+    wait = queue.wait_for_room(CHECK_CLAIMS, article.id, limit=MAX_CHECKS_PER_MINUTE)
     if wait is not None:
         raise TooManyChecks(wait)
     return queue.enqueue(
         kind=CHECK_CLAIMS,
         payload=request.payload(),
-        dedupe_key=check_key(project.id),
-        user_id=project.user_id,
-        project_id=project.id,
+        dedupe_key=check_key(article.id),
+        user_id=user_id,
+        project_id=article.project_id,
+        article_id=article.id,
         supersede=True,
     )
 

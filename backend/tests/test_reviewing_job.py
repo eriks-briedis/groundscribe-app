@@ -21,7 +21,7 @@ from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.endpoint import MODEL_ENDPOINTS_ENV
 from groundscribe.llm.fake import FakeLLMClient, InjectableFailure
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article as ArticleRow
 from groundscribe.provenance.enums import InvocationOutcome, OperationStatus
 from groundscribe.provenance.models import ModelInvocation, Operation
 from groundscribe.reviewing import material
@@ -336,6 +336,7 @@ def _snapshot() -> Snapshot:
         earlier=(),
         user_id="u",
         project_id="p",
+        article_id="a",
         revision_ordinal=1,
         document=doc(heading(1, "A title"), paragraph(2, "Some words.")),
         connection=None,  # type: ignore[arg-type]
@@ -547,12 +548,12 @@ async def test_a_review_for_a_project_that_is_gone_does_nothing(
 ) -> None:
     run = article_to_review(writer, check_runtime)
     asked = ask(run)
-    assert writer.delete(f"/projects/{run.id}").status_code == 204
+    assert writer.delete(f"/projects/{run.project_id}").status_code == 204
 
     await reviewing_worker(check_runtime).run_until_idle()
 
     job = job_of(check_runtime, asked.json()["job_id"])
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
     assert model.received_requests == ()
 
 
@@ -571,7 +572,7 @@ async def test_a_project_deleted_while_the_model_wrote_leaves_nothing_to_record(
     run = article_to_review(writer, check_runtime)
 
     def deleted_meanwhile(_request: object) -> None:
-        assert writer.delete(f"/projects/{run.id}").status_code == 204
+        assert writer.delete(f"/projects/{run.project_id}").status_code == 204
 
     client = HookedClient(deleted_meanwhile)
     serve(monkeypatch, client)
@@ -579,9 +580,29 @@ async def test_a_project_deleted_while_the_model_wrote_leaves_nothing_to_record(
 
     job = await run_review(check_runtime, run)
 
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
     with check_runtime.read_transaction() as session:
         assert session.scalars(select(Review)).all() == []
+
+
+async def test_an_article_deleted_while_the_model_wrote_cancels_the_review_with_nothing_stored(
+    writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch, captured: Captured
+) -> None:
+    run = article_to_review(writer, check_runtime)
+
+    def deleted_meanwhile(_request: object) -> None:
+        assert writer.delete(run.path).status_code == 204
+
+    client = HookedClient(deleted_meanwhile)
+    serve(monkeypatch, client)
+    say(client, note())
+
+    job = await run_review(check_runtime, run)
+
+    assert (job.status, job.article_id) == (JobStatus.CANCELLED, None)
+    with check_runtime.read_transaction() as session:
+        assert session.scalars(select(Review)).all() == []
+    assert [record for record in captured.records if record.levelname == "ERROR"] == []
 
 
 # ---------------------------------------------------------------- stopping it
@@ -662,11 +683,13 @@ async def test_finishing_a_review_keeps_the_earlier_one_as_the_round_before(
         assert len(session.scalars(select(ReviewNote)).all()) == 3
 
 
-async def test_another_projects_review_is_not_touched_by_this_ones(
+async def test_another_articles_review_is_not_touched_by_this_ones(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     mine = article_to_review(writer, check_runtime)
-    theirs = Article(writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")))
+    theirs = Article(
+        writer, check_runtime, doc(heading(1, "Other"), paragraph(2, "Other words.")), beside=mine
+    )
     say(model, note("style", "Tighten.", "Other words."), summary="Their review.")
     await run_review(check_runtime, theirs)
     say(model, note(), summary="My review.")
@@ -721,7 +744,7 @@ async def test_an_empty_line_clears_the_one_that_was_kept(
     kept = state(run)
     assert (kept["brief"], kept["review"]["brief"]) == (None, None)
     with check_runtime.read_transaction() as session:
-        assert session.scalars(select(Project.review_brief)).all() == [None]
+        assert session.scalars(select(ArticleRow.review_brief)).all() == [None]
 
 
 # ---------------------------------------------------------------- what is recorded of the call
@@ -740,11 +763,12 @@ async def test_the_model_call_is_recorded_under_an_operation_that_ends_with_the_
     with check_runtime.read_transaction() as session:
         (operation,) = session.scalars(select(Operation)).all()
         (call,) = session.scalars(select(ModelInvocation)).all()
-    assert (operation.kind, operation.user_id, operation.project_id) == (
-        "review_article",
-        me["id"],
-        run.id,
-    )
+    assert (
+        operation.kind,
+        operation.user_id,
+        operation.project_id,
+        operation.article_id,
+    ) == ("review_article", me["id"], run.project_id, run.id)
     assert (operation.status, operation.error) == (OperationStatus.SUCCEEDED, None)
     assert (call.template_id, call.operation_id, call.outcome) == (
         "review_article",

@@ -9,6 +9,7 @@ test (``frontend/src/editor/fixtures.test.ts``), which holds them to it.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Any
 
 from groundscribe.document.canonical import Document
 from groundscribe.document.schema import ANNOTATION_ATTRIBUTE
@@ -115,6 +116,38 @@ def extract_pieces(document: Document, kind: str) -> dict[str, list[Piece]]:
     return found
 
 
+def without_annotations(document: Document) -> Document:
+    """A copy of the document with every claim and comment mark taken off.
+
+    The text and the other marks stay as they are, and so do the ids of the blocks; text
+    that the marks had split into several nodes is one again. For a document that is to
+    start a new article: the claims and comments its marks named belong to the article it
+    came from.
+    """
+    return _without_annotations(document)
+
+
+def _without_annotations(node: dict[str, Any]) -> dict[str, Any]:
+    copy = {key: value for key, value in node.items() if key not in ("content", "marks")}
+    marks = [mark for mark in node.get("marks", ()) if mark["type"] not in ANNOTATION_ATTRIBUTE]
+    if marks:
+        copy["marks"] = marks
+    if "content" in node:
+        merged: list[dict[str, Any]] = []
+        for child in map(_without_annotations, node["content"]):
+            last = merged[-1] if merged else None
+            if (
+                last is not None
+                and last["type"] == child["type"] == "text"
+                and last.get("marks") == child.get("marks")
+            ):
+                last["text"] += child["text"]
+            else:
+                merged.append(child)
+        copy["content"] = merged
+    return copy
+
+
 def _extend(pieces: list[Piece], block_id: str, start: int, end: int) -> None:
     """Add the stretch to ``pieces``, joined to the last piece when it continues it."""
     last = pieces[-1] if pieces else None
@@ -124,4 +157,10 @@ def _extend(pieces: list[Piece], block_id: str, start: int, end: int) -> None:
         pieces.append(Piece(block_id, start, end))
 
 
-__all__ = ["Annotation", "Piece", "extract_annotations", "extract_pieces"]
+__all__ = [
+    "Annotation",
+    "Piece",
+    "extract_annotations",
+    "extract_pieces",
+    "without_annotations",
+]

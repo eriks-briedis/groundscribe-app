@@ -129,7 +129,7 @@ seconds, never one event per token. This is a preview. The text to use is the on
 in `draft.done` (the cleaned article), which may differ from the preview in the
 ways above.
 
-A draft is asked for with `POST /projects/{project_id}/draft`. Only one draft per
+A draft is asked for with `POST /projects/{project_id}/articles/{article_id}/draft`. Only one draft per
 article is waiting or running: asking again answers the job already live. At
 most five drafts may be asked for per article in a minute. A draft is refused
 (409) while a review of the article is waiting or running.
@@ -153,7 +153,7 @@ most five drafts may be asked for per article in a minute. A draft is refused
 - **Nothing to draft from** when the job runs (the pointers were empty and the
   sources have since been removed): the job fails with a sentence, and the model
   is not called.
-- **Cancelling** (`DELETE /projects/{project_id}/draft`) stops reading the model's
+- **Cancelling** (`DELETE /projects/{project_id}/articles/{article_id}/draft`) stops reading the model's
   answer at its next piece, closes the stream and says nothing more: no further
   event, no result. The job ends `cancelled`, the call is recorded as cancelled
   and its operation as failed with "Cancelled by the writer.", and a cancelled

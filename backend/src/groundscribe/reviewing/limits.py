@@ -20,7 +20,7 @@ MAX_SUMMARY_CHARS = 2_000
 #: passage it was about could not be found.
 MAX_CONTEXT_CHARS = 200
 
-#: Reviews, the rounds of the writer's work with the editor, a project keeps: the newest.
+#: Reviews, the rounds of the writer's work with the editor, an article keeps: the newest.
 MAX_KEPT_ROUNDS = 10
 
 #: The earlier rounds the editor is told of, the newest, and in each round the most notes and the

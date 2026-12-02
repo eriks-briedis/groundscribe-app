@@ -69,6 +69,7 @@ async def check_claims(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         kind=CHECK_CLAIMS,
         user_id=snapshot.user_id,
         project_id=snapshot.project_id,
+        article_id=snapshot.article_id,
         job_id=context.job.id,
     )
     # What the operation ends as, whatever ends the job, a cancellation included.
@@ -88,7 +89,10 @@ async def check_claims(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         _log.error(
             "check.failed_unexpectedly",
             Correlation(
-                user_id=snapshot.user_id, project_id=snapshot.project_id, job_id=context.job.id
+                user_id=snapshot.user_id,
+                project_id=snapshot.project_id,
+                article_id=snapshot.article_id,
+                job_id=context.job.id,
             ),
             error_type=failure,
             exception=exc,
@@ -110,7 +114,7 @@ def _snapshot(runtime: Runtime, context: JobContext) -> Snapshot | None:
     # A read transaction: everything a check reads is read at once, and nothing in
     # it needs the database's write lock.
     with runtime.read_transaction() as session:
-        return take_snapshot(session, runtime, user_id=job.user_id, project_id=job.project_id)
+        return take_snapshot(session, runtime, user_id=job.user_id, article_id=job.article_id)
 
 
 async def _check(

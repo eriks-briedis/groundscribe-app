@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from groundscribe.comments.enums import CommentStatus
 from groundscribe.comments.ledger import CommentLedger
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.reviewing.enums import (
     NoteStatus,
     NoteWeight,
@@ -62,11 +62,11 @@ class EarlierRound:
     notes: tuple[EarlierNote, ...]
 
 
-def earlier_rounds(session: Session, project: Project) -> tuple[EarlierRound, ...]:
-    """The newest rounds of the project's reviews, the oldest of them first."""
+def earlier_rounds(session: Session, article: Article) -> tuple[EarlierRound, ...]:
+    """The newest rounds of the article's reviews, the oldest of them first."""
     ledger = ReviewLedger(session)
-    comments = {comment.id: comment.status for comment in CommentLedger(session).live(project)}
-    newest = ledger.reviews(project)[:MAX_EARLIER_ROUNDS]
+    comments = {comment.id: comment.status for comment in CommentLedger(session).live(article)}
+    newest = ledger.reviews(article)[:MAX_EARLIER_ROUNDS]
     return tuple(
         EarlierRound(
             round=review.round,

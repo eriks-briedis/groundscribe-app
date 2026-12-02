@@ -23,16 +23,16 @@ class Stamp:
 
 
 class History:
-    """Writes the events of one project's claims. Bound to a session; never commits.
+    """Writes the events of one article's claims. Bound to a session; never commits.
 
-    The next number of each claim is read once, for the whole project, the
+    The next number of each claim is read once, for the whole article, the
     first time an older claim needs one: a save that touches hundreds of
     claims asks the database once, not once per claim.
     """
 
-    def __init__(self, session: Session, project_id: str) -> None:
+    def __init__(self, session: Session, article_id: str) -> None:
         self._session = session
-        self._project_id = project_id
+        self._article_id = article_id
         self._last: dict[str, int] = {}
         self._loaded = False
 
@@ -72,7 +72,7 @@ class History:
         rows = self._session.execute(
             select(ClaimEvent.claim_id, func.max(ClaimEvent.sequence))
             .join(Claim, Claim.id == ClaimEvent.claim_id)
-            .where(Claim.project_id == self._project_id)
+            .where(Claim.article_id == self._article_id)
             .group_by(ClaimEvent.claim_id)
         )
         for claim_id, last in rows:

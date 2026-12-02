@@ -697,12 +697,26 @@ async def test_a_revision_for_a_project_that_is_gone_does_nothing(
 ) -> None:
     run = await article_with_notes(writer, check_runtime)
     asked = ask(run)
-    assert writer.delete(f"/projects/{run.id}").status_code == 204
+    assert writer.delete(f"/projects/{run.project_id}").status_code == 204
 
     await revising_worker(check_runtime).run_until_idle()
 
     job = job_of(check_runtime, asked.json()["job_id"])
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
+    assert drafter.streams == []
+
+
+async def test_a_revision_for_an_article_that_is_gone_is_cancelled_with_it(
+    writer: Browser, check_runtime: Runtime, drafter: StreamingClient
+) -> None:
+    run = await article_with_notes(writer, check_runtime)
+    asked = ask(run)
+    assert writer.delete(run.path).status_code == 204
+
+    await revising_worker(check_runtime).run_until_idle()
+
+    job = job_of(check_runtime, asked.json()["job_id"])
+    assert (job.status, job.article_id) == (JobStatus.CANCELLED, None)
     assert drafter.streams == []
 
 
@@ -762,7 +776,7 @@ async def test_a_note_deleted_while_the_model_writes_leaves_no_revision_waiting(
 ) -> None:
     run = await article_with_notes(writer, check_runtime, NOTE_ONE, NOTE_TWO)
     _the_writer_acts_while_the_model_writes(
-        monkeypatch, lambda: writer.delete(f"/projects/{run.id}/comments/{NOTE_TWO}")
+        monkeypatch, lambda: writer.delete(f"{run.path}/comments/{NOTE_TWO}")
     )
 
     job = await revise(check_runtime, run)
@@ -796,7 +810,7 @@ async def test_a_note_deleted_before_the_job_started_stops_it_without_the_model(
 ) -> None:
     run = await article_with_notes(writer, check_runtime, NOTE_ONE, NOTE_TWO)
     assert ask(run).status_code == 202
-    assert writer.delete(f"/projects/{run.id}/comments/{NOTE_TWO}").status_code == 204
+    assert writer.delete(f"{run.path}/comments/{NOTE_TWO}").status_code == 204
 
     await revising_worker(check_runtime).run_until_idle()
 
@@ -928,12 +942,12 @@ async def test_a_project_deleted_while_the_model_wrote_leaves_nothing_to_record(
 ) -> None:
     run = await article_with_notes(writer, check_runtime)
     _the_writer_acts_while_the_model_writes(
-        monkeypatch, lambda: writer.delete(f"/projects/{run.id}")
+        monkeypatch, lambda: writer.delete(f"/projects/{run.project_id}")
     )
 
     job = await revise(check_runtime, run)
 
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
     assert "revision.done" not in dict(events_of(check_runtime, job.id))
 
 
@@ -953,9 +967,10 @@ async def test_the_model_call_is_recorded_under_an_operation_that_ends_with_the_
     with check_runtime.read_transaction() as session:
         (operation,) = session.scalars(select(Operation)).all()
         (call,) = session.scalars(select(ModelInvocation)).all()
-    assert (operation.kind, operation.user_id, operation.project_id) == (
+    assert (operation.kind, operation.user_id, operation.project_id, operation.article_id) == (
         "revise_article",
         me["id"],
+        run.project_id,
         run.id,
     )
     assert (operation.status, operation.error) == (OperationStatus.SUCCEEDED, None)

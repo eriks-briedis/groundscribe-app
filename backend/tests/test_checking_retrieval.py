@@ -128,11 +128,11 @@ def test_a_claim_nothing_in_the_sources_mentions_has_no_candidates_and_is_unsupp
 # ---------------------------------------------------------------- what the snapshot offers
 
 
-def _snapshot(runtime: Runtime, writer: Browser, project_id: str) -> Snapshot | None:
+def _snapshot(runtime: Runtime, writer: Browser, article_id: str) -> Snapshot | None:
     user = writer.user()
     assert user is not None
     with runtime.read_transaction() as session:
-        return take_snapshot(session, runtime, user_id=user["id"], project_id=project_id)
+        return take_snapshot(session, runtime, user_id=user["id"], article_id=article_id)
 
 
 async def test_the_snapshot_holds_the_claims_the_sources_and_the_revision_it_read(
@@ -142,7 +142,7 @@ async def test_the_snapshot_holds_the_claims_the_sources_and_the_revision_it_rea
     draft = await add_source(run, "old-draft.md", b"6 of 10 tests passed in an old draft.\n")
     assert (
         writer.patch(
-            f"/projects/{run.id}/sources/{draft['id']}", json={"role": "draft"}
+            f"/projects/{run.project_id}/sources/{draft['id']}", json={"role": "draft"}
         ).status_code
         == 200
     )
@@ -167,8 +167,8 @@ async def test_a_linked_passage_is_offered_until_its_source_changes_under_it(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = await started(writer, check_runtime, article())
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    found = source(writer, run.id, notes["id"])
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    found = source(writer, run.project_id, notes["id"])
     assert run.attach(CLAIM, **passage(found, 0)).status_code == 201
 
     before = _snapshot(check_runtime, writer, run.id)
@@ -182,7 +182,7 @@ async def test_a_linked_passage_is_offered_until_its_source_changes_under_it(
     assert after.claims[0].linked == ()
 
 
-def test_a_snapshot_is_nothing_for_a_project_that_is_not_the_users(
+def test_a_snapshot_is_nothing_for_an_article_that_is_not_the_users(
     writer: Browser, writer2: Browser, check_runtime: Runtime
 ) -> None:
     project = create_project(writer)
@@ -191,7 +191,9 @@ def test_a_snapshot_is_nothing_for_a_project_that_is_not_the_users(
 
     with check_runtime.read_transaction() as session:
         assert (
-            take_snapshot(session, check_runtime, user_id=user["id"], project_id=project["id"])
+            take_snapshot(
+                session, check_runtime, user_id=user["id"], article_id=project["article"]["id"]
+            )
             is None
         )
-        assert take_snapshot(session, check_runtime, user_id=user["id"], project_id=None) is None
+        assert take_snapshot(session, check_runtime, user_id=user["id"], article_id=None) is None

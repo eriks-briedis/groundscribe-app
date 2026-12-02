@@ -387,18 +387,18 @@ def test_a_changed_source_makes_the_claims_that_rest_on_it_out_of_date(
 ) -> None:
     article = Article(writer, runtime, two_claims())
     imported = _import(
-        agent, article.id, {"title": "Eval notes", "content": NOTES, "origin": "n.md"}
+        agent, article.project_id, {"title": "Eval notes", "content": NOTES, "origin": "n.md"}
     )
     read_sources(runtime)
     source = writer.get(
-        f"/projects/{article.id}/sources/{imported['items'][0]['source_id']}"
+        f"/projects/{article.project_id}/sources/{imported['items'][0]['source_id']}"
     ).json()
     assert article.attach(**passage(source, 1)).status_code == 201
     article.check(CheckOutcome.EVIDENCE_LINKED)
 
     _import(
         agent,
-        article.id,
+        article.project_id,
         {"title": "Eval notes", "content": NOTES.replace("6 of 10", "9 of 10"), "origin": "n.md"},
     )
     read_sources(runtime)
@@ -826,15 +826,15 @@ def test_recording_a_newer_origin_leaves_the_claims_that_rest_on_the_source_alon
 ) -> None:
     article = Article(writer, runtime, two_claims())
     item = {"title": "Eval notes", "content": NOTES, "origin": "n.md", "origin_revision": "one"}
-    imported = _import(agent, article.id, item)
+    imported = _import(agent, article.project_id, item)
     read_sources(runtime)
     source = writer.get(
-        f"/projects/{article.id}/sources/{imported['items'][0]['source_id']}"
+        f"/projects/{article.project_id}/sources/{imported['items'][0]['source_id']}"
     ).json()
     assert article.attach(**passage(source, 1)).status_code == 201
     article.check(CheckOutcome.EVIDENCE_LINKED)
 
-    _import(agent, article.id, {**item, "origin_revision": "two"})
+    _import(agent, article.project_id, {**item, "origin_revision": "two"})
     read_sources(runtime)
 
     assert article.state() == "evidence_linked"

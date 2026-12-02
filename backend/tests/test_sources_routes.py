@@ -8,11 +8,15 @@ import pytest
 from sqlalchemy import event, func, select
 
 from account_helpers import WRITER_TWO_PASSWORD, Browser, SteppedClock, enrol
+from claim_helpers import Article, passage, two_claims
+from document_helpers import doc, heading, origin_of, table
 from groundscribe.app.runtime import Runtime
+from groundscribe.claims.enums import CheckOutcome
+from groundscribe.document import Document
 from groundscribe.domain.models import ArtifactSnapshot
 from groundscribe.projects.models import Project
 from groundscribe.sources.models import Source, SourceRevision, SourceSegment
-from project_helpers import create_project, open_document
+from project_helpers import create_article, create_project, saved
 from source_helpers import (
     pasted,
     read_sources,
@@ -565,6 +569,107 @@ def test_deleting_a_project_deletes_its_sources_revisions_and_segments(
     ]
 
 
+# ---------------------------------------------------------------- the articles that rest on one
+
+#: A source with one table, for an article to copy.
+TABLE_NOTES = b"6 of 10 tests passed.\n\n| test | passed |\n| --- | --- |\n| Q1 | yes |\n"
+
+
+def _copying(source_id: str, title: str = "Copied results") -> Document:
+    """A document with a table copied from the first table of the source."""
+    linked = origin_of(source_id, 1, ["test", "passed"], [1])
+    return doc(
+        heading(1, title),
+        table(1, ["Test", "Passed"], ["Q1", "yes"], origin=linked),
+    )
+
+
+def test_a_new_source_is_used_by_no_article(writer: Browser, runtime: Runtime) -> None:
+    project = create_project(writer)
+    added = uploaded(writer, project["id"], "eval-run-notes.md", NOTES.encode())
+    read_sources(runtime)
+
+    assert "used_by" not in added
+    assert source(writer, project["id"], added["id"])["used_by"] == []
+
+
+def test_a_source_is_used_by_the_articles_with_a_claim_linked_to_one_of_its_passages(
+    writer: Browser, runtime: Runtime
+) -> None:
+    linking = Article(writer, runtime, two_claims())
+    other = create_article(writer, linking.project, document=two_claims())
+    bystander = create_article(writer, linking.project, title="Not resting on it")
+    found = linking.add_source()
+    assert linking.attach(**passage(found, 1)).status_code == 201
+
+    shown = source(writer, linking.project_id, found["id"])
+
+    assert shown["used_by"] == [{"id": linking.id, "title": linking.project["article"]["title"]}]
+    assert "used_by" not in sources(writer, linking.project_id)[0]
+    assert other["id"] not in {used["id"] for used in shown["used_by"]}
+    assert bystander["id"] not in {used["id"] for used in shown["used_by"]}
+
+
+def test_a_source_is_used_by_the_articles_with_a_table_copied_from_it(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer, title="Eval notes")
+    copying = create_article(writer, project, title="Results")
+    created = uploaded(writer, project["id"], "eval-run-notes.md", TABLE_NOTES)
+    read_sources(runtime)
+    opened = writer.get(f"/projects/{project['id']}/articles/{copying['id']}/document").json()
+    saved(
+        writer,
+        project,
+        _copying(created["id"]),
+        opened["etag"],
+        article=copying,
+    )
+
+    shown = source(writer, project["id"], created["id"])
+
+    assert [used["id"] for used in shown["used_by"]] == [copying["id"]]
+    assert shown["used_by"][0]["title"] == "Results"
+
+
+def test_a_source_names_every_article_that_rests_on_it_once(
+    writer: Browser, runtime: Runtime
+) -> None:
+    project = create_project(writer, title="Eval notes", document=two_claims())
+    copying = create_article(writer, project, title="Results")
+    created = uploaded(writer, project["id"], "eval-run-notes.md", TABLE_NOTES)
+    read_sources(runtime)
+    opened = writer.get(f"/projects/{project['id']}/articles/{copying['id']}/document").json()
+    saved(writer, project, _copying(created["id"]), opened["etag"], article=copying)
+    first = project["article"]
+    found = source(writer, project["id"], created["id"])
+    attached = writer.post(
+        f"/projects/{project['id']}/articles/{first['id']}/claims/claim00001/evidence",
+        json=passage(found, 1),
+    )
+    assert attached.status_code == 201, attached.text
+
+    shown = source(writer, project["id"], created["id"])
+
+    assert sorted(used["id"] for used in shown["used_by"]) == sorted([first["id"], copying["id"]])
+
+
+def test_deleting_a_source_that_articles_rest_on_is_allowed_and_asks_for_a_recheck(
+    writer: Browser, runtime: Runtime
+) -> None:
+    article = Article(writer, runtime, two_claims())
+    found = article.add_source()
+    assert article.attach(**passage(found, 1)).status_code == 201
+    article.check(CheckOutcome.EVIDENCE_LINKED)
+    assert article.state() == "evidence_linked"
+
+    response = writer.delete(f"/projects/{article.project_id}/sources/{found['id']}")
+
+    assert (response.status_code, response.content) == (204, b"")
+    assert article.state() == "needs_rechecking"
+    assert writer.get(f"/projects/{article.project_id}/sources/{found['id']}").status_code == 404
+
+
 # ---------------------------------------------------------------- the project's count
 
 
@@ -581,15 +686,15 @@ def test_a_project_counts_its_sources_of_either_role_and_in_any_state(
     listed = {
         project["title"]: project["source_count"] for project in writer.get("/projects").json()
     }
-    opened = open_document(writer, busy["id"])["project"]
+    opened = writer.get(f"/projects/{busy['id']}").json()
     renamed = writer.patch(f"/projects/{busy['id']}", json={"title": "Busier"}).json()
 
     assert listed == {"Busy": 3, "Empty": 0}
     assert (opened["source_count"], renamed["source_count"]) == (3, 3)
-    assert open_document(writer, empty["id"])["project"]["source_count"] == 0
+    assert writer.get(f"/projects/{empty['id']}").json()["source_count"] == 0
 
 
-def _statements_to_list_projects(writer: Browser, runtime: Runtime) -> int:
+def _statements_to_get(writer: Browser, runtime: Runtime, path: str) -> int:
     statements: list[str] = []
 
     def record(*arguments: object) -> None:
@@ -597,7 +702,7 @@ def _statements_to_list_projects(writer: Browser, runtime: Runtime) -> int:
 
     event.listen(runtime.engine, "before_cursor_execute", record)
     try:
-        assert writer.get("/projects").status_code == 200
+        assert writer.get(path).status_code == 200
     finally:
         event.remove(runtime.engine, "before_cursor_execute", record)
     return len(statements)
@@ -608,12 +713,29 @@ def test_listing_projects_takes_as_many_queries_for_many_projects_as_for_one(
 ) -> None:
     first = create_project(writer, title="Article 0")
     uploaded(writer, first["id"], "eval-run-notes.md", b"x")
-    for_one = _statements_to_list_projects(writer, runtime)
+    for_one = _statements_to_get(writer, runtime, "/projects")
     for number in range(1, 5):
         project = create_project(writer, title=f"Article {number}")
         uploaded(writer, project["id"], "eval-run-notes.md", b"x")
 
-    assert _statements_to_list_projects(writer, runtime) == for_one
+    assert _statements_to_get(writer, runtime, "/projects") == for_one
+
+
+def test_listing_sources_takes_as_many_queries_for_many_articles_as_for_one(
+    writer: Browser, runtime: Runtime
+) -> None:
+    first = Article(writer, runtime, two_claims())
+    notes = first.add_source()
+    listing = f"/projects/{first.project_id}/sources"
+    for_one = _statements_to_get(writer, runtime, listing)
+
+    assert first.attach(**passage(notes, 1)).status_code == 201
+    for number in range(4):
+        create_article(
+            writer, first.project, document=_copying(notes["id"], title=f"Results {number}")
+        )
+
+    assert _statements_to_get(writer, runtime, listing) == for_one
 
 
 # ---------------------------------------------------------------- whose they are

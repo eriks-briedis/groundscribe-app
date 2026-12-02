@@ -38,7 +38,7 @@ def _snapshot(run: Article) -> Snapshot:
     user = run.browser.user()
     assert user is not None
     with run.runtime.read_transaction() as session:
-        taken = take_snapshot(session, run.runtime, user_id=user["id"], project_id=run.id)
+        taken = take_snapshot(session, run.runtime, user_id=user["id"], article_id=run.id)
     assert taken is not None
     return taken
 
@@ -92,7 +92,7 @@ def _proposed(proposal: Proposal, snapshot: Snapshot) -> Judgement:
 
 def _claims(run: Article) -> list[Claim]:
     with run.runtime.read_transaction() as session:
-        return list(session.scalars(select(Claim).where(Claim.project_id == run.id)))
+        return list(session.scalars(select(Claim).where(Claim.article_id == run.id)))
 
 
 # ---------------------------------------------------------------- the claims of the article
@@ -131,7 +131,7 @@ async def test_a_result_for_a_deleted_project_is_discarded(
 ) -> None:
     run = await started(writer, check_runtime, article())
     snapshot = _snapshot(run)
-    assert writer.delete(f"/projects/{run.id}").status_code == 204
+    assert writer.delete(f"/projects/{run.project_id}").status_code == 204
 
     assert _apply(run, snapshot, _unsupported(_claim_subject(snapshot))) == Tally(discarded=1)
 
@@ -164,8 +164,8 @@ async def test_a_recheck_replaces_the_models_link_and_keeps_the_writers_own(
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = await started(writer, check_runtime, article())
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    found = source(writer, run.id, notes["id"])
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    found = source(writer, run.project_id, notes["id"])
     assert run.attach(CLAIM, **passage(found, 1, note="Where the failures are")).status_code == 201
     snapshot = _snapshot(run)
     subject = _claim_subject(snapshot)
@@ -227,8 +227,10 @@ async def test_a_result_resting_on_a_passage_of_a_source_replaced_meanwhile_is_d
 ) -> None:
     run = await started(writer, check_runtime, article())
     snapshot = _snapshot(run)
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    await replace_source(run, source(writer, run.id, notes["id"]), b"Nothing of the sort.\n")
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    await replace_source(
+        run, source(writer, run.project_id, notes["id"]), b"Nothing of the sort.\n"
+    )
 
     tally = _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot))
 
@@ -241,10 +243,10 @@ async def test_a_result_resting_on_a_source_that_became_a_draft_is_discarded(
 ) -> None:
     run = await started(writer, check_runtime, article())
     snapshot = _snapshot(run)
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
     assert (
         writer.patch(
-            f"/projects/{run.id}/sources/{notes['id']}", json={"role": "draft"}
+            f"/projects/{run.project_id}/sources/{notes['id']}", json={"role": "draft"}
         ).status_code
         == 200
     )
@@ -394,8 +396,10 @@ async def test_a_claim_the_check_found_over_a_passage_that_is_gone_is_discarded(
 ) -> None:
     run = await started(writer, check_runtime, _sentence_article())
     snapshot = _snapshot(run)
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    await replace_source(run, source(writer, run.id, notes["id"]), b"Nothing of the sort.\n")
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    await replace_source(
+        run, source(writer, run.project_id, notes["id"]), b"Nothing of the sort.\n"
+    )
 
     assert _apply(run, snapshot, _proposed(_proposal(), snapshot)) == Tally(discarded=1)
     assert _claims(run) == []
@@ -524,7 +528,7 @@ async def test_a_claim_the_writer_placed_stops_being_a_proposal_when_the_article
         None,
         "evidence_linked",
     )
-    assert open_document(writer, run.id)["revision"]["ordinal"] == 2
+    assert open_document(writer, run.project)["revision"]["ordinal"] == 2
 
 
 def test_tallies_add_up() -> None:
@@ -548,8 +552,8 @@ async def test_a_result_resting_on_a_source_deleted_meanwhile_is_discarded(
 ) -> None:
     run = await started(writer, check_runtime, article())
     snapshot = _snapshot(run)
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    assert writer.delete(f"/projects/{run.id}/sources/{notes['id']}").status_code == 204
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    assert writer.delete(f"/projects/{run.project_id}/sources/{notes['id']}").status_code == 204
 
     assert _apply(run, snapshot, _supports(_claim_subject(snapshot), snapshot)) == Tally(
         discarded=1
@@ -620,8 +624,8 @@ async def test_a_result_for_a_claim_whose_links_are_as_they_were_read_is_recorde
 
 
 def _only_source(writer: Browser, run: Article) -> dict[str, Any]:
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    return source(writer, run.id, notes["id"])
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    return source(writer, run.project_id, notes["id"])
 
 
 # ------------------------------------------------- a verdict that rests on the writer's link

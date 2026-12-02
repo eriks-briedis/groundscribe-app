@@ -147,8 +147,11 @@ Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):
 
 `document_helpers.py` builds documents (`doc(heading(1, "Title"), paragraph(2,
 "Text"))`) and loads the shared fixtures in `fixtures/documents/`;
-`project_helpers.py` calls the project routes as a browser does
-(`create_project`, `open_document`, `saved`).
+`project_helpers.py` calls the project and article routes as a browser does
+(`create_project`, which answers the project with its first `article`, `create_article`,
+`open_document`, `saved`; `article_path(project)` is the start of the routes of an article).
+`claim_helpers.Article` is a test's article with its project: `project_id` for the
+sources, `id` and `path` for what is the article's.
 
 Responses a `Browser` returns are `httpx2.Response`s: Starlette's test client
 uses `httpx2` where it is installed, and the MCP SDK brings it in.
@@ -180,7 +183,10 @@ reason to run the suite on PostgreSQL after touching anything in `accounts`.
 ### Routes that serve a user's data
 
 A new table that belongs to a user gets a `user_id` foreign key, and its routes
-load rows through `accounts.ownership.load_owned`. Add each route that takes an
+load rows through `accounts.ownership.load_owned`. Rows that hang from a project (sources) or
+from one of its articles (versions, claims, comments, reviews) are reached through it instead:
+`owned_project` for the project, and `owned_article` (`api/project_access.py`) for an article,
+which also refuses an article that is in another project, "No such article.". Add each route that takes an
 identifier to `OWNED_ROUTES` in `backend/tests/ownership_harness.py` and each
 listing route to `LISTING_ROUTES`, and give the harness a row of the new kind
 in `test_ownership.py`. A route that takes a body gets one in `BODIES`: a
@@ -188,13 +194,26 @@ request its owner would have accepted, since a body that fails validation is
 refused before the route looks for the row. A route with a path parameter that
 is in neither table fails the suite.
 
+Code that writes an article takes its row locks through `projects.locks.lock_article` (the
+project's row, then the article's), whatever else it locks in a project after those; see
+[architecture.md](architecture.md#projects-articles-and-revisions). The PostgreSQL tests in
+`test_row_locks.py` hold the order.
+
 ## Database changes
 
 1. Change the mapped classes. A new module of them is imported in
    `backend/alembic/env.py` and `backend/tests/conftest.py`.
 2. Add a migration in `backend/alembic/versions/`.
 3. `uv run pytest backend/tests/test_migrations.py` checks that migrating an
-   empty database produces exactly the mapped schema.
+   empty database produces exactly the mapped schema. A migration that moves rows is
+   also tested with a populated database, up, down and up again (see
+   `test_migration_articles.py`); with `GROUNDSCRIBE_TEST_DATABASE_URL` naming a PostgreSQL
+   database that test runs on it too, in a schema of its own that it removes.
+
+A migration runs in one transaction on both databases: `alembic/env.py` tells Alembic to
+trust SQLite's transactional DDL, and checks before it commits that no row points at nothing,
+so a migration that fails (or finds such a row) leaves the database as it was. Test a refusal
+by checking that the version and every row are unchanged afterwards.
 
 ## Web app
 

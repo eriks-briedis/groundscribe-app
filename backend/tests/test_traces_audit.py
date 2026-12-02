@@ -19,7 +19,7 @@ from checking_helpers import answer as check_answer
 from checking_helpers import check, nothing_new, started, supports
 from claim_helpers import article
 from connection_helpers import KEY, VALID, Clients, probed, refusing, saved, working_endpoint
-from drafting_helpers import ARTICLE, draft, new_project, say
+from drafting_helpers import ARTICLE, article_id_of, draft, new_project, say
 from drafting_helpers import add_source as add_draft_source
 from editing_helpers import FIRST, SECOND, answer, commented, edit, script
 from groundscribe.app.bootstrap import JOB_HANDLERS
@@ -41,41 +41,45 @@ from revision_helpers import say as say_revision
 from streaming_helpers import StreamingClient
 from trace_helpers import listed, read
 
-#: A way of running one kind of job to its end: the project it ran in, and the job.
-Scenario = Callable[[Browser, Runtime, StreamingClient], Awaitable[tuple[str, Job]]]
+#: Where a job ran, and the job: a way of running one kind of job to its end.
+Ran = tuple[str, str, Job]
+
+#: A way of running one kind of job to its end: the project and the article it ran in, and the job.
+Scenario = Callable[[Browser, Runtime, StreamingClient], Awaitable[Ran]]
 
 
-async def _draft(browser: Browser, runtime: Runtime, client: StreamingClient) -> tuple[str, Job]:
+async def _draft(browser: Browser, runtime: Runtime, client: StreamingClient) -> Ran:
     saved(browser)
     project = new_project(browser)
-    await add_draft_source(runtime, browser, project)
+    await add_draft_source(runtime, browser, project["id"])
     say(client, ARTICLE, size=30)
-    return project, await draft(runtime, browser, project, pointers="Why the eval failed")
+    job = await draft(runtime, browser, project, pointers="Why the eval failed")
+    return project["id"], article_id_of(project), job
 
 
-async def _check(browser: Browser, runtime: Runtime, client: StreamingClient) -> tuple[str, Job]:
+async def _check(browser: Browser, runtime: Runtime, client: StreamingClient) -> Ran:
     run = await started(browser, runtime, article())
     nothing_new(client)
     check_answer(client, supports("C1"))
-    return run.id, await check(runtime, run, "open")
+    return run.project_id, run.id, await check(runtime, run, "open")
 
 
-async def _edit(browser: Browser, runtime: Runtime, client: StreamingClient) -> tuple[str, Job]:
+async def _edit(browser: Browser, runtime: Runtime, client: StreamingClient) -> Ran:
     run = await commented(browser, runtime, None, FIRST, SECOND)
     script(client, answer("6 of 10 tests passed"))
-    return run.id, await edit(runtime, run)
+    return run.project_id, run.id, await edit(runtime, run)
 
 
-async def _revise(browser: Browser, runtime: Runtime, client: StreamingClient) -> tuple[str, Job]:
+async def _revise(browser: Browser, runtime: Runtime, client: StreamingClient) -> Ran:
     run = await article_with_notes(browser, runtime)
     say_revision(client, size=30)
-    return run.id, await revise(runtime, run)
+    return run.project_id, run.id, await revise(runtime, run)
 
 
-async def _review(browser: Browser, runtime: Runtime, client: StreamingClient) -> tuple[str, Job]:
+async def _review(browser: Browser, runtime: Runtime, client: StreamingClient) -> Ran:
     run = article_to_review(browser, runtime)
     say_review(client, review_note())
-    return run.id, await run_review(runtime, run)
+    return run.project_id, run.id, await run_review(runtime, run)
 
 
 #: Each kind of job that calls a model, and a way of running one.
@@ -100,13 +104,13 @@ def test_every_kind_of_job_is_one_that_calls_a_model_and_is_run_here_or_one_that
 async def test_a_job_that_calls_a_model_leaves_an_operation_found_from_the_job(
     kind: str, writer: Browser, check_runtime: Runtime, drafter: StreamingClient
 ) -> None:
-    project, job = await MODEL_JOBS[kind](writer, check_runtime, drafter)
+    project, article_id, job = await MODEL_JOBS[kind](writer, check_runtime, drafter)
 
     assert job.status is JobStatus.SUCCEEDED
     for page in (listed(writer, project, job_id=job.id), listed(writer, job_id=job.id)):
         (found,) = page["operations"]
         assert (found["kind"], found["job_id"], found["status"]) == (kind, job.id, "succeeded")
-        assert found["project_id"] == project
+        assert (found["project_id"], found["article_id"]) == (project, article_id)
         assert found["call_count"] >= 1 and found["failed_call_count"] == 0
         assert found["completed_at"] is not None and found["error"] is None
     assert [item["job_id"] for item in listed(writer, project)["operations"]] == [job.id]
@@ -116,7 +120,7 @@ async def test_a_job_that_calls_a_model_leaves_an_operation_found_from_the_job(
 async def test_every_call_of_a_job_has_its_request_and_its_answer_to_read(
     kind: str, writer: Browser, check_runtime: Runtime, drafter: StreamingClient
 ) -> None:
-    project, job = await MODEL_JOBS[kind](writer, check_runtime, drafter)
+    project, _article_id, job = await MODEL_JOBS[kind](writer, check_runtime, drafter)
 
     (found,) = listed(writer, project, job_id=job.id)["operations"]
     calls = read(writer, found["id"], project_id=project).json()["calls"]
@@ -144,7 +148,7 @@ async def test_a_job_the_endpoint_refuses_leaves_the_call_that_failed_and_how_it
         "groundscribe.connections.targets.build_client", Clients(refusing(401, "not allowed"))
     )
 
-    project, job = await MODEL_JOBS[kind](writer, check_runtime, StreamingClient())
+    project, _article_id, job = await MODEL_JOBS[kind](writer, check_runtime, StreamingClient())
 
     assert job.status is JobStatus.FAILED
     (found,) = listed(writer, project, job_id=job.id)["operations"]
@@ -175,12 +179,13 @@ def test_a_connection_test_records_each_model_call_it_makes(
     probed(writer)
 
     (found,) = listed(writer)["operations"]
-    assert (found["kind"], found["status"], found["project_id"], found["job_id"]) == (
-        "test_connection",
-        "succeeded",
-        None,
-        None,
-    )
+    assert (
+        found["kind"],
+        found["status"],
+        found["project_id"],
+        found["article_id"],
+        found["job_id"],
+    ) == ("test_connection", "succeeded", None, None, None)
     calls = read(writer, found["id"]).json()["calls"]
     assert [call["template_id"] for call in calls] == [
         "connection_test.completion",

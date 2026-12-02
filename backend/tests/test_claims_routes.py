@@ -16,8 +16,8 @@ from groundscribe.claims.enums import CheckOutcome, ClaimKind, ClaimOrigin
 from groundscribe.claims.hashing import claim_hash
 from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.claims.models import Claim, ClaimEvent, ClaimEvidence, PendingAnchor
-from groundscribe.projects.models import Project
-from project_helpers import create_project, open_document, saved
+from groundscribe.projects.models import Article as ArticleRow
+from project_helpers import article_path, create_article, create_project, open_document, saved
 from source_helpers import pdf
 
 STATES = (
@@ -34,12 +34,12 @@ PNG = b"\x89PNG\r\n\x1a\n"
 # ---------------------------------------------------------------- the list
 
 
-def test_a_project_with_no_claims_lists_none_and_counts_every_state_as_zero(
+def test_an_article_with_no_claims_lists_none_and_counts_every_state_as_zero(
     writer: Browser,
 ) -> None:
     project = create_project(writer)
 
-    response = writer.get(f"/projects/{project['id']}/claims")
+    response = writer.get(f"{article_path(project)}/claims")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -117,7 +117,7 @@ def test_detached_claims_are_listed_only_when_asked_for_and_never_counted(
 def test_an_include_other_than_detached_is_refused(writer: Browser) -> None:
     project = create_project(writer)
 
-    assert writer.get(f"/projects/{project['id']}/claims?include=everything").status_code == 422
+    assert writer.get(f"{article_path(project)}/claims?include=everything").status_code == 422
 
 
 def test_a_claim_is_listed_with_exactly_these_fields(writer: Browser, runtime: Runtime) -> None:
@@ -193,17 +193,13 @@ def test_a_claim_comes_with_its_history_oldest_first(writer: Browser, runtime: R
 def test_a_claim_that_does_not_exist_is_not_found(writer: Browser) -> None:
     project = create_project(writer)
 
-    response = writer.get(f"/projects/{project['id']}/claims/claim00009")
+    response = writer.get(f"{article_path(project)}/claims/claim00009")
 
     assert (response.status_code, response.json()) == (404, {"detail": "No such claim."})
 
 
-def test_a_claim_is_found_only_in_its_own_project(writer: Browser, runtime: Runtime) -> None:
-    started = Article(writer, runtime, article())
-    other = Article(writer, runtime)
-    base = other.url(CLAIM)
-
-    answers = [
+def _every_route_of_a_claim(writer: Browser, base: str) -> list[Any]:
+    return [
         writer.get(base),
         writer.post(
             f"{base}/evidence", json={"source_id": "x", "revision_ordinal": 1, "segment_ordinal": 0}
@@ -214,10 +210,34 @@ def test_a_claim_is_found_only_in_its_own_project(writer: Browser, runtime: Runt
         writer.get(f"{base}/candidates"),
     ]
 
+
+def test_a_claim_is_found_only_in_its_own_article(writer: Browser, runtime: Runtime) -> None:
+    started = Article(writer, runtime, article())
+    other = Article(writer, runtime)
+
+    answers = _every_route_of_a_claim(writer, other.url(CLAIM))
+
     assert [(a.status_code, a.json()) for a in answers] == [
         (404, {"detail": "No such claim."})
     ] * len(answers)
     assert started.state() == "unchecked"
+
+
+def test_a_claim_is_not_found_in_another_article_of_its_project(
+    writer: Browser, runtime: Runtime
+) -> None:
+    started = Article(writer, runtime, article())
+    second = create_article(writer, started.project)
+
+    answers = _every_route_of_a_claim(
+        writer, f"{article_path(started.project, second)}/claims/{CLAIM}"
+    )
+
+    assert [(a.status_code, a.json()) for a in answers] == [
+        (404, {"detail": "No such claim."})
+    ] * len(answers)
+    assert started.state() == "unchecked"
+    assert writer.get(f"{article_path(started.project, second)}/claims").json()["claims"] == []
 
 
 # ---------------------------------------------------------------- where evidence may be
@@ -246,7 +266,9 @@ def test_candidates_have_the_shape_of_a_source_search(writer: Browser, runtime: 
     started.add_source()
 
     candidates = writer.get(started.url(CLAIM, "candidates"), params={"q": "reranker"}).json()
-    searched = writer.get(f"/projects/{started.id}/sources/search", params={"q": "reranker"}).json()
+    searched = writer.get(
+        f"/projects/{started.project_id}/sources/search", params={"q": "reranker"}
+    ).json()
 
     assert candidates["hits"] == searched
     assert [hit["segment"]["ordinal"] for hit in searched] == [2]
@@ -322,15 +344,14 @@ def test_a_claim_with_no_words_in_common_with_any_source_has_no_candidates(
     assert writer.get(started.url(CLAIM, "candidates")).json()["hits"] == []
 
 
-# ---------------------------------------------------------------- what the project says
+# ---------------------------------------------------------------- what the article says
 
 
-def _findings(browser: Browser, project_id: str) -> dict[str, int]:
-    listed = {project["id"]: project for project in browser.get("/projects").json()}
-    return dict(listed[project_id]["findings"])
+def _findings(browser: Browser, started: Article) -> dict[str, int]:
+    return dict(open_document(browser, started.project)["article"]["findings"])
 
 
-def _states_in_a_project(writer: Browser, runtime: Runtime) -> Article:
+def _states_in_an_article(writer: Browser, runtime: Runtime) -> Article:
     """Two contradicted, one unsupported, one to recheck, one linked, one resolved and one gone."""
     claims = [f"claim0000{number}" for number in range(1, 8)]
     started = Article(
@@ -369,53 +390,60 @@ def _states_in_a_project(writer: Browser, runtime: Runtime) -> Article:
     return started
 
 
-def test_a_projects_findings_tally_its_attached_claims_that_want_attention(
+def test_an_articles_findings_tally_its_attached_claims_that_want_attention(
     writer: Browser, runtime: Runtime
 ) -> None:
-    started = _states_in_a_project(writer, runtime)
+    started = _states_in_an_article(writer, runtime)
 
-    assert _findings(writer, started.id) == {
+    assert _findings(writer, started) == {
         "contradicted": 2,
         "unsupported": 1,
         "needs_rechecking": 1,
     }
 
 
-def test_every_answer_that_describes_a_project_carries_its_findings(
+def test_every_answer_that_describes_an_article_carries_its_findings(
     writer: Browser, runtime: Runtime
 ) -> None:
-    started = _states_in_a_project(writer, runtime)
+    started = _states_in_an_article(writer, runtime)
     expected = {"contradicted": 2, "unsupported": 1, "needs_rechecking": 1}
 
-    renamed = writer.patch(f"/projects/{started.id}", json={"title": "Renamed"}).json()
-    opened = open_document(writer, started.id)["project"]
-    after_save = started.save(article("9 of 10 tests passed"), checkpoint=True)["project"]
+    renamed = writer.patch(started.path, json={"title": "Renamed"}).json()
+    opened = open_document(writer, started.project)["article"]
+    after_save = started.save(article("9 of 10 tests passed"), checkpoint=True)["article"]
     after_restore = writer.post(
-        f"/projects/{started.id}/revisions/1/restore", json={"base_etag": started.etag}
-    ).json()["project"]
+        f"{started.path}/revisions/1/restore", json={"base_etag": started.etag}
+    ).json()["article"]
 
     assert renamed["findings"] == opened["findings"] == expected
     assert after_save["findings"] == {"contradicted": 0, "unsupported": 0, "needs_rechecking": 1}
     assert after_restore["findings"] == {"contradicted": 2, "unsupported": 2, "needs_rechecking": 0}
 
 
-def test_a_new_project_has_no_findings_whatever_its_document_marks(writer: Browser) -> None:
-    created = create_project(writer, document=article())
+def test_a_new_article_has_no_findings_whatever_its_document_marks(writer: Browser) -> None:
+    created = create_project(writer, document=article())["article"]
 
     assert created["findings"] == {"contradicted": 0, "unsupported": 0, "needs_rechecking": 0}
-    assert create_project(writer)["findings"] == created["findings"]
+    assert create_project(writer)["article"]["findings"] == created["findings"]
+    assert (
+        create_article(writer, create_project(writer), document=article())["findings"]
+        == (created["findings"])
+    )
 
 
-def test_findings_are_not_shared_between_projects(writer: Browser, runtime: Runtime) -> None:
-    started = _states_in_a_project(writer, runtime)
+def test_findings_are_not_shared_between_articles(writer: Browser, runtime: Runtime) -> None:
+    started = _states_in_an_article(writer, runtime)
     quiet = Article(writer, runtime, article(claim_id="claim00099"))
+    neighbour = create_article(writer, started.project, document=article(claim_id="claim00098"))
 
-    assert _findings(writer, quiet.id) == {
+    assert _findings(writer, quiet) == {
         "contradicted": 0,
         "unsupported": 0,
         "needs_rechecking": 0,
     }
-    assert _findings(writer, started.id)["contradicted"] == 2
+    assert _findings(writer, started)["contradicted"] == 2
+    own = open_document(writer, started.project, neighbour)["article"]
+    assert own["findings"] == {"contradicted": 0, "unsupported": 0, "needs_rechecking": 0}
 
 
 def _statements(runtime: Runtime, action: Callable[[], object]) -> int:
@@ -432,7 +460,7 @@ def _statements(runtime: Runtime, action: Callable[[], object]) -> int:
     return len(statements)
 
 
-def test_listing_projects_takes_as_many_queries_with_findings_for_many_as_for_one(
+def test_listing_projects_takes_as_many_queries_for_many_as_for_one(
     writer: Browser, runtime: Runtime
 ) -> None:
     Article(writer, runtime, article(claim_id="claim00010"))
@@ -478,7 +506,7 @@ def test_deleting_a_project_deletes_its_claims_with_their_links_and_history(
     started.attach(**passage(notes, 1))
     survivor = Article(writer, runtime, article(claim_id="claim00077"))
 
-    assert writer.delete(f"/projects/{started.id}").status_code == 204
+    assert writer.delete(f"/projects/{started.project_id}").status_code == 204
 
     with runtime.read_transaction() as session:
         for model in (Claim, ClaimEvidence, ClaimEvent):
@@ -496,7 +524,7 @@ def test_deleting_a_source_deletes_the_links_to_it_and_nothing_else(
     notes = started.add_source()
     started.attach(**passage(notes, 1))
 
-    writer.delete(f"/projects/{started.id}/sources/{notes['id']}")
+    writer.delete(f"/projects/{started.project_id}/sources/{notes['id']}")
 
     with runtime.read_transaction() as session:
         assert session.execute(select(func.count()).select_from(ClaimEvidence)).scalar_one() == 0
@@ -514,7 +542,7 @@ def test_a_claim_that_waits_to_be_marked_is_shown_with_where_it_will_go(
     anchor: PendingAnchor = {"block_id": "b000000002", "start": 4, "end": 24, "quote": PASSED}
     with runtime.transaction() as session:
         pending = ClaimLedger(session).create_pending(
-            session.get_one(Project, started.id),
+            session.get_one(ArticleRow, started.id),
             text=PASSED,
             anchor=anchor,
             origin=ClaimOrigin.MODEL_DRAFT,
@@ -581,7 +609,7 @@ def test_a_check_leaves_a_resolved_claim_resolved_and_keeps_what_it_found(
 def test_saved_text_without_claims_leaves_no_trace(writer: Browser, runtime: Runtime) -> None:
     started = Article(writer, runtime)
 
-    saved(writer, started.id, doc(paragraph(1, "No claims here.")), started.etag)
+    saved(writer, started.project, doc(paragraph(1, "No claims here.")), started.etag)
 
     with runtime.read_transaction() as session:
         assert session.execute(select(func.count()).select_from(Claim)).scalar_one() == 0

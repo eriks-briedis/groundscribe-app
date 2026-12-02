@@ -21,7 +21,7 @@ from groundscribe.accounts.settings import AccountSettings
 from groundscribe.api.csrf import CSRF_COOKIE, CSRF_HEADER, SAFE_METHODS
 from groundscribe.app.runtime import Runtime
 from groundscribe.privacy.encryption import SECRETS_KEY_NAME, KeyFileStore, SecretBox
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article, Project
 from groundscribe.prompts import PromptStore
 from groundscribe.storage.blob_store import BlobStore
 
@@ -103,14 +103,30 @@ def add_project(session: Session, project_id: str, *, owner_id: str) -> Project:
         id=project_id,
         user_id=owner_id,
         title=project_id,
+        title_is_custom=True,
+        created_at=START,
+        updated_at=START,
+    )
+    session.add(project)
+    session.flush()
+    return project
+
+
+def add_article(session: Session, article_id: str, *, project_id: str) -> Article:
+    """A bare article row with ``article_id`` as its id, in the project: something for other
+    rows to name. It has no revision."""
+    article = Article(
+        id=article_id,
+        project_id=project_id,
+        title=article_id,
         title_is_custom=False,
         created_at=START,
         updated_at=START,
         document_etag="",
     )
-    session.add(project)
+    session.add(article)
     session.flush()
-    return project
+    return article
 
 
 class Browser:
@@ -226,6 +242,7 @@ __all__ = [
     "Browser",
     "ClientResponse",
     "SteppedClock",
+    "add_article",
     "add_project",
     "add_user",
     "cheap_passwords",

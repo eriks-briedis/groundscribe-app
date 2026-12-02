@@ -1,8 +1,8 @@
-"""A project's claims: read them, link evidence, resolve findings.
+"""An article's claims: read them, link evidence, resolve findings.
 
 Nothing here calls a model, and nothing blocks saving or export: a claim's
 state is information for the writer. The routes that change a claim take the
-project's lock first, as a save does, so a change cannot interleave with the
+article's lock first, as a save does, so a change cannot interleave with the
 save that reconciles the claims with the document.
 """
 
@@ -32,7 +32,7 @@ from groundscribe.api.claim_schemas import (
     UnreadableSource,
 )
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
-from groundscribe.api.project_access import owned_project
+from groundscribe.api.project_access import owned_article, owned_project
 from groundscribe.api.source_access import search_hit, source_library
 from groundscribe.api.source_schemas import SourceRef
 from groundscribe.checking.request import CheckRequest, enqueue_check
@@ -41,10 +41,11 @@ from groundscribe.claims.errors import NotPending
 from groundscribe.claims.evidence import EvidenceLinks
 from groundscribe.claims.ledger import ClaimLedger
 from groundscribe.connections.store import ConnectionStore
+from groundscribe.projects.access import article_in_project
 from groundscribe.sources.enums import RevisionStatus, SourceRole
 from groundscribe.sources.search import search
 
-router = APIRouter(prefix="/projects/{project_id}/claims", tags=["claims"])
+router = APIRouter(prefix="/projects/{project_id}/articles/{article_id}/claims", tags=["claims"])
 
 #: How a request that links a passage the claim already holds is answered.
 _ALREADY_LINKED: dict[int | str, dict[str, Any]] = {
@@ -55,6 +56,7 @@ _ALREADY_LINKED: dict[int | str, dict[str, Any]] = {
 @router.get("", operation_id="list_claims")
 def list_claims(
     project_id: str,
+    article_id: str,
     user: CurrentUser,
     session: ReadSessionDep,
     include: Annotated[Literal["detached"] | None, Query()] = None,
@@ -67,21 +69,22 @@ def list_claims(
     found that are not marked yet, and ``check`` says whether a check is
     waiting or running and how the last one ended.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = ClaimLedger(session)
-    claims = ledger.listing(project)
+    claims = ledger.listing(article)
     shown = claims if include == "detached" else [claim for claim in claims if claim.attached]
     return ClaimList(
         counts=counts_out(claims),
-        claims=claims_out(session, project, shown),
-        pending=claims_out(session, project, ledger.pending(project)),
-        check=check_status_out(session, project),
+        claims=claims_out(session, article, shown),
+        pending=claims_out(session, article, ledger.pending(article)),
+        check=check_status_out(session, article),
     )
 
 
 @router.post("/check", operation_id="check_claims", status_code=202)
 def check_claims(
     project_id: str,
+    article_id: str,
     body: CheckClaimsRequest,
     user: CurrentUser,
     session: SessionDep,
@@ -95,25 +98,30 @@ def check_claims(
     interrupted, and its job is the one returned. Nothing is sent to the model
     until the job runs, and saving and editing never wait for it.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     request = CheckRequest.of(body.scope, body.claim_ids)
     ConnectionStore(session, secrets=runtime.secrets, clock=runtime.clock).required(user.id)
-    job = enqueue_check(session, project, request, clock=runtime.clock)
+    job = enqueue_check(session, article, request, user_id=user.id, clock=runtime.clock)
     return CheckStarted(job_id=job.id)
 
 
 @router.delete("/{claim_id}", operation_id="discard_claim", status_code=204)
 def discard_claim(
-    project_id: str, claim_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+    project_id: str,
+    article_id: str,
+    claim_id: str,
+    user: CurrentUser,
+    session: SessionDep,
+    runtime: RuntimeDep,
 ) -> None:
     """Delete a claim a check found that the web app could not mark in the article.
 
     Refused with 409 for any claim that is, or was, part of the article.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = ClaimLedger(session)
-    ledger.lock(project)
-    claim = ledger.get(project, claim_id)
+    ledger.lock(article)
+    claim = ledger.get(article, claim_id)
     if not ledger.is_pending(claim):
         raise NotPending()
     ledger.discard(claim)
@@ -121,11 +129,11 @@ def discard_claim(
 
 @router.get("/{claim_id}", operation_id="get_claim")
 def get_claim(
-    project_id: str, claim_id: str, user: CurrentUser, session: ReadSessionDep
+    project_id: str, article_id: str, claim_id: str, user: CurrentUser, session: ReadSessionDep
 ) -> ClaimDetail:
     """The claim with its history, oldest event first."""
-    project = owned_project(session, project_id, user)
-    return claim_detail(session, ClaimLedger(session).get(project, claim_id))
+    article = owned_article(session, project_id, article_id, user)
+    return claim_detail(session, ClaimLedger(session).get(article, claim_id))
 
 
 @router.post(
@@ -136,6 +144,7 @@ def get_claim(
 )
 def attach_evidence(
     project_id: str,
+    article_id: str,
     claim_id: str,
     body: AttachEvidenceRequest,
     response: Response,
@@ -150,9 +159,10 @@ def attach_evidence(
     sources that cannot be read, needs a ``note`` and counts as linked.
     """
     project = owned_project(session, project_id, user)
+    article = article_in_project(session, project, article_id)
     ledger = ClaimLedger(session)
-    ledger.lock(project)
-    claim = ledger.get(project, claim_id)
+    ledger.lock(article)
+    claim = ledger.get(article, claim_id)
     library = source_library(session, runtime)
     source = library.get(project, body.source_id)
     links = EvidenceLinks(session)
@@ -164,7 +174,7 @@ def attach_evidence(
         passage,
         quote=body.quote,
         note=body.note,
-        stamp=author_stamp(session, runtime, project),
+        stamp=author_stamp(session, runtime, article),
     )
     if not created:
         response.status_code = 200
@@ -174,6 +184,7 @@ def attach_evidence(
 @router.delete("/{claim_id}/evidence/{evidence_id}", operation_id="remove_evidence")
 def remove_evidence(
     project_id: str,
+    article_id: str,
     claim_id: str,
     evidence_id: str,
     user: CurrentUser,
@@ -181,17 +192,18 @@ def remove_evidence(
     runtime: RuntimeDep,
 ) -> ClaimOut:
     """Take a link off the claim."""
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = ClaimLedger(session)
-    ledger.lock(project)
-    claim = ledger.get(project, claim_id)
-    EvidenceLinks(session).remove(claim, evidence_id, author_stamp(session, runtime, project))
+    ledger.lock(article)
+    claim = ledger.get(article, claim_id)
+    EvidenceLinks(session).remove(claim, evidence_id, author_stamp(session, runtime, article))
     return single_claim_out(session, claim)
 
 
 @router.post("/{claim_id}/resolve", operation_id="resolve_claim")
 def resolve_claim(
     project_id: str,
+    article_id: str,
     claim_id: str,
     body: ResolveClaimRequest,
     user: CurrentUser,
@@ -202,32 +214,38 @@ def resolve_claim(
 
     Refused with 409 for a claim that is linked or already resolved.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = ClaimLedger(session)
-    ledger.lock(project)
-    claim = ledger.get(project, claim_id)
+    ledger.lock(article)
+    claim = ledger.get(article, claim_id)
     resolution.resolve(
-        session, claim, body.reason, body.note, author_stamp(session, runtime, project)
+        session, claim, body.reason, body.note, author_stamp(session, runtime, article)
     )
     return single_claim_out(session, claim)
 
 
 @router.post("/{claim_id}/reopen", operation_id="reopen_claim")
 def reopen_claim(
-    project_id: str, claim_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+    project_id: str,
+    article_id: str,
+    claim_id: str,
+    user: CurrentUser,
+    session: SessionDep,
+    runtime: RuntimeDep,
 ) -> ClaimOut:
     """Open a resolved claim again. Refused with 409 unless it is resolved."""
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = ClaimLedger(session)
-    ledger.lock(project)
-    claim = ledger.get(project, claim_id)
-    resolution.reopen(session, claim, author_stamp(session, runtime, project))
+    ledger.lock(article)
+    claim = ledger.get(article, claim_id)
+    resolution.reopen(session, claim, author_stamp(session, runtime, article))
     return single_claim_out(session, claim)
 
 
 @router.get("/{claim_id}/candidates", operation_id="suggest_evidence")
 def suggest_evidence(
     project_id: str,
+    article_id: str,
     claim_id: str,
     user: CurrentUser,
     session: ReadSessionDep,
@@ -241,7 +259,8 @@ def suggest_evidence(
     that cannot be read as text are listed apart: they can be linked by hand.
     """
     project = owned_project(session, project_id, user)
-    claim = ClaimLedger(session).get(project, claim_id)
+    article = article_in_project(session, project, article_id)
+    claim = ClaimLedger(session).get(article, claim_id)
     found = search(session, project, claim.text if q is None else q, limit=limit)
     return EvidenceCandidates(
         hits=[search_hit(hit) for hit in found],

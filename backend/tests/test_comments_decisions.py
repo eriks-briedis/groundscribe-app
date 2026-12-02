@@ -29,8 +29,8 @@ P1 = "proposal0001"
 P2 = "proposal0002"
 
 
-def _article(writer: Browser, runtime: Runtime) -> Article:
-    run = Article(writer, runtime, marked(FIRST, SECOND))
+def _article(writer: Browser, runtime: Runtime, *, beside: Article | None = None) -> Article:
+    run = Article(writer, runtime, marked(FIRST, SECOND), beside=beside)
     put(run, FIRST)
     put(run, SECOND, "Say it plainly.")
     return run
@@ -300,7 +300,7 @@ def test_an_edit_that_is_not_there_refuses_the_whole_request_with_a_sentence(
 
 def test_an_edit_of_another_article_is_not_found(writer: Browser, runtime: Runtime) -> None:
     run = _article(writer, runtime)
-    other = _article(writer, runtime)
+    other = _article(writer, runtime, beside=run)
     propose(runtime, other, FIRST)
 
     response = decide(run, (P1, "rejected"))

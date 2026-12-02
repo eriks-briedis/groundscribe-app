@@ -43,7 +43,7 @@ or a restore does detaches it. This is the rule claims follow too
 ([claims.md](claims.md#when-a-state-changes-by-itself)). A mark for which nobody
 made a comment is ignored.
 
-An article holds at most **200** comments whose marks are in it. A project keeps
+An article holds at most **200** comments whose marks are in it. An article keeps
 at most **1,000** comments in all: the detached ones count, because they are kept
 so that undoing a removal brings them back. When making a comment would pass
 1,000, the comments that were removed longest ago are forgotten first, with their
@@ -92,7 +92,7 @@ Comments that do not intersect are answered separately, even in the same block.
 
 ## Asking for edits
 
-`POST /projects/{project_id}/comments/fix` asks for edits for the comments that
+`POST /projects/{project_id}/articles/{article_id}/comments/fix` asks for edits for the comments that
 are waiting, or for those named. It takes the comments that are in the article
 and `pending`; at most **50** in a run (without names, the 50 oldest). A run is a
 background job; the web app follows it through the job's events. One run at a
@@ -138,7 +138,7 @@ instructions inside what is quoted, and the checks below do not depend on it.
 The Markdown is that of the text blocks alone: bold, italics, code, links, `#`
 headings and code fences. Annotation marks and block ids are never written.
 
-Nothing of another project or another user is sent. The call is recorded under
+Nothing of another article, another project or another user is sent. The call is recorded under
 one operation of kind `propose_edits`, without the connection's key.
 
 ### What the model is asked
@@ -200,7 +200,7 @@ The code does not take the model's word for any of it.
   figure in it), and the digits of a link's address are not figures. Comparing is
   by value: `6` and `6.0` agree.
 - **The text still there.** Each proposal is stored in a short transaction, under
-  the project's lock, and only if the text at the comments' marks is the text the
+  the article's lock, and only if the text at the comments' marks is the text the
   model read. The place is read from the marks in the article as it is now, not
   from the offsets the run read, so words the writer added earlier in the same
   paragraph meanwhile move the edit with the text and do not spoil it. If the
@@ -243,7 +243,7 @@ A proposal is `pending`, `accepted`, `rejected` or `stale`. A comment is
 `applied`.
 
 The web app tells the server what the writer decided with
-`POST /projects/{project_id}/proposals/decisions`. Accepting is the web app
+`POST /projects/{project_id}/articles/{article_id}/proposals/decisions`. Accepting is the web app
 replacing the target in the editor with the replacement, so the comment's mark
 stays on the new text, and then saying so; the ordinary autosave stores it. A range
 is replaced by its Markdown (by raw text when `code` is true, marks put back
@@ -262,7 +262,7 @@ answer's schema holds the model to the count.
 Only a proposal for text inside the comment's passage changes its comments. A
 suggestion for text elsewhere is decided on its own and leaves them as they are.
 Decisions in one request are made in order, and all of them or none: one that is
-not allowed (409) or names an edit that is not the project's (404) refuses the
+not allowed (409) or names an edit that is not the article's (404) refuses the
 request and none is kept.
 
 A comment is changed and removed by the writer:
@@ -300,7 +300,7 @@ date and whose comments are all in the article. A rejected one is history.
   stored. The comments not yet answered are left as they were.
 - **No connection, or its key cannot be read, or the installation does not allow
   the endpoint:** the run stops with a sentence, and no model is called.
-- **Cancelling** (`DELETE /projects/{project_id}/comments/fix`) is looked at
+- **Cancelling** (`DELETE /projects/{project_id}/articles/{article_id}/comments/fix`) is looked at
   between groups. Proposals already stored stay.
 - **Anything unforeseen** fails the job with "The edits stopped because of an
   unexpected error. Try again." The log keeps what it was.
@@ -324,10 +324,10 @@ job's events alike; the raw error is in the log and the job.
 ## Notes on the whole article
 
 A note on the whole article is a comment made with `scope: "article"` and no
-quote, to `PUT /projects/{project_id}/comments/{comment_id}` with an id the web app
+quote, to `PUT /projects/{project_id}/articles/{article_id}/comments/{comment_id}` with an id the web app
 makes, as for any comment. Everything above about the words of a comment holds
 (1 to 2,000 characters), and so do the limits: a note counts towards the 200
-comments of an article and the 1,000 a project keeps. Differences:
+comments of an article and the 1,000 it keeps. Differences:
 
 - a note has no mark in the document, so a save never detaches it and the list of
   comments always shows it;
@@ -342,11 +342,11 @@ comments of an article and the 1,000 a project keeps. Differences:
 
 ### Asking for a revision
 
-`POST /projects/{project_id}/revision` asks for a revision of the whole article
+`POST /projects/{project_id}/articles/{article_id}/revision` asks for a revision of the whole article
 that answers the notes that are `pending`, or those named (at most **50**, 16,000
 characters of words together; without names, the oldest that fit). A revision is a
 background job, like a draft: the web app follows it through the job's events, and
-reads where it stands with `GET /projects/{project_id}/revision`. One at a time per
+reads where it stands with `GET /projects/{project_id}/articles/{article_id}/revision`. One at a time per
 article, five requests a minute, and none while a draft, a run of edits or a review
 is waiting or running for the article.
 
@@ -375,7 +375,7 @@ Through the writer's saved connection, and no other, one call:
 
 The text that comes from the notes, the article and the sources is quoted as for
 edits: the prompt's tags in it are defused, and put back in the answer. Nothing of
-another project or another user is sent. The call is recorded under one operation
+another article, another project or another user is sent. The call is recorded under one operation
 of kind `revise_article`, without the connection's key. Its output budget is three
 times the article's size in tokens (four characters a token), at least 16,000 and at
 most 32,000, because a model that thinks before it writes spends the same budget on
@@ -422,7 +422,7 @@ removed.
 
 ### What the writer decides
 
-The revision that waits is in `GET /projects/{project_id}/revision` as `waiting`,
+The revision that waits is in `GET /projects/{project_id}/articles/{article_id}/revision` as `waiting`,
 with its Markdown, its note, its unverified figures, the notes it answers and the
 saved revision it was written from. The web app shows it in a review: the whole
 article as it would read, with the blocks that changed marked and those that
@@ -432,7 +432,7 @@ The writer takes it **entirely or not at all**. To use it the web app names the
 saved text ("Before revision"), replaces the article in one undoable step, keeping
 the blocks whose text is the same, also where they have moved, with their ids,
 claim marks and comment marks, and tells the server `accepted` with
-`POST /projects/{project_id}/revision/decision`; one claim check of scope `all`
+`POST /projects/{project_id}/articles/{article_id}/revision/decision`; one claim check of scope `all`
 follows. To refuse it, the web app tells the server `discarded`.
 
 | Decision | The revision | Its notes |
@@ -462,7 +462,7 @@ last run, and leaves every note `pending`:
   before the run started: "The revision stopped: the notes changed while the article
   was being revised." Nothing is recorded: a revision that answers words that no
   longer stand is not shown. A note added meanwhile is not part of the run.
-- **Cancelling** (`DELETE /projects/{project_id}/revision`) stops reading the
+- **Cancelling** (`DELETE /projects/{project_id}/articles/{article_id}/revision`) stops reading the
   answer at its next piece and keeps nothing of the run. A revision that is
   finished and waiting is not touched.
 - **Anything unforeseen** fails the job with "The revision stopped because of an
@@ -473,7 +473,7 @@ last run, and leaves every note `pending`:
 | What | Limit |
 |---|---|
 | Comments in an article (marks in the text), notes on the whole article included | 200 |
-| Comments a project keeps, removed ones included | 1,000 |
+| Comments an article keeps, removed ones included | 1,000 |
 | Words of a comment | 2,000 characters |
 | Quote kept with a comment | 2,000 characters |
 | Comments in one run | 50 |
@@ -531,7 +531,7 @@ The comments are in `backend/src/groundscribe/comments/` and the job in
 | `editing/verify.py` | What of the answer is kept: pure |
 | `prompts/delimiters.py` | Defusing the prompt's tags in quoted text, and restoring them in answers |
 | `jobs/stopped.py`, `api/job_failures.py` | How a stopped job is worded for the writer, in one place for checks, drafts, edits, revisions and reviews |
-| `editing/apply.py` | Storing a group under the project's lock, and only if the text is still there |
+| `editing/apply.py` | Storing a group under the article's lock, and only if the text is still there |
 | `editing/job.py` | `propose_edits`: orchestration only |
 | `document/annotations.py` | `extract_pieces`: every unbroken stretch of a mark, where `extract_annotations` places only the first |
 | `document/markdown.py` | Markdown for the whole article (`document_markdown`, the web app's export, checked against the shared fixtures' `expected.markdown`), for a block or part of one, whether Markdown is one paragraph (`is_inline`, as the web app's parser reads it), and its blocks |
@@ -551,7 +551,7 @@ The revision of the article is in `backend/src/groundscribe/revising/`:
 | `material.py`, `limits.py` | The notes, the article and the sources, and the budgets: pure |
 | `writer.py` | The prompt's variables, the streamed call, `ArticleStream` and `split_answer` |
 | `verify.py` | What of the answer is kept: pure |
-| `apply.py` | Recording the revision under the project's lock, and only if the notes are as they were read |
+| `apply.py` | Recording the revision under the article's lock, and only if the notes are as they were read |
 | `job.py` | `revise_article`: orchestration only |
 | `errors.py` | Why a request is refused, and `RevisionStopped` |
 

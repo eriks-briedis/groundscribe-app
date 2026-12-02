@@ -1,4 +1,4 @@
-"""Reconciling the comments of a project with its document, on every save and restore.
+"""Reconciling the comments of an article with its document, on every save and restore.
 
 The document says which comments still have their text, by id. This module
 makes the rows agree with it and nothing more: a comment whose mark is no longer
@@ -20,20 +20,20 @@ from sqlalchemy.orm import Session
 from groundscribe.comments.enums import CommentScope
 from groundscribe.comments.models import Comment
 from groundscribe.document import Document, extract_pieces
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 
 
 def reconcile(
-    session: Session, project: Project, document: Document, revision_ordinal: int, now: datetime
+    session: Session, article: Article, document: Document, revision_ordinal: int, now: datetime
 ) -> None:
-    """Bring the project's comments in step with ``document``, its new current one.
+    """Bring the article's comments in step with ``document``, its new current one.
 
-    Runs in the save's transaction, under the project's lock. ``revision_ordinal``
+    Runs in the save's transaction, under the article's lock. ``revision_ordinal``
     is part of what a save tells every reconciler and is not needed here.
     """
     marked = extract_pieces(document, "comment").keys()
     on_passages = select(Comment).where(
-        Comment.project_id == project.id, Comment.scope == CommentScope.SELECTION
+        Comment.article_id == article.id, Comment.scope == CommentScope.SELECTION
     )
     for comment in session.scalars(on_passages):
         is_marked = comment.id in marked

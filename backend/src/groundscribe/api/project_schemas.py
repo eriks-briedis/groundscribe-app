@@ -1,4 +1,4 @@
-"""The shapes the project, document and revision routes accept and return.
+"""The shapes the project, article, document and revision routes accept and return.
 
 A document travels as the editor's own JSON. Its rules are too structural for a
 field declaration, so it is typed as an object here and checked by
@@ -12,6 +12,7 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from groundscribe.api.claim_schemas import ClaimCounts
 from groundscribe.document.diff import Change, Granularity, Op
 from groundscribe.projects.enums import RevisionKind
 
@@ -23,7 +24,7 @@ Etag = Annotated[str, StringConstraints(max_length=128)]
 
 
 class Findings(BaseModel):
-    """The attached claims of a project that want the writer's attention, by state."""
+    """The attached claims of an article that want the writer's attention, by state."""
 
     contradicted: int
     unsupported: int
@@ -31,23 +32,63 @@ class Findings(BaseModel):
 
 
 class ProjectOut(BaseModel):
-    """A project in its owner's list."""
+    """A project in its owner's list: the sources its articles share, and the articles."""
 
     id: str
+    #: The project's name: the person's own once they gave it or renamed the project, else the
+    #: title of its oldest article, which it follows. It keeps the name it has when the project
+    #: has no article.
     title: str
-    #: The person named the project; otherwise the title follows the document's
-    #: first heading on every save.
+    created_at: datetime
+    #: When the current document of one of its articles last changed (a save, a restore, a new
+    #: or copied article). Renaming, changing a source and deleting an article do not move it.
+    updated_at: datetime
+    #: Articles in the project. It may have none.
+    article_count: int
+    #: Sources added to the project, whatever their role or state.
+    source_count: int
+
+
+class ArticleOut(BaseModel):
+    """An article of a project."""
+
+    id: str
+    project_id: str
+    #: The person named the article; otherwise the title follows the document's first
+    #: heading on every save.
+    title: str
     title_is_custom: bool
     created_at: datetime
+    #: When its document was last saved.
     updated_at: datetime
     #: The current revision's number and length.
     revision_ordinal: int
     word_count: int
-    #: Sources added to the project, whatever their role or state.
-    source_count: int
     #: Claims in the current document that are contradicted, not supported or
     #: due for a recheck.
     findings: Findings
+
+
+class ArticleSummary(ArticleOut):
+    """An article in its project's list, with what the list shows of its comments and claims."""
+
+    #: Comments whose mark is in the article and that no accepted edit has answered yet,
+    #: and notes on the whole article that no accepted revision has.
+    open_comment_count: int
+    #: How many of the claims marked in the current document are in each state.
+    claim_summary: ClaimCounts
+
+
+class ArticleList(BaseModel):
+    """The articles of a project, the one whose document was saved last first."""
+
+    articles: list[ArticleSummary]
+
+
+class CreatedProject(ProjectOut):
+    """A project just made, with the article it starts with."""
+
+    article: ArticleOut
 
 
 class RevisionOut(BaseModel):
@@ -68,7 +109,9 @@ class RevisionDetail(RevisionOut):
 
 
 class CreateProjectRequest(BaseModel):
+    #: The project's name; without one it is named for the document's title.
     title: Text | None = None
+    #: The first article's document; without one, an empty page.
     document: dict[str, Any] | None = None
 
 
@@ -76,10 +119,21 @@ class RenameProjectRequest(BaseModel):
     title: Text
 
 
-class OpenedDocument(BaseModel):
-    """What the editor needs to open a project."""
+class CreateArticleRequest(BaseModel):
+    #: The article's own title; without one it follows the document's first heading.
+    title: Text | None = None
+    #: The article's document; without one, an empty page.
+    document: dict[str, Any] | None = None
 
-    project: ProjectOut
+
+class RenameArticleRequest(BaseModel):
+    title: Text
+
+
+class OpenedDocument(BaseModel):
+    """What the editor needs to open an article."""
+
+    article: ArticleOut
     document: dict[str, Any]
     etag: str
     revision: RevisionOut
@@ -99,9 +153,9 @@ class SavedDocument(BaseModel):
     etag: str
     revision: RevisionOut
     saved_at: datetime
-    #: The project as the save left it: its title follows the document's
+    #: The article as the save left it: its title follows the document's
     #: heading unless the person renamed it.
-    project: ProjectOut
+    article: ArticleOut
 
 
 class SaveConflict(BaseModel):
@@ -126,7 +180,7 @@ class RestoredDocument(BaseModel):
     etag: str
     revision: RevisionOut
     document: dict[str, Any]
-    project: ProjectOut
+    article: ArticleOut
 
 
 class DiffSegment(BaseModel):
@@ -180,7 +234,12 @@ class RevisionDiff(BaseModel):
 
 
 __all__ = [
+    "ArticleList",
+    "ArticleOut",
+    "ArticleSummary",
+    "CreateArticleRequest",
     "CreateProjectRequest",
+    "CreatedProject",
     "DiffBlock",
     "DiffSegment",
     "DiffSummary",
@@ -188,6 +247,7 @@ __all__ = [
     "NameRevisionRequest",
     "OpenedDocument",
     "ProjectOut",
+    "RenameArticleRequest",
     "RenameProjectRequest",
     "RestoreRevisionRequest",
     "RestoredDocument",

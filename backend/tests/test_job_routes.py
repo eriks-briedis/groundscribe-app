@@ -42,6 +42,7 @@ def test_the_owner_reads_their_job_without_its_internals(writer: Browser, runtim
         "kind",
         "status",
         "project_id",
+        "article_id",
         "result",
         "error_type",
         "error_message",

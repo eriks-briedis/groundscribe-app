@@ -1,10 +1,10 @@
-"""A project's comments on selected text, the edits proposed for them, and the writer's decisions.
+"""An article's comments on selected text, the edits proposed for them, and the writer's decisions.
 
 A comment is a mark in the document plus a row here, made by the web app with
 the id it put in the mark. A model writes edits in a background job; nothing
 here, and nothing in the job, changes the article: the web app applies an edit
 the writer accepts, and the ordinary save stores it. The routes that change a
-comment take the project's lock first, as a save does, so a change cannot
+comment take the article's lock first, as a save does, so a change cannot
 interleave with the save that reconciles the comments with the document.
 """
 
@@ -22,7 +22,7 @@ from groundscribe.api.comment_schemas import (
     PutCommentRequest,
 )
 from groundscribe.api.deps import CurrentUser, ReadSessionDep, RuntimeDep, SessionDep
-from groundscribe.api.project_access import owned_project
+from groundscribe.api.project_access import owned_article
 from groundscribe.comments.decisions import decide
 from groundscribe.comments.ledger import CommentLedger
 from groundscribe.comments.proposals import ProposalLedger
@@ -30,23 +30,26 @@ from groundscribe.connections.store import ConnectionStore
 from groundscribe.editing.request import choose_comments, edit_key, enqueue_edits
 from groundscribe.jobs.queue import JobQueue
 
-router = APIRouter(prefix="/projects/{project_id}", tags=["comments"])
+router = APIRouter(prefix="/projects/{project_id}/articles/{article_id}", tags=["comments"])
 
 
 @router.get("/comments", operation_id="list_comments")
-def list_comments(project_id: str, user: CurrentUser, session: ReadSessionDep) -> CommentList:
+def list_comments(
+    project_id: str, article_id: str, user: CurrentUser, session: ReadSessionDep
+) -> CommentList:
     """The comments whose mark is in the current document and the notes on the whole article,
     the edits proposed for them and the state of the run.
 
     A comment whose mark has left the document is not listed, and neither is an
     edit for one. An edit the writer rejected is history and is not listed.
     """
-    return comment_list(session, owned_project(session, project_id, user))
+    return comment_list(session, owned_article(session, project_id, article_id, user))
 
 
 @router.post("/comments/fix", operation_id="fix_comments", status_code=202)
 def fix_comments(
     project_id: str,
+    article_id: str,
     body: FixCommentsRequest,
     user: CurrentUser,
     session: SessionDep,
@@ -62,22 +65,22 @@ def fix_comments(
     when a run is already waiting or running; and with 429 after six requests in
     a minute. Nothing is sent to the model until the job runs.
     """
-    project = owned_project(session, project_id, user)
-    request = choose_comments(session, project, body.comment_ids)
+    article = owned_article(session, project_id, article_id, user)
+    request = choose_comments(session, article, body.comment_ids)
     ConnectionStore(session, secrets=runtime.secrets, clock=runtime.clock).required(user.id)
-    job = enqueue_edits(session, project, request, clock=runtime.clock)
+    job = enqueue_edits(session, article, request, user_id=user.id, clock=runtime.clock)
     return FixStarted(job_id=job.id)
 
 
 @router.delete("/comments/fix", operation_id="cancel_fixes", status_code=204)
-def cancel_fixes(project_id: str, user: CurrentUser, session: SessionDep) -> None:
+def cancel_fixes(project_id: str, article_id: str, user: CurrentUser, session: SessionDep) -> None:
     """Stop the run that is waiting or running. Edits it already stored stay.
 
     Answers 204, also when there is none.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     queue = JobQueue(session)
-    live = queue.active(edit_key(project.id))
+    live = queue.active(edit_key(article.id))
     if live is not None:
         queue.cancel(live)
 
@@ -90,6 +93,7 @@ def cancel_fixes(project_id: str, user: CurrentUser, session: SessionDep) -> Non
 )
 def put_comment(
     project_id: str,
+    article_id: str,
     comment_id: str,
     body: PutCommentRequest,
     response: Response,
@@ -109,11 +113,11 @@ def put_comment(
     for new words on a comment whose edit or revision was accepted, and for a `scope`
     other than the comment was made with.
     """
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = CommentLedger(session)
-    ledger.lock(project)
+    ledger.lock(article)
     comment, made = ledger.put(
-        project, comment_id, body.body, body.quote, runtime.clock(), scope=body.scope
+        article, comment_id, body.body, body.quote, runtime.clock(), scope=body.scope
     )
     if not made:
         response.status_code = 200
@@ -122,20 +126,26 @@ def put_comment(
 
 @router.delete("/comments/{comment_id}", operation_id="delete_comment", status_code=204)
 def delete_comment(
-    project_id: str, comment_id: str, user: CurrentUser, session: SessionDep, runtime: RuntimeDep
+    project_id: str,
+    article_id: str,
+    comment_id: str,
+    user: CurrentUser,
+    session: SessionDep,
+    runtime: RuntimeDep,
 ) -> None:
     """Remove the comment, and the edits that answered only it, whatever became of them. Its mark
     stays in the document until the editor removes it. A revision of the article that was
     waiting to answer a note on the whole article is discarded with it."""
-    project = owned_project(session, project_id, user)
+    article = owned_article(session, project_id, article_id, user)
     ledger = CommentLedger(session)
-    ledger.lock(project)
-    ledger.delete(project, comment_id, runtime.clock())
+    ledger.lock(article)
+    ledger.delete(article, comment_id, runtime.clock())
 
 
 @router.post("/proposals/decisions", operation_id="decide_proposals")
 def decide_proposals(
     project_id: str,
+    article_id: str,
     body: ProposalDecisions,
     user: CurrentUser,
     session: SessionDep,
@@ -144,18 +154,18 @@ def decide_proposals(
     """Record what the writer decided about edits, in order, and answer as the comment list does.
 
     All or nothing: a decision that is not allowed for the edit's status refuses
-    the request with 409, and an edit that is not the project's with 404, and
+    the request with 409, and an edit that is not the article's with 404, and
     none of the decisions is kept.
     """
-    project = owned_project(session, project_id, user)
-    CommentLedger(session).lock(project)
+    article = owned_article(session, project_id, article_id, user)
+    CommentLedger(session).lock(article)
     decide(
         ProposalLedger(session),
-        project,
+        article,
         [(item.proposal_id, item.decision) for item in body.decisions],
         runtime.clock(),
     )
-    return comment_list(session, project)
+    return comment_list(session, article)
 
 
 __all__ = ["router"]

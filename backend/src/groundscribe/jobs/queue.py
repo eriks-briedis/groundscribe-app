@@ -38,7 +38,7 @@ DEFAULT_LEASE = timedelta(minutes=5)
 #: holding it did.
 WORKER_LOST = "WorkerLost"
 
-#: The period over which a project's requests for one kind of job are limited.
+#: The period over which an article's requests for one kind of job are limited.
 REQUEST_WINDOW = timedelta(minutes=1)
 
 _LIVE = (JobStatus.PENDING, JobStatus.RUNNING)
@@ -78,6 +78,7 @@ class JobQueue:
         dedupe_key: str | None = None,
         user_id: str | None = None,
         project_id: str | None = None,
+        article_id: str | None = None,
         max_attempts: int = 1,
         supersede: bool = False,
     ) -> Job:
@@ -105,6 +106,7 @@ class JobQueue:
             status=JobStatus.PENDING,
             user_id=user_id,
             project_id=project_id,
+            article_id=article_id,
             dedupe_key=key,
             active_key=key,
             payload=dict(payload or {}),
@@ -137,21 +139,21 @@ class JobQueue:
     def get(self, job_id: str) -> Job | None:
         return self._session.get(Job, job_id)
 
-    def last_ended(self, kind: str, project_id: str, statuses: Collection[JobStatus]) -> Job | None:
-        """The project's newest job of ``kind`` that ended in one of ``statuses``."""
+    def last_ended(self, kind: str, article_id: str, statuses: Collection[JobStatus]) -> Job | None:
+        """The article's newest job of ``kind`` that ended in one of ``statuses``."""
         return self._session.scalars(
             select(Job)
-            .where(Job.kind == kind, Job.project_id == project_id, Job.status.in_(list(statuses)))
+            .where(Job.kind == kind, Job.article_id == article_id, Job.status.in_(list(statuses)))
             .order_by(Job.completed_at.desc(), Job.id)
             .limit(1)
         ).first()
 
     def wait_for_room(
-        self, kind: str, project_id: str, *, limit: int, window: timedelta = REQUEST_WINDOW
+        self, kind: str, article_id: str, *, limit: int, window: timedelta = REQUEST_WINDOW
     ) -> timedelta | None:
-        """How long until the project may ask for another job of ``kind``; ``None`` if it may now.
+        """How long until the article may ask for another job of ``kind``; ``None`` if it may now.
 
-        At most ``limit`` jobs of a kind are made for a project in any ``window``,
+        At most ``limit`` jobs of a kind are made for an article in any ``window``,
         counted from when they were requested, whatever became of them.
         """
         now = self._clock()
@@ -159,7 +161,7 @@ class JobQueue:
             self._session.scalars(
                 select(Job.created_at)
                 .where(
-                    Job.kind == kind, Job.project_id == project_id, Job.created_at > now - window
+                    Job.kind == kind, Job.article_id == article_id, Job.created_at > now - window
                 )
                 .order_by(Job.created_at)
             )
@@ -257,6 +259,25 @@ class JobQueue:
             _release(job, status=JobStatus.CANCELLED, at=self._clock())
             self._session.flush()
         return job
+
+    def cancel_for_article(self, article_id: str) -> None:
+        """Stop every job of the article that is waiting or running, as its removal needs."""
+        live = self._session.scalars(
+            select(Job).where(Job.article_id == article_id, Job.status.in_(_LIVE))
+        ).all()
+        for job in live:
+            self.cancel(job)
+
+    def cancel_for_project(self, project_id: str) -> None:
+        """Stop every job of the project that is waiting or running, as its removal needs.
+
+        The jobs of its articles and the reading of its sources alike.
+        """
+        live = self._session.scalars(
+            select(Job).where(Job.project_id == project_id, Job.status.in_(_LIVE))
+        ).all()
+        for job in live:
+            self.cancel(job)
 
     # ------------------------------------------------------------------
     # Events

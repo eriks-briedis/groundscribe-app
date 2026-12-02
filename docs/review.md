@@ -41,7 +41,7 @@ in [api.md](api.md#editorial-review); the model connection is in
 window without room for the bar's buttons it is in the **More** menu, and the
 **Review** tab of the panel beside the article has it too. It opens a small
 form with one optional line for the editor, such as "For engineers. Be strict
-about length." The line is kept with the project and filled in again the next
+about length." The line is kept with the article and filled in again the next
 time; leave it empty to give none. The form says what is sent: "Sends the
 article and this line to your model endpoint. Nothing changes in the article."
 From the second round on it says "Sends the article, this line and the notes of
@@ -192,7 +192,7 @@ In one request, through the saved connection:
   without the rounds and the weights) are kept for the record of the reviews they
   made.
 
-**Nothing else of the project is sent**: not the sources, not their names, and not
+**Nothing else of the article or the project is sent**: not the sources, not their names, and not
 the results of the claim check. A review is made of the article, the earlier rounds
 and the line.
 
@@ -289,13 +289,13 @@ of a table) and does not take its word for it:
 
 A note that was found keeps the target it was found at in the revision of the
 article that was read. The review says which revision that was
-(`revision_ordinal`), and the state of the project says which is the current one,
+(`revision_ordinal`), and the state of the article says which is the current one,
 so the web app can tell the writer that the article has changed since.
 
 ## The writer's line for the editor
 
 The writer can brief the editor with one optional line, such as "for engineers,
-be strict about length". It is kept with the project and used for the next review
+be strict about length". It is kept with the article and used for the next review
 until it is changed.
 
 - A request for a review that names a line keeps it; an empty line clears it; no
@@ -307,7 +307,7 @@ until it is changed.
 
 ## One review at a time, and the rounds that are kept
 
-- A project has at most one review waiting or running. A request while one is,
+- An article has at most one review waiting or running (another article of the project may have its own at the same time). A request while one is,
   or while a draft, a revision of the article or a run of edits is being written,
   is refused with a sentence. It goes the other way too: a draft, a revision or a
   run of edits is refused (409 "Something is still being written for this article.
@@ -315,8 +315,8 @@ until it is changed.
   reads the article as it is saved. A draft that is already waiting is still the
   one answered.
 - A review is kept only once it has finished: there is no row for one that is
-  running, failed or was stopped. It is numbered after the project's last round
-  (`round`, from 1), and the project keeps the newest ten: recording an eleventh
+  running, failed or was stopped. It is numbered after the article's last round
+  (`round`, from 1), and the article keeps the newest ten: recording an eleventh
   deletes the oldest with its notes. A review that was stopped, or that failed,
   leaves every round as it was.
 - A request with `fresh: true` starts over: the editor is told nothing of the
@@ -334,7 +334,7 @@ then tells the server which comment the note became.
 
 | Decision | From | Does |
 |---|---|---|
-| `accepted` | `open` | The note is `accepted` and keeps the id of the comment it became, which must be a comment of the project |
+| `accepted` | `open` | The note is `accepted` and keeps the id of the comment it became, which must be a comment of the article |
 | `discarded` | `open` | The note is `discarded` |
 | `reopened` | `accepted` or `discarded` | The note is `open` again, and forgets the comment |
 
@@ -373,13 +373,13 @@ records nothing, even if the model had already answered.
 
 The package is `backend/src/groundscribe/reviewing/`; the migrations are
 `0011_editorial_review`, which adds the tables `reviews` and `review_notes` and
-the column `projects.review_brief`, and `0013_review_rounds`, which adds
+the column `projects.review_brief` (which `0014_articles` moved to `articles.review_brief`, with the reviews: a review belongs to an article), and `0013_review_rounds`, which adds
 `reviews.round` and `review_notes.weight`. A review that exists is round 1, and a
 note that exists has the weight `could`: it was never weighed, so nothing said that
 publication should wait for it, and making it a `must` would turn every old
 verdict into a list of blockers nobody chose. Such a review is shown as it was (one
 group of notes to settle), and the editor of the next round is told its notes as
-`could`. Downgrading keeps the latest review of each project and drops the rest. The kind and the weight of a note
+`could`. Downgrading keeps the latest review of each article and drops the rest. The kind and the weight of a note
 are plain `VARCHAR(32)` with no check on their values (see `enum_column` in `db.py`),
 so adding the kind `language` needed no migration. The web app's side is in
 `frontend/src/screens/editor/review/`.
@@ -398,7 +398,7 @@ so adding the kind `language` needed no migration. The web app's side is in
 | `editor.py` | The prompt's variables and the structured call |
 | `locating.py` | Finding a quote in the blocks of the article |
 | `verify.py` | Placing the notes, keeping 30, putting the defused tags back |
-| `apply.py` | Recording the review as the project's only one, under the project's lock and only while the job is still running |
+| `apply.py` | Recording the review as the article's latest round, under the article's lock and only while the job is still running |
 | `ledger.py` | The latest review, and the rules for deciding a note |
 | `job.py` | `review_article`: orchestration only |
 | `errors.py` | Why a request is refused, and `ReviewStopped` |
@@ -413,7 +413,7 @@ The web app's side, in `frontend/src/screens/editor/review/`:
 |---|---|
 | `useReviewRun.ts` | Starting the review from the saved article, following its job, stopping it, reading where it stands |
 | `useNoteDecisions.ts` | Accept, adjust, discard, undo and accept all. It makes the comment through the comment routes first, with the id the browser made (`comments/commentId.ts`), and only then tells the server which comment the note became; if the server cannot be told, the comment is taken out again |
-| `useProjectReview.ts` | The two together, with what blocks a review (`reviewBlock.ts`) and the form |
+| `useArticleReview.ts` | The two together, with what blocks a review (`reviewBlock.ts`) and the form |
 | `notes.ts` | The sentences for verdicts and kinds, and where a note points |
 | `ReviewPanel.tsx`, `ReviewNoteCard.tsx`, `DecidedNotes.tsx`, `StartReviewDialog.tsx` | What the writer sees |
 
@@ -421,5 +421,5 @@ The marks are placed by the editor (`addCommentAt` in `frontend/src/editor/`),
 which finds a note's passage at its recorded range, else in its block, else in the
 article (`locatePassage`), and `showPassage` draws a passage for a moment with a
 decoration, so the document is not touched. A comment exists on the server once
-`PUT /projects/{id}/comments/{id}` has been answered, as when the writer comments
+`PUT /projects/{id}/articles/{id}/comments/{id}` has been answered, as when the writer comments
 on a selection; the mark reaches the server with the next save of the article.

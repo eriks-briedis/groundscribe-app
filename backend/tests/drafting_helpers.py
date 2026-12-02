@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -13,7 +14,7 @@ from groundscribe.drafting.brief import DRAFT_ARTICLE
 from groundscribe.drafting.job import draft_article
 from groundscribe.jobs.models import Job
 from groundscribe.jobs.worker import JobContext, JobOutcome, Worker
-from project_helpers import create_project
+from project_helpers import article_path, create_project
 from source_helpers import extraction_worker, source, uploaded
 from streaming_helpers import StreamingClient
 
@@ -30,12 +31,26 @@ ARTICLE = (
 )
 
 
-def ask(browser: Browser, project_id: str, **body: Any) -> ClientResponse:
-    return browser.post(f"/projects/{project_id}/draft", json=body)
+def article_id_of(project: Mapping[str, Any]) -> str:
+    """The id of the project's first article, which the drafts of a test are for."""
+    return str(project["article"]["id"])
 
 
-def state(browser: Browser, project_id: str) -> dict[str, Any]:
-    response = browser.get(f"/projects/{project_id}/draft")
+def ask(
+    browser: Browser,
+    project: Mapping[str, Any],
+    *,
+    article: Mapping[str, Any] | None = None,
+    **body: Any,
+) -> ClientResponse:
+    """Ask for a draft of the project's first article, or of ``article``."""
+    return browser.post(f"{article_path(project, article)}/draft", json=body)
+
+
+def state(
+    browser: Browser, project: Mapping[str, Any], article: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    response = browser.get(f"{article_path(project, article)}/draft")
     assert response.status_code == 200, response.text
     return dict(response.json())
 
@@ -49,12 +64,12 @@ def drafting_worker(runtime: Runtime, **options: Any) -> Worker:
     return Worker(transaction=runtime.transaction, handlers={DRAFT_ARTICLE: handle}, **options)
 
 
-def jobs(runtime: Runtime, project_id: str) -> list[Job]:
+def jobs(runtime: Runtime, article_id: str) -> list[Job]:
     with runtime.read_transaction() as session:
         return list(
             session.scalars(
                 select(Job)
-                .where(Job.kind == DRAFT_ARTICLE, Job.project_id == project_id)
+                .where(Job.kind == DRAFT_ARTICLE, Job.article_id == article_id)
                 .order_by(Job.created_at, Job.id)
             )
         )
@@ -82,13 +97,20 @@ async def add_source(
     return source(browser, project_id, added["id"])
 
 
-def new_project(browser: Browser) -> str:
-    return str(create_project(browser, title=TITLE)["id"])
+def new_project(browser: Browser) -> dict[str, Any]:
+    return create_project(browser, title=TITLE)
 
 
-async def draft(runtime: Runtime, browser: Browser, project_id: str, **body: Any) -> Job:
+async def draft(
+    runtime: Runtime,
+    browser: Browser,
+    project: Mapping[str, Any],
+    *,
+    article: Mapping[str, Any] | None = None,
+    **body: Any,
+) -> Job:
     """Ask for a draft, run it, and the job as it ended."""
-    response = ask(browser, project_id, **body)
+    response = ask(browser, project, article=article, **body)
     assert response.status_code == 202, response.text
     await drafting_worker(runtime).run_until_idle()
     return job_of(runtime, response.json()["job_id"])
@@ -112,6 +134,7 @@ __all__ = [
     "DRAFT",
     "TITLE",
     "add_source",
+    "article_id_of",
     "ask",
     "deltas",
     "draft",

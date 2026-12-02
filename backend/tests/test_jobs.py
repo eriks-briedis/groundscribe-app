@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from account_helpers import add_project, add_user
+from account_helpers import add_article, add_project, add_user
 from groundscribe.jobs import schemas
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.models import Job
@@ -24,6 +24,7 @@ def clock() -> Clock:
 def queue(db_session: Session, clock: Clock) -> JobQueue:
     add_user(db_session, "writer")
     add_project(db_session, "project-1", owner_id="writer")
+    add_article(db_session, "article-1", project_id="project-1")
     return make_queue(db_session, clock)
 
 
@@ -36,12 +37,13 @@ def test_a_job_is_queued_pending_with_its_owner_and_payload(queue: JobQueue) -> 
         payload={"revision": 3},
         user_id="writer",
         project_id="project-1",
+        article_id="article-1",
         max_attempts=2,
     )
 
     assert job.status is JobStatus.PENDING
     assert job.kind == "check_claims"
-    assert (job.user_id, job.project_id) == ("writer", "project-1")
+    assert (job.user_id, job.project_id, job.article_id) == ("writer", "project-1", "article-1")
     assert job.payload == {"revision": 3}
     assert (job.attempts, job.max_attempts) == (0, 2)
     assert queue.get(job.id) is job
@@ -50,12 +52,12 @@ def test_a_job_is_queued_pending_with_its_owner_and_payload(queue: JobQueue) -> 
 def test_owner_columns_are_optional(queue: JobQueue) -> None:
     job = queue.enqueue(kind="housekeeping")
 
-    assert (job.user_id, job.project_id) == (None, None)
+    assert (job.user_id, job.project_id, job.article_id) == (None, None, None)
 
 
 def test_the_same_key_hands_back_the_live_job(queue: JobQueue) -> None:
-    first = queue.enqueue(kind="check_claims", dedupe_key="project-1:check")
-    second = queue.enqueue(kind="check_claims", dedupe_key="project-1:check")
+    first = queue.enqueue(kind="check_claims", dedupe_key="check:article-1")
+    second = queue.enqueue(kind="check_claims", dedupe_key="check:article-1")
 
     assert second is first
 

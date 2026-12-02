@@ -1,10 +1,13 @@
 # Sources
 
-A source is a file, or text pasted in, that a writer supplies for an article:
-notes, a document, a file of results. GroundScribe keeps the original exactly
+A source is a file, or text pasted in, that a writer supplies for the articles of a
+project: notes, a document, a file of results. GroundScribe keeps the original exactly
 as it came, reads the text out of it with plain code, and remembers where each
 passage came from, so that a passage can later be shown in its place. **No model
 is involved in reading a source.**
+
+A source belongs to a project, and every article of the project can draw on all of its
+sources ([below](#sources-and-articles)).
 
 This page is for people who use sources and for contributors who add a format.
 The routes are in [api.md](api.md#sources); how the pieces fit is in
@@ -95,6 +98,27 @@ column's place counted from 1; and a name an earlier column already has gets ` (
 and so on after it, the first number that is free. `a,,a,a` has the columns `a`,
 `Column 2`, `a (2)` and `a (3)`. A table's link to its source names its columns this
 way, so when the header of a replaced file changes, a column of the old name is gone.
+
+## Sources and articles
+
+A project has one set of sources and any number of articles. Each article sees every
+source of its project and uses what it needs: a source that an article does not use
+is nothing to be told about, and no article is expected to contain them all. A source
+is added once and does not have to be uploaded again for the next article.
+
+- **Drafting and revising** choose the text they send from all the project's sources,
+  exactly as for a project with one article.
+- **Replacing a file or removing a source** marks the claims that rest on it as needing
+  a recheck, in every article of the project, and a table copied from it says that its
+  source changed or is gone ([tables.md](tables.md#the-link)). Nothing is held back
+  because articles rest on the source: the request is never refused for that.
+- **Which articles rest on a source** is told with the source (`used_by` in
+  [`GET /projects/{project_id}/sources`](api.md#sources), as `[{id, title}]`, the article
+  saved last first): an article rests on it when a claim marked in its text is linked to a
+  passage of the source, or one of its tables was copied from it. The web app lists them
+  before it removes a source.
+- **Deleting an article** removes its versions, claims, comments and reviews and leaves
+  the sources as they are.
 
 ## Where a source came from
 

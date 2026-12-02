@@ -28,19 +28,25 @@ from groundscribe.claims.models import Claim, PendingAnchor
 from groundscribe.jobs.enums import JobStatus
 from groundscribe.jobs.queue import JobQueue
 from groundscribe.llm.fake import FakeLLMClient, InjectableFailure
+from project_helpers import article_path, create_article
 
 CONNECT_FIRST = {"detail": "Add a model connection in Settings first.", "field": "connection"}
 
 
 def _pending_claim(
-    run: Article, runtime: Runtime, *, text: str = PASSED, claim_id: str = "pending001"
+    run: Article,
+    runtime: Runtime,
+    *,
+    text: str = PASSED,
+    claim_id: str = "pending001",
+    article_id: str | None = None,
 ) -> str:
-    """A claim a check found, not marked in the article yet."""
+    """A claim a check found, not marked in the article yet: in ``run``'s, or in ``article_id``."""
     with runtime.transaction() as session:
         session.add(
             Claim(
                 id=claim_id,
-                project_id=run.id,
+                article_id=run.id if article_id is None else article_id,
                 text=text,
                 text_hash="hash",
                 state=ClaimState.UNCHECKED,
@@ -69,7 +75,7 @@ def test_a_check_is_refused_without_a_saved_model_connection(
     assert jobs(runtime, run.id) == []
 
 
-def test_a_check_is_queued_for_the_owner_and_the_project_and_answers_with_its_job(
+def test_a_check_is_queued_for_the_owner_and_the_article_and_answers_with_its_job(
     writer: Browser, runtime: Runtime
 ) -> None:
     saved(writer)
@@ -87,7 +93,12 @@ def test_a_check_is_queued_for_the_owner_and_the_project_and_answers_with_its_jo
         "check_claims",
         JobStatus.PENDING,
     )
-    assert (job.user_id, job.project_id, job.dedupe_key) == (me["id"], run.id, f"check:{run.id}")
+    assert (job.user_id, job.project_id, job.article_id, job.dedupe_key) == (
+        me["id"],
+        run.project_id,
+        run.id,
+        f"check:{run.id}",
+    )
     assert job.payload == {"scope": "claims", "claim_ids": [CLAIM, "claim00002"]}
     assert writer.get(f"/jobs/{job.id}").json()["status"] == "pending"
 
@@ -145,7 +156,9 @@ def test_a_scope_that_does_not_exist_is_refused(writer: Browser, runtime: Runtim
 def test_an_article_that_does_not_exist_is_not_found(writer: Browser) -> None:
     saved(writer)
 
-    response = writer.post("/projects/no-such-project/claims/check", json={"scope": "all"})
+    response = writer.post(
+        "/projects/no-such-project/articles/no-such-article/claims/check", json={"scope": "all"}
+    )
 
     assert response.status_code == 404
 
@@ -287,6 +300,18 @@ def test_a_claim_of_another_article_is_not_found_when_discarding(
 
     assert writer.delete(run.url(pending)).status_code == 404
     assert writer.delete(run.url("claim99999")).status_code == 404
+
+
+def test_a_claim_of_another_article_of_the_project_is_not_found_when_discarding(
+    writer: Browser, runtime: Runtime
+) -> None:
+    run = Article(writer, runtime, article())
+    second = create_article(writer, run.project)
+    pending = _pending_claim(run, runtime, article_id=second["id"])
+
+    assert writer.delete(run.url(pending)).status_code == 404
+    assert run.claims()["pending"] == []
+    assert writer.get(f"{article_path(run.project, second)}/claims/{pending}").status_code == 200
 
 
 # ---------------------------------------------------------------- where checking stands

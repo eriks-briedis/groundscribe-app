@@ -408,7 +408,9 @@ class Worker:
 
 
 def _correlation(job: schemas.Job) -> Correlation:
-    return Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id)
+    return Correlation(
+        user_id=job.user_id, project_id=job.project_id, article_id=job.article_id, job_id=job.id
+    )
 
 
 class WorkerThread:

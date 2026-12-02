@@ -51,7 +51,12 @@ async def draft_article(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         job = context.job
         _log.error(
             "draft.failed_unexpectedly",
-            Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id),
+            Correlation(
+                user_id=job.user_id,
+                project_id=job.project_id,
+                article_id=job.article_id,
+                job_id=job.id,
+            ),
             error_type=type(exc).__name__,
             exception=exc,
         )
@@ -83,6 +88,7 @@ async def _run(context: JobContext, runtime: Runtime, brief: Brief) -> JobOutcom
         kind=DRAFT_ARTICLE,
         user_id=snapshot.user_id,
         project_id=snapshot.project_id,
+        article_id=snapshot.article_id,
         job_id=context.job.id,
     )
     try:
@@ -108,7 +114,7 @@ def _snapshot(context: JobContext, runtime: Runtime, brief: Brief) -> Snapshot |
     # A read transaction: it needs no write lock, so it never makes a writer wait.
     with runtime.read_transaction() as session:
         return take_snapshot(
-            session, runtime, user_id=job.user_id, project_id=job.project_id, brief=brief
+            session, runtime, user_id=job.user_id, article_id=job.article_id, brief=brief
         )
 
 

@@ -45,29 +45,33 @@ class Snapshot:
     def project_id(self) -> str:
         return self.article.project_id
 
+    @property
+    def article_id(self) -> str:
+        return self.article.article_id
+
 
 def take_snapshot(
     session: Session,
     runtime: Runtime,
     *,
     user_id: str,
-    project_id: str | None,
+    article_id: str | None,
     request: EditRequest,
 ) -> Snapshot | None:
-    """The project as the run reads it, or ``None`` if it is gone or not the user's.
+    """The article as the run reads it, or ``None`` if it is gone or not the user's.
 
     Raises :class:`~groundscribe.connections.errors.NoModelConnection` if the
     user has no saved connection, and
     :class:`~groundscribe.connections.errors.KeyUnreadable` if its key cannot be read.
     Reads only, and builds no client: it is meant to run in a read transaction.
     """
-    article = take_article_snapshot(session, runtime, user_id=user_id, project_id=project_id)
+    article = take_article_snapshot(session, runtime, user_id=user_id, article_id=article_id)
     if article is None:
         return None
     waiting = session.scalars(
         select(Comment)
         .where(
-            Comment.project_id == article.project_id,
+            Comment.article_id == article.article_id,
             Comment.id.in_(request.comment_ids),
             Comment.status == CommentStatus.PENDING,
             Comment.detached_at.is_(None),

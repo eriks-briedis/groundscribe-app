@@ -24,6 +24,7 @@ class Job(BaseModel):
     status: JobStatus = JobStatus.PENDING
     user_id: str | None = None
     project_id: str | None = None
+    article_id: str | None = None
     dedupe_key: str
     payload: dict[str, Any] = Field(default_factory=dict)
     result: dict[str, Any] = Field(default_factory=dict)

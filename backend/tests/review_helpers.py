@@ -66,7 +66,7 @@ def article_to_review(
 
 
 def url(article: Article, *tail: str) -> str:
-    return "/".join([f"/projects/{article.id}/review", *tail])
+    return "/".join([f"{article.path}/review", *tail])
 
 
 def ask(article: Article, **body: Any) -> ClientResponse:
@@ -101,12 +101,12 @@ def reviewing_worker(runtime: Runtime, **options: Any) -> Worker:
     return Worker(transaction=runtime.transaction, handlers={REVIEW_ARTICLE: handle}, **options)
 
 
-def review_jobs(runtime: Runtime, project_id: str) -> list[Job]:
+def review_jobs(runtime: Runtime, article_id: str) -> list[Job]:
     with runtime.read_transaction() as session:
         return list(
             session.scalars(
                 select(Job)
-                .where(Job.kind == REVIEW_ARTICLE, Job.project_id == project_id)
+                .where(Job.kind == REVIEW_ARTICLE, Job.article_id == article_id)
                 .order_by(Job.created_at, Job.id)
             )
         )

@@ -21,7 +21,7 @@ from groundscribe.claims.enums import (
     ResolutionReason,
 )
 from groundscribe.db import Base, UTCDateTime, enum_column
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.sources.models import Source
 
 
@@ -38,12 +38,12 @@ class Claim(Base):
     """A factual passage of an article and everything known about it.
 
     ``id`` is the ``claimId`` of the mark in the document, so it is unique
-    across projects; a mark whose id belongs to another project's claim is not
-    this project's. ``text`` and ``text_hash`` are the wording as of the last
+    across articles; a mark whose id belongs to another article's claim is not
+    this article's. ``text`` and ``text_hash`` are the wording as of the last
     reconciliation with the document: changing the words changes the hash,
     which is what ends an earlier judgement.
 
-    ``attached`` says the mark is in the project's current document. A claim
+    ``attached`` says the mark is in the article's current document. A claim
     whose mark was removed keeps its state, evidence and history, so undoing
     the removal brings it back as it was.
 
@@ -58,8 +58,8 @@ class Claim(Base):
     __tablename__ = "claims"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    project_id: Mapped[str] = mapped_column(
-        ForeignKey(Project.id, name="fk_claims_project_id_projects", ondelete="CASCADE"),
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey(Article.id, name="fk_claims_article_id_articles", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )

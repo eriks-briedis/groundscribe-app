@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from groundscribe.api.comment_schemas import EditTargetRange
 from groundscribe.api.review_schemas import ReviewNoteOut, ReviewOut, ReviewState, RunningReview
 from groundscribe.jobs.queue import JobQueue
-from groundscribe.projects.models import Project
+from groundscribe.projects.models import Article
 from groundscribe.projects.revisions import RevisionLog
 from groundscribe.reviewing.ledger import ReviewLedger
 from groundscribe.reviewing.models import Review, ReviewNote
@@ -42,17 +42,17 @@ def review_out(ledger: ReviewLedger, review: Review, current_revision_ordinal: i
     )
 
 
-def review_state(session: Session, revisions: RevisionLog, project: Project) -> ReviewState:
+def review_state(session: Session, revisions: RevisionLog, article: Article) -> ReviewState:
     """The writer's line, the review that is running, and the latest one that finished."""
     ledger = ReviewLedger(session)
-    live = JobQueue(session).active(review_key(project.id))
-    latest = ledger.latest(project)
+    live = JobQueue(session).active(review_key(article.id))
+    latest = ledger.latest(article)
     return ReviewState(
-        brief=project.review_brief,
+        brief=article.review_brief,
         running=None if live is None else RunningReview(job_id=live.id),
         review=None
         if latest is None
-        else review_out(ledger, latest, revisions.head(project).ordinal),
+        else review_out(ledger, latest, revisions.head(article).ordinal),
     )
 
 

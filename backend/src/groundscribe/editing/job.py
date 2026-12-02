@@ -86,7 +86,12 @@ async def propose_edits(context: JobContext, *, runtime: Runtime) -> JobOutcome:
         job = context.job
         _log.error(
             "edits.failed_unexpectedly",
-            Correlation(user_id=job.user_id, project_id=job.project_id, job_id=job.id),
+            Correlation(
+                user_id=job.user_id,
+                project_id=job.project_id,
+                article_id=job.article_id,
+                job_id=job.id,
+            ),
             error_type=type(exc).__name__,
             exception=exc,
         )
@@ -122,6 +127,7 @@ async def _run(context: JobContext, runtime: Runtime, request: EditRequest) -> J
         kind=PROPOSE_EDITS,
         user_id=snapshot.user_id,
         project_id=snapshot.project_id,
+        article_id=snapshot.article_id,
         job_id=context.job.id,
     )
     # What the operation ends as, whatever ends the job, a cancellation included.
@@ -183,7 +189,7 @@ def _snapshot(runtime: Runtime, context: JobContext, request: EditRequest) -> Sn
     # it needs the database's write lock.
     with runtime.read_transaction() as session:
         return take_snapshot(
-            session, runtime, user_id=job.user_id, project_id=job.project_id, request=request
+            session, runtime, user_id=job.user_id, article_id=job.article_id, request=request
         )
 
 

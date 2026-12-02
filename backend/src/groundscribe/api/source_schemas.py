@@ -82,6 +82,13 @@ class SourceRevisionOut(BaseModel):
     origin_recorded_at: datetime | None
 
 
+class ArticleRef(BaseModel):
+    """An article, named for a list that says where something is used."""
+
+    id: str
+    title: str
+
+
 class SourceOut(BaseModel):
     """A source with its current revision."""
 
@@ -100,6 +107,12 @@ class SourceOut(BaseModel):
 class SourceDetail(SourceOut):
     #: Every revision, newest first.
     revisions: list[SourceRevisionOut]
+    #: The articles of the project that rest on it, the one saved last first: those with a
+    #: claim marked in them that is linked to a passage of it, and those with a table copied
+    #: from it. Empty when none does; no article is expected to use every source, and
+    #: replacing or deleting it is never refused for this. Only here, not in the list: telling
+    #: it means reading the saved text of every article, which a list that is polled must not.
+    used_by: list[ArticleRef]
 
 
 class SourceRef(BaseModel):
@@ -200,6 +213,7 @@ class UpdateSourceRequest(BaseModel):
 
 
 __all__ = [
+    "ArticleRef",
     "LineLocator",
     "Locator",
     "PageLocator",

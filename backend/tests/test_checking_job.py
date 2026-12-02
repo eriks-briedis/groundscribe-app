@@ -252,9 +252,11 @@ async def _article_with_no_source_text(
     await add_source(run, "old-draft.md", EVAL_NOTES.encode())
     await add_source(run, "whiteboard-photo.png", b"\x89PNG")
     (draft,) = [
-        s for s in writer.get(f"/projects/{run.id}/sources").json() if s["name"].endswith("md")
+        s
+        for s in writer.get(f"/projects/{run.project_id}/sources").json()
+        if s["name"].endswith("md")
     ]
-    writer.patch(f"/projects/{run.id}/sources/{draft['id']}", json={"role": "draft"})
+    writer.patch(f"/projects/{run.project_id}/sources/{draft['id']}", json={"role": "draft"})
     return run
 
 
@@ -340,14 +342,37 @@ async def test_a_check_for_a_project_that_is_gone_does_nothing(
 ) -> None:
     run = await started(writer, check_runtime, article())
     asked = ask(run)
-    assert writer.delete(f"/projects/{run.id}").status_code == 204
+    assert writer.delete(f"/projects/{run.project_id}").status_code == 204
 
     await checking_worker(check_runtime).run_until_idle()
 
     with check_runtime.read_transaction() as session:
         job = session.get_one(Job, asked.json()["job_id"])
-    assert (job.status, job.result) == (JobStatus.SUCCEEDED, {"discarded": True})
+    assert (job.status, job.project_id) == (JobStatus.CANCELLED, None)
     assert model.received_requests == ()
+
+
+async def test_an_article_deleted_during_the_call_cancels_the_check_with_nothing_stored(
+    writer: Browser, check_runtime: Runtime, monkeypatch: pytest.MonkeyPatch, captured: Captured
+) -> None:
+    run = await started(writer, check_runtime, article())
+
+    def hook(_request: object) -> None:
+        if writer.get(f"{run.path}/document").status_code == 200:
+            assert writer.delete(run.path).status_code == 204
+
+    client = HookedClient(hook)
+    serve(monkeypatch, client)
+    nothing_new(client)
+    answer(client, supports("C1"))
+    asked = ask(run)
+
+    await checking_worker(check_runtime).run_until_idle()
+
+    with check_runtime.read_transaction() as session:
+        job = session.get_one(Job, asked.json()["job_id"])
+    assert (job.status, job.article_id) == (JobStatus.CANCELLED, None)
+    assert [record for record in captured.records if record.levelname == "ERROR"] == []
 
 
 # ---------------------------------------------------------------- what it looks at
@@ -420,8 +445,8 @@ async def test_a_source_added_later_lets_an_open_check_settle_a_claim_that_had_n
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient, clock: SteppedClock
 ) -> None:
     run = await started(writer, check_runtime, article())
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    writer.patch(f"/projects/{run.id}/sources/{notes['id']}", json={"role": "draft"})
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    writer.patch(f"/projects/{run.project_id}/sources/{notes['id']}", json={"role": "draft"})
     await add_source(run, "lunch-plans.md", b"Lunch is at noon on Friday.\n")
     await check(check_runtime, run, "open")
     assert run.state() == "unsupported"
@@ -440,8 +465,11 @@ async def test_a_claim_the_writer_linked_by_hand_is_judged_against_that_passage_
     writer: Browser, check_runtime: Runtime, model: FakeLLMClient
 ) -> None:
     run = await started(writer, check_runtime, article())
-    (notes,) = writer.get(f"/projects/{run.id}/sources").json()
-    assert run.attach(CLAIM, **passage(source(writer, run.id, notes["id"]), 2)).status_code == 201
+    (notes,) = writer.get(f"/projects/{run.project_id}/sources").json()
+    assert (
+        run.attach(CLAIM, **passage(source(writer, run.project_id, notes["id"]), 2)).status_code
+        == 201
+    )
     nothing_new(model)
     answer(model, verdict("C1"))
 
@@ -726,9 +754,15 @@ async def test_the_model_calls_are_recorded_under_an_operation_that_ends_with_th
             select(ModelInvocation).order_by(ModelInvocation.started_at, ModelInvocation.id)
         ).all()
         connection = session.scalars(select(ModelConnection)).one()
-    assert (operation.kind, operation.user_id, operation.project_id) == (
+    assert (
+        operation.kind,
+        operation.user_id,
+        operation.project_id,
+        operation.article_id,
+    ) == (
         "check_claims",
         me["id"],
+        run.project_id,
         run.id,
     )
     assert (operation.status, operation.error) == (OperationStatus.SUCCEEDED, None)

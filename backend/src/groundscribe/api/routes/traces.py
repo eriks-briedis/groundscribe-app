@@ -35,6 +35,7 @@ settings_router = APIRouter(prefix="/settings/traces", tags=["traces"])
 Before = Annotated[str | None, Query(max_length=200)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 JobFilter = Annotated[str | None, Query(max_length=100)]
+ArticleFilter = Annotated[str | None, Query(max_length=100)]
 
 _log = event_logger(__name__)
 
@@ -48,12 +49,14 @@ def list_project_traces(
     before: Before = None,
     limit: Limit = 50,
     job_id: JobFilter = None,
+    article_id: ArticleFilter = None,
 ) -> OperationList:
     """The operations that worked on the project, newest first, with what their calls add up to.
 
     A page holds up to `limit` operations (1 to 100, 50 by default). `next` is the `before` of
-    the page after it, `null` on the last. `job_id` keeps the operations that ran for that job.
-    Refused with 422 (`before`) when `before` is not a `next` this list gave.
+    the page after it, `null` on the last. `job_id` keeps the operations that ran for that job
+    and `article_id` those that worked on that article. Refused with 422 (`before`) when
+    `before` is not a `next` this list gave.
     """
     owned_project(session, project_id, user)
     return operation_list(
@@ -61,6 +64,7 @@ def list_project_traces(
         before=before,
         limit=limit,
         job_id=job_id,
+        article_id=article_id,
     )
 
 
@@ -101,9 +105,10 @@ def delete_project_traces(
 ) -> None:
     """Delete the project's operations, their calls and the requests and responses they stored.
 
-    The article, its sources, claims and comments are not touched. An operation that is still being
-    written to keeps its record. The stored bytes stay until `groundscribe storage prune`
-    collects them. Answers 204 when there was nothing to delete, too.
+    The project, its articles, sources, claims and comments are not touched. An operation that
+    is still being written to keeps its record. The stored bytes stay until
+    `groundscribe storage prune` collects them. Answers 204 when there was nothing to delete,
+    too.
     """
     project = owned_project(session, project_id, user)
     removed = delete_traces(session, TraceScope(user.id, project.id), now=runtime.clock())
@@ -120,13 +125,18 @@ def list_traces(
     before: Before = None,
     limit: Limit = 50,
     job_id: JobFilter = None,
+    article_id: ArticleFilter = None,
 ) -> OperationList:
     """The signed-in user's operations in every project, and the work that belongs to none.
 
     Paged and filtered as the project's are.
     """
     return operation_list(
-        traces_of(session, runtime, TraceScope(user.id)), before=before, limit=limit, job_id=job_id
+        traces_of(session, runtime, TraceScope(user.id)),
+        before=before,
+        limit=limit,
+        job_id=job_id,
+        article_id=article_id,
     )
 
 

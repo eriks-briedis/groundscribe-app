@@ -186,7 +186,9 @@ class SourceLibrary:
         says which version of the original this is; the source keeps the place it
         was first brought from.
         """
-        # Two replacements at once would both take the next number.
+        # Two replacements at once would both take the next number. The project first, as
+        # deleting it takes its row before its sources' (see ``projects.locks``).
+        lock_row(self._session, project)
         lock_row(self._session, source)
         now = self._clock()
         if name is not None:
