@@ -189,6 +189,7 @@ every setting and covers backup, upgrades, HTTPS and PostgreSQL.
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Development](docs/development.md): checks, tests, conventions, the browser driver.
 - [Contributing](CONTRIBUTING.md).
+- [Security policy](SECURITY.md): how to report a vulnerability, and what counts as one.
 
 ## Development
 
