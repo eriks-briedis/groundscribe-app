@@ -127,6 +127,7 @@ def test_a_code_block_is_fenced_with_its_language_and_a_fence_longer_than_any_ru
     )
     assert block_markdown(code_block(None, "a ``` b")) == "````\na ``` b\n````"
     assert block_markdown(code_block("bad lang`", "x")) == "```\nx\n```"
+    assert block_markdown(code_block("||", "x")) == "```\nx\n```"
     assert block_markdown(code_block(None, "")) == "```\n```"
 
 

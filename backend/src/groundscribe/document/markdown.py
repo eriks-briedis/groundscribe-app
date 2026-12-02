@@ -608,8 +608,9 @@ def _fenced(node: dict[str, Any], text: str) -> str:
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     fence = "`" * max(3, longest + 1)
     language = (node.get("attrs") or {}).get("language")
-    # An info string cannot hold a backtick, and only its first word is the language.
-    info = language if isinstance(language, str) and re.fullmatch(r"[^\s`]+", language) else ""
+    # An info string cannot hold a backtick, and only its first word is the language. One with a
+    # pipe would make the fence line read as the header row of a table.
+    info = language if isinstance(language, str) and re.fullmatch(r"[^\s`|]+", language) else ""
     return "\n".join([fence + info, *([text] if text else []), fence])
 
 

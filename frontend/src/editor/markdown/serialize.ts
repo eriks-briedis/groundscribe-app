@@ -135,8 +135,9 @@ function fenced(node: ProseMirrorNode): string[] {
   const longestRun = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(longestRun + 1);
   const language = node.attrs.language as string | null;
-  // An info string cannot hold a backtick, and only its first word is the language.
-  const info = language && /^[^\s`]+$/.test(language) ? language : '';
+  // An info string cannot hold a backtick, and only its first word is the language. One with a pipe would make the
+  // fence line read as the header row of a table.
+  const info = language && /^[^\s`|]+$/.test(language) ? language : '';
   return [fence + info, ...(text === '' ? [] : text.split('\n')), fence];
 }
 

@@ -26,6 +26,12 @@ describe('Markdown round trip', () => {
     );
   });
 
+  it('is stable over a fence whose first line could be the header row of a table', () => {
+    const once = documentToMarkdown(markdownToDocument('```|| a | b |\n|---|---|\n'));
+    expect(once).toBe('```\n|---|---|\n```\n');
+    expect(documentToMarkdown(markdownToDocument(once))).toBe(once);
+  });
+
   it('never writes block ids or annotation ids', () => {
     fc.assert(
       fc.property(documentArbitrary, (doc) => {

@@ -152,6 +152,7 @@ describe('escaping', () => {
     ['a language with a space', 'c sharp', '```\nx\n```\n'],
     ['a language with a tab', 'c\tsharp', '```\nx\n```\n'],
     ['a language with a backtick', 'c`sharp', '```\nx\n```\n'],
+    ['a language with a pipe', '||', '```\nx\n```\n'],
   ])('writes a code block with %s as the Markdown that reads back as the code', (_name, language, markdown) => {
     expect(documentToMarkdown(doc(codeBlock(language, 'x')))).toBe(markdown);
   });

@@ -420,7 +420,8 @@ Markdown has no form for these, so export leaves them out:
   the next block in the item is not a paragraph);
 - a hard break at the end of a paragraph;
 - marks on a hard break;
-- a `language` containing whitespace or a backtick;
+- a `language` containing whitespace, a backtick or a pipe (a fence line with a
+  pipe would be read back as the header row of a table);
 - the `origin` of a table.
 
 ### Unsupported input
