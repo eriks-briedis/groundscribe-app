@@ -21,8 +21,8 @@ Say what you can of the following:
 Leave real secrets and other people's data out of the report. A placeholder
 such as `sk-test-1234` shows the problem as well.
 
-You should hear back within a week. Once a fix is released the advisory is
-published, and it names you if you want it to.
+Once a fix is released the advisory is published, and it names you if you want
+it to.
 
 ## Supported versions
 
