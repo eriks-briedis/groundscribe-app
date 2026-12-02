@@ -40,6 +40,17 @@ async function cleanUp(page: Page, projectId: string | null) {
   }, projectId);
 }
 
+/** Runs `action` on a page whose scripts take `rate` times as long as usual, as they do on a slow machine. */
+async function onSlowMachine(page: Page, rate: number, action: () => Promise<void>) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setCPUThrottlingRate', { rate });
+  try {
+    await action();
+  } finally {
+    await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  }
+}
+
 /** The page is as wide as the phone: nothing makes it scroll sideways. */
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -162,13 +173,13 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
         const { x, y } = element.getClientRects()[0] ?? element.getBoundingClientRect();
         return { x, y };
       });
-      // The sheet has only just closed, and a double-click that lands while the page is still settling leaves a caret
-      // and no selection: it is repeated until the word is selected.
-      await expect(async () => {
+      // The first tap of the double-click opens the evidence sheet and the second one closes it, which gives the
+      // article the focus back. On a slow machine the word is selected before that happens, and the article must
+      // not put the caret from before the double-click in its place.
+      await onSlowMachine(page, 20, async () => {
         await page.mouse.dblclick(first.x + 3, first.y + 8);
-        expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe('6');
-      }).toPass({ timeout: 10_000 });
-      await page.keyboard.type('9');
+        await page.keyboard.type('9');
+      });
 
       await expect(article(page)).toContainText('9 of 10 tests passed');
       await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });

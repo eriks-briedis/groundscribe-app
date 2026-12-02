@@ -6,7 +6,9 @@
  * ref (`EditorHandle`). Nothing here reaches the network.
  */
 import { undoDepth } from '@tiptap/pm/history';
-import { EditorContent, useEditor } from '@tiptap/react';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { EditorContent, useEditor, type Editor as TiptapEditor } from '@tiptap/react';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 
 import { ensureBlockIds } from './blockIds';
@@ -41,6 +43,7 @@ import {
 } from './commands';
 import { editorExtensions } from './extensions';
 import { presentAnnotations, type AnnotationPresentation } from './plugins/annotationView';
+import { adoptBrowserSelection } from './plugins/browserSelection';
 import { presentProposals } from './plugins/proposalView';
 import { presentTables } from './plugins/tableView';
 import type { TableOrigin } from './schema/table';
@@ -192,6 +195,20 @@ function useLatest<Value>(value: Value) {
   return ref;
 }
 
+/** Dispatches what the page decided, not the writer, after the editor has taken the selection the browser holds. */
+function dispatchFromOutside(view: EditorView, build: (state: EditorState) => Transaction): void {
+  adoptBrowserSelection(view);
+  view.dispatch(build(view.state));
+}
+
+/** A command the page gives the editor on its own account: it must not undo a selection the writer has just made. */
+function fromOutside<Args extends unknown[], Result>(editor: TiptapEditor, command: (editor: TiptapEditor, ...args: Args) => Result) {
+  return (...args: Args): Result => {
+    adoptBrowserSelection(editor.view);
+    return command(editor, ...args);
+  };
+}
+
 export function Editor(props: EditorProps) {
   const {
     ref,
@@ -256,16 +273,17 @@ export function Editor(props: EditorProps) {
     editor.setOptions({ editable: !readOnly, editorProps: { attributes: contentAttributes(ariaLabel, readOnly) } });
   }, [editor, readOnly, ariaLabel]);
 
+  // What is drawn comes from outside the writer's hands, and may arrive while the browser's selection has not reached the editor.
   useEffect(() => {
-    editor.view.dispatch(presentAnnotations(editor.state, presentation));
+    dispatchFromOutside(editor.view, (state) => presentAnnotations(state, presentation));
   }, [editor, presentation]);
 
   useEffect(() => {
-    editor.view.dispatch(presentProposals(editor.state.tr, proposals));
+    dispatchFromOutside(editor.view, (state) => presentProposals(state.tr, proposals));
   }, [editor, proposals]);
 
   useEffect(() => {
-    editor.view.dispatch(presentTables(editor.state, tables));
+    dispatchFromOutside(editor.view, (state) => presentTables(state, tables));
   }, [editor, tables]);
 
   const positions = useCommentPositions(editor, page, margin !== undefined);
@@ -282,24 +300,24 @@ export function Editor(props: EditorProps) {
       undoDepth: () => undoDepth(editor.state),
       getDocument: () => editor.getJSON() as DocumentJSON,
       setDocument: (doc, options) => setDocument(editor, doc, options),
-      appendDocument: (doc) => appendDocument(editor, doc),
-      applyRevision: (revised) => applyRevision(editor, revised),
+      appendDocument: fromOutside(editor, appendDocument),
+      applyRevision: fromOutside(editor, applyRevision),
       getSelection: () => getSelection(editor),
       addComment: (commentId) => addComment(editor, commentId),
-      addCommentAt: (commentId, anchor) => addCommentAt(editor, commentId, anchor),
+      addCommentAt: fromOutside(editor, addCommentAt),
       showPassage: (anchor) => showPassage(editor, anchor),
-      removeAnnotation: (kind, id) => removeAnnotation(editor, kind, id),
-      applyClaims: (placements) => applyClaims(editor, placements),
-      replaceAnchor: (anchor, markdown, options) => replaceAnchor(editor, anchor, markdown, options),
-      replaceProposal: (edit) => replaceProposal(editor, edit),
-      replaceComment: (commentId, markdown, scope, expected) => replaceComment(editor, commentId, markdown, scope, expected),
+      removeAnnotation: fromOutside(editor, removeAnnotation),
+      applyClaims: fromOutside(editor, applyClaims),
+      replaceAnchor: fromOutside(editor, replaceAnchor),
+      replaceProposal: fromOutside(editor, replaceProposal),
+      replaceComment: fromOutside(editor, replaceComment),
       scrollToAnnotation: (kind, id) => scrollToAnnotation(editor, kind, id),
       focusAnnotation: (kind, id) => focusAnnotation(editor, kind, id),
       scrollToProposal: (proposalId) => scrollToProposal(editor, proposalId),
-      insertTable: (table) => insertTable(editor, table),
+      insertTable: fromOutside(editor, insertTable),
       scrollToTable: (tableId) => scrollToTable(editor, tableId),
       planTableUpdate: (tableId, fresh) => planTableUpdate(editor, tableId, fresh),
-      updateTable: (tableId, fresh) => updateTable(editor, tableId, fresh),
+      updateTable: fromOutside(editor, updateTable),
     }),
     [editor],
   );

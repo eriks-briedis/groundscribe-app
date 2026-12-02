@@ -5,6 +5,7 @@ import { BlockIds } from './blockIds';
 import { AnnotationPaste } from './plugins/annotationPaste';
 import { AnnotationView, type AnnotationViewOptions } from './plugins/annotationView';
 import { BlurredSelection } from './plugins/blurredSelection';
+import { BrowserSelection } from './plugins/browserSelection';
 import { MarkdownPaste } from './plugins/markdownPaste';
 import { PassageFlash } from './plugins/passageFlash';
 import { ProposalView, type ProposalViewOptions } from './plugins/proposalView';
@@ -27,6 +28,7 @@ export function editorExtensions(behaviour: EditorBehaviour): Extensions {
     AnnotationPaste,
     MarkdownPaste,
     BlurredSelection,
+    BrowserSelection,
     PassageFlash,
     AnnotationView.configure(behaviour),
     ProposalView.configure(behaviour),
