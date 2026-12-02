@@ -1,8 +1,9 @@
 import { useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { startDraft, type DraftBrief } from '@/api/draft';
-import { buildPath, navigate } from '@/app/router';
+import { buildPath, navigateFromHere } from '@/app/router';
 
 import { forgetUnsentBrief } from './briefMemory';
 
@@ -18,17 +19,18 @@ interface StartingDraft {
 }
 
 /** Sending a brief, and what the server may answer that is not a draft being started. */
-export function useStartDraft(projectId: string): StartingDraft {
+export function useStartDraft(article: ArticleRef): StartingDraft {
   const [noConnection, setNoConnection] = useState(false);
   const [wait, setWait] = useState<StartingDraft['wait']>(null);
   const [sourcesProblem, setSourcesProblem] = useState<string | null>(null);
 
   const send = async (brief: DraftBrief) => {
+    const navigateLater = navigateFromHere();
     setNoConnection(false);
     setSourcesProblem(null);
     let outcome;
     try {
-      outcome = await startDraft(projectId, brief);
+      outcome = await startDraft(article, brief);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 422 && failure.field === 'source_ids') {
         setSourcesProblem(failure.detail);
@@ -39,9 +41,9 @@ export function useStartDraft(projectId: string): StartingDraft {
     if (outcome.status === 'no_connection') setNoConnection(true);
     else if (outcome.status === 'wait') setWait({ until: Date.now() + outcome.retryAfter * 1000, detail: outcome.detail });
     else {
-      forgetUnsentBrief(projectId);
+      forgetUnsentBrief(article.articleId);
       // Replaced, so that Back from the editor does not send the brief again.
-      navigate(buildPath('/projects/:projectId/editor', { projectId }), { replace: true });
+      navigateLater(buildPath('/projects/:projectId/articles/:articleId/editor', { ...article }), { replace: true });
     }
   };
 

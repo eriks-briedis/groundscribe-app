@@ -12,7 +12,7 @@ import { WRITER, WRITER2, address, backendFor } from '@/test/app';
 import { ownBackup, plantBackup } from '@/test/backups';
 import { refusal, type RecordedRequest } from '@/test/backend';
 import { OPENED, articleBackend, conflictAnswer, openEditor, pause, savedAs, saves, status, typeText } from '@/test/editorScreen';
-import { article, project, revision } from '@/test/projects';
+import { article, articleOut, revision } from '@/test/projects';
 
 import { AUTOSAVE_DELAY_MS, BACKUP_DELAY_MS } from './documentSaver';
 import { listBackups, writeBackup } from './localBackup';
@@ -21,9 +21,9 @@ const BROUGHT_BACK = 'Changes that had not been saved were brought back from thi
 const KEPT = article('Chunk overlap', 'Typed before the visit ended.');
 
 const USER = WRITER.id;
-const keep = (baseEtag = 'etag-0') => writeBackup(USER, 'p-1', { baseEtag, document: KEPT });
+const keep = (baseEtag = 'etag-0') => writeBackup(USER, 'a-1', { baseEtag, document: KEPT });
 /** Every copy this browser keeps for the writer's article, whichever tab wrote it. */
-const copies = () => listBackups(USER, 'p-1').map((backup) => backup.document);
+const copies = () => listBackups(USER, 'a-1').map((backup) => backup.document);
 const body = () => screen.getByRole('textbox', { name: 'Article' });
 const goTo = (path: string) => act(() => navigate(path));
 
@@ -49,7 +49,7 @@ describe('opening an article this browser has no unsaved text for', () => {
   });
 
   it('forgets a copy that is the article as it is, without a word', async () => {
-    writeBackup(USER, 'p-1', { baseEtag: 'etag-old', document: OPENED.document });
+    writeBackup(USER, 'a-1', { baseEtag: 'etag-old', document: OPENED.document });
     articleBackend();
     await openEditor();
 
@@ -66,10 +66,21 @@ describe('opening an article this browser has no unsaved text for', () => {
   });
 });
 
+describe('opening the one article of a project that was made before projects held several', () => {
+  it('brings back the text kept under the project\'s id, which is the article\'s', async () => {
+    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: 'etag-0', document: KEPT, storedAt: '2026-03-01T09:00:00.000Z' });
+    articleBackend(undefined, { '/projects/p-1/articles/p-1/document': { ...OPENED, article: articleOut({ id: 'p-1' }) } });
+    await openEditor('/projects/p-1/articles/p-1/editor');
+
+    expect(body()).toHaveTextContent('Typed before the visit ended.');
+    expect(screen.getByText(BROUGHT_BACK)).toBeInTheDocument();
+  });
+});
+
 describe('opening an article for which an earlier version of the app kept text', () => {
   it('brings that text back as well, whoever is signed in', async () => {
     localStorage.setItem(
-      'groundscribe:unsaved:p-1',
+      'groundscribe:unsaved:a-1',
       JSON.stringify({ version: 1, baseEtag: 'etag-0', document: KEPT, storedAt: '2026-03-01T09:00:00.000Z' }),
     );
     articleBackend();
@@ -97,7 +108,7 @@ describe('opening an article with text that was edited from the version the serv
 
     expect(saves(backend)).toHaveLength(1);
     expect(saves(backend)[0]?.body).toMatchObject({ document: KEPT, base_etag: 'etag-0', checkpoint: false, force: false });
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
     expect(screen.getByText(BROUGHT_BACK)).toBeInTheDocument();
   });
 
@@ -224,7 +235,7 @@ describe('opening an article that was changed on the server after the text was t
 
     expect(body()).toHaveTextContent('Newer. ');
     expect(copies()).toHaveLength(1);
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('Newer. ');
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('Newer. ');
   });
 
   it('stays until the person chooses, however much they type', async () => {
@@ -246,12 +257,12 @@ describe('the safety copy while writing', () => {
 
     typeText('Notes. ');
     await pause(BACKUP_DELAY_MS);
-    expect(ownBackup(USER, 'p-1')).toMatchObject({ baseEtag: 'etag-0' });
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('Notes. ');
+    expect(ownBackup(USER, 'a-1')).toMatchObject({ baseEtag: 'etag-0' });
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('Notes. ');
     await pause(AUTOSAVE_DELAY_MS);
     await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
 
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
   });
 
   it('stays while the server cannot be reached', async () => {
@@ -262,7 +273,7 @@ describe('the safety copy while writing', () => {
     await pause();
 
     expect(status()).toHaveTextContent('Not saved. Retrying…');
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('Notes. ');
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('Notes. ');
   });
 
   it('warns, under the status, when the browser cannot keep it, and not otherwise', async () => {
@@ -311,7 +322,7 @@ describe('the session ends while there is unsaved text', () => {
   function lapsingBackend() {
     const state = { signedIn: true };
     const backend = backendFor(WRITER, {
-      '/projects/p-1/document': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/document': (request: RecordedRequest) => {
         if (request.method === 'GET') return OPENED;
         return state.signedIn ? refusal(401, 'You are not signed in.') : savedAs('etag-1', 4);
       },
@@ -336,12 +347,12 @@ describe('the session ends while there is unsaved text', () => {
     await pause();
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(address()).toBe('/sign-in?next=%2Fprojects%2Fp-1%2Feditor');
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain(typed);
+    expect(address()).toBe('/sign-in?next=%2Fprojects%2Fp-1%2Farticles%2Fa-1%2Feditor');
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain(typed);
     await signInAgain();
 
     await screen.findByRole('textbox', { name: 'Article' });
-    expect(address()).toBe('/projects/p-1/editor');
+    expect(address()).toBe('/projects/p-1/articles/a-1/editor');
     expect(body()).toHaveTextContent(typed);
     expect(screen.getByText(BROUGHT_BACK)).toBeInTheDocument();
     expect(status()).toHaveTextContent('Unsaved changes');
@@ -352,7 +363,7 @@ describe('the session ends while there is unsaved text', () => {
     expect(saves(backend)).toHaveLength(before + 1);
     expect(JSON.stringify(saves(backend).at(-1)?.body)).toContain(typed);
     expect(saves(backend).at(-1)?.body).toMatchObject({ base_etag: 'etag-0' });
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
   });
 
   it('is told by another tab that signed out, and still comes back after signing in', async () => {
@@ -364,11 +375,11 @@ describe('the session ends while there is unsaved text', () => {
     other.postMessage('signed-out');
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     other.close();
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain(typed);
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain(typed);
     await signInAgain();
     // Signing out elsewhere is not a lapse, so sign-in does not lead back by itself.
     await screen.findByRole('heading', { name: 'Projects' });
-    goTo('/projects/p-1/editor');
+    goTo('/projects/p-1/articles/a-1/editor');
 
     await screen.findByRole('textbox', { name: 'Article' });
     expect(body()).toHaveTextContent(typed);
@@ -378,7 +389,7 @@ describe('the session ends while there is unsaved text', () => {
   it('is kept when the writer leaves the editor with the server out of reach and then signs out', async () => {
     const state = { up: false };
     backendFor(WRITER, {
-      '/projects/p-1/document': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/document': (request: RecordedRequest) => {
         if (request.method === 'GET') return OPENED;
         return state.up ? savedAs('etag-1', 4) : refusal(503, 'busy');
       },
@@ -395,7 +406,7 @@ describe('the session ends while there is unsaved text', () => {
     await signInAgain();
     await screen.findByRole('heading', { name: 'Projects' });
     state.up = true;
-    goTo('/projects/p-1/editor');
+    goTo('/projects/p-1/articles/a-1/editor');
 
     await screen.findByRole('textbox', { name: 'Article' });
     expect(body()).toHaveTextContent(typed);
@@ -405,12 +416,12 @@ describe('the session ends while there is unsaved text', () => {
 
 describe('leaving the editor for another screen', () => {
   it.each([
-    ['Versions', '/projects/p-1/versions'],
-    ['Export', '/projects/p-1/export'],
+    ['Versions', '/projects/p-1/articles/a-1/versions'],
+    ['Export', '/projects/p-1/articles/a-1/export'],
   ])('lets the text reach the server before %s opens, and shows that it is waiting', async (name, path) => {
     let answer: (response: unknown) => void = () => undefined;
     const backend = articleBackend(() => new Promise((resolve) => (answer = resolve)), {
-      '/projects/p-1/revisions': [],
+      '/projects/p-1/articles/a-1/revisions': [],
     });
     await openEditor();
     typeText('Notes. ');
@@ -418,7 +429,7 @@ describe('leaving the editor for another screen', () => {
     await userEvent.click(screen.getByRole('link', { name }));
 
     expect(screen.getByRole('link', { name: 'Saving…' })).toHaveAttribute('aria-busy', 'true');
-    expect(address()).toBe('/projects/p-1/editor');
+    expect(address()).toBe('/projects/p-1/articles/a-1/editor');
     expect(saves(backend)).toHaveLength(1);
     await act(async () => answer(savedAs('etag-1', 4)));
     await waitFor(() => expect(address()).toBe(path));
@@ -432,8 +443,8 @@ describe('leaving the editor for another screen', () => {
 
     await userEvent.click(screen.getByRole('link', { name: 'Export' }));
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/export'));
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('Notes. ');
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/export'));
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('Notes. ');
   });
 
   it('opens the screen after three seconds when the server does not answer', async () => {
@@ -443,11 +454,11 @@ describe('leaving the editor for another screen', () => {
 
     await userEvent.click(screen.getByRole('link', { name: 'Versions' }));
     await pause(2900);
-    expect(address()).toBe('/projects/p-1/editor');
+    expect(address()).toBe('/projects/p-1/articles/a-1/editor');
     await pause(200);
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/versions'));
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('Notes. ');
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/versions'));
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('Notes. ');
   });
 
   it('does not wait, or change the link, when everything is saved', async () => {
@@ -456,7 +467,7 @@ describe('leaving the editor for another screen', () => {
 
     await userEvent.click(screen.getByRole('link', { name: 'Versions' }));
 
-    expect(address()).toBe('/projects/p-1/versions');
+    expect(address()).toBe('/projects/p-1/articles/a-1/versions');
     expect(saves(backend)).toHaveLength(0);
   });
 });
@@ -473,7 +484,7 @@ describe('unsaved text that belongs to somebody else', () => {
     typeText('Second writer. ');
     await pause(BACKUP_DELAY_MS);
     expect(copies()).toEqual([KEPT]);
-    expect(listBackups(WRITER2.id, 'p-1')).toHaveLength(1);
+    expect(listBackups(WRITER2.id, 'a-1')).toHaveLength(1);
 
     cleanup();
     articleBackend();
@@ -490,9 +501,9 @@ describe('several unsaved versions of one article', () => {
 
   /** Newest first: this one is edited from the article as it is; the others are older. */
   function plantThree(newestBase = 'etag-0') {
-    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: newestBase, document: typed('The newest text.'), storedAt: ago(1) });
-    plantBackup(USER, 'p-1', 'tab-c', { baseEtag: 'etag-old', document: typed('An older text from another tab.'), storedAt: ago(5) });
-    plantBackup(USER, 'p-1', 'held-1', { baseEtag: 'etag-old', document: typed('The oldest text that was set aside.'), storedAt: ago(30) });
+    plantBackup(USER, 'a-1', 'tab-b', { baseEtag: newestBase, document: typed('The newest text.'), storedAt: ago(1) });
+    plantBackup(USER, 'a-1', 'tab-c', { baseEtag: 'etag-old', document: typed('An older text from another tab.'), storedAt: ago(5) });
+    plantBackup(USER, 'a-1', 'held-1', { baseEtag: 'etag-old', document: typed('The oldest text that was set aside.'), storedAt: ago(30) });
   }
 
   const banner = () => screen.getByText(BROUGHT_BACK).closest('[role="status"]') as HTMLElement;
@@ -520,15 +531,15 @@ describe('several unsaved versions of one article', () => {
   });
 
   it('says "There is 1 older unsaved version" for one, and says nothing about older ones when there are none', async () => {
-    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
-    plantBackup(USER, 'p-1', 'tab-c', { baseEtag: 'etag-0', document: typed('Older.'), storedAt: ago(2) });
+    plantBackup(USER, 'a-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
+    plantBackup(USER, 'a-1', 'tab-c', { baseEtag: 'etag-0', document: typed('Older.'), storedAt: ago(2) });
     articleBackend();
     await openEditor();
 
     expect(banner()).toHaveTextContent('There is 1 older unsaved version in this browser as well.');
     cleanup();
     localStorage.clear();
-    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
+    plantBackup(USER, 'a-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
     articleBackend();
     await openEditor();
 
@@ -537,9 +548,9 @@ describe('several unsaved versions of one article', () => {
   });
 
   it('drops the copies that are the article as it is, and counts the rest', async () => {
-    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
-    plantBackup(USER, 'p-1', 'tab-c', { baseEtag: 'etag-0', document: OPENED.document, storedAt: ago(2) });
-    plantBackup(USER, 'p-1', 'tab-d', { baseEtag: 'etag-0', document: OPENED.document, storedAt: ago(3) });
+    plantBackup(USER, 'a-1', 'tab-b', { baseEtag: 'etag-0', document: typed('The newest text.'), storedAt: ago(1) });
+    plantBackup(USER, 'a-1', 'tab-c', { baseEtag: 'etag-0', document: OPENED.document, storedAt: ago(2) });
+    plantBackup(USER, 'a-1', 'tab-d', { baseEtag: 'etag-0', document: OPENED.document, storedAt: ago(3) });
     articleBackend();
     await openEditor();
 
@@ -549,7 +560,7 @@ describe('several unsaved versions of one article', () => {
 
   it('lists each version in a dialog, newest first, with when it was kept, how it begins and how long it is', async () => {
     plantThree();
-    plantBackup(USER, 'p-1', 'tab-e', {
+    plantBackup(USER, 'a-1', 'tab-e', {
       baseEtag: 'etag-old',
       document: typed('word '.repeat(30)),
       storedAt: ago(40),
@@ -676,8 +687,8 @@ describe('a copy that is waiting for a choice while the writer types', () => {
     await pause(BACKUP_DELAY_MS);
 
     expect(copies()).toHaveLength(2);
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).toContain('More. ');
-    expect(JSON.stringify(ownBackup(USER, 'p-1')?.document)).not.toContain('Typed before the visit ended.');
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).toContain('More. ');
+    expect(JSON.stringify(ownBackup(USER, 'a-1')?.document)).not.toContain('Typed before the visit ended.');
     cleanup();
     articleBackend(() => new Promise(() => undefined));
     await openEditor();
@@ -694,7 +705,7 @@ describe('a copy that is waiting for a choice while the writer types', () => {
     articleBackend();
     await openEditor();
 
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
     expect(copies()).toEqual([KEPT]);
   });
 });
@@ -704,12 +715,12 @@ describe('giving up recovered text that was saved in the meantime', () => {
     document: OPENED.document,
     etag: 'etag-2',
     revision: revision(5, { kind: 'restored' }),
-    project: project({ id: 'p-1', title: 'Title after the restore' }),
+    article: articleOut({ title: 'Title after the restore' }),
   });
 
   async function saveRecovered(restore: () => unknown) {
     keep();
-    const backend = articleBackend(undefined, { '/projects/p-1/revisions/3/restore': restore });
+    const backend = articleBackend(undefined, { '/projects/p-1/articles/a-1/revisions/3/restore': restore });
     await openEditor();
     await pause();
     await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
@@ -724,7 +735,7 @@ describe('giving up recovered text that was saved in the meantime', () => {
 
     await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 5'));
     expect(backend.commands.filter((command) => command.path.endsWith('/restore'))).toEqual([
-      expect.objectContaining({ method: 'POST', path: '/projects/p-1/revisions/3/restore', body: { base_etag: 'etag-1', force: false } }),
+      expect.objectContaining({ method: 'POST', path: '/projects/p-1/articles/a-1/revisions/3/restore', body: { base_etag: 'etag-1', force: false } }),
     ]);
     expect(body()).toHaveTextContent('Overlap helps.');
     expect(body()).not.toHaveTextContent('Typed before the visit ended.');
@@ -751,7 +762,7 @@ describe('giving up recovered text that was saved in the meantime', () => {
 
   it('asks the server for nothing when none of the text was saved', async () => {
     keep();
-    const backend = articleBackend(undefined, { '/projects/p-1/revisions/3/restore': restoreAnswer });
+    const backend = articleBackend(undefined, { '/projects/p-1/articles/a-1/revisions/3/restore': restoreAnswer });
     await openEditor();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
@@ -767,7 +778,7 @@ describe('giving up recovered text that was saved in the meantime', () => {
 describe('loading the newer version of the article over recovered text', () => {
   it('takes the notice about the recovered text away with it, and keeps the older versions', async () => {
     keep();
-    plantBackup(USER, 'p-1', 'tab-b', { baseEtag: 'etag-old', document: article('Chunk overlap', 'Older.'), storedAt: '2026-02-01T09:00:00.000Z' });
+    plantBackup(USER, 'a-1', 'tab-b', { baseEtag: 'etag-old', document: article('Chunk overlap', 'Older.'), storedAt: '2026-02-01T09:00:00.000Z' });
     articleBackend(() => conflictAnswer());
     await openEditor();
     typeText('More. ');

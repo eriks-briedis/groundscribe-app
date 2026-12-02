@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { discardClaim, type Claim } from '@/api/claims';
 import type { ClaimPlacement, EditorHandle } from '@/editor';
 
@@ -21,7 +22,7 @@ import { usePageVisible } from './usePageVisible';
  * save cannot place it twice.
  */
 export function usePlacedProposals(
-  projectId: string,
+  article: ArticleRef,
   editor: RefObject<EditorHandle | null>,
   pending: readonly Claim[],
   refresh: () => Promise<void>,
@@ -52,6 +53,6 @@ export function usePlacedProposals(
     const { stale } = handle.applyClaims(placements);
     if (stale.length === 0) return;
     // A proposal that cannot be dropped stays on the server, and is offered again next time the article opens.
-    void Promise.allSettled(stale.map((id) => discardClaim(projectId, id))).then(refresh);
-  }, [projectId, editor, pending, refresh, visible, status]);
+    void Promise.allSettled(stale.map((id) => discardClaim(article, id))).then(refresh);
+  }, [article, editor, pending, refresh, visible, status]);
 }

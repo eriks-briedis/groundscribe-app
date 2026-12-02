@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ApiError } from '@/api/client';
-import { listTraces, type OperationSummary, type TraceScope } from '@/api/traces';
+import { listTraces, type OperationSummary, type TraceQuery, type TraceScope } from '@/api/traces';
+import type { TraceFilter } from '@/app/modelCallPlaces';
 
 export interface TraceList {
   operations: readonly OperationSummary[];
@@ -22,8 +23,13 @@ export interface TraceList {
 
 const sentence = (failure: unknown) => (failure instanceof ApiError ? failure.detail : String(failure));
 
-/** The operations of a scope, newest first, a page at a time; kept to one job when `jobId` is given. */
-export function useTraceList(scope: TraceScope, jobId: string | null): TraceList {
+/** Only what the list is kept to goes into the request. */
+function keptTo(jobId: string | null, articleId: string | null): TraceQuery {
+  return { ...(jobId === null ? {} : { jobId }), ...(articleId === null ? {} : { articleId }) };
+}
+
+/** The operations of a scope, newest first, a page at a time; kept to one job and one article when the filter names them. */
+export function useTraceList(scope: TraceScope, { jobId, articleId }: TraceFilter): TraceList {
   const [operations, setOperations] = useState<readonly OperationSummary[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,7 +44,7 @@ export function useTraceList(scope: TraceScope, jobId: string | null): TraceList
 
   useEffect(() => {
     const request = ++current.current;
-    const query = jobId === null ? {} : { jobId };
+    const query = keptTo(jobId, articleId);
     setLoading(true);
     setError(null);
     setLoadingMore(false);
@@ -60,14 +66,14 @@ export function useTraceList(scope: TraceScope, jobId: string | null): TraceList
     return () => {
       current.current++;
     };
-  }, [inScope, jobId, nonce]);
+  }, [inScope, jobId, articleId, nonce]);
 
   const loadMore = useCallback(() => {
     if (next === null || loadingMore) return;
     const request = current.current;
     setLoadingMore(true);
     setMoreError(null);
-    listTraces(inScope, jobId === null ? { before: next } : { before: next, jobId }).then(
+    listTraces(inScope, { before: next, ...keptTo(jobId, articleId) }).then(
       (page) => {
         if (request !== current.current) return;
         setFirstNew(operations.length);
@@ -81,7 +87,7 @@ export function useTraceList(scope: TraceScope, jobId: string | null): TraceList
         setLoadingMore(false);
       },
     );
-  }, [next, loadingMore, operations, inScope, jobId]);
+  }, [next, loadingMore, operations, inScope, jobId, articleId]);
 
   return {
     operations,

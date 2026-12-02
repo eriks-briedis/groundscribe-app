@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { diffRevision, type Revision, type StoredDocument } from '@/api/projects';
+import { diffRevision, type ArticleRef, type Revision, type StoredDocument } from '@/api/articles';
 import { useResource } from '@/app/resource';
 import { Editor, EditorErrorBoundary, type DocumentJSON } from '@/editor';
 import { Banner } from '@/ui/Banner';
@@ -19,8 +19,8 @@ function words(count: number): string {
 }
 
 /** The comparison with the current version: what changed, in the article. */
-function ComparedBody({ projectId, revision }: { projectId: string; revision: Revision }) {
-  const diff = useResource(() => diffRevision(projectId, revision.ordinal), [projectId, revision.ordinal]);
+function ComparedBody({ article, revision }: { article: ArticleRef; revision: Revision }) {
+  const diff = useResource(() => diffRevision(article, revision.ordinal), [article, revision.ordinal]);
 
   if (diff.error !== null) {
     return (
@@ -50,7 +50,7 @@ function ComparedBody({ projectId, revision }: { projectId: string; revision: Re
 }
 
 interface RevisionPaneProps {
-  projectId: string;
+  article: ArticleRef;
   revision: Revision;
   head: Revision;
   /** The current article, and the etag it had when the page was loaded. */
@@ -62,7 +62,7 @@ interface RevisionPaneProps {
 }
 
 /** One revision: what it is, what can be done with it, and how it differs from the current one. */
-export function RevisionPane({ projectId, revision, head, document, etag, onNamed, onReload }: RevisionPaneProps) {
+export function RevisionPane({ article, revision, head, document, etag, onNamed, onReload }: RevisionPaneProps) {
   const [outOfDate, setOutOfDate] = useState(false);
   const current = revision.is_head;
 
@@ -90,9 +90,9 @@ export function RevisionPane({ projectId, revision, head, document, etag, onName
           )}
         </div>
         <div className="revision-pane__actions">
-          <NameRevision projectId={projectId} revision={revision} onNamed={onNamed} />
+          <NameRevision article={article} revision={revision} onNamed={onNamed} />
           {current ? null : (
-            <RestoreRevision projectId={projectId} revision={revision} etag={etag} onConflict={() => setOutOfDate(true)} />
+            <RestoreRevision article={article} revision={revision} etag={etag} onConflict={() => setOutOfDate(true)} />
           )}
         </div>
       </div>
@@ -102,7 +102,7 @@ export function RevisionPane({ projectId, revision, head, document, etag, onName
         </EditorErrorBoundary>
       ) : (
         <>
-          <ComparedBody projectId={projectId} revision={revision} />
+          <ComparedBody article={article} revision={revision} />
           <p className="revision-pane__note">
             Restoring creates revision {head.ordinal + 1} with this text and deletes nothing.
           </p>

@@ -5,7 +5,7 @@ import { Badge } from '@/ui/Badge';
 import { Button } from '@/ui/Button';
 
 import { CommentEditForm } from '../comments/CommentEditForm';
-import type { ProjectComments } from '../comments/useProjectComments';
+import type { ArticleComments } from '../comments/useArticleComments';
 
 const STATUS: Record<CommentOut['status'], { word: string; tone: 'neutral' | 'primary' }> = {
   pending: { word: 'Pending', tone: 'neutral' },
@@ -13,7 +13,7 @@ const STATUS: Record<CommentOut['status'], { word: string; tone: 'neutral' | 'pr
   applied: { word: 'Applied', tone: 'neutral' },
 };
 
-function Note({ note, comments }: { note: CommentOut; comments: ProjectComments }) {
+function Note({ note, comments }: { note: CommentOut; comments: ArticleComments }) {
   const [editing, setEditing] = useState(false);
   const status = STATUS[note.status];
   // Words that change while the model writes would make the revision answer words that no longer stand.
@@ -52,7 +52,7 @@ function Note({ note, comments }: { note: CommentOut; comments: ProjectComments 
 }
 
 /** The notes on the whole article, each with its state and what can be done with it. Not numbered: they have no place in the text to be numbered by. */
-export function NoteList({ comments }: { comments: ProjectComments }) {
+export function NoteList({ comments }: { comments: ArticleComments }) {
   const { notes } = comments.notes;
   if (notes.length === 0) return null;
   return (

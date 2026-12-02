@@ -2,12 +2,12 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal } from '@/test/backend';
 import { plantBackup } from '@/test/backups';
 import { claim, claimList, evidence } from '@/test/claims';
-import { article, project, revision } from '@/test/projects';
+import { article, articleOut, project, revision } from '@/test/projects';
 
 const TITLE = 'Notes on a failed retrieval eval';
 const FILE = 'notes-on-a-failed-retrieval-eval.md';
@@ -28,12 +28,12 @@ const MARKDOWN_WITHOUT_TODO = `# ${TITLE}\n\nFour of our retrieval tests failed 
 const EMPTY: StoredDocument = { type: 'doc', content: [{ type: 'paragraph', attrs: { id: 'p-1' } }] };
 
 function opened(document: StoredDocument = WITH_TODO, title = TITLE): OpenedDocument {
-  return { project: project({ id: 'p-1', title }), document, etag: 'etag-7', revision: revision(7) };
+  return { article: articleOut({ title }), document, etag: 'etag-7', revision: revision(7) };
 }
 
 async function openExport(served: OpenedDocument = opened(), extra: Parameters<typeof backendFor>[1] = {}) {
-  backendFor(WRITER, { '/projects/p-1/document': served, ...extra });
-  openApp('/projects/p-1/export');
+  backendFor(WRITER, { '/projects/p-1/articles/a-1/document': served, ...extra });
+  openApp('/projects/p-1/articles/a-1/export');
   await screen.findByRole('heading', { name: 'Export' });
 }
 
@@ -66,16 +66,16 @@ describe('the notice about unsaved text', () => {
   const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
 
   it('is shown above the export, with a way to the editor, when this browser holds text that is not saved', async () => {
-    plantBackup(WRITER.id, 'p-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
+    plantBackup(WRITER.id, 'a-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
     await openExport();
 
     const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
-    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(notice.compareDocumentPosition(screen.getByRole('heading', { name: 'Export' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('is not shown for text that somebody else kept in this browser', async () => {
-    plantBackup('u-writer2', 'p-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
+    plantBackup('u-writer2', 'a-1', 'tab-b', { baseEtag: 'etag-7', document: WITH_TODO, storedAt: '2026-03-01T10:00:00Z' });
     await openExport();
 
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
@@ -109,9 +109,16 @@ describe('the page', () => {
     const header = screen.getAllByRole('banner')[0] as HTMLElement;
     expect(within(header).getByText(TITLE)).toBeInTheDocument();
     expect(within(header).getByText('Saved, revision 7')).toBeInTheDocument();
-    expect(within(header).getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(header).getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(screen.getByText('Markdown, from revision 7. No model call, no score and no approval step.')).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe(`${TITLE} — export · GroundScribe`));
+  });
+
+  it('names the project, which leads to its page, before the article', async () => {
+    await openExport(opened(), { '/projects/p-1': project({ title: 'Retrieval evaluation' }) });
+
+    const header = screen.getAllByRole('banner')[0] as HTMLElement;
+    expect(await within(header).findByRole('link', { name: 'Retrieval evaluation' })).toHaveAttribute('href', '/projects/p-1');
   });
 
   it('offers only the options that exist: visible TODO markers, on', async () => {
@@ -140,7 +147,7 @@ describe('the page', () => {
   });
 
   it('offers to leave the evidence annotations out, which it does unless asked', async () => {
-    await openExport(opened(), { '/projects/p-1/claims': claimList([]) });
+    await openExport(opened(), { '/projects/p-1/articles/a-1/claims': claimList([]) });
 
     const group = screen.getByRole('group', { name: 'Evidence annotations' });
     const leaveOut = within(group).getByRole('radio', { name: 'Leave out' });
@@ -182,7 +189,7 @@ async function readyFootnotes() {
 }
 
 describe('evidence annotations', () => {
-  const claims = { '/projects/p-1/claims': claimList([LINKED, FOUND_WRONG]) };
+  const claims = { '/projects/p-1/articles/a-1/claims': claimList([LINKED, FOUND_WRONG]) };
 
   it('adds a footnote for each linked claim, with the source file, its revision and the place, when asked', async () => {
     await openExport(opened(CLAIMED), claims);
@@ -207,7 +214,7 @@ describe('evidence annotations', () => {
 
   it('disables footnotes while the claims load, and offers them once they have', async () => {
     let answer: ((list: ReturnType<typeof claimList>) => void) | null = null;
-    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => new Promise((resolve) => (answer = resolve)) });
+    await openExport(opened(CLAIMED), { '/projects/p-1/articles/a-1/claims': () => new Promise((resolve) => (answer = resolve)) });
 
     const footnotes = screen.getByRole('radio', { name: 'Add as footnotes' });
     expect(footnotes).toBeDisabled();
@@ -225,7 +232,7 @@ describe('evidence annotations', () => {
 
   it('says footnotes are unavailable when the claims cannot be read, keeps the plain export, and reads them again on request', async () => {
     let working = false;
-    await openExport(opened(CLAIMED), { '/projects/p-1/claims': () => (working ? claimList([LINKED]) : refusal(500, 'Broken.')) });
+    await openExport(opened(CLAIMED), { '/projects/p-1/articles/a-1/claims': () => (working ? claimList([LINKED]) : refusal(500, 'Broken.')) });
 
     const footnotes = await screen.findByRole('radio', { name: 'Add as footnotes' });
     await waitFor(() => expect(footnotes).toHaveAccessibleDescription('Evidence could not be loaded, so footnotes are unavailable.'));
@@ -247,7 +254,7 @@ describe('evidence annotations', () => {
 describe('the open items', () => {
   const withFindings = (findings: { contradicted: number; unsupported: number; needs_rechecking: number }) => {
     const served = opened();
-    return { ...served, project: { ...served.project, findings } };
+    return { ...served, article: { ...served.article, findings } };
   };
 
   it('lists what is open in the revision, says it does not block export, and leads to the editor', async () => {
@@ -259,7 +266,7 @@ describe('the open items', () => {
     expect(within(box).getByText('2 not supported by the supplied sources.')).toBeInTheDocument();
     expect(within(box).getByText('3 need rechecking.')).toBeInTheDocument();
     expect(box.querySelectorAll('svg')).toHaveLength(3);
-    expect(within(box).getByRole('link', { name: 'Review in the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(box).getByRole('link', { name: 'Review in the editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
   });
 
   it('says "needs" for one claim and leaves out the kinds that are zero', async () => {
@@ -306,8 +313,8 @@ describe('the preview', () => {
   });
 
   it('is named after the title, with letters of every script kept', async () => {
-    backendFor(WRITER, { '/projects/p-1/document': opened(WITH_TODO, 'Über: Prüfung (2026)') });
-    openApp('/projects/p-1/export');
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': opened(WITH_TODO, 'Über: Prüfung (2026)') });
+    openApp('/projects/p-1/articles/a-1/export');
 
     expect(await screen.findByText('über-prüfung-2026.md')).toBeInTheDocument();
   });
@@ -329,8 +336,8 @@ describe('the preview', () => {
 
   it('says a document it cannot read could not be opened, instead of failing the page', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    backendFor(WRITER, { '/projects/p-1/document': opened({ type: 'doc', content: [{ type: 'figure' }] }) });
-    openApp('/projects/p-1/export');
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': opened({ type: 'doc', content: [{ type: 'figure' }] }) });
+    openApp('/projects/p-1/articles/a-1/export');
 
     expect(await screen.findByText('This document could not be opened')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to editor' })).toBeInTheDocument();
@@ -455,8 +462,8 @@ describe('copying', () => {
 describe('opening the page', () => {
   it('shows a spinner while the article is fetched', async () => {
     const request: { answer?: (opened: OpenedDocument) => void } = {};
-    backendFor(WRITER, { '/projects/p-1/document': () => new Promise((resolve) => (request.answer = resolve)) });
-    openApp('/projects/p-1/export');
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': () => new Promise((resolve) => (request.answer = resolve)) });
+    openApp('/projects/p-1/articles/a-1/export');
 
     await waitFor(() => expect(request.answer).toBeDefined());
     expect(screen.getByRole('status')).toHaveTextContent('Opening the article');
@@ -464,18 +471,18 @@ describe('opening the page', () => {
     expect(await screen.findByRole('heading', { name: 'Export' })).toBeInTheDocument();
   });
 
-  it('says the page does not exist for a project that is not there', async () => {
-    backendFor(WRITER, { '/projects/p-9/document': () => refusal(404, 'No such project.') });
-    openApp('/projects/p-9/export');
+  it('says the page does not exist for an article that is not there', async () => {
+    backendFor(WRITER, { '/projects/p-9/articles/a-9/document': () => refusal(404, 'No such article.') });
+    openApp('/projects/p-9/articles/a-9/export');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(address()).toBe('/projects/p-9/export');
+    expect(address()).toBe('/projects/p-9/articles/a-9/export');
   });
 
   it('says why the article could not be opened and offers to try again', async () => {
     let up = false;
-    backendFor(WRITER, { '/projects/p-1/document': () => (up ? opened() : refusal(500, 'Internal Server Error')) });
-    openApp('/projects/p-1/export');
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': () => (up ? opened() : refusal(500, 'Internal Server Error')) });
+    openApp('/projects/p-1/articles/a-1/export');
 
     const again = await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByRole('alert')).toHaveTextContent('This article could not be opened for export. Internal Server Error');

@@ -8,6 +8,7 @@ import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { fakeEventSource, noConnection, refusal, type RecordedRequest } from '@/test/backend';
 import { brief, draftState, finishedDraft, NO_DRAFT } from '@/test/draft';
 import { OPENED } from '@/test/editorScreen';
+import { articleSummary, project } from '@/test/projects';
 import { created, heldUploads, readingSource, source, sourceRevision } from '@/test/sources';
 import { dragOf } from '@/test/sourcesScreen';
 
@@ -16,7 +17,7 @@ const NOTES = source({ id: 's-1', name: 'eval-run-notes.md' });
 const RESULTS = source({ id: 's-2', name: 'retrieval-results.csv' });
 const OLD_DRAFT = source({ id: 's-3', name: 'old-draft.docx', role: 'draft' });
 const STARTED = () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 });
-const KEY = 'groundscribe:brief:p-1';
+const KEY = 'groundscribe:brief:a-1';
 
 interface Server {
   state: DraftState;
@@ -26,22 +27,24 @@ interface Server {
   extra: Parameters<typeof backendFor>[1];
 }
 
-/** A project whose drafts and sources the test can change as it goes. */
+/** A project with one article, whose drafts and sources the test can change as it goes. */
 function server(overrides: Partial<Server> = {}) {
   const state: Server = { state: NO_DRAFT, sources: [NOTES], post: STARTED, extra: {}, ...overrides };
   const backend = backendFor(WRITER, {
-    '/projects/p-1/document': OPENED,
+    '/projects/p-1': project(),
+    '/projects/p-1/articles': { articles: [articleSummary()] },
+    '/projects/p-1/articles/a-1/document': OPENED,
     '/projects/p-1/sources': () => state.sources,
-    '/projects/p-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? state.state : state.post(request)),
+    '/projects/p-1/articles/a-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? state.state : state.post(request)),
     ...state.extra,
   });
   return { state, backend };
 }
 
-const posts = (backend: ReturnType<typeof server>['backend']) => backend.commands.filter((command) => command.method === 'POST' && command.path === '/projects/p-1/draft');
+const posts = (backend: ReturnType<typeof server>['backend']) => backend.commands.filter((command) => command.method === 'POST' && command.path === '/projects/p-1/articles/a-1/draft');
 
 async function openBrief() {
-  openApp('/projects/p-1/draft');
+  openApp('/projects/p-1/articles/a-1/draft');
   await screen.findByRole('textbox', { name: 'What should the article say?' });
 }
 
@@ -87,7 +90,7 @@ describe('the page', () => {
     ]);
     expect(screen.getByRole('radio', { name: 'Medium, up to 1,200 words' })).toBeChecked();
     expect(screen.getByText('Sends this brief and the selected sources to your model connection.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(screen.getByRole('link', { name: 'Back to the editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(screen.getByText('Where the sources are silent')).toBeInTheDocument();
     expect(screen.getByText('The draft leaves the point out or inserts a visible TODO. It does not invent facts, numbers, experiences or sources.')).toBeInTheDocument();
   });
@@ -98,13 +101,13 @@ describe('the page', () => {
 
     const header = screen.getAllByRole('banner')[0] as HTMLElement;
     expect(within(header).getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p-1/sources');
-    expect(within(header).getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p-1/editor');
-    await waitFor(() => expect(document.title).toBe(`${OPENED.project.title} — draft · GroundScribe`));
+    expect(within(header).getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
+    await waitFor(() => expect(document.title).toBe(`${OPENED.article.title} — draft · GroundScribe`));
   });
 
-  it('tells an unknown project from a known one', async () => {
-    backendFor(WRITER, { '/projects/p-1/document': () => refusal(404, 'No such project.'), '/projects/p-1/draft': NO_DRAFT });
-    openApp('/projects/p-1/draft');
+  it('tells an unknown article from a known one', async () => {
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': () => refusal(404, 'No such article.'), '/projects/p-1/articles/a-1/draft': NO_DRAFT });
+    openApp('/projects/p-1/articles/a-1/draft');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
@@ -136,7 +139,7 @@ describe('the brief that was sent before', () => {
 
   it('keeps what is typed for this tab and prefers it to the last brief', async () => {
     server({ state: draftState({ last: LAST }) });
-    const { unmount } = openApp('/projects/p-1/draft');
+    const { unmount } = openApp('/projects/p-1/articles/a-1/draft');
     await screen.findByRole('textbox', { name: 'What should the article say?' });
 
     await userEvent.clear(pointers());
@@ -316,7 +319,7 @@ describe('when the draft has started', () => {
     const entries = window.history.length;
     await send();
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/editor'));
     expect(window.history.length).toBe(entries);
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(posts(backend)).toHaveLength(1);
@@ -332,7 +335,21 @@ describe('when the draft has started', () => {
     await userEvent.click(generate());
     expect(posts(backend)).toHaveLength(1);
     await act(async () => answer(STARTED()));
-    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/editor'));
+  });
+});
+
+describe('when the writer has gone elsewhere while the brief was on its way', () => {
+  it('leaves them where they went', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    server({ post: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    await openBrief();
+    await send();
+
+    act(() => window.history.pushState(null, '', '/projects/p-1/sources'));
+    await act(async () => answer(STARTED()));
+
+    expect(window.location.pathname).toBe('/projects/p-1/sources');
   });
 });
 
@@ -369,7 +386,7 @@ describe('when the server will not take it', () => {
 
     expect(await screen.findByText(/Drafting needs a model connection\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add one in Settings' })).toHaveAttribute('href', '/settings/model');
-    expect(address()).toBe('/projects/p-1/draft');
+    expect(address()).toBe('/projects/p-1/articles/a-1/draft');
   });
 
   it('counts down to when drafts may be asked for again, on the button', async () => {
@@ -394,7 +411,7 @@ describe('when the server will not take it', () => {
     await send();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Something is still being written for this article. Wait for it or stop it.');
-    expect(address()).toBe('/projects/p-1/draft');
+    expect(address()).toBe('/projects/p-1/articles/a-1/draft');
   });
 
   it('shows any other refusal above the buttons', async () => {
@@ -412,7 +429,7 @@ describe('when a draft is already being written', () => {
     await openBrief();
 
     expect(screen.getByText('A draft is being written.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Go to the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(screen.getByRole('link', { name: 'Go to the editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(generate()).toBeDisabled();
     expect(posts(backend)).toHaveLength(0);
   });
@@ -422,11 +439,11 @@ describe('when the draft state cannot be read', () => {
   it('says so and tries again on request', async () => {
     let up = false;
     backendFor(WRITER, {
-      '/projects/p-1/document': OPENED,
+      '/projects/p-1/articles/a-1/document': OPENED,
       '/projects/p-1/sources': [],
-      '/projects/p-1/draft': () => (up ? NO_DRAFT : refusal(500, 'Broken.')),
+      '/projects/p-1/articles/a-1/draft': () => (up ? NO_DRAFT : refusal(500, 'Broken.')),
     });
-    openApp('/projects/p-1/draft');
+    openApp('/projects/p-1/articles/a-1/draft');
     await screen.findByText('The draft brief could not be opened.');
     up = true;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

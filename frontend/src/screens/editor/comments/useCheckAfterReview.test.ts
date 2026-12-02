@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import type { ArticleClaimsState } from '../claims/useArticleClaims';
 
 import { CHECK_DELAY_MS, useCheckAfterReview } from './useCheckAfterReview';
 
@@ -12,7 +12,7 @@ function mount({ canCheck = true, running = false, nothingWaiting = true } = {})
   const checkNow = vi.fn(() => Promise.resolve());
   const hook = renderHook(
     (props: { running: boolean; nothingWaiting: boolean }) =>
-      useCheckAfterReview({ canCheck, checkNow, check: { running: props.running } } as unknown as ProjectClaimsState, props.nothingWaiting),
+      useCheckAfterReview({ canCheck, checkNow, check: { running: props.running } } as unknown as ArticleClaimsState, props.nothingWaiting),
     { initialProps: { running, nothingWaiting } },
   );
   return { ...hook, checkNow };

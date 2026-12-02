@@ -7,6 +7,7 @@ import { doc, paragraph, text } from '@/editor/testing';
 import { fakeBackend, fakeEventSource, noContent, refusal, type FakeBackend, type FakeStream, type RecordedRequest } from '@/test/backend';
 import { claimsState, fakeSaving } from '@/test/claims';
 import { DRAFT_MARKDOWN, NO_DRAFT, delta, done, draftState, ended, failedDraft, finishedDraft } from '@/test/draft';
+import { ARTICLE } from '@/test/projects';
 
 import { handledDraft, rememberHandledDraft } from './handledDraft';
 import { OFFER_WINDOW_MS, useDraft } from './useDraft';
@@ -16,7 +17,7 @@ const NOW = new Date('2026-03-01T12:00:00Z');
 const RECENTLY = '2026-03-01T11:00:00Z';
 const EMPTY_PAGE = doc(paragraph('b1'));
 const WRITTEN = doc(paragraph('b1', text('My own sentence.')));
-const KEY = 'groundscribe:draft-handled:p-1';
+const KEY = 'groundscribe:draft-handled:a-1';
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -41,7 +42,7 @@ function mount({ state = NO_DRAFT, article = EMPTY_PAGE, claims = {}, cancel = (
   const stream = fakeEventSource();
   const server = { state, cancel };
   const backend: FakeBackend = fakeBackend({
-    '/projects/p-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? server.state : server.cancel(request)),
+    '/projects/p-1/articles/a-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? server.state : server.cancel(request)),
   });
   const calls: string[] = [];
   const handle = {
@@ -52,7 +53,7 @@ function mount({ state = NO_DRAFT, article = EMPTY_PAGE, claims = {}, cancel = (
   };
   const saving = fakeSaving({ saveNow: vi.fn(() => void calls.push('checkpoint')) });
   const claimState = claimsState([], { checkNow: vi.fn(() => Promise.resolve()), ...claims });
-  const hook = renderHook(() => useDraft('p-1', { editor: { current: handle as unknown as EditorHandle }, saving, claims: claimState }));
+  const hook = renderHook(() => useDraft(ARTICLE, { editor: { current: handle as unknown as EditorHandle }, saving, claims: claimState }));
   return { ...hook, stream, backend, handle, saving, claims: claimState, calls, server };
 }
 
@@ -158,7 +159,7 @@ describe('a draft that is done, in an empty article', () => {
     expect(calls).toEqual(['replace', 'checkpoint']);
     expect(saving.saveBeforeLeaving).toHaveBeenCalled();
     expect(result.current.running).toBe(false);
-    expect(handledDraft('p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
   });
 
   it('is put in only once, however often the stream says it ended', async () => {
@@ -198,7 +199,7 @@ describe('a draft that is done, in an empty article', () => {
     await waitFor(() => expect(result.current.running).toBe(true));
     // The server now holds the finished draft.
     const held = finishedDraft({ job_id: 'job-1', markdown: '# Missed stream\n\nBody.', words: 3 });
-    fakeBackend({ '/projects/p-1/draft': draftState({ last: held }) });
+    fakeBackend({ '/projects/p-1/articles/a-1/draft': draftState({ last: held }) });
 
     await emit(stream, ended('succeeded'));
 
@@ -209,7 +210,7 @@ describe('a draft that is done, in an empty article', () => {
   it('says so when the text cannot be had from anywhere', async () => {
     const { result, stream, handle } = mount({ state: draftState({ running_job_id: 'job-1' }) });
     await waitFor(() => expect(result.current.running).toBe(true));
-    fakeBackend({ '/projects/p-1/draft': draftState() });
+    fakeBackend({ '/projects/p-1/articles/a-1/draft': draftState() });
 
     await emit(stream, ended('succeeded'));
 
@@ -234,7 +235,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(handle.setDocument).not.toHaveBeenCalled();
     expect(handle.appendDocument).not.toHaveBeenCalled();
     expect(saving.saveNow).not.toHaveBeenCalled();
-    expect(handledDraft('p-1')).toBeNull();
+    expect(handledDraft('a-1')).toBeNull();
   });
 
   it('replaces the article after saving the text it had as a kept version, and saves the draft as one too', async () => {
@@ -245,7 +246,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(calls).toEqual(['checkpoint', 'replace', 'checkpoint']);
     expect(handle.setDocument).toHaveBeenCalledWith(expect.objectContaining({ type: 'doc' }), { history: 'undoable' });
     expect(result.current.notice).toMatchObject({ kind: 'placed', how: 'replaced', words: 42 });
-    expect(handledDraft('p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
     expect(claims.checkNow).toHaveBeenCalledTimes(1);
     // The buttons that were pressed went with the notice, so the keyboard goes on in the article.
     expect(handle.focus).toHaveBeenCalled();
@@ -260,7 +261,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(handle.setDocument).not.toHaveBeenCalled();
     expect(calls).toEqual(['append', 'checkpoint']);
     expect(result.current.notice).toMatchObject({ kind: 'placed', how: 'added' });
-    expect(handledDraft('p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
     expect(handle.focus).toHaveBeenCalled();
   });
 
@@ -273,7 +274,7 @@ describe('a draft that is done, in an article with text', () => {
     expect(handle.setDocument).not.toHaveBeenCalled();
     expect(handle.appendDocument).not.toHaveBeenCalled();
     expect(claims.checkNow).not.toHaveBeenCalled();
-    expect(handledDraft('p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
     expect(handle.focus).toHaveBeenCalled();
   });
 
@@ -299,7 +300,7 @@ describe('a draft that failed or was cancelled', () => {
     expect(result.current.notice).toEqual({ kind: 'failed', message: 'The model connection refused the request.', jobId: 'job-1' });
     expect(result.current.running).toBe(false);
     expect(handle.setDocument).not.toHaveBeenCalled();
-    expect(handledDraft('p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
   });
 
   it('says nothing for a draft that was cancelled', async () => {
@@ -321,7 +322,7 @@ describe('a draft that finished while the editor was closed', () => {
   });
 
   it('is not offered again once it has been dealt with', async () => {
-    rememberHandledDraft('p-1', 'job-draft-1');
+    rememberHandledDraft('a-1', 'job-draft-1');
     const { result, backend } = mount({ state: draftState({ last: finishedDraft({ finished_at: RECENTLY }) }) });
 
     await waitFor(() => expect(backend.requests).toHaveLength(1));
@@ -331,7 +332,7 @@ describe('a draft that finished while the editor was closed', () => {
   });
 
   it('is offered when a different one was dealt with before it', async () => {
-    rememberHandledDraft('p-1', 'job-earlier');
+    rememberHandledDraft('a-1', 'job-earlier');
     const { result } = mount({ state: draftState({ last: finishedDraft({ finished_at: RECENTLY }) }) });
 
     await waitFor(() => expect(result.current.notice?.kind).toBe('ready'));
@@ -368,9 +369,9 @@ describe('a draft that finished while the editor was closed', () => {
     none.unmount();
 
     const stream = fakeEventSource();
-    fakeBackend({ '/projects/p-1/draft': () => refusal(500, 'Broken.') });
+    fakeBackend({ '/projects/p-1/articles/a-1/draft': () => refusal(500, 'Broken.') });
     const { result } = renderHook(() =>
-      useDraft('p-1', { editor: { current: null }, saving: fakeSaving(), claims: claimsState() }),
+      useDraft(ARTICLE, { editor: { current: null }, saving: fakeSaving(), claims: claimsState() }),
     );
     await advance(100);
     expect(result.current.notice).toBeNull();

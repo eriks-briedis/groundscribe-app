@@ -1,3 +1,4 @@
+import type { ArticleRef } from '@/api/articles';
 import type { Claim } from '@/api/claims';
 
 import { RelativeTime } from '../../shared/RelativeTime';
@@ -8,12 +9,12 @@ import { ClaimSummary } from './ClaimSummary';
 import { EvidenceCard } from './EvidenceCard';
 import { useAction } from './useAction';
 import { useClaimHistory } from './useClaimHistory';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 interface EvidenceContentProps {
-  projectId: string;
+  article: ArticleRef;
   claim: Claim;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
 }
 
 function Checked({ claim }: { claim: Claim }) {
@@ -36,9 +37,9 @@ function Checked({ claim }: { claim: Claim }) {
 }
 
 /** Everything about the selected claim: what was found, the passages, and what can be done. */
-export function EvidenceContent({ projectId, claim, claims }: EvidenceContentProps) {
+export function EvidenceContent({ article, claim, claims }: EvidenceContentProps) {
   const actions = useAction();
-  const history = useClaimHistory(projectId, claim);
+  const history = useClaimHistory(article, claim);
 
   return (
     <div className="evidence-content">
@@ -50,7 +51,7 @@ export function EvidenceContent({ projectId, claim, claims }: EvidenceContentPro
           {claim.evidence.map((link) => (
             <EvidenceCard
               key={link.id}
-              projectId={projectId}
+              projectId={article.projectId}
               evidence={link}
               fromDraft={claims.draftSources.has(link.source.id)}
               saving={claims.saving}
@@ -61,7 +62,7 @@ export function EvidenceContent({ projectId, claim, claims }: EvidenceContentPro
         </ul>
       )}
       <Checked claim={claim} />
-      <ClaimActions projectId={projectId} claim={claim} claims={claims} actions={actions} />
+      <ClaimActions article={article} claim={claim} claims={claims} actions={actions} />
       {actions.error !== null ? <p className="failure" role="alert">{actions.error}</p> : null}
       <ClaimHistory events={history} />
     </div>

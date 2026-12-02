@@ -1,10 +1,11 @@
 import { useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { getFreshTable, type FreshTable } from '@/api/tables';
 import type { EditorHandle } from '@/editor';
 
-import type { ProjectTables } from './useProjectTables';
+import type { ArticleTables } from './useArticleTables';
 
 /** What the writer is asked to agree to before a table is brought up to date. */
 export interface TableUpdateAsk {
@@ -34,14 +35,14 @@ export interface TableUpdating {
 const describeProblem = (failure: unknown) => (failure instanceof ApiError ? failure.detail : 'The table could not be brought up to date. Try again.');
 
 /** "Update from source": never by itself, and never before the writer has been told which cells change and that hand edits are replaced. */
-export function useTableUpdate(projectId: string, editor: RefObject<EditorHandle | null>, tables: ProjectTables): TableUpdating {
+export function useTableUpdate(article: ArticleRef, editor: RefObject<EditorHandle | null>, tables: ArticleTables): TableUpdating {
   const [asking, setAsking] = useState<TableUpdateAsk | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const start = async (tableId: string) => {
     setProblem(null);
     try {
-      const fresh = await getFreshTable(projectId, tableId);
+      const fresh = await getFreshTable(article, tableId);
       const plan = editor.current?.planTableUpdate(tableId, fresh);
       if (!plan) {
         setProblem('This table is not in the article any more, or is not linked to a source.');

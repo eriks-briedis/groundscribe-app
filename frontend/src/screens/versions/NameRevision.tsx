@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/api/client';
-import { nameRevision, type Revision } from '@/api/projects';
+import { nameRevision, type ArticleRef, type Revision } from '@/api/articles';
 import { Button } from '@/ui/Button';
 
 import { InlineRename } from '../shared/InlineRename';
 
 interface NameRevisionProps {
-  projectId: string;
+  article: ArticleRef;
   revision: Revision;
   onNamed: (revision: Revision) => void;
 }
 
 /** Gives a version a name worth looking for later, changes it, or takes it away. */
-export function NameRevision({ projectId, revision, onNamed }: NameRevisionProps) {
+export function NameRevision({ article, revision, onNamed }: NameRevisionProps) {
   const [naming, setNaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -26,7 +26,7 @@ export function NameRevision({ projectId, revision, onNamed }: NameRevisionProps
   }, [naming]);
 
   const name = async (next: string | null) => {
-    onNamed(await nameRevision(projectId, revision.ordinal, next));
+    onNamed(await nameRevision(article, revision.ordinal, next));
   };
 
   const removeName = async () => {

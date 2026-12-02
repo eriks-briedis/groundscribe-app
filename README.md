@@ -7,8 +7,8 @@
 
 GroundScribe is a self-hosted writing editor for people who write articles
 from source material: notes, reports, result files, an earlier draft. You load
-the documents into a project and either write, or tell a model what the
-article should say and get a first draft. You then change it yourself, or
+the documents into a project, which can hold several articles that draw on them,
+and either write, or tell a model what an article should say and get a first draft. You then change it yourself, or
 select a passage and leave a comment for the model to answer with a proposed
 edit. Factual sentences are
 linked to the passages of your sources that bear on them and checked against
@@ -26,8 +26,10 @@ not a guarantee that it is true.
 - **Accounts.** The first person to open it creates the administrator, who
   adds the others with one-time setup links. No email is sent and there is no
   default password. Administrators manage accounts, not content.
-- **Projects.** One article each, private to its owner, with autosave, named
-  versions, comparison and restore.
+- **Projects and articles.** A project holds sources and any number of articles
+  that share them, private to its owner. Each article has autosave, named
+  versions, comparison and restore, and its own claims and comments. An article
+  uses the sources it needs and none is expected to use them all.
 - **Sources.** Markdown, text, CSV, PDF and Word files, or pasted text. The
   original is kept unchanged, and each passage remembers its line, page, row
   or paragraph. No model is involved in reading a source.
@@ -60,9 +62,9 @@ not a guarantee that it is true.
   each note, weighs its notes as ones to settle or optional, and says the article
   can be published when nothing that matters is left.
 - **Model calls.** Every call to a model is kept: what was sent, word for word,
-  what came back, the retries, the tokens and the time. Read it per project or
-  under Settings, from a link beside a draft, a check, a fix, a revision or a
-  review; delete it when you like. Only you can see it.
+  what came back, the retries, the tokens and the time. Read it for a project, or for one of
+  its articles from the editor, or under Settings for everything; a link beside a draft, a check, a fix, a
+  revision or a review opens that run. Delete it when you like. Only you can see it.
 - **Export.** Markdown, to download or copy, optionally with a footnote naming
   the source of each evidence-linked claim.
 - **Sources from your coding assistant.** An access key lets an assistant that
@@ -129,9 +131,11 @@ devices, see [From other devices](docs/installation.md#5-from-other-devices-loca
 2. **Add a model connection.** Settings, Model connection: choose the API type,
    enter the base URL, key and model name, press Test connection, then Save. You
    can skip this to write, add sources and export first.
-3. **Create a project.** Projects, New project. You can also drop files on the
-   Projects page to start one with them.
-4. **Add sources.** Choose files, drop them, or paste text. Reading takes
+3. **Create a project.** Projects, New project: it opens in the editor of its
+   first article. You can also drop files on the Projects page to start one with
+   them. Open the project's page for its articles, and add more with New article.
+4. **Add sources.** Choose files, drop them, or paste text. They belong to the
+   project, so every article of it can draw on them. Reading takes
    seconds and you can start writing meanwhile.
 5. **Draft or write.** Press Draft in the editor, fill in the brief and Generate
    draft. Or just write in the editor.

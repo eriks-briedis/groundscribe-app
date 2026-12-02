@@ -1,22 +1,24 @@
+import { openDocument } from '@/api/articles';
 import { getDraft } from '@/api/draft';
-import { openDocument } from '@/api/projects';
 import { NotFoundScreen } from '@/app/NotFound';
 import { useResource } from '@/app/resource';
 
 import { PendingPage } from '../shared/PendingPage';
+import { useArticleRef } from '../shared/useArticleRef';
 
 import { OpenedDraft } from './OpenedDraft';
 
-/** The brief for a project's draft; what the server knows of the project and of its drafts comes first. */
-export function DraftScreen({ projectId }: { projectId: string }) {
-  // Opening the article is how the project's title is learned, and how an unknown project is told from a known one.
+/** The brief for an article's draft; what the server knows of the article and of its drafts comes first. */
+export function DraftScreen({ projectId, articleId }: { projectId: string; articleId: string }) {
+  const ref = useArticleRef(projectId, articleId);
+  // Opening the article is how its title is learned, and how an unknown article is told from a known one.
   const opened = useResource(async () => {
-    const [article, state] = await Promise.all([openDocument(projectId), getDraft(projectId)]);
-    return { project: article.project, state };
-  }, [projectId]);
+    const [document, state] = await Promise.all([openDocument(ref), getDraft(ref)]);
+    return { article: document.article, state };
+  }, [ref]);
 
   if (opened.errorStatus === 404) return <NotFoundScreen />;
-  if (opened.data !== null) return <OpenedDraft project={opened.data.project} state={opened.data.state} />;
+  if (opened.data !== null) return <OpenedDraft article={opened.data.article} state={opened.data.state} />;
 
   return (
     <PendingPage

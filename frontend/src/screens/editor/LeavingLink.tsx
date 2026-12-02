@@ -1,6 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 
-import { Link, navigate } from '@/app/router';
+import { Link, navigate, navigateFromHere } from '@/app/router';
 import { Button, type ButtonSize, type ButtonVariant } from '@/ui/Button';
 
 import type { DocumentSaving } from './useDocumentSaving';
@@ -17,8 +17,9 @@ export function leaveTo(to: string, saving: LeavingSaving): void {
     navigate(to);
     return;
   }
+  const navigateLater = navigateFromHere();
   // Whether or not it was saved, the text is also in this browser, and the person asked to leave.
-  void saving.saveBeforeLeaving().then(() => navigate(to));
+  void saving.saveBeforeLeaving().then(() => navigateLater(to));
 }
 
 /** The click handler of a link out of the editor, and whether it is waiting for the text to be saved. */
@@ -31,8 +32,9 @@ function useLeaving(to: string, saving: LeavingSaving) {
     event.preventDefault();
     if (leaving) return;
     setLeaving(true);
+    const navigateLater = navigateFromHere();
     // Whether or not it was saved, the text is also in this browser, and the person asked to leave.
-    void saving.saveBeforeLeaving().then(() => navigate(to));
+    void saving.saveBeforeLeaving().then(() => navigateLater(to));
   };
 
   return { leaving, leave };

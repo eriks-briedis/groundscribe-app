@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { doc, paragraph, stubLayout, table, text } from '@/editor/testing';
 import type { DocumentJSON } from '@/editor';
 import { address } from '@/test/app';
@@ -46,8 +46,8 @@ type Routes = NonNullable<Parameters<typeof articleBackend>[1]>;
 async function openWithTable(link = tableLink(), extra: Routes = {}) {
   const backend = articleBackend(() => savedAs('etag-1', 4), {
     '/projects/p-1/sources': [RESULTS_CSV],
-    '/projects/p-1/tables': { tables: [link] },
-    '/projects/p-1/tables/t-1/fresh': freshTable(),
+    '/projects/p-1/articles/a-1/tables': { tables: [link] },
+    '/projects/p-1/articles/a-1/tables/t-1/fresh': freshTable(),
     ...extra,
   }, withTable());
   await openEditor();
@@ -117,7 +117,7 @@ describe('a table made from a source, in the editor', () => {
     const backend = await openWithTable();
     // The sources arrive after the table links do, which asks again once.
     await advance(REFRESH_DELAY_MS);
-    const reads = () => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/tables').length;
+    const reads = () => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/articles/a-1/tables').length;
     const before = reads();
 
     act(() => liveEditor().commands.insertContentAt(1, 'x'));
@@ -152,7 +152,7 @@ describe('Update from source', () => {
 
   it('says that edits by hand are replaced, and how many of the cells that change were edited', async () => {
     await openWithTable(tableLink({ state: 'out_of_date', changed_by_hand: [{ row_index: 0, column_index: 1 }, { row_index: 1, column_index: 0 }], stale: [{ row_index: 0, column_index: 1, now: '7' }] }), {
-      '/projects/p-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '7'] }, { row: 3, cells: ['retrieval-v3', '10'] }] }),
+      '/projects/p-1/articles/a-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '7'] }, { row: 3, cells: ['retrieval-v3', '10'] }] }),
     });
     await userEvent.click(await line().findByRole('button', { name: 'Update from source' }));
 
@@ -162,7 +162,7 @@ describe('Update from source', () => {
 
   it('says so when nothing would change, and when rows or columns are gone from the source', async () => {
     await openWithTable(tableLink({ state: 'out_of_date', missing_rows: [3] }), {
-      '/projects/p-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '6'] }, { row: 3, cells: [null, null] }] }),
+      '/projects/p-1/articles/a-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '6'] }, { row: 3, cells: [null, null] }] }),
     });
     await userEvent.click(await line().findByRole('button', { name: 'Update from source' }));
 
@@ -174,7 +174,7 @@ describe('Update from source', () => {
   it('counts the cells that were edited by hand by the source\'s row and column, when a row before them has been taken out since the article was saved', async () => {
     // Saved: rows 2 and 3, and the cell of row 3, column Passed, was edited by hand. The source now says 11 there.
     await openWithTable(tableLink({ state: 'out_of_date', changed_by_hand: [{ row_index: 1, column_index: 1 }], stale: [{ row_index: 1, column_index: 1, now: '11' }] }), {
-      '/projects/p-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '6'] }, { row: 3, cells: ['retrieval-v3', '11'] }] }),
+      '/projects/p-1/articles/a-1/tables/t-1/fresh': freshTable({ rows: [{ row: 2, cells: ['retrieval-v2', '6'] }, { row: 3, cells: ['retrieval-v3', '11'] }] }),
     });
     act(() => {
       const { state, view } = liveEditor();
@@ -198,7 +198,7 @@ describe('Update from source', () => {
   });
 
   it('says the server\'s sentence when it cannot say what the source has now', async () => {
-    await openWithTable(outOfDate(), { '/projects/p-1/tables/t-1/fresh': () => refusal(404, 'The source of this table has been removed.') });
+    await openWithTable(outOfDate(), { '/projects/p-1/articles/a-1/tables/t-1/fresh': () => refusal(404, 'The source of this table has been removed.') });
 
     await userEvent.click(await line().findByRole('button', { name: 'Update from source' }));
 
@@ -241,7 +241,7 @@ describe('putting a table in the article from the editor', () => {
   it('chooses one from a source in the Table menu, and puts it after the caret with its link to the source', async () => {
     const backend = articleBackend(() => savedAs('etag-1', 4), {
       '/projects/p-1/sources': [RESULTS_CSV],
-      '/projects/p-1/tables': { tables: [] },
+      '/projects/p-1/articles/a-1/tables': { tables: [] },
       '/projects/p-1/sources/s-1/tables': { tables: [TABLE] },
       '/projects/p-1/sources/s-1/tables/0': pagedTable(TABLE, sourceRows(...RESULTS)),
     });
@@ -266,7 +266,7 @@ describe('putting a table in the article from the editor', () => {
   });
 
   it('says there is nothing to choose from when no source has a table', async () => {
-    articleBackend(() => savedAs('etag-1', 4), { '/projects/p-1/sources': [source({ id: 's-9', name: 'plain.txt', media_type: 'text/plain' })], '/projects/p-1/tables': { tables: [] } });
+    articleBackend(() => savedAs('etag-1', 4), { '/projects/p-1/sources': [source({ id: 's-9', name: 'plain.txt', media_type: 'text/plain' })], '/projects/p-1/articles/a-1/tables': { tables: [] } });
     await openEditor();
     await advance(REFRESH_DELAY_MS);
 
@@ -280,11 +280,11 @@ describe('putting a table in the article from the editor', () => {
 
 describe('opening the editor at a table', () => {
   it('scrolls to the table named in the address, and takes the name out of it', async () => {
-    articleBackend(() => savedAs('etag-1', 4), { '/projects/p-1/sources': [RESULTS_CSV], '/projects/p-1/tables': { tables: [tableLink()] } }, withTable());
+    articleBackend(() => savedAs('etag-1', 4), { '/projects/p-1/sources': [RESULTS_CSV], '/projects/p-1/articles/a-1/tables': { tables: [tableLink()] } }, withTable());
 
-    await openEditor('/projects/p-1/editor?table=t-1');
+    await openEditor('/projects/p-1/articles/a-1/editor?table=t-1');
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/editor'));
     expect(liveEditor().state.selection.$from.parent.textContent).toBe('Suite');
   });
 });

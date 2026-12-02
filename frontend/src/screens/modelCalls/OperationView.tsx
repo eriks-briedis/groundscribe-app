@@ -1,4 +1,5 @@
 import { getTrace, type OperationDetail, type TraceScope } from '@/api/traces';
+import { callPlace, scopeKey } from '@/app/modelCallPlaces';
 import { Loaded, useResource } from '@/app/resource';
 import { Link, usePageTitle } from '@/app/router';
 import { Banner } from '@/ui/Banner';
@@ -11,11 +12,12 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { callName, callTree, type CallNode } from './callTree';
 import { Facts, type Fact } from './Facts';
 import { Missing } from './Missing';
-import { callPlace, scopeKey } from './places';
+import { useKeptArticle } from './useKeptArticle';
 import { RETRY_NAMES, formatCalls, formatCount, formatDuration, formatTokens, kindName, statusOf, stoppedByTheWriter } from './words';
 
 function CallItem({ scope, operationId, node }: { scope: TraceScope; operationId: string; node: CallNode }) {
   const { call } = node;
+  const articleId = useKeptArticle(scope);
   const parts = [
     formatTokens(call.input_tokens, call.output_tokens),
     call.cached_input_tokens === null ? null : `${formatCount(call.cached_input_tokens)} of the input cached`,
@@ -28,7 +30,7 @@ function CallItem({ scope, operationId, node }: { scope: TraceScope; operationId
       <article className="call-item" aria-labelledby={`call-${call.id}`}>
         <div className="call-item__head">
           <h3 id={`call-${call.id}`}>
-            <Link to={callPlace(scope, operationId, call.id)}>{callName(node.number)}</Link>
+            <Link to={callPlace(scope, operationId, call.id, articleId)}>{callName(node.number)}</Link>
           </h3>
           <OutcomeBadge outcome={call.outcome} />
           {call.retry_type === null ? null : <span className="muted">{RETRY_NAMES[call.retry_type]}</span>}

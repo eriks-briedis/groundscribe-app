@@ -34,6 +34,20 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('says each time it is opened, and not when it closes', async () => {
+    const onOpen = vi.fn();
+    render(<Menu label="Switch" items={[{ id: 'one', label: 'One', onSelect: vi.fn() }]} onOpen={onOpen} />);
+    const button = screen.getByRole('button', { name: 'Switch' });
+
+    expect(onOpen).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard('{Escape}');
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    await userEvent.click(button);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
   it('opens on a click, says so, and puts focus on the first item', async () => {
     show();
 
@@ -179,5 +193,11 @@ describe('Menu', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(1);
     await userEvent.keyboard('{End}');
     expect(screen.getByRole('menuitemradio', { name: 'C' })).toHaveFocus();
+  });
+
+  it('shows the glyph it is given and still names itself by its label', () => {
+    render(<Menu label="Switch article" glyph="▾" items={[{ id: 'a', label: 'A', onSelect: () => undefined }]} />);
+
+    expect(screen.getByRole('button', { name: 'Switch article' })).toHaveTextContent('▾');
   });
 });

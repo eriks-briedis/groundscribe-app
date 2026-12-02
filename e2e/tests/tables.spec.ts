@@ -48,8 +48,8 @@ test('a table is built from three columns and some rows of a CSV file, stays lin
   try {
     await test.step('a CSV file of five columns is uploaded and read', async () => {
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Sources' }).click();
       await page.locator('.drop-zone input[type="file"]').setInputFiles(csv(RESULTS));
 
@@ -78,7 +78,7 @@ test('a table is built from three columns and some rows of a CSV file, stays lin
     await test.step('inserting it puts it at the end of the article and opens the editor at it, with where it is from under it', async () => {
       await dialog.getByRole('button', { name: 'Insert table' }).click();
 
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
       await expect(table.getByRole('columnheader')).toHaveText(['Suite', 'passed', 'notes']);
       await expect(table.getByRole('cell')).toHaveCount(9);
       await expect(origin).toContainText('From results.csv, rows 2 to 4.');
@@ -122,7 +122,7 @@ test('a table is built from three columns and some rows of a CSV file, stays lin
       await row('results.csv').locator('input[type="file"]').setInputFiles(csv(RESULTS_CHANGED));
       await expect(viewer.getByRole('combobox', { name: 'Revision' })).toContainText('Revision 2 (current)', { timeout: 20_000 });
       await expect(row('results.csv')).toContainText('Ready, addressable by row', { timeout: 20_000 });
-      await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Editor' }).click();
+      await page.getByRole('link', { name: 'Open editor' }).click();
 
       await expect(origin).toContainText('The source has changed.');
       await expect(page.getByRole('region', { name: 'Tables from sources' })).toContainText('Out of date');
@@ -152,7 +152,7 @@ test('a table is built from three columns and some rows of a CSV file, stays lin
 
     await test.step('the export holds the table as a pipe table, without the link to the source', async () => {
       await page.getByRole('link', { name: 'Export' }).click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/export$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/export$/);
 
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download .md' }).click();

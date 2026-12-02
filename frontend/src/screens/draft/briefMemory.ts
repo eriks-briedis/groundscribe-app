@@ -1,7 +1,7 @@
 /** The brief that was typed and not sent, kept for this tab so that leaving the screen does not lose it. */
 import type { DraftBrief } from '@/api/draft';
 
-const key = (projectId: string) => `groundscribe:brief:${projectId}`;
+const key = (articleId: string) => `groundscribe:brief:${articleId}`;
 
 const isText = (value: unknown) => value === null || typeof value === 'string';
 
@@ -20,9 +20,9 @@ function isBrief(value: unknown): value is DraftBrief {
 }
 
 /** What was typed before and not sent, or `null`. */
-export function readUnsentBrief(projectId: string): DraftBrief | null {
+export function readUnsentBrief(articleId: string): DraftBrief | null {
   try {
-    const stored = sessionStorage.getItem(key(projectId));
+    const stored = sessionStorage.getItem(key(articleId));
     const parsed: unknown = stored === null ? null : JSON.parse(stored);
     return isBrief(parsed) ? parsed : null;
   } catch {
@@ -31,17 +31,17 @@ export function readUnsentBrief(projectId: string): DraftBrief | null {
 }
 
 /** A browser that refuses storage only loses the convenience. */
-export function keepUnsentBrief(projectId: string, brief: DraftBrief): void {
+export function keepUnsentBrief(articleId: string, brief: DraftBrief): void {
   try {
-    sessionStorage.setItem(key(projectId), JSON.stringify(brief));
+    sessionStorage.setItem(key(articleId), JSON.stringify(brief));
   } catch {
     // The brief stays on screen.
   }
 }
 
-export function forgetUnsentBrief(projectId: string): void {
+export function forgetUnsentBrief(articleId: string): void {
   try {
-    sessionStorage.removeItem(key(projectId));
+    sessionStorage.removeItem(key(articleId));
   } catch {
     // Nothing was kept.
   }

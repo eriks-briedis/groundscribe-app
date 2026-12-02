@@ -2,11 +2,11 @@ import type { EditProposalOut } from '@/api/comments';
 import { Button } from '@/ui/Button';
 
 import { excerpt } from './excerpt';
-import type { ProjectComments } from './useProjectComments';
+import type { ArticleComments } from './useArticleComments';
 
 const NO_REASON = 'The model suggests changing this text as well.';
 
-function Suggestion({ proposal, comments }: { proposal: EditProposalOut; comments: ProjectComments }) {
+function Suggestion({ proposal, comments }: { proposal: EditProposalOut; comments: ArticleComments }) {
   const waiting = comments.busy !== null || undefined;
   const stale = proposal.status === 'stale';
   return (
@@ -36,7 +36,7 @@ function Suggestion({ proposal, comments }: { proposal: EditProposalOut; comment
 }
 
 /** What the model would change beyond the writer's selections. None of it is applied with the rest. */
-export function OutsideSuggestions({ comments }: { comments: ProjectComments }) {
+export function OutsideSuggestions({ comments }: { comments: ArticleComments }) {
   const { outside } = comments;
   if (outside.length === 0) return null;
   return (

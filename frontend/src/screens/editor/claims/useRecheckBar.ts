@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { CheckProgress } from './useCheckJob';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 import { outcomeMessage, waitingMessage } from './recheckBarText';
 
 /** How long the outcome of a check stays on screen. */
@@ -25,7 +25,7 @@ interface RecheckBar {
  * A bar that was dismissed stays away while the same claims are waiting, and comes back when the set
  * changes. The end of a check is told once the list has caught up with it, so that the counts are the new ones.
  */
-export function useRecheckBar(claims: ProjectClaimsState): RecheckBar {
+export function useRecheckBar(claims: ArticleClaimsState): RecheckBar {
   const { waiting, notice, check, counts } = claims;
   const key = waiting.ids.join(',');
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);

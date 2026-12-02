@@ -10,7 +10,7 @@ interface SourceListProps {
   selectedId: string | null;
   commands: SourceCommands;
   onSelect: (source: Source) => void;
-  onOpenAsArticle: (source: Source) => void;
+  onOpenAsArticle: (source: Source) => Promise<void>;
 }
 
 /** The sources, then the files still on their way: nothing is drawn for a project with neither. */

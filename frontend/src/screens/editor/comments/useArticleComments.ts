@@ -7,11 +7,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { CommentOut, LastEditRun, EditProposalOut } from '@/api/comments';
 import type { DocumentJSON, EditorComment, EditorHandle, EditorProposal } from '@/editor';
 
 import { useAction } from '../claims/useAction';
-import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import type { ArticleClaimsState } from '../claims/useArticleClaims';
 import { useArticleRevision, type ArticleRevision } from '../revision/useArticleRevision';
 import { useCheckpoint } from '../useCheckpoint';
 import type { DocumentSaving } from '../useDocumentSaving';
@@ -27,15 +28,15 @@ import { useFixing, type Fixing } from './useFixing';
 import { useNotes, type Notes } from './useNotes';
 import { useProposalDecisions, type ProposalDecisions } from './useProposalDecisions';
 
-export interface ProjectComments {
+export interface ArticleComments {
   loaded: boolean;
   /** The first read of the list did not work; `reload` tries again. */
   loadFailed: boolean;
   reload: () => void;
-  projectId: string;
+  article: ArticleRef;
   /** The article's saving, for links that leave the editor and wait for it. */
   saving: DocumentSaving;
-  connection: ProjectClaimsState['connection'];
+  connection: ArticleClaimsState['connection'];
   composer: Composer;
   cards: readonly CommentCard[];
   /** The notes on the whole article. */
@@ -106,7 +107,7 @@ export interface ProjectComments {
 interface Inputs {
   editor: RefObject<EditorHandle | null>;
   saving: DocumentSaving;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
   /** Brings the comments panel into view. */
   showPanel: () => void;
   /** Where the comments are shown: in a margin beside the article, and in a box at the selection. */
@@ -127,8 +128,8 @@ function orderAfter(held: readonly string[], document: DocumentJSON): readonly s
   return read.length === held.length && read.every((id, index) => id === held[index]) ? held : read;
 }
 
-export function useProjectComments(projectId: string, { editor, saving, claims, showPanel, placement, drafting, reviewing, undoDepth }: Inputs): ProjectComments {
-  const { list, failed, refresh, refreshSoon, adopt } = useCommentList(projectId);
+export function useArticleComments(article: ArticleRef, { editor, saving, claims, showPanel, placement, drafting, reviewing, undoDepth }: Inputs): ArticleComments {
+  const { list, failed, refresh, refreshSoon, adopt } = useCommentList(article);
   const [order, setOrder] = useState<readonly string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusCardId, setFocusCardId] = useState<string | null>(null);
@@ -160,14 +161,14 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
   // Notes on the whole article are answered by a revision, never by edits.
   const pendingIds = useMemo(() => selectionComments(comments).filter(({ status }) => status === 'pending').map(({ id }) => id), [comments]);
 
-  const composer = useComposer(projectId, editor, refresh);
+  const composer = useComposer(article, editor, refresh);
   const requestComment = () => {
     composer.open();
     if (!placement.anchoredComposer) showPanel();
   };
 
   const fixing = useFixing({
-    projectId,
+    article,
     saving,
     runningJobId: list?.run.running_job_id ?? null,
     refresh,
@@ -180,16 +181,16 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     await checkpoint();
     checkLater();
   }, [checkpoint, checkLater]);
-  const decisions = useProposalDecisions({ projectId, editor, list, order, numbers, adopt, refresh, action, afterPlacing });
+  const decisions = useProposalDecisions({ article, editor, list, order, numbers, adopt, refresh, action, afterPlacing });
   const { held, unsent } = decisions;
 
   // What the article cannot place is a matter of how it reads now, not of what the server knows; edits already placed are not it.
   const view = useMemo<ProposalView>(() => ({ unplaced: new Set(unplaced.filter((id) => !held.has(id))), unsent }), [unplaced, held, unsent]);
   const cards = useMemo(() => (list ? buildCards(list, order, view) : []), [list, order, view]);
-  const { edit, remove } = useCommentActions({ projectId, editor, refresh, action });
-  const notes = useNotes({ projectId, list, refresh, action });
+  const { edit, remove } = useCommentActions({ article, editor, refresh, action });
+  const notes = useNotes({ article, list, refresh, action });
   const revision = useArticleRevision({
-    projectId,
+    article,
     editor,
     saving,
     claims,
@@ -251,7 +252,7 @@ export function useProjectComments(projectId: string, { editor, saving, claims, 
     loaded: list !== null,
     loadFailed: list === null && failed,
     reload: () => void refresh(),
-    projectId,
+    article,
     saving,
     connection: claims.connection,
     composer,

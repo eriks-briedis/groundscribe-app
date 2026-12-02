@@ -1,19 +1,20 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ProjectClaims } from '@/api/claims';
+import type { ArticleClaims } from '@/api/claims';
 import type { Source } from '@/api/sources';
 import { claim as claimMark, doc, paragraph, text } from '@/editor/testing';
 import { fakeBackend, fakeEventSource, noConnection, noContent, refusal, type FakeBackend, type RecordedRequest } from '@/test/backend';
 import { claim, claimList, fakeEditor, fakeSaving } from '@/test/claims';
 import { connection } from '@/test/connections';
+import { ARTICLE as REF } from '@/test/projects';
 import { source } from '@/test/sources';
 
 import type { SaveStatus } from '../documentSaver';
 
 import { AUTO_CHECK_INTERVAL_MS, AUTO_CHECK_QUIET_MS } from './shouldAutoCheck';
 import { REFRESH_DELAY_MS } from './useClaimList';
-import { useProjectClaims } from './useProjectClaims';
+import { useArticleClaims } from './useArticleClaims';
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 
@@ -26,25 +27,25 @@ const ARTICLE = doc(paragraph('b1', text('One. '), text('alpha', claimMark('c-1'
 const STARTED = () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 });
 
 interface Server {
-  list: ProjectClaims;
+  list: ArticleClaims;
   connected: boolean;
   check: (request: RecordedRequest) => unknown;
 }
 
 /** A server whose claims, connection and answer to a check the test can change as it goes. */
-function server(list: ProjectClaims, extra: Record<string, unknown> = {}) {
+function server(list: ArticleClaims, extra: Record<string, unknown> = {}) {
   const state: Server = { list, connected: true, check: STARTED };
   const backend = fakeBackend({
-    '/projects/p-1/claims': () => state.list,
-    '/projects/p-1/claims/check': (request: RecordedRequest) => state.check(request),
+    '/projects/p-1/articles/a-1/claims': () => state.list,
+    '/projects/p-1/articles/a-1/claims/check': (request: RecordedRequest) => state.check(request),
     '/settings/model-connection': () => ({ connection: state.connected ? connection() : null }),
     ...extra,
   });
   return { state, backend };
 }
 
-const reads = (backend: FakeBackend) => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/claims').length;
-const checks = (backend: FakeBackend) => backend.commands.filter((command) => command.path === '/projects/p-1/claims/check');
+const reads = (backend: FakeBackend) => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/articles/a-1/claims').length;
+const checks = (backend: FakeBackend) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check');
 
 const READY: Source = source();
 
@@ -57,7 +58,7 @@ function mount(overrides: { editor?: ReturnType<typeof fakeEditor>; saving?: Ret
   const editor = overrides.editor ?? fakeEditor(ARTICLE);
   const saving = overrides.saving ?? fakeSaving();
   const hook = renderHook(
-    ({ status, sources }: Props) => useProjectClaims('p-1', { editor: editor.ref, saving: { ...saving, status }, sources }),
+    ({ status, sources }: Props) => useArticleClaims(REF, { editor: editor.ref, saving: { ...saving, status }, sources }),
     { initialProps: { status: overrides.status ?? 'saved', sources: [READY] } as Props },
   );
   return { ...hook, editor, saving };
@@ -93,7 +94,7 @@ describe('loading the claims', () => {
   });
 
   it('is not held up by a list that cannot be read', async () => {
-    server(claimList([]), { '/projects/p-1/claims': () => refusal(500, 'Broken.') });
+    server(claimList([]), { '/projects/p-1/articles/a-1/claims': () => refusal(500, 'Broken.') });
     const { result } = mount();
 
     await advance(100);
@@ -104,7 +105,7 @@ describe('loading the claims', () => {
 
   it('says the first read failed, and reads again on request', async () => {
     let failing = true;
-    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    server(claimList([claim()]), { '/projects/p-1/articles/a-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
     const { result } = mount();
     await waitFor(() => expect(result.current.loadFailed).toBe(true));
 
@@ -117,7 +118,7 @@ describe('loading the claims', () => {
 
   it('reads again after the next save when the first read failed', async () => {
     let failing = true;
-    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    server(claimList([claim()]), { '/projects/p-1/articles/a-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
     const { result, rerender } = mount();
     await waitFor(() => expect(result.current.loadFailed).toBe(true));
 
@@ -132,7 +133,7 @@ describe('loading the claims', () => {
 
   it('does not call a later failed read a failed load once there is a list', async () => {
     let failing = false;
-    server(claimList([claim()]), { '/projects/p-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
+    server(claimList([claim()]), { '/projects/p-1/articles/a-1/claims': () => (failing ? refusal(500, 'Broken.') : claimList([claim()])) });
     const { result } = mount();
     await waitFor(() => expect(result.current.loaded).toBe(true));
 
@@ -166,8 +167,8 @@ describe('reading the list again', () => {
 
   it('does after a claim action, whether it worked or was refused', async () => {
     const { backend } = server(claimList([claim()]), {
-      '/projects/p-1/claims/c-1/reopen': () => refusal(409, 'Not resolved.'),
-      '/projects/p-1/claims/c-1/evidence/e-1': claim(),
+      '/projects/p-1/articles/a-1/claims/c-1/reopen': () => refusal(409, 'Not resolved.'),
+      '/projects/p-1/articles/a-1/claims/c-1/evidence/e-1': claim(),
     });
     const { result } = mount();
     await waitFor(() => expect(result.current.loaded).toBe(true));
@@ -199,7 +200,7 @@ describe('reading the list again', () => {
     const slow = claimList([claim({ id: 'c-1', state: 'unchecked' })]);
     const fresh = claimList([claim({ id: 'c-1', state: 'contradicted' })]);
     server(claimList([]), {
-      '/projects/p-1/claims': () => {
+      '/projects/p-1/articles/a-1/claims': () => {
         answers += 1;
         return answers === 1 ? new Promise((resolve) => setTimeout(() => resolve(slow), 500)) : fresh;
       },
@@ -251,12 +252,12 @@ describe('placing the claims a check proposed', () => {
 
   it('discards a proposal whose text has changed, and reads the list again', async () => {
     const { backend } = server(claimList([], { pending: [proposed('c-9', 'alpha'), proposed('c-8', 'gone')] }), {
-      '/projects/p-1/claims/c-8': () => noContent(),
+      '/projects/p-1/articles/a-1/claims/c-8': () => noContent(),
     });
     const editor = fakeEditor(ARTICLE, { applied: ['c-9'], stale: ['c-8'] });
     mount({ editor });
 
-    await waitFor(() => expect(backend.commands).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/projects/p-1/claims/c-8' })));
+    await waitFor(() => expect(backend.commands).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/projects/p-1/articles/a-1/claims/c-8' })));
     expect(backend.commands.filter((command) => command.method === 'DELETE')).toHaveLength(1);
   });
 
@@ -553,8 +554,8 @@ describe('selecting claims', () => {
 describe('the actions on a claim', () => {
   it('sends each to the server with what the writer chose', async () => {
     const { backend } = server(claimList([claim()]), {
-      '/projects/p-1/claims/c-1/evidence': claim(),
-      '/projects/p-1/claims/c-1/resolve': claim({ state: 'resolved' }),
+      '/projects/p-1/articles/a-1/claims/c-1/evidence': claim(),
+      '/projects/p-1/articles/a-1/claims/c-1/resolve': claim({ state: 'resolved' }),
     });
     const { result } = mount();
     await waitFor(() => expect(result.current.loaded).toBe(true));
@@ -563,8 +564,8 @@ describe('the actions on a claim', () => {
     await act(() => result.current.resolve('c-1', 'other', 'Reviewed by hand.'));
 
     expect(backend.commands.map((command) => [command.path, command.body])).toEqual([
-      ['/projects/p-1/claims/c-1/evidence', { source_id: 's-1', revision_ordinal: 1, segment_ordinal: 0 }],
-      ['/projects/p-1/claims/c-1/resolve', { reason: 'other', note: 'Reviewed by hand.' }],
+      ['/projects/p-1/articles/a-1/claims/c-1/evidence', { source_id: 's-1', revision_ordinal: 1, segment_ordinal: 0 }],
+      ['/projects/p-1/articles/a-1/claims/c-1/resolve', { reason: 'other', note: 'Reviewed by hand.' }],
     ]);
   });
 });
@@ -658,7 +659,7 @@ describe('checking by itself after a pause', () => {
     const { backend } = server(WANTING);
     fakeEventSource();
     const editor = fakeEditor(ARTICLE);
-    const hook = renderHook(() => useProjectClaims('p-1', { editor: editor.ref, saving: fakeSaving(), sources: [] }));
+    const hook = renderHook(() => useArticleClaims(REF, { editor: editor.ref, saving: fakeSaving(), sources: [] }));
     await waitFor(() => expect(hook.result.current.loaded).toBe(true));
     await waitFor(() => expect(hook.result.current.connection).toBe('present'));
 
@@ -671,7 +672,7 @@ describe('checking by itself after a pause', () => {
     const { backend } = server(WANTING);
     fakeEventSource();
     const editor = fakeEditor(ARTICLE);
-    const hook = renderHook(() => useProjectClaims('p-1', { editor: editor.ref, saving: fakeSaving(), sources: [source({ role: 'draft' })] }));
+    const hook = renderHook(() => useArticleClaims(REF, { editor: editor.ref, saving: fakeSaving(), sources: [source({ role: 'draft' })] }));
     await waitFor(() => expect(hook.result.current.loaded).toBe(true));
     await waitFor(() => expect(hook.result.current.connection).toBe('present'));
 

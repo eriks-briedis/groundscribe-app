@@ -4,7 +4,7 @@ const MAX_LENGTH = 80;
 const RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
 /**
- * The name of the exported file: the project's title, lower case, with each
+ * The name of the exported file: the article's title, lower case, with each
  * run of anything but letters, digits and the marks that belong to letters
  * (`ö` in its decomposed form, the vowel signs of many scripts) as one hyphen.
  * Letters of every script are kept; what is left is safe on any file system,

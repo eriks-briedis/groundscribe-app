@@ -2,11 +2,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { jobPlace } from '@/app/modelCallPlaces';
 import { annotatedText, rangeOf, stubLayout } from '@/editor/testing';
 import { noConnection, noContent, refusal, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, note as articleComment } from '@/test/comments';
 import { commentedArticle, openWithComments, REVIEW_STARTED, type CommentsScreen } from '@/test/commentsScreen';
 import { liveEditor } from '@/test/editorScreen';
+import { ARTICLE } from '@/test/projects';
 import { articleNote, review, reviewNote, reviewState } from '@/test/review';
 import { stubWindowWidth } from '@/test/windowWidth';
 
@@ -33,9 +35,9 @@ afterEach(() => {
 
 const panel = () => within(screen.getByRole('region', { name: 'Notes from the editor' }));
 const ended = (status: 'succeeded' | 'failed' | 'cancelled', message: string | null = null) => ({ event: 'job.status', data: { status, terminal: true, error_message: message } });
-const reviewRequests = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/review');
-const decisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path.startsWith('/projects/p-1/review/notes/'));
-const commentPuts = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.method === 'PUT' && command.path.startsWith('/projects/p-1/comments/'));
+const reviewRequests = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/review');
+const decisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path.startsWith('/projects/p-1/articles/a-1/review/notes/'));
+const commentPuts = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.method === 'PUT' && command.path.startsWith('/projects/p-1/articles/a-1/comments/'));
 const noteCard = (words: string) => screen.getAllByRole('listitem').find((item) => item.querySelector('.review-note__body')?.textContent === words) as HTMLElement;
 
 async function openReview(setup: Parameters<typeof openWithComments>[0] = {}) {
@@ -132,8 +134,8 @@ describe('accepting a note about a passage', () => {
     await userEvent.click(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Accept' }));
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
-    expect(commentPuts(backend)[0]).toMatchObject({ path: `/projects/p-1/comments/${FIRST_ID}`, body: { body: 'Say who this is for before the first figure.', quote: 'We moved the suite.', scope: 'selection' } });
-    expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/review/notes/v-1/decision', body: { decision: 'accepted', comment_id: FIRST_ID } });
+    expect(commentPuts(backend)[0]).toMatchObject({ path: `/projects/p-1/articles/a-1/comments/${FIRST_ID}`, body: { body: 'Say who this is for before the first figure.', quote: 'We moved the suite.', scope: 'selection' } });
+    expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/articles/a-1/review/notes/v-1/decision', body: { decision: 'accepted', comment_id: FIRST_ID } });
     expect(annotatedText(liveEditor())).toContain(`We moved the suite.{${FIRST_ID}}`);
     expect(await panel().findByRole('button', { name: '1 accepted' })).toBeInTheDocument();
     expect(panel().queryByText('Say who this is for before the first figure.')).not.toBeInTheDocument();
@@ -168,17 +170,17 @@ describe('accepting a note about a passage', () => {
     await userEvent.click(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Accept' }));
 
     expect(await panel().findByText('This note has been decided already.')).toBeInTheDocument();
-    await waitFor(() => expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === `/projects/p-1/comments/${FIRST_ID}`)).toBe(true));
+    await waitFor(() => expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === `/projects/p-1/articles/a-1/comments/${FIRST_ID}`)).toBe(true));
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
     expect(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
   });
 
   it('takes the mark out and says why when the comment could not be made', async () => {
-    const { backend } = await openReview({ extra: { [`/projects/p-1/comments/${FIRST_ID}`]: () => refusal(409, 'A project can have 200 comments.') } });
+    const { backend } = await openReview({ extra: { [`/projects/p-1/articles/a-1/comments/${FIRST_ID}`]: () => refusal(409, 'An article can hold 200 comments.') } });
 
     await userEvent.click(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Accept' }));
 
-    expect(await panel().findByText('A project can have 200 comments.')).toBeInTheDocument();
+    expect(await panel().findByText('An article can hold 200 comments.')).toBeInTheDocument();
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
     expect(decisions(backend)).toHaveLength(0);
   });
@@ -220,7 +222,7 @@ describe('accepting a note about the whole article', () => {
     await userEvent.click(within(noteCard('Open with what went wrong, not with the setup.')).getByRole('button', { name: 'Accept' }));
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
-    expect(commentPuts(backend)[0]).toMatchObject({ path: `/projects/p-1/comments/${FIRST_ID}`, body: { body: 'Open with what went wrong, not with the setup.', scope: 'article', quote: '' } });
+    expect(commentPuts(backend)[0]).toMatchObject({ path: `/projects/p-1/articles/a-1/comments/${FIRST_ID}`, body: { body: 'Open with what went wrong, not with the setup.', scope: 'article', quote: '' } });
     expect(decisions(backend)[0]?.body).toEqual({ decision: 'accepted', comment_id: FIRST_ID });
     await userEvent.click(screen.getByRole('tab', { name: /^Comments/ }));
     expect(await screen.findByRole('list', { name: 'Notes on the whole article' })).toHaveTextContent('Open with what went wrong, not with the setup.');
@@ -267,7 +269,7 @@ describe('discarding a note', () => {
     await userEvent.click(within(noteCard('Say who this is for before the first figure.')).getByRole('button', { name: 'Discard' }));
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
-    expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/review/notes/v-1/decision', body: { decision: 'discarded', comment_id: null } });
+    expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/articles/a-1/review/notes/v-1/decision', body: { decision: 'discarded', comment_id: null } });
     expect(commentPuts(backend)).toHaveLength(0);
     expect(await panel().findByRole('button', { name: '1 discarded' })).toBeInTheDocument();
     expect(panel().queryByText('Say who this is for before the first figure.')).not.toBeInTheDocument();
@@ -307,7 +309,7 @@ describe('the notes that were decided', () => {
     await userEvent.click(within(panel().getByRole('list', { name: 'Decided notes' })).getAllByRole('button', { name: 'Undo' })[0] as HTMLElement);
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
-    expect(backend.commands.find((command) => command.method === 'DELETE' && command.path === '/projects/p-1/comments/m-1')).toBeDefined();
+    expect(backend.commands.find((command) => command.method === 'DELETE' && command.path === '/projects/p-1/articles/a-1/comments/m-1')).toBeDefined();
     expect(decisions(backend)[0]?.body).toEqual({ decision: 'reopened', comment_id: null });
     expect(await panel().findByText('Say who this is for before the first figure.')).toBeInTheDocument();
   });
@@ -319,7 +321,7 @@ describe('the notes that were decided', () => {
     await userEvent.click(within(panel().getByRole('list', { name: 'Decided notes' })).getAllByRole('button', { name: 'Undo' })[0] as HTMLElement);
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
-    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path.startsWith('/projects/p-1/comments/'))).toBe(false);
+    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path.startsWith('/projects/p-1/articles/a-1/comments/'))).toBe(false);
   });
 
   it('says that the comment of an accepted note has been removed, and undoes it without removing anything', async () => {
@@ -358,7 +360,7 @@ describe('the notes that were decided', () => {
 
     await userEvent.click(within(panel().getByRole('list', { name: 'Decided notes' })).getAllByRole('button', { name: 'Undo' })[1] as HTMLElement);
 
-    await waitFor(() => expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/review/notes/v-2/decision', body: { decision: 'reopened' } }));
+    await waitFor(() => expect(decisions(backend)[0]).toMatchObject({ path: '/projects/p-1/articles/a-1/review/notes/v-2/decision', body: { decision: 'reopened' } }));
     expect(await panel().findByText('Give the source of the pass count.')).toBeInTheDocument();
   });
 });
@@ -371,7 +373,7 @@ describe('accepting all', () => {
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(3));
     expect(commentPuts(backend).map(({ body }) => (body as { scope: string }).scope)).toEqual(['selection', 'selection', 'article']);
-    expect(decisions(backend).map(({ path }) => path.split('/')[5])).toEqual(['v-1', 'v-2', 'v-9']);
+    expect(decisions(backend).map(({ path }) => path.split('/')[7])).toEqual(['v-1', 'v-2', 'v-9']);
     expect(await panel().findByText('3 notes accepted as comments.')).toBeInTheDocument();
     expect(await panel().findByRole('button', { name: '3 accepted' })).toBeInTheDocument();
     expect(panel().queryByRole('button', { name: /^Accept all/ })).not.toBeInTheDocument();
@@ -573,19 +575,19 @@ describe('while the model reads', () => {
   it('links to the model calls of the review that is being read, and of the one that has just ended', async () => {
     const { stream, reviews } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: null } });
     await panel().findByText('Reviewing the article…');
-    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-review-9'));
 
     reviews.state = reviewState({ review: review({ verdict: 'not_ready' }) });
     act(() => stream.emit(ended('succeeded')));
 
     expect(await panel().findByText('Not ready yet.')).toBeInTheDocument();
-    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-review-9'));
   });
 
   it('has no link under the old review after a run that was stopped: that run wrote nothing', async () => {
     const { backend, stream, reviews } = await openReview({ review: { running: { job_id: 'job-review-9' }, review: review() } });
     await panel().findByText('Reviewing the article…');
-    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-review-9'));
 
     await userEvent.click(panel().getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(reviewRequests(backend).some((command) => command.method === 'DELETE')).toBe(true));
@@ -611,7 +613,7 @@ describe('while the model reads', () => {
 
     expect(await panel().findByText('The review stopped: your model endpoint refused the request.')).toBeInTheDocument();
     expect(panel().getByRole('button', { name: 'Review article' })).toBeEnabled();
-    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-review-9');
+    expect(panel().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-review-9'));
   });
 });
 
@@ -720,7 +722,7 @@ describe('the line for the editor', () => {
 
   it('is not sent, and so not erased, when the state of the review could not be read', async () => {
     const { backend, dialog } = await startFrom({
-      extra: { '/projects/p-1/review': (request: RecordedRequest) => (request.method === 'GET' ? refusal(500, 'Broken.') : request.method === 'POST' ? new Response(JSON.stringify({ job_id: 'job-review-1' }), { status: 202 }) : noContent()) },
+      extra: { '/projects/p-1/articles/a-1/review': (request: RecordedRequest) => (request.method === 'GET' ? refusal(500, 'Broken.') : request.method === 'POST' ? new Response(JSON.stringify({ job_id: 'job-review-1' }), { status: 202 }) : noContent()) },
     });
 
     await userEvent.click(dialog.getByRole('button', { name: 'Start review' }));
@@ -738,7 +740,7 @@ describe('the line for the editor', () => {
     const { dialog } = await startFrom({
       review: state,
       extra: {
-        '/projects/p-1/review': async (request: RecordedRequest) => {
+        '/projects/p-1/articles/a-1/review': async (request: RecordedRequest) => {
           if (request.method !== 'GET') return REVIEW_STARTED();
           await held;
           return structuredClone(state);
@@ -778,7 +780,7 @@ describe('undoing at once', () => {
       if (hold !== null) await hold;
       return structuredClone(opened?.server.list ?? commentList());
     };
-    opened = await openReview({ extra: { '/projects/p-1/comments': read } });
+    opened = await openReview({ extra: { '/projects/p-1/articles/a-1/comments': read } });
     const { backend } = opened;
     hold = new Promise<void>((resolve) => {
       release = resolve;
@@ -792,7 +794,7 @@ describe('undoing at once', () => {
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(2));
     expect(decisions(backend)[1]?.body).toEqual({ decision: 'reopened', comment_id: null });
-    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === `/projects/p-1/comments/${FIRST_ID}`)).toBe(true);
+    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === `/projects/p-1/articles/a-1/comments/${FIRST_ID}`)).toBe(true);
     expect(opened.server.list.comments).toHaveLength(0);
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
   });

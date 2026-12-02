@@ -1,6 +1,7 @@
 /** The review of the article: started from the saved text, followed while the model reads, stopped on request. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { getReview, startReview, stopReview, type Review } from '@/api/review';
 
@@ -42,14 +43,14 @@ export interface ReviewRun {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   saving: DocumentSaving;
   /** The server says there is no model connection. */
   onNoConnection: () => void;
 }
 
-export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): ReviewRun {
-  const { list: state, refresh, refreshSoon } = useRefreshedList(useCallback(() => getReview(projectId), [projectId]));
+export function useReviewRun({ article, saving, onNoConnection }: Inputs): ReviewRun {
+  const { list: state, refresh, refreshSoon } = useRefreshedList(useCallback(() => getReview(article), [article]));
   const [failure, setFailure] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
@@ -98,7 +99,7 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
       try {
         // The review reads the saved article, so what was typed a moment ago is sent first.
         await saving.saveBeforeLeaving();
-        const outcome = await startReview(projectId, brief === null ? null : brief.trim(), fresh);
+        const outcome = await startReview(article, brief === null ? null : brief.trim(), fresh);
         if (outcome.status === 'started') {
           setFailure(null);
           followed.current.add(outcome.jobId);
@@ -118,18 +119,18 @@ export function useReviewRun({ projectId, saving, onNoConnection }: Inputs): Rev
         starting.current = false;
       }
     },
-    [projectId, saving, running, follow, onNoConnection, refresh],
+    [article, saving, running, follow, onNoConnection, refresh],
   );
 
   const stop = useCallback(async () => {
     setStopping(true);
     try {
-      await stopReview(projectId);
+      await stopReview(article);
     } catch (error) {
       setStopping(false);
       setProblem(error instanceof ApiError ? error.detail : 'The review could not be stopped. Try again.');
     }
-  }, [projectId]);
+  }, [article]);
 
   const clearProblem = useCallback(() => {
     setProblem(null);

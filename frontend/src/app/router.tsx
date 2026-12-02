@@ -56,7 +56,7 @@ export interface CurrentRoute {
   name: string | null;
   /** The matched screen's title, or `null` when nothing matched. */
   title: string | null;
-  /** The matched pattern, e.g. `/projects/:projectId/editor`. */
+  /** The matched pattern, e.g. `/projects/:projectId/articles/:articleId/editor`. */
   pattern: string | null;
   params: RouteParams;
 }
@@ -108,7 +108,7 @@ export function matchRoute(routes: readonly Route[], pathname: string): RouteMat
   return null;
 }
 
-/** Fill a pattern's parameters: `buildPath('/projects/:projectId/editor', { projectId })`. */
+/** Fill a pattern's parameters: `buildPath('/projects/:projectId/sources', { projectId })`. */
 export function buildPath(pattern: string, params: Record<string, string> = {}): string {
   const built = segments(pattern).map((segment) => {
     if (!segment.startsWith(':')) return segment;
@@ -160,6 +160,18 @@ export function navigate(to: string, options: NavigateOptions = {}): void {
   if (options.replace) window.history.replaceState(null, '', to);
   else window.history.pushState(null, '', to);
   window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+/**
+ * For a move that has to wait for something first, such as a request: the function it returns goes to
+ * `to` only if the person is still on the page they were on when it was made, so that an answer that comes
+ * late does not pull them back from where they went since.
+ */
+export function navigateFromHere(): (to: string, options?: NavigateOptions) => void {
+  const { pathname } = window.location;
+  return (to, options) => {
+    if (window.location.pathname === pathname) navigate(to, options);
+  };
 }
 
 /* Rendering ------------------------------------------------------------ */
@@ -338,6 +350,8 @@ function isInternal(href: string): boolean {
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   to: string;
   replace?: boolean;
+  /** Moves to `to` in place of the router, for a screen that must finish something first. */
+  goTo?: (to: string) => void;
   ref?: Ref<HTMLAnchorElement>;
 }
 
@@ -347,7 +361,7 @@ export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>,
  * It stays an `<a href>` so it can be opened in a new tab, copied and focused
  * like any link; only an unmodified primary click is intercepted.
  */
-export function Link({ to, replace, onClick, target, children, ...rest }: LinkProps) {
+export function Link({ to, replace, goTo, onClick, target, children, ...rest }: LinkProps) {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
     if (event.defaultPrevented) return;
@@ -355,7 +369,8 @@ export function Link({ to, replace, onClick, target, children, ...rest }: LinkPr
     if (target && target !== '_self') return;
     if (!isInternal(to)) return;
     event.preventDefault();
-    navigate(to, { replace });
+    if (goTo) goTo(to);
+    else navigate(to, { replace });
   };
 
   return (

@@ -40,10 +40,14 @@ export interface MenuProps {
   /** The accessible name of the button, and of the menu it opens. */
   label: string;
   items: readonly MenuItem[];
+  /** What the button shows; it is hidden from assistive technology, which hears `label`. */
+  glyph?: string;
   className?: string;
+  /** Called each time the menu is opened, for a list that may have changed since it was drawn. */
+  onOpen?: () => void;
 }
 
-export function Menu({ label, items, className }: MenuProps) {
+export function Menu({ label, items, glyph = '⋯', className, onOpen }: MenuProps) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -54,7 +58,9 @@ export function Menu({ label, items, className }: MenuProps) {
   const entries = () => [...(container.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
 
   useEffect(() => {
-    if (open) entries()[0]?.focus();
+    if (!open) return;
+    entries()[0]?.focus();
+    onOpen?.();
   }, [open]);
 
   const closeAndReturn = () => {
@@ -106,7 +112,7 @@ export function Menu({ label, items, className }: MenuProps) {
         onClick={() => setOpen((wasOpen) => !wasOpen)}
         onKeyDown={onTriggerKeyDown}
       >
-        <span aria-hidden="true">⋯</span>
+        <span aria-hidden="true">{glyph}</span>
       </button>
       {open ? (
         <div id={menuId} className="menu__list" role="menu" aria-label={label} onKeyDown={onMenuKeyDown}>

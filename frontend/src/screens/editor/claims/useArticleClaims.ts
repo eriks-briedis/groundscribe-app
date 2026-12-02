@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { checkClaims, type CheckScope, type CheckSummary, type Claim, type ClaimCounts, type ClaimStatus } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import type { Source } from '@/api/sources';
@@ -31,7 +32,7 @@ interface CheckView {
   waitUntil: number | null;
 }
 
-export interface ProjectClaimsState extends ClaimActions {
+export interface ArticleClaimsState extends ClaimActions {
   loaded: boolean;
   /** The first read of the list did not work; `reload` tries again. */
   loadFailed: boolean;
@@ -78,8 +79,8 @@ interface Inputs {
 type Origin = 'manual' | 'automatic';
 
 /** The claims of an article: read from the server, kept current, checked on request, and shown in the editor. */
-export function useProjectClaims(projectId: string, { editor, saving, sources }: Inputs): ProjectClaimsState {
-  const { list, failed: loadFailed, refresh, refreshSoon } = useClaimList(projectId);
+export function useArticleClaims(article: ArticleRef, { editor, saving, sources }: Inputs): ArticleClaimsState {
+  const { list, failed: loadFailed, refresh, refreshSoon } = useClaimList(article);
   const { connection, markMissing } = useModelConnection();
   const [selectedId, select] = useState<string | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
@@ -130,8 +131,8 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
     knownSources.current = readSources;
   }, [readSources, refreshSoon]);
 
-  usePlacedProposals(projectId, editor, list?.pending ?? NO_CLAIMS, refresh, saving.status);
-  const actions = useClaimActions(projectId, refresh);
+  usePlacedProposals(article, editor, list?.pending ?? NO_CLAIMS, refresh, saving.status);
+  const actions = useClaimActions(article, refresh);
 
   const startCheck = useCallback(
     async (scope: CheckScope, claimIds: readonly string[] | undefined, by: Origin) => {
@@ -140,7 +141,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
       try {
         // The check reads the saved article, so what was typed a moment ago is sent first.
         await saving.saveBeforeLeaving();
-        const outcome = await checkClaims(projectId, scope, claimIds);
+        const outcome = await checkClaims(article, scope, claimIds);
         if (outcome.status === 'started') {
           origin.current = by;
           setWaitUntil(null);
@@ -158,7 +159,7 @@ export function useProjectClaims(projectId: string, { editor, saving, sources }:
         starting.current = false;
       }
     },
-    [projectId, saving, job.running, follow, fail, markMissing],
+    [article, saving, job.running, follow, fail, markMissing],
   );
 
   useAutoCheck(

@@ -42,7 +42,7 @@ describe('signed out', () => {
     expect(address()).toBe('/sign-in?next=%2Fsettings%2Fsessions');
   });
 
-  it.each(['/projects/p1/versions', '/projects/p1/export'])('sends %s to sign-in and remembers it', async (path) => {
+  it.each(['/projects/p1/articles/a1/versions', '/projects/p1/articles/a1/export', '/projects/p1'])('sends %s to sign-in and remembers it', async (path) => {
     backendFor(null);
     openApp(path);
 
@@ -162,11 +162,13 @@ describe('signed in', () => {
   });
 
   it('shows the project navigation inside a project', async () => {
-    backendFor(WRITER, { '/projects/p-1/document': OPENED, '/projects/p-1/draft': NO_DRAFT, '/projects/p-1/sources': [] });
-    openApp('/projects/p-1/draft');
+    backendFor(WRITER, { '/projects/p-1/articles/a-1/document': OPENED, '/projects/p-1/articles/a-1/draft': NO_DRAFT, '/projects/p-1/sources': [] });
+    openApp('/projects/p-1/articles/a-1/draft');
 
     expect(await screen.findByRole('navigation', { name: 'Project' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Articles' })).toHaveAttribute('href', '/projects/p-1');
     expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p-1/sources');
+    expect(screen.getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
   });
 });
 
@@ -286,7 +288,7 @@ describe('an address or an answer the application did not expect', () => {
 describe('moving between screens', () => {
   it.each([
     [WRITER, '/projects', 'Projects · GroundScribe'],
-    [WRITER, '/projects/p1/editor', 'Editor · GroundScribe'],
+    [WRITER, '/projects/p1/articles/a1/editor', 'Editor · GroundScribe'],
     [WRITER, '/settings/sessions', 'Active sessions · GroundScribe'],
     [WRITER, '/settings/access-keys', 'Access keys · GroundScribe'],
     [ADMIN, '/settings/accounts', 'Accounts · GroundScribe'],

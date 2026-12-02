@@ -1,4 +1,4 @@
-import type { StoredDocument } from '@/api/projects';
+import type { StoredDocument } from '@/api/articles';
 
 interface Node {
   text?: string;

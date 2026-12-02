@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { annotatedText, stubLayout } from '@/editor/testing';
 import { WRITER, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
@@ -22,7 +22,7 @@ import {
   typeText,
   type Save,
 } from '@/test/editorScreen';
-import { REFUSED_LINK, article, revision } from '@/test/projects';
+import { REFUSED_LINK, article, articleOut, articleSummary, revision } from '@/test/projects';
 import { source } from '@/test/sources';
 
 import { AUTOSAVE_DELAY_MS } from './documentSaver';
@@ -46,10 +46,41 @@ describe('opening an article', () => {
     expect(screen.getByRole('button', { name: 'Chunk overlap, a first look' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p-1/sources');
     expect(screen.getByRole('link', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/projects/p-1/versions');
-    expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/projects/p-1/export');
+    expect(screen.getByRole('link', { name: 'Versions' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/versions');
+    expect(screen.getByRole('link', { name: 'Export' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/export');
     expect(status()).toHaveTextContent('Saved, revision 3');
     await waitFor(() => expect(document.title).toBe('Chunk overlap, a first look · GroundScribe'));
+  });
+
+  it('names the project in the header, with a way to its page and a menu to move to another article of it', async () => {
+    articleBackend(undefined, {
+      '/projects/p-1/articles': { articles: [articleSummary({ title: OPENED.article.title }), articleSummary({ id: 'a-2', title: 'Second look' })] },
+    });
+    await openEditor();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    expect(await screen.findByRole('link', { name: 'Retrieval evaluation' })).toHaveAttribute('href', '/projects/p-1');
+    await user.click(screen.getByRole('button', { name: 'Switch article' }));
+    const menu = screen.getByRole('menu', { name: 'Switch article' });
+    expect(within(menu).getByRole('menuitem', { name: 'Chunk overlap, a first look' })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Second look' }));
+
+    expect(window.location.pathname).toBe('/projects/p-1/articles/a-2/editor');
+  });
+
+  it('makes a new article from the menu and opens its editor', async () => {
+    const backend = articleBackend(undefined, {
+      '/projects/p-1/articles': (request: RecordedRequest) =>
+        request.method === 'POST' ? new Response(JSON.stringify(articleOut({ id: 'a-2', title: 'Untitled' })), { status: 201 }) : { articles: [articleSummary()] },
+    });
+    await openEditor();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    await user.click(await screen.findByRole('button', { name: 'Switch article' }));
+    await user.click(within(screen.getByRole('menu', { name: 'Switch article' })).getByRole('menuitem', { name: 'New article' }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/projects/p-1/articles/a-2/editor'));
+    expect(backend.commands).toContainEqual(expect.objectContaining({ method: 'POST', path: '/projects/p-1/articles', body: {} }));
   });
 
   it('has the article\'s name as the one heading of the page, outside the text box, and a region for the side panel', async () => {
@@ -63,7 +94,7 @@ describe('opening an article', () => {
   });
 
   it('shows only what exists: the rails of an article with no claims and no sources, and no evidence', async () => {
-    articleBackend(undefined, { '/projects/p-1/claims': claimList([]) });
+    articleBackend(undefined, { '/projects/p-1/articles/a-1/claims': claimList([]) });
     await openEditor();
 
     const rail = screen.getByRole('complementary');
@@ -79,19 +110,19 @@ describe('opening an article', () => {
     expect(screen.getByText(/F8 moves to the next marked sentence or comment.*Alt\+Enter opens the one at the cursor/)).toBeInTheDocument();
   });
 
-  it('remembers which project was opened last', async () => {
+  it('remembers which article was opened last', async () => {
     articleBackend();
     await openEditor();
 
-    expect(localStorage.getItem('groundscribe:last-project')).toBe('p-1');
+    expect(localStorage.getItem('groundscribe:last-article')).toBe('p-1/a-1');
   });
 
   it('shows a spinner in the page while the article is being fetched', async () => {
     const request: { answer?: (opened: OpenedDocument) => void } = {};
     backendFor(WRITER, {
-      '/projects/p-1/document': () => new Promise((resolve) => (request.answer = resolve)),
+      '/projects/p-1/articles/a-1/document': () => new Promise((resolve) => (request.answer = resolve)),
     });
-    openApp('/projects/p-1/editor');
+    openApp('/projects/p-1/articles/a-1/editor');
 
     // Until the request is in, the only spinner is the one for the session, and there is nothing to answer yet.
     await waitFor(() => expect(request.answer).toBeDefined());
@@ -101,20 +132,20 @@ describe('opening an article', () => {
     expect(await screen.findByRole('textbox', { name: 'Article' })).toBeInTheDocument();
   });
 
-  it('says the page does not exist for a project that is not there', async () => {
-    backendFor(WRITER, { '/projects/p-9/document': () => refusal(404, 'No such project.') });
-    openApp('/projects/p-9/editor');
+  it('says the page does not exist for an article that is not there', async () => {
+    backendFor(WRITER, { '/projects/p-9/articles/a-9/document': () => refusal(404, 'No such article.') });
+    openApp('/projects/p-9/articles/a-9/editor');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(localStorage.getItem('groundscribe:last-project')).toBeNull();
+    expect(localStorage.getItem('groundscribe:last-article')).toBeNull();
   });
 
   it('says why the article could not be opened and offers to try again', async () => {
     let up = false;
     backendFor(WRITER, {
-      '/projects/p-1/document': () => (up ? OPENED : refusal(500, 'Internal Server Error')),
+      '/projects/p-1/articles/a-1/document': () => (up ? OPENED : refusal(500, 'Internal Server Error')),
     });
-    openApp('/projects/p-1/editor');
+    openApp('/projects/p-1/articles/a-1/editor');
 
     const again = await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByRole('alert')).toHaveTextContent('Internal Server Error');
@@ -230,12 +261,12 @@ describe('undo and redo', () => {
 
 describe('renaming from the header', () => {
   it('turns the title into a field, saves on Enter and shows the new title', async () => {
-    const backend = articleBackend(undefined, { '/projects/p-1': () => ({ ...OPENED.project, title: 'Overlap, revisited' }) });
+    const backend = articleBackend(undefined, { '/projects/p-1/articles/a-1': () => ({ ...OPENED.article, title: 'Overlap, revisited' }) });
     await openEditor();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
     await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
-    const field = screen.getByRole('textbox', { name: 'Project title' });
+    const field = screen.getByRole('textbox', { name: 'Article title' });
     expect(field).toHaveFocus();
     await user.clear(field);
     await user.type(field, 'Overlap, revisited{Enter}');
@@ -243,7 +274,7 @@ describe('renaming from the header', () => {
     expect(await screen.findByRole('button', { name: 'Overlap, revisited' })).toHaveFocus();
     expect(backend.commands[0]).toMatchObject({
       method: 'PATCH',
-      path: '/projects/p-1',
+      path: '/projects/p-1/articles/a-1',
       body: { title: 'Overlap, revisited' },
     });
   });
@@ -254,28 +285,28 @@ describe('renaming from the header', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
     await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
-    await user.type(screen.getByRole('textbox', { name: 'Project title' }), ' changed{Escape}');
+    await user.type(screen.getByRole('textbox', { name: 'Article title' }), ' changed{Escape}');
 
     expect(screen.getByRole('button', { name: 'Chunk overlap, a first look' })).toBeInTheDocument();
     expect(backend.commands).toHaveLength(0);
   });
 
   it('says why a title was refused and keeps the field open', async () => {
-    articleBackend(undefined, { '/projects/p-1': () => refusal(422, 'The title cannot be empty.') });
+    articleBackend(undefined, { '/projects/p-1/articles/a-1': () => refusal(422, 'The title cannot be empty.') });
     await openEditor();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
     await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
-    await user.clear(screen.getByRole('textbox', { name: 'Project title' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Article title' }));
     await user.keyboard('{Enter}');
 
     expect(await screen.findByText('The title cannot be empty.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Project title' })).toBeInvalid();
+    expect(screen.getByRole('textbox', { name: 'Article title' })).toBeInvalid();
   });
 });
 
 describe('the title in the header', () => {
-  it('follows the title of the project in the answer to a save, in the header and in the tab', async () => {
+  it('follows the title of the article in the answer to a save, in the header and in the tab', async () => {
     articleBackend(() => savedAs('etag-1', 4, 'Notes on Chunk overlap'));
     await openEditor();
 
@@ -309,13 +340,13 @@ describe('the title in the header', () => {
 
   it('is the renamed title after a rename, and the one the server returns after the next save', async () => {
     articleBackend(() => savedAs('etag-1', 4, 'Overlap, revisited'), {
-      '/projects/p-1': () => ({ ...OPENED.project, title: 'Overlap, revisited', title_is_custom: true }),
+      '/projects/p-1/articles/a-1': () => ({ ...OPENED.article, title: 'Overlap, revisited', title_is_custom: true }),
     });
     await openEditor();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole('button', { name: 'Chunk overlap, a first look' }));
-    await user.clear(screen.getByRole('textbox', { name: 'Project title' }));
-    await user.type(screen.getByRole('textbox', { name: 'Project title' }), 'Overlap, revisited{Enter}');
+    await user.clear(screen.getByRole('textbox', { name: 'Article title' }));
+    await user.type(screen.getByRole('textbox', { name: 'Article title' }), 'Overlap, revisited{Enter}');
     await screen.findByRole('button', { name: 'Overlap, revisited' });
     await waitFor(() => expect(document.title).toBe('Overlap, revisited · GroundScribe'));
 
@@ -340,7 +371,7 @@ describe('when the article was changed elsewhere', () => {
       revision: revision(9),
     };
     const backend = backendFor(WRITER, {
-      '/projects/p-1/document': (request: RecordedRequest) => (request.method === 'GET' ? served : answer(request)),
+      '/projects/p-1/articles/a-1/document': (request: RecordedRequest) => (request.method === 'GET' ? served : answer(request)),
     });
     await openEditor();
     typeText('Mine. ');
@@ -418,7 +449,7 @@ describe('leaving the page', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Versions' }));
 
     await waitFor(() => expect(saves(backend)).toHaveLength(1));
-    expect(window.location.pathname).toBe('/projects/p-1/versions');
+    expect(window.location.pathname).toBe('/projects/p-1/articles/a-1/versions');
   });
 });
 
@@ -448,9 +479,9 @@ const RERANKER = claim({ id: 'c-2', text: 'The reranker was off', state: 'contra
 /** An article with two marked claims, a connection and a source that was read, and a list the test can change. */
 function claimsBackend(list: { current: ReturnType<typeof claimList> }, save?: Save, extra: Record<string, unknown> = {}) {
   return articleBackend(save, {
-    '/projects/p-1/claims': () => list.current,
-    '/projects/p-1/claims/c-1': () => detail(PASSED),
-    '/projects/p-1/claims/c-2': () => detail(RERANKER),
+    '/projects/p-1/articles/a-1/claims': () => list.current,
+    '/projects/p-1/articles/a-1/claims/c-1': () => detail(PASSED),
+    '/projects/p-1/articles/a-1/claims/c-2': () => detail(RERANKER),
     '/settings/model-connection': { connection: connection() },
     '/projects/p-1/sources': [source()],
     ...extra,
@@ -634,7 +665,7 @@ describe('the claims in the article', () => {
   });
 
   it('keeps typing and saving when the claims cannot be read', async () => {
-    const backend = claimsBackend({ current: claimList([]) }, undefined, { '/projects/p-1/claims': () => refusal(500, 'Broken.') });
+    const backend = claimsBackend({ current: claimList([]) }, undefined, { '/projects/p-1/articles/a-1/claims': () => refusal(500, 'Broken.') });
     await openEditor();
 
     typeText('Notes. ');
@@ -646,7 +677,7 @@ describe('the claims in the article', () => {
 
   it('sends the newest text before it asks for a check', async () => {
     const backend = claimsBackend({ current: claimList([PASSED, RERANKER]) }, undefined, {
-      '/projects/p-1/claims/check': () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 }),
+      '/projects/p-1/articles/a-1/claims/check': () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 }),
     });
     await openEditor();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled());
@@ -655,8 +686,8 @@ describe('the claims in the article', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check now' }));
 
     await waitFor(() => expect(backend.commands.map((command) => `${command.method} ${command.path}`)).toEqual([
-      'PUT /projects/p-1/document',
-      'POST /projects/p-1/claims/check',
+      'PUT /projects/p-1/articles/a-1/document',
+      'POST /projects/p-1/articles/a-1/claims/check',
     ]));
   });
 });
@@ -668,12 +699,25 @@ describe('the way to a draft', () => {
     const backend = articleBackend();
     await openEditor();
 
-    expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/projects/p-1/draft');
+    expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/draft');
     typeText('Notes. ');
     await userEvent.click(screen.getByRole('link', { name: 'Draft' }));
 
     await waitFor(() => expect(saves(backend)).toHaveLength(1));
-    expect(window.location.pathname).toBe('/projects/p-1/draft');
+    expect(window.location.pathname).toBe('/projects/p-1/articles/a-1/draft');
+  });
+
+  it('lets the unsaved text arrive first when the writer leaves by the project\'s name or the Articles tab', async () => {
+    const backend = articleBackend();
+    await openEditor();
+
+    typeText('Notes. ');
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Project' })).getByRole('link', { name: 'Articles' }));
+
+    await waitFor(() => expect(saves(backend)).toHaveLength(1));
+    expect(window.location.pathname).toBe('/projects/p-1');
+    // What was sent needs no safety copy, which would warn falsely on the next screen.
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('groundscribe:unsaved:'))).toEqual([]);
   });
 
   it('is a quiet line under the first line of an empty article, which goes when there is text', async () => {
@@ -682,7 +726,7 @@ describe('the way to a draft', () => {
 
     const hint = screen.getByText(/Or have one written:/);
     expect(hint).toHaveTextContent('Or have one written: draft from pointers.');
-    expect(within(hint).getByRole('link', { name: 'draft from pointers' })).toHaveAttribute('href', '/projects/p-1/draft');
+    expect(within(hint).getByRole('link', { name: 'draft from pointers' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/draft');
     typeText('A first line.');
 
     await waitFor(() => expect(screen.queryByText(/Or have one written:/)).not.toBeInTheDocument());

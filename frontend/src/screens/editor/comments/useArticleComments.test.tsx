@@ -6,8 +6,9 @@ import type { EditorHandle } from '@/editor';
 import { fakeBackend, fakeEventSource } from '@/test/backend';
 import { claimsState, fakeSaving } from '@/test/claims';
 import { comment, commentList, proposal } from '@/test/comments';
+import { ARTICLE } from '@/test/projects';
 
-import { useProjectComments } from './useProjectComments';
+import { useArticleComments } from './useArticleComments';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,7 +16,7 @@ const document1 = () => doc(paragraph('b1', text('One', commentMark('m-2')), tex
 
 function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second.' })], [proposal()]), placement = { margin: false, anchoredComposer: false }) {
   fakeEventSource();
-  fakeBackend({ '/projects/p-1/comments': () => list });
+  fakeBackend({ '/projects/p-1/articles/a-1/comments': () => list });
   const handle = {
     getDocument: vi.fn(() => document1()),
     getSelection: vi.fn(() => ({ anchor: null, text: '', empty: true })),
@@ -26,7 +27,7 @@ function mount(list = commentList([comment(), comment({ id: 'm-2', body: 'Second
   const showPanel = vi.fn();
   const claims = claimsState();
   const editor = { current: handle as unknown as EditorHandle };
-  const hook = renderHook(() => useProjectComments('p-1', { editor, saving: fakeSaving(), claims, showPanel, placement, drafting: false, reviewing: false, undoDepth: 0 }));
+  const hook = renderHook(() => useArticleComments(ARTICLE, { editor, saving: fakeSaving(), claims, showPanel, placement, drafting: false, reviewing: false, undoDepth: 0 }));
   return { ...hook, handle, showPanel, claims };
 }
 

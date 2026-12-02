@@ -14,8 +14,10 @@ interface SourceActionsProps {
   /** Runs an action that may be refused, and says the refusal under the row. */
   attempt: (action: () => Promise<void>) => Promise<void>;
   onSelect: (source: Source) => void;
-  /** For an existing draft that is ready: makes it the article. */
+  /** For an existing draft that is ready: makes it an article. */
   onOpenAsArticle: (source: Source) => void;
+  /** The draft is being opened as an article. */
+  opening: boolean;
   onRename: () => void;
   onRemove: () => void;
   /** Asks first: a draft is never evidence. */
@@ -26,7 +28,7 @@ interface SourceActionsProps {
  * What can be done with one source: the action that fits how reading it went,
  * in sight, and everything else in a menu.
  */
-export function SourceActions({ projectId, source, commands, attempt, onSelect, onOpenAsArticle, onRename, onRemove, onUseAsDraft }: SourceActionsProps) {
+export function SourceActions({ projectId, source, commands, attempt, onSelect, onOpenAsArticle, opening, onRename, onRemove, onUseAsDraft }: SourceActionsProps) {
   const picker = useRef<HTMLInputElement>(null);
   const { name, revision } = source;
   const isDraft = source.role === 'draft';
@@ -55,8 +57,8 @@ export function SourceActions({ projectId, source, commands, attempt, onSelect, 
         </Button>
       ) : null}
       {revision.status === 'ready' && isDraft ? (
-        <Button variant="outline" size="sm" aria-label={`Open ${name} in the editor as the article`} onClick={() => onOpenAsArticle(source)}>
-          Open in the editor as the article
+        <Button variant="outline" size="sm" aria-label={`Open ${name} in the editor as an article`} aria-disabled={opening} onClick={() => onOpenAsArticle(source)}>
+          {opening ? 'Opening…' : 'Open in the editor as an article'}
         </Button>
       ) : null}
       {revision.status === 'ready' && !isDraft ? (

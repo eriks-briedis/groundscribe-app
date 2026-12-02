@@ -1,5 +1,6 @@
 import { useCallback, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { saveComment } from '@/api/comments';
 import { ApiError } from '@/api/client';
 import type { EditorHandle } from '@/editor';
@@ -25,7 +26,7 @@ export interface Composer {
 const firstCharacters = (text: string) => Array.from(text).slice(0, QUOTE_LIMIT).join('');
 
 /** Writing a new comment on selected text. */
-export function useComposer(projectId: string, editor: RefObject<EditorHandle | null>, onAdded: () => Promise<void>): Composer {
+export function useComposer(article: ArticleRef, editor: RefObject<EditorHandle | null>, onAdded: () => Promise<void>): Composer {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +62,7 @@ export function useComposer(projectId: string, editor: RefObject<EditorHandle | 
     setBusy(true);
     setError(null);
     try {
-      await saveComment(projectId, id, { body: body.trim(), quote: firstCharacters(text), scope: 'selection' });
+      await saveComment(article, id, { body: body.trim(), quote: firstCharacters(text), scope: 'selection' });
     } catch (failure) {
       handle.removeAnnotation('comment', id);
       setError(failure instanceof ApiError ? failure.detail : 'The comment could not be saved. Try again.');

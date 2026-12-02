@@ -8,6 +8,7 @@ export const operation = (overrides: Partial<OperationSummary> = {}): OperationS
   kind: 'draft_article',
   status: 'succeeded',
   project_id: 'p-1',
+  article_id: 'a-1',
   job_id: 'job-1',
   started_at: MOMENT,
   completed_at: '2026-03-01T10:00:12Z',

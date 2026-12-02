@@ -1,4 +1,4 @@
-import type { StoredDocument } from '@/api/projects';
+import type { StoredDocument } from '@/api/articles';
 
 /** The value as JSON text with object keys in order, so that key order never makes two equal values differ. */
 function canonical(value: unknown): string {

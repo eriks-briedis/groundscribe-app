@@ -8,7 +8,7 @@ import { Dialog } from '@/ui/Dialog';
 import { Icon } from '@/ui/Icon';
 import { useWindowWidth } from '@/ui/useWindowWidth';
 
-import type { ProjectComments } from '../comments/useProjectComments';
+import type { ArticleComments } from '../comments/useArticleComments';
 
 import { RevisionComparison } from './RevisionComparison';
 import { CHANGED_SINCE, countsSentence, figuresSentence, removedCommentsSentence, withCodeSpans } from './reviewText';
@@ -24,7 +24,7 @@ function ModelNote({ text }: { text: string }) {
 
 interface ReviewSummaryProps {
   waiting: WaitingRevision;
-  comments: ProjectComments;
+  comments: ArticleComments;
   counts: string;
   /** How many of the comments on passages have their text in paragraphs the revision rewrites. */
   rewrittenComments: number;
@@ -75,7 +75,7 @@ function ReviewSummary({ waiting, comments, counts, rewrittenComments }: ReviewS
 
 interface RevisionReviewProps {
   waiting: WaitingRevision;
-  comments: ProjectComments;
+  comments: ArticleComments;
   editor: RefObject<EditorHandle | null>;
 }
 

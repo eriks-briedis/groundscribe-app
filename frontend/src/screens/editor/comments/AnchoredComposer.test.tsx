@@ -26,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const COMMENT = '/projects/p-1/comments/00000000-0000-4000-8000-000000000001';
+const COMMENT = '/projects/p-1/articles/a-1/comments/00000000-0000-4000-8000-000000000001';
 const saved = () => new Response(JSON.stringify(comment({ id: '00000000-0000-4000-8000-000000000001' })), { status: 201 });
 const floating = () => document.querySelector<HTMLElement>('.selection-comment__button');
 
@@ -95,13 +95,13 @@ describe('commenting from the button beside the selection, on a wide window', ()
   });
 
   it('takes the mark out again and says why when the comment could not be saved, and keeps what was written', async () => {
-    await openWithComments({ article: commentedArticle({}), extra: { [COMMENT]: () => refusal(409, 'A project can have 200 comments.') } });
+    await openWithComments({ article: commentedArticle({}), extra: { [COMMENT]: () => refusal(409, 'An article can hold 200 comments.') } });
     selectText();
     await userEvent.click(floating() as HTMLElement);
 
     await userEvent.type(screen.getByRole('textbox', { name: 'New comment on the selection' }), 'Shorter.{Control>}{Enter}{/Control}');
 
-    expect(await screen.findByText('A project can have 200 comments.')).toBeInTheDocument();
+    expect(await screen.findByText('An article can hold 200 comments.')).toBeInTheDocument();
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
     expect(screen.getByRole('textbox', { name: 'New comment on the selection' })).toHaveValue('Shorter.');
   });

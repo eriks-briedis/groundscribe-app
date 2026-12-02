@@ -4,12 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBackend, fakeEventSource, noConnection, noContent, refusal, type FakeBackend } from '@/test/backend';
 import { fakeSaving } from '@/test/claims';
 import { editProgress } from '@/test/comments';
+import { ARTICLE } from '@/test/projects';
 
 import { useFixing } from './useFixing';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const FIX = '/projects/p-1/comments/fix';
+const FIX = '/projects/p-1/articles/a-1/comments/fix';
 const STARTED = () => new Response(JSON.stringify({ job_id: 'job-1' }), { status: 202 });
 
 function mount(fix: () => unknown = STARTED, runningJobId: string | null = null) {
@@ -19,7 +20,7 @@ function mount(fix: () => unknown = STARTED, runningJobId: string | null = null)
   const refresh = vi.fn(() => Promise.resolve());
   const onNoConnection = vi.fn();
   const hook = renderHook(
-    ({ jobId }: { jobId: string | null }) => useFixing({ projectId: 'p-1', saving, runningJobId: jobId, refresh, refreshSoon: vi.fn(), onNoConnection }),
+    ({ jobId }: { jobId: string | null }) => useFixing({ article: ARTICLE, saving, runningJobId: jobId, refresh, refreshSoon: vi.fn(), onNoConnection }),
     { initialProps: { jobId: runningJobId } },
   );
   return { ...hook, stream, backend, saving, refresh, onNoConnection };

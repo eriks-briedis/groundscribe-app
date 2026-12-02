@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client';
 import { claim, claimsState, evidence } from '@/test/claims';
 
 import { ResolveDialog } from './ResolveDialog';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 const RERANKER = claim({
   id: 'c-1',
@@ -24,7 +24,7 @@ const RERANKER = claim({
   ],
 });
 
-function open(overrides: Partial<ProjectClaimsState> = {}, subject = RERANKER) {
+function open(overrides: Partial<ArticleClaimsState> = {}, subject = RERANKER) {
   const state = claimsState([subject], overrides);
   const onClose = vi.fn();
   render(<ResolveDialog claim={subject} claims={state} onClose={onClose} />);

@@ -36,10 +36,40 @@
   font-size: 16px;
 }
 
-.app-header__project-title {
+.app-header__names {
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   color: var(--text);
   font-weight: 600;
+}
+
+/* The project's name leads to its page and is quieter than the article's title that follows it. */
+.app-header__project-link {
+  min-width: 0;
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.app-header__project-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.app-header__crumb {
+  color: var(--text-muted);
+}
+
+.app-header__article-title {
+  min-width: 0;
+}
+
+/* The list opens under the button and runs to the right, where the title is, not off the left edge. */
+.app-header__switcher .menu__list {
+  left: 0;
+  right: auto;
 }
 
 .app-header__end {
@@ -111,14 +141,33 @@
   min-height: var(--control-touch);
 }
 
-.app-header--compact .app-header__project-title {
+.app-header--compact .app-header__names {
   flex: 1 1 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.app-header--compact .project-title {
+.app-header--compact .app-header__project-link,
+.app-header--compact .app-header__article-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Beside a title the name gives way first: it is what the person already knows. */
+.app-header--compact .app-header__project-link:not(:last-child) {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+.app-header--compact .app-header__article-title {
+  flex: 1 1 0;
+}
+
+.app-header--compact .app-header__switcher {
+  flex: none;
+}
+
+.app-header--compact .article-title {
   display: block;
   width: 100%;
   min-height: var(--control-touch);
@@ -163,6 +212,6 @@
   display: contents;
 }
 
-.app-header--phone .app-header__project-title .inline-rename {
+.app-header--phone .app-header__names .inline-rename {
   width: 100%;
 }

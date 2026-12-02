@@ -1,3 +1,4 @@
+import type { ArticleRef } from '@/api/articles';
 import { buildPath } from '@/app/router';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
@@ -8,7 +9,7 @@ import { SaveStatus } from './SaveStatus';
 import type { DocumentSaving } from './useDocumentSaving';
 
 interface EditorActionsProps {
-  projectId: string;
+  article: ArticleRef;
   saving: DocumentSaving;
   canUndo: boolean;
   canRedo: boolean;
@@ -25,7 +26,7 @@ interface EditorActionsProps {
 }
 
 /** The right-hand side of the wide header: where saving stands, undo and redo, and the ways on. */
-export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onRedo, unapplied, revising, reviewing, review }: EditorActionsProps) {
+export function EditorActions({ article, saving, canUndo, canRedo, onUndo, onRedo, unapplied, revising, reviewing, review }: EditorActionsProps) {
   const busyWith = revising ? 'revised' : reviewing ? 'reviewed' : null;
   return (
     <>
@@ -37,17 +38,17 @@ export function EditorActions({ projectId, saving, canUndo, canRedo, onUndo, onR
           Draft
         </Button>
       ) : (
-        <LeavingLink to={buildPath('/projects/:projectId/draft', { projectId })} variant="secondary" saving={saving}>
+        <LeavingLink to={buildPath('/projects/:projectId/articles/:articleId/draft', { ...article })} variant="secondary" saving={saving}>
           Draft
         </LeavingLink>
       )}
       <Button variant="secondary" disabled={review.blocked !== null} title={reviewBlockTitle(review.blocked)} onClick={review.onOpen}>
         Review article
       </Button>
-      <LeavingLink to={buildPath('/projects/:projectId/versions', { projectId })} variant="quiet" saving={saving}>
+      <LeavingLink to={buildPath('/projects/:projectId/articles/:articleId/versions', { ...article })} variant="quiet" saving={saving}>
         Versions
       </LeavingLink>
-      <LeavingLink to={buildPath('/projects/:projectId/export', { projectId })} variant="primary" saving={saving}>
+      <LeavingLink to={buildPath('/projects/:projectId/articles/:articleId/export', { ...article })} variant="primary" saving={saving}>
         Export
       </LeavingLink>
     </>

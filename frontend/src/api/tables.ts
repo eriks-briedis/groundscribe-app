@@ -1,6 +1,7 @@
 /** Tables made from sources: what a source's tables hold, and how the article's tables stand against theirs. */
 import type { components } from '@contracts/api-types';
 
+import type { ArticleRef } from './articles';
 import { api, unwrap } from './client';
 
 type Schemas = components['schemas'];
@@ -37,16 +38,20 @@ export async function getSourceTable(projectId: string, sourceId: string, index:
 }
 
 /** Each table of the saved article that was made from a source, in article order. */
-export async function listTableLinks(projectId: string): Promise<TableLink[]> {
-  const answer = unwrap(await api.GET('/projects/{project_id}/tables', { params: { path: { project_id: projectId } } }));
+export async function listTableLinks(article: ArticleRef): Promise<TableLink[]> {
+  const answer = unwrap(
+    await api.GET('/projects/{project_id}/articles/{article_id}/tables', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId } },
+    }),
+  );
   return answer.tables;
 }
 
 /** The values the source has now for the rows and columns a table took, for updating it. */
-export async function getFreshTable(projectId: string, tableId: string): Promise<FreshTable> {
+export async function getFreshTable(article: ArticleRef, tableId: string): Promise<FreshTable> {
   return unwrap(
-    await api.GET('/projects/{project_id}/tables/{table_id}/fresh', {
-      params: { path: { project_id: projectId, table_id: tableId } },
+    await api.GET('/projects/{project_id}/articles/{article_id}/tables/{table_id}/fresh', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, table_id: tableId } },
     }),
   );
 }

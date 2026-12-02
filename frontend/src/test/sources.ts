@@ -48,7 +48,7 @@ export function readingSource(id: string, name: string, jobId = `job-${id}`): So
 
 /** The source with its revisions, newest first. */
 export function detailOf(current: Source, ...earlier: SourceRevision[]): SourceDetail {
-  return { ...current, revisions: [current.revision, ...earlier] };
+  return { ...current, used_by: [], revisions: [current.revision, ...earlier] };
 }
 
 /** A passage of a Markdown file, addressed by its lines. */

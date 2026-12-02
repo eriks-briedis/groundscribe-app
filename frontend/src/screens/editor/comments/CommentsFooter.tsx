@@ -3,14 +3,14 @@ import { Button } from '@/ui/Button';
 import { MissingConnection } from '../claims/MissingConnection';
 
 import { CHECK_DELAY_MS } from './useCheckAfterReview';
-import type { ProjectComments } from './useProjectComments';
+import type { ArticleComments } from './useArticleComments';
 
 const FIX_EXPLANATION =
   'Sends each selection, nearby context, linked source passages and your instruction to your model endpoint. You can keep editing while it runs. Nothing changes in the article until you accept a proposal.';
 
 const REVIEW_EXPLANATION = `Accepting saves a new version. You can undo a single change or the whole batch. Your claims are checked again once every edit is decided, or ${CHECK_DELAY_MS / 1000} seconds after the last one you accepted. Text you did not select keeps its annotations.`;
 
-function Review({ comments }: { comments: ProjectComments }) {
+function Review({ comments }: { comments: ArticleComments }) {
   const { toReview, undoable, decisions } = comments;
   const waiting = comments.busy !== null || undefined;
   return (
@@ -37,7 +37,7 @@ function Review({ comments }: { comments: ProjectComments }) {
   );
 }
 
-function Fix({ comments }: { comments: ProjectComments }) {
+function Fix({ comments }: { comments: ArticleComments }) {
   const { pendingIds, checked, fixing, connection } = comments;
   const selected = pendingIds.filter((id) => checked.has(id)).length;
   const noConnection = connection === 'none';
@@ -60,7 +60,7 @@ function Fix({ comments }: { comments: ProjectComments }) {
 }
 
 /** What can be done with the comments as a whole: review what was proposed, or send what is pending. */
-export function CommentsFooter({ comments }: { comments: ProjectComments }) {
+export function CommentsFooter({ comments }: { comments: ArticleComments }) {
   const reviewing = comments.toReview.length > 0 || comments.undoable.length > 0;
   const fixing = comments.pendingIds.length > 0;
   if (!reviewing && !fixing) return null;

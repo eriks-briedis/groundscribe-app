@@ -12,7 +12,7 @@ import { DecidedNotes } from './DecidedNotes';
 import { VERDICT_SENTENCE } from './notes';
 import { REVIEW_BLOCK_SENTENCE } from './reviewBlock';
 import { ReviewNoteCard } from './ReviewNoteCard';
-import type { ProjectReview } from './useProjectReview';
+import type { ArticleReview } from './useArticleReview';
 
 const WHAT_IT_IS =
   'Your model reads the article as an editor would: it says whether it is ready to publish, and gives notes on what to change. Nothing in your article changes. Each note you accept becomes a comment.';
@@ -20,7 +20,7 @@ const WHAT_IT_IS =
 const ACCEPT_ALL_NOTE = 'Each accepted note becomes a pending comment. Your text is not changed.';
 
 /** Asking for a review, or why it cannot be asked for now. */
-function Ask({ review, label }: { review: ProjectReview; label: string }) {
+function Ask({ review, label }: { review: ArticleReview; label: string }) {
   const { blocked } = review;
   const reason = blocked === null || blocked === 'connection' ? null : REVIEW_BLOCK_SENTENCE[blocked];
   return (
@@ -39,17 +39,17 @@ function Ask({ review, label }: { review: ProjectReview; label: string }) {
  * the review shown. A run that was stopped wrote nothing and a review from before this page was opened has no job known, so
  * neither is named under a verdict.
  */
-function JobCalls({ review, jobId }: { review: ProjectReview; jobId: string | null }) {
+function JobCalls({ review, jobId }: { review: ArticleReview; jobId: string | null }) {
   if (jobId === null) return null;
   return (
     <p className="comments-panel__note">
-      <ModelCallsLink projectId={review.projectId} jobId={jobId} saving={review.saving} />
+      <ModelCallsLink article={review.article} jobId={jobId} saving={review.saving} />
     </p>
   );
 }
 
 /** While the model reads: that it does, with a way to stop it. */
-function Running({ review }: { review: ProjectReview }) {
+function Running({ review }: { review: ArticleReview }) {
   const { run } = review;
   return (
     <div className="review-running">
@@ -93,7 +93,7 @@ function Verdict({ review, written, optionalOpen }: { review: Review; written: s
 }
 
 /** One group of open notes: those to settle before publishing, or the optional ones. */
-function NoteGroup({ title, notes, review }: { title: string; notes: readonly ReviewNote[]; review: ProjectReview }) {
+function NoteGroup({ title, notes, review }: { title: string; notes: readonly ReviewNote[]; review: ArticleReview }) {
   const headingId = useId();
   if (notes.length === 0) return null;
   return (
@@ -130,7 +130,7 @@ function useFocusAfterDecision(panel: RefObject<HTMLElement | null>, ids: readon
 }
 
 interface ReviewPanelProps {
-  review: ProjectReview;
+  review: ArticleReview;
   /** Escape takes the focus back to the article. Left out where the panel is in a dialog, which closes on Escape itself. */
   returnsToArticle?: boolean;
 }

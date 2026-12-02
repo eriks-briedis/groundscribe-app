@@ -8,12 +8,12 @@ afterEach(() => {
 });
 
 describe('the draft that was dealt with', () => {
-  it('is remembered for the project it belongs to', () => {
-    rememberHandledDraft('p-1', 'job-1');
+  it('is remembered for the article it belongs to', () => {
+    rememberHandledDraft('a-1', 'job-1');
 
-    expect(handledDraft('p-1')).toBe('job-1');
-    expect(handledDraft('p-2')).toBeNull();
-    expect(localStorage.getItem('groundscribe:draft-handled:p-1')).toBe('job-1');
+    expect(handledDraft('a-1')).toBe('job-1');
+    expect(handledDraft('a-2')).toBeNull();
+    expect(localStorage.getItem('groundscribe:draft-handled:a-1')).toBe('job-1');
   });
 
   it('is nothing in a browser that refuses storage', () => {
@@ -24,7 +24,7 @@ describe('the draft that was dealt with', () => {
       throw new Error('blocked');
     });
 
-    expect(() => rememberHandledDraft('p-1', 'job-1')).not.toThrow();
-    expect(handledDraft('p-1')).toBeNull();
+    expect(() => rememberHandledDraft('a-1', 'job-1')).not.toThrow();
+    expect(handledDraft('a-1')).toBeNull();
   });
 });

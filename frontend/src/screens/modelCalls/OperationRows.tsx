@@ -1,4 +1,5 @@
 import type { OperationSummary, TraceScope } from '@/api/traces';
+import { operationPlace } from '@/app/modelCallPlaces';
 import { Link } from '@/app/router';
 import { Table } from '@/ui/Table';
 import { useWindowWidth } from '@/ui/useWindowWidth';
@@ -6,14 +7,14 @@ import { useWindowWidth } from '@/ui/useWindowWidth';
 import { RelativeTime } from '../shared/RelativeTime';
 
 import { StatusBadge } from './badges';
-import { operationPlace } from './places';
+import { useKeptArticle } from './useKeptArticle';
 import { formatCalls, formatDuration, formatTokens, kindName, statusOf, stoppedByTheWriter } from './words';
 
 export interface OperationRowsProps {
   scope: TraceScope;
   operations: readonly OperationSummary[];
-  /** The project an operation belonged to, in words; `null` where the list is of one project and says nothing of it. */
-  projectOf: ((operation: OperationSummary) => string | null) | null;
+  /** What an operation belonged to, in words: its project in a list that spans them, its article in a project's; `null` where the list says nothing of it. */
+  belongsTo: ((operation: OperationSummary) => string | null) | null;
 }
 
 function took(operation: OperationSummary): string {
@@ -21,13 +22,14 @@ function took(operation: OperationSummary): string {
   return operation.status === 'running' ? 'Running' : 'Not known';
 }
 
-function Name({ scope, operation, project }: { scope: TraceScope; operation: OperationSummary; project: string | null }) {
+function Name({ scope, operation, belongsTo }: { scope: TraceScope; operation: OperationSummary; belongsTo: string | null }) {
+  const articleId = useKeptArticle(scope);
   return (
     <>
-      <Link to={operationPlace(scope, operation.id)} className="operation__name">
+      <Link to={operationPlace(scope, operation.id, articleId)} className="operation__name">
         {kindName(operation.kind)}
       </Link>
-      {project === null ? null : <span className="operation__project">{project}</span>}
+      {belongsTo === null ? null : <span className="operation__belongs">{belongsTo}</span>}
     </>
   );
 }
@@ -41,7 +43,7 @@ function Result({ operation }: { operation: OperationSummary }) {
   );
 }
 
-function OperationTable({ scope, operations, projectOf }: OperationRowsProps) {
+function OperationTable({ scope, operations, belongsTo }: OperationRowsProps) {
   return (
     <Table caption="Model calls" minWidth={640}>
       <thead>
@@ -58,7 +60,7 @@ function OperationTable({ scope, operations, projectOf }: OperationRowsProps) {
         {operations.map((operation, index) => (
           <tr key={operation.id} data-row={index}>
             <td>
-              <Name scope={scope} operation={operation} project={projectOf?.(operation) ?? null} />
+              <Name scope={scope} operation={operation} belongsTo={belongsTo?.(operation) ?? null} />
             </td>
             <td>
               <RelativeTime at={operation.started_at} />
@@ -78,13 +80,13 @@ function OperationTable({ scope, operations, projectOf }: OperationRowsProps) {
   );
 }
 
-function Cards({ scope, operations, projectOf }: OperationRowsProps) {
+function Cards({ scope, operations, belongsTo }: OperationRowsProps) {
   return (
     <ul className="operation-cards" aria-label="Model calls">
       {operations.map((operation, index) => (
         <li key={operation.id} className="card operation-card" data-row={index}>
           <div className="operation-card__head">
-            <Name scope={scope} operation={operation} project={projectOf?.(operation) ?? null} />
+            <Name scope={scope} operation={operation} belongsTo={belongsTo?.(operation) ?? null} />
           </div>
           <div className="operation__result">
             <Result operation={operation} />

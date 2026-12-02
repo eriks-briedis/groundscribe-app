@@ -31,6 +31,18 @@ describe.each([
     window.history.replaceState(null, '', '/');
   });
 
+  it('does not pull the writer back when they have gone elsewhere while the text was on its way', async () => {
+    const { saving, finish } = sending('unsaved');
+    render(show(saving));
+
+    await userEvent.click(screen.getByRole('link', { name: 'Add sources' }));
+    act(() => window.history.pushState(null, '', '/settings/model'));
+    await finish();
+
+    expect(window.location.pathname).toBe('/settings/model');
+    window.history.replaceState(null, '', '/');
+  });
+
   it('goes at once when the text is saved', async () => {
     const { saving } = sending('saved');
     render(show(saving));

@@ -6,6 +6,7 @@ import type { Source } from '@/api/sources';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { InlineRename } from '../shared/InlineRename';
 
+import { RemoveSource } from './RemoveSource';
 import { SourceActions } from './SourceActions';
 import { SourceStatus } from './SourceStatus';
 import type { ProjectSources } from './useProjectSources';
@@ -18,8 +19,8 @@ interface SourceRowProps {
   selected: boolean;
   commands: SourceCommands;
   onSelect: (source: Source) => void;
-  /** For an existing draft that is ready: makes it the article. */
-  onOpenAsArticle: (source: Source) => void;
+  /** For an existing draft that is ready: makes it an article; settled once it is opened or the writer gave up. */
+  onOpenAsArticle: (source: Source) => Promise<void>;
 }
 
 /** One source: what it is, how reading it went, and what can be done with it. */
@@ -27,6 +28,7 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [usingAsDraft, setUsingAsDraft] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(false);
@@ -46,6 +48,15 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
       await action();
     } catch (failure) {
       setProblem(failure instanceof ApiError ? failure.detail : String(failure));
+    }
+  };
+
+  const openAsArticle = async () => {
+    setOpening(true);
+    try {
+      await onOpenAsArticle(source);
+    } finally {
+      setOpening(false);
     }
   };
 
@@ -74,7 +85,8 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
         commands={commands}
         attempt={attempt}
         onSelect={onSelect}
-        onOpenAsArticle={onOpenAsArticle}
+        onOpenAsArticle={() => void openAsArticle()}
+        opening={opening}
         onRename={() => setRenaming(true)}
         onRemove={() => setRemoving(true)}
         onUseAsDraft={() => setUsingAsDraft(true)}
@@ -88,14 +100,7 @@ export function SourceRow({ projectId, source, selected, commands, onSelect, onO
         </p>
       ) : null}
       {removing ? (
-        <ConfirmDialog
-          title="Remove this source?"
-          consequence="The file and its earlier revisions are deleted from this project. The article is not changed. Evidence linked from this source is removed, and the claims that relied on it will need checking again."
-          confirmLabel="Remove source"
-          danger
-          onConfirm={() => commands.remove(source.id)}
-          onClose={() => setRemoving(false)}
-        />
+        <RemoveSource projectId={projectId} source={source} onConfirm={() => commands.remove(source.id)} onClose={() => setRemoving(false)} />
       ) : null}
       {usingAsDraft ? (
         <ConfirmDialog

@@ -1,18 +1,19 @@
+import type { ArticleRef } from '@/api/articles';
 import { buildPath } from '@/app/router';
 
 import { LeavingTextLink, type LeavingSaving } from '../LeavingLink';
 
 interface EmptyArticleHintProps {
-  projectId: string;
+  article: ArticleRef;
   saving: LeavingSaving;
 }
 
 /** Under the first line of an article that has no text yet: the way to a draft, in one quiet line. */
-export function EmptyArticleHint({ projectId, saving }: EmptyArticleHintProps) {
+export function EmptyArticleHint({ article, saving }: EmptyArticleHintProps) {
   return (
     <p className="empty-hint">
       Or have one written:{' '}
-      <LeavingTextLink to={buildPath('/projects/:projectId/draft', { projectId })} saving={saving}>
+      <LeavingTextLink to={buildPath('/projects/:projectId/articles/:articleId/draft', { ...article })} saving={saving}>
         draft from pointers
       </LeavingTextLink>
       .

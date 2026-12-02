@@ -6,9 +6,10 @@ import type { Claim } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import { fakeBackend, refusal } from '@/test/backend';
 import { claim, claimEvent, claimsState, detail, evidence, fakeSaving } from '@/test/claims';
+import { ARTICLE } from '@/test/projects';
 
 import { EvidencePanel } from './EvidencePanel';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,16 +20,16 @@ const HISTORY = [
 ];
 
 interface Shown {
-  state: ProjectClaimsState;
+  state: ArticleClaimsState;
   onClose: ReturnType<typeof vi.fn>;
 }
 
 /** The panel for `selected`, with the server answering its history. */
-function show(selected: Claim, overrides: Partial<ProjectClaimsState> = {}, events = HISTORY): Shown {
-  fakeBackend({ [`/projects/p-1/claims/${selected.id}`]: detail(selected, events) });
+function show(selected: Claim, overrides: Partial<ArticleClaimsState> = {}, events = HISTORY): Shown {
+  fakeBackend({ [`/projects/p-1/articles/a-1/claims/${selected.id}`]: detail(selected, events) });
   const state = claimsState([selected], { selectedId: selected.id, ...overrides });
   const onClose = vi.fn();
-  render(<EvidencePanel projectId="p-1" claim={selected} claims={state} onClose={onClose} />);
+  render(<EvidencePanel article={ARTICLE} claim={selected} claims={state} onClose={onClose} />);
   return { state, onClose };
 }
 
@@ -241,7 +242,7 @@ describe('a linked passage', () => {
 
 describe('the actions', () => {
   it('always offers attaching evidence, which opens the dialog for it', async () => {
-    fakeBackend({ '/projects/p-1/claims/c-1/candidates': { hits: [], unreadable: [] } });
+    fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1/candidates': { hits: [], unreadable: [] } });
     show(claim({ state: 'resolved' }));
 
     await userEvent.click(panel().getByRole('button', { name: 'Attach evidence' }));
@@ -255,7 +256,7 @@ describe('the actions', () => {
     expect(state.recheck).not.toHaveBeenCalled();
   });
 
-  it.each<[string, Partial<ProjectClaimsState>]>([
+  it.each<[string, Partial<ArticleClaimsState>]>([
     ['there is no model connection', { connection: 'none', canCheck: false }],
     ['there is no source that was read', { hasReadySource: false, canCheck: false }],
   ])('does not offer Recheck when %s', (_, change) => {
@@ -286,7 +287,7 @@ describe('the actions', () => {
   });
 
   it.each(['unchecked', 'needs_rechecking', 'unsupported', 'contradicted'] as const)('offers to keep a %s claim as written', async (state) => {
-    fakeBackend({ '/projects/p-1/claims/c-1': detail(claim({ state })) });
+    fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1': detail(claim({ state })) });
     show(claim({ state }));
 
     await userEvent.click(panel().getByRole('button', { name: 'Keep as written and resolve' }));
@@ -341,19 +342,19 @@ describe('the history', () => {
   });
 
   it('is read again when the claim has changed', async () => {
-    const backend = fakeBackend({ '/projects/p-1/claims/c-1': detail(claim(), HISTORY) });
+    const backend = fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1': detail(claim(), HISTORY) });
     const state = claimsState([claim()]);
-    const { rerender } = render(<EvidencePanel projectId="p-1" claim={claim()} claims={state} onClose={vi.fn()} />);
+    const { rerender } = render(<EvidencePanel article={ARTICLE} claim={claim()} claims={state} onClose={vi.fn()} />);
     await panel().findByText('Marked as a claim.');
 
-    rerender(<EvidencePanel projectId="p-1" claim={claim({ evidence: [evidence()] })} claims={state} onClose={vi.fn()} />);
+    rerender(<EvidencePanel article={ARTICLE} claim={claim({ evidence: [evidence()] })} claims={state} onClose={vi.fn()} />);
 
-    await waitFor(() => expect(backend.requests.filter((request) => request.path === '/projects/p-1/claims/c-1')).toHaveLength(2));
+    await waitFor(() => expect(backend.requests.filter((request) => request.path === '/projects/p-1/articles/a-1/claims/c-1')).toHaveLength(2));
   });
 
   it('leaves the panel as it is when the history cannot be read', async () => {
-    fakeBackend({ '/projects/p-1/claims/c-1': () => refusal(500, 'Broken.') });
-    render(<EvidencePanel projectId="p-1" claim={claim()} claims={claimsState([claim()])} onClose={vi.fn()} />);
+    fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1': () => refusal(500, 'Broken.') });
+    render(<EvidencePanel article={ARTICLE} claim={claim()} claims={claimsState([claim()])} onClose={vi.fn()} />);
 
     expect(await panel().findByText('Selected claim')).toBeInTheDocument();
     expect(panel().queryByRole('alert')).not.toBeInTheDocument();
@@ -379,10 +380,10 @@ describe('closing the panel', () => {
   });
 
   it('keeps Escape for a dialog that is open over it', async () => {
-    fakeBackend({ '/projects/p-1/claims/c-1': detail(claim()), '/projects/p-1/claims/c-1/candidates': { hits: [], unreadable: [] } });
+    fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1': detail(claim()), '/projects/p-1/articles/a-1/claims/c-1/candidates': { hits: [], unreadable: [] } });
     const state = claimsState([claim()]);
     const onClose = vi.fn();
-    render(<EvidencePanel projectId="p-1" claim={claim()} claims={state} onClose={onClose} />);
+    render(<EvidencePanel article={ARTICLE} claim={claim()} claims={state} onClose={onClose} />);
     await userEvent.click(panel().getByRole('button', { name: 'Attach evidence' }));
     await screen.findByRole('dialog', { name: 'Attach evidence' });
 

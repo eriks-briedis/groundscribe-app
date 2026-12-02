@@ -6,10 +6,10 @@ import { Button } from '@/ui/Button';
 import { excerpt } from '../comments/excerpt';
 
 import { decidedSummary, KIND_LABEL } from './notes';
-import type { ProjectReview } from './useProjectReview';
+import type { ArticleReview } from './useArticleReview';
 
 /** The notes that were decided, folded into one line: how many were accepted and how many discarded. Opened, each can be taken back. */
-export function DecidedNotes({ review }: { review: ProjectReview }) {
+export function DecidedNotes({ review }: { review: ArticleReview }) {
   const { decided, decisions } = review;
   const [shown, setShown] = useState(false);
   const listId = useId();

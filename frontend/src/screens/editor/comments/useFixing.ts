@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { fixComments, stopFixing } from '@/api/comments';
 
@@ -25,9 +26,9 @@ export interface Fixing {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   saving: DocumentSaving;
-  /** The job already running for this project, as the list reports it. */
+  /** The job already running for this article, as the list reports it. */
   runningJobId: string | null;
   refresh: () => Promise<void>;
   refreshSoon: () => void;
@@ -36,7 +37,7 @@ interface Inputs {
 }
 
 /** Writing edits for comments: started from the saved article, followed to its end, stopped on request. */
-export function useFixing({ projectId, saving, runningJobId, refresh, refreshSoon, onNoConnection }: Inputs): Fixing {
+export function useFixing({ article, saving, runningJobId, refresh, refreshSoon, onNoConnection }: Inputs): Fixing {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
@@ -75,7 +76,7 @@ export function useFixing({ projectId, saving, runningJobId, refresh, refreshSoo
       try {
         // The run reads the saved article, so what was typed a moment ago is sent first.
         await saving.saveBeforeLeaving();
-        const outcome = await fixComments(projectId, commentIds);
+        const outcome = await fixComments(article, commentIds);
         if (outcome.status === 'started') {
           setWaitUntil(null);
           followed.current.add(outcome.jobId);
@@ -95,18 +96,18 @@ export function useFixing({ projectId, saving, runningJobId, refresh, refreshSoo
         starting.current = false;
       }
     },
-    [projectId, saving, running, follow, onNoConnection, refresh],
+    [article, saving, running, follow, onNoConnection, refresh],
   );
 
   const stop = useCallback(async () => {
     setStopping(true);
     try {
-      await stopFixing(projectId);
+      await stopFixing(article);
     } catch (failure) {
       setStopping(false);
       setError(failure instanceof ApiError ? failure.detail : 'The run could not be stopped. Try again.');
     }
-  }, [projectId]);
+  }, [article]);
 
   return { running, progress: job.progress, stopping, finished, error, notice, waitUntil, start, stop };
 }

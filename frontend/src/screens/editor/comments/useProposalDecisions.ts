@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { decide, type CommentList, type ProposalDecision, type EditProposalOut } from '@/api/comments';
 import type { EditorHandle, ProposalChoice } from '@/editor';
 
@@ -9,7 +10,7 @@ import { appliedText, commentNumbers, editorEdit, scopeOf } from './proposalTarg
 import { useHeldDecisions, type Held as HeldFor } from './useHeld';
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   list: CommentList | null;
   /** The comments marked in the article, in reading order. */
@@ -64,7 +65,7 @@ function settled({ decision: kind }: Held, proposal: EditProposalOut | undefined
  * of the server, which only keeps a ledger, and the decision waits for another
  * try. Text silently turned back, or typing undone with it, would be worse.
  */
-export function useProposalDecisions({ projectId, editor, list, order, numbers, adopt, refresh, action, afterPlacing }: Inputs): ProposalDecisions {
+export function useProposalDecisions({ article, editor, list, order, numbers, adopt, refresh, action, afterPlacing }: Inputs): ProposalDecisions {
   const { held, hold, release } = useHeldDecisions<Kind>();
 
   /** Tells the server of decisions about text that has changed. Whether it was told. */
@@ -73,7 +74,7 @@ export function useProposalDecisions({ projectId, editor, list, order, numbers, 
       const ids = decisions.map(({ proposal_id: id }) => id);
       hold(new Map(decisions.map(({ proposal_id: id, decision: kind }) => [id, { decision: kind, problem: null }])));
       try {
-        adopt(await decide(projectId, decisions));
+        adopt(await decide(article, decisions));
         release(ids);
         return true;
       } catch (failure) {
@@ -84,7 +85,7 @@ export function useProposalDecisions({ projectId, editor, list, order, numbers, 
         return false;
       }
     },
-    [projectId, adopt, refresh, hold, release],
+    [article, adopt, refresh, hold, release],
   );
 
   const accept = (proposals: readonly EditProposalOut[]) =>
@@ -104,7 +105,7 @@ export function useProposalDecisions({ projectId, editor, list, order, numbers, 
 
   const reject = (proposals: readonly EditProposalOut[]) =>
     action.run('reject', async () => {
-      adopt(await decide(projectId, proposals.map((proposal) => decision(proposal, 'rejected'))));
+      adopt(await decide(article, proposals.map((proposal) => decision(proposal, 'rejected'))));
     });
 
   const undo = (proposals: readonly EditProposalOut[]) =>

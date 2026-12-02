@@ -1,6 +1,7 @@
 /** Drafts: an article written by the writer's model from a short brief and the sources chosen for it. */
 import type { components } from '@contracts/api-types';
 
+import type { ArticleRef } from './articles';
 import { api, ApiError, unwrap } from './client';
 import { isMissingConnection } from './connections';
 
@@ -19,11 +20,11 @@ export type DraftStart =
   | { status: 'no_connection'; detail: string }
   | { status: 'wait'; retryAfter: number; detail: string };
 
-const at = (projectId: string) => ({ params: { path: { project_id: projectId } } });
+const at = (article: ArticleRef) => ({ params: { path: { project_id: article.projectId, article_id: article.articleId } } });
 
 /** Whether a draft is being written, and how the last one ended. */
-export async function getDraft(projectId: string): Promise<DraftState> {
-  return unwrap(await api.GET('/projects/{project_id}/draft', at(projectId))) as DraftState;
+export async function getDraft(article: ArticleRef): Promise<DraftState> {
+  return unwrap(await api.GET('/projects/{project_id}/articles/{article_id}/draft', at(article))) as DraftState;
 }
 
 /**
@@ -32,9 +33,9 @@ export async function getDraft(projectId: string): Promise<DraftState> {
  * connection (409), or drafts are coming too fast (429). A brief the server
  * will not accept (422) is thrown as an `ApiError` naming the field.
  */
-export async function startDraft(projectId: string, brief: DraftBrief): Promise<DraftStart> {
+export async function startDraft(article: ArticleRef, brief: DraftBrief): Promise<DraftStart> {
   try {
-    const started = unwrap(await api.POST('/projects/{project_id}/draft', { ...at(projectId), body: brief }));
+    const started = unwrap(await api.POST('/projects/{project_id}/articles/{article_id}/draft', { ...at(article), body: brief }));
     return { status: 'started', jobId: started.job_id };
   } catch (failure) {
     if (isMissingConnection(failure)) return { status: 'no_connection', detail: failure.detail };
@@ -46,6 +47,6 @@ export async function startDraft(projectId: string, brief: DraftBrief): Promise<
 }
 
 /** Stops the draft being written, if there is one. Nothing is inserted from it. */
-export async function cancelDraft(projectId: string): Promise<void> {
-  unwrap(await api.DELETE('/projects/{project_id}/draft', at(projectId)));
+export async function cancelDraft(article: ArticleRef): Promise<void> {
+  unwrap(await api.DELETE('/projects/{project_id}/articles/{article_id}/draft', at(article)));
 }

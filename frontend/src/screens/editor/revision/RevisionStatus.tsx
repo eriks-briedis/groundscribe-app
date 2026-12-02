@@ -1,3 +1,4 @@
+import type { ArticleRef } from '@/api/articles';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 
@@ -20,12 +21,12 @@ interface RevisionStatusProps {
   revision: ArticleRevision;
   /** When the newest note was last changed, as the server wrote it. */
   newestNote: string | null;
-  projectId: string;
+  article: ArticleRef;
   saving: LeavingSaving;
 }
 
 /** Where the revision stands, other than ready: being written, with a way to stop it, or why it did not come. */
-export function RevisionStatus({ revision, newestNote, projectId, saving }: RevisionStatusProps) {
+export function RevisionStatus({ revision, newestNote, article, saving }: RevisionStatusProps) {
   const { run } = revision;
   const wait = useCountdown(run.waitUntil);
   const stopped = run.running ? null : lastProblem(revision, newestNote);
@@ -50,7 +51,7 @@ export function RevisionStatus({ revision, newestNote, projectId, saving }: Revi
             <StreamPreview text={run.text} label="The revision so far" />
           </details>
           <p className="muted revision-status__line">You can keep writing. Nothing in your article changes until you use the revision.</p>
-          {run.jobId === null ? null : <ModelCallsLink projectId={projectId} jobId={run.jobId} saving={saving} />}
+          {run.jobId === null ? null : <ModelCallsLink article={article} jobId={run.jobId} saving={saving} />}
         </>
       ) : null}
       {problem !== null && !run.running ? (
@@ -60,7 +61,7 @@ export function RevisionStatus({ revision, newestNote, projectId, saving }: Revi
           </p>
           {stopped !== null && run.last !== null ? (
             <p className="revision-status__line">
-              <ModelCallsLink projectId={projectId} jobId={run.last.job_id} saving={saving} />
+              <ModelCallsLink article={article} jobId={run.last.job_id} saving={saving} />
             </p>
           ) : null}
           {stopped !== null && revision.blocked === null ? (

@@ -1,4 +1,5 @@
 import { getTrace, getTraceCall, type CallDetail, type OperationDetail, type TraceCall, type TraceScope } from '@/api/traces';
+import { scopeKey } from '@/app/modelCallPlaces';
 import { Loaded, useResource } from '@/app/resource';
 import { usePageTitle } from '@/app/router';
 import { Banner } from '@/ui/Banner';
@@ -11,7 +12,6 @@ import { RequestSection, ResponseSection } from './CallPayloads';
 import { callName } from './callTree';
 import { Facts, type Fact } from './Facts';
 import { Missing } from './Missing';
-import { scopeKey } from './places';
 import { RETRY_NAMES, formatCount, formatDuration, formatTokens, kindName } from './words';
 
 function tokenFacts(call: TraceCall): Fact[] {

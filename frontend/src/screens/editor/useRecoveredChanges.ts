@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import type { DocumentJSON, EditorHandle } from '@/editor';
 
 import { savedCopyOf } from './documentSaver';

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import type { StoredDocument } from '@/api/projects';
+import type { StoredDocument } from '@/api/articles';
 
 import { isEmptyArticle } from '../../sources/emptyArticle';
 

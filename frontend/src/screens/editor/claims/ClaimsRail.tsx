@@ -1,12 +1,12 @@
 import { Button } from '@/ui/Button';
 
 import { ClaimCounts } from './ClaimCounts';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 const NOTE = 'Opinion, interpretation, quotations and figures of speech are not flagged.';
 
 /** The factual claims by state: the top of the editor's left rail. */
-export function ClaimsRail({ claims }: { claims: ProjectClaimsState }) {
+export function ClaimsRail({ claims }: { claims: ArticleClaimsState }) {
   const total = Object.values(claims.counts).reduce((sum, count) => sum + count, 0);
   const untouched = total === 0 && claims.check.last === null;
 

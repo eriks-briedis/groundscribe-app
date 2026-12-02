@@ -117,6 +117,8 @@ export interface NavTabItem {
   label: ReactNode;
   /** The path prefix that marks this item current, when it is wider than `to`. */
   match?: string;
+  /** Current only on the path itself, not on the pages under it. */
+  exact?: boolean;
 }
 
 export interface NavTabsProps {
@@ -124,18 +126,21 @@ export interface NavTabsProps {
   label: string;
   items: readonly NavTabItem[];
   variant?: TabsVariant;
+  /** Moves to a tab's page in place of the router, for a screen that must finish something first. */
+  goTo?: (to: string) => void;
 }
 
-export function NavTabs({ label, items, variant = 'pill' }: NavTabsProps) {
+export function NavTabs({ label, items, variant = 'pill', goTo }: NavTabsProps) {
   const { pathname } = useRoute();
   return (
     <nav className={`tab-strip tab-strip--${variant}`} aria-label={label}>
       {items.map((item) => {
-        const current = isCurrentPath(pathname, item.match ?? item.to);
+        const current = isCurrentPath(pathname, item.match ?? item.to, item.exact);
         return (
           <Link
             key={item.to}
             to={item.to}
+            goTo={goTo}
             className="tab-strip__item"
             aria-current={current ? 'page' : undefined}
           >

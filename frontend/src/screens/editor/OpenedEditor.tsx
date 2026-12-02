@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { openDocument, renameProject, type OpenedDocument, type StoredDocument } from '@/api/projects';
+import { openDocument, renameArticle, type OpenedDocument, type StoredDocument } from '@/api/articles';
 import { WorkspaceLayout } from '@/app/layouts';
 import { navigate, usePageTitle, useRoute } from '@/app/router';
 import { Editor, EditorErrorBoundary, type DocumentJSON, type EditorHandle, type HistoryState } from '@/editor';
@@ -8,6 +8,8 @@ import { Banner } from '@/ui/Banner';
 import { Dialog } from '@/ui/Dialog';
 import { useWindowWidth } from '@/ui/useWindowWidth';
 
+import { useArticleHeader } from '../articles/useArticleHeader';
+import { useArticleRef } from '../shared/useArticleRef';
 import { SourceDropZone } from '../sources/SourceDropZone';
 import { useProjectSources } from '../sources/useProjectSources';
 import { mayHaveTables } from '../tables/sourcesWithTables';
@@ -16,24 +18,25 @@ import { TableFromSourceDialog } from '../tables/TableFromSourceDialog';
 import { EvidenceDialog } from './claims/EvidenceDialog';
 import { EvidencePanel } from './claims/EvidencePanel';
 import { RecheckBar } from './claims/RecheckBar';
-import { useProjectClaims, type ProjectClaimsState } from './claims/useProjectClaims';
+import { useArticleClaims, type ArticleClaimsState } from './claims/useArticleClaims';
 import { CommentComposer } from './comments/CommentComposer';
 import { CommentMargin } from './comments/CommentMargin';
 import { CommentsPanel } from './comments/CommentsPanel';
 import { useMarginRoom } from './comments/useMarginRoom';
-import { useProjectComments } from './comments/useProjectComments';
+import { useArticleComments } from './comments/useArticleComments';
 import { RevisionBanner } from './revision/RevisionBanner';
 import { RevisionReview } from './revision/RevisionReview';
 import { reviewMenuItems } from './review/reviewMenu';
 import { ReviewPanel } from './review/ReviewPanel';
 import { StartReviewDialog } from './review/StartReviewDialog';
-import { useProjectReview } from './review/useProjectReview';
+import { useArticleReview } from './review/useArticleReview';
 import { useReviewRun } from './review/useReviewRun';
 import { LinkedTables } from './tables/LinkedTables';
 import { sourceAddress } from './tables/sourceAddress';
 import { UpdateTableDialog } from './tables/UpdateTableDialog';
-import { useProjectTables } from './tables/useProjectTables';
+import { useArticleTables } from './tables/useArticleTables';
 import { useTableUpdate } from './tables/useTableUpdate';
+import { ArticleTitle } from './ArticleTitle';
 import { savedCopyOf } from './documentSaver';
 import { ArticleFrame } from './drafting/ArticleFrame';
 import { DraftBanner } from './drafting/DraftBanner';
@@ -42,10 +45,9 @@ import { useEmptyArticle } from './drafting/useEmptyArticle';
 import { EditorActions, EditorCompactActions } from './EditorActions';
 import { EditorRail } from './EditorRail';
 import { leaveTo } from './LeavingLink';
-import { rememberProject } from './lastProject';
+import { rememberArticle } from './lastArticle';
 import type { Recovery } from './openForEditing';
 import { PhoneSheets } from './PhoneSheets';
-import { ProjectTitle } from './ProjectTitle';
 import { RecoveredChanges } from './RecoveredChanges';
 import { SaveProblems } from './SaveProblems';
 import { SidePanel, type SideTab } from './SidePanel';
@@ -92,25 +94,25 @@ interface OpenedEditorProps {
 
 /** An article that has been opened: the page around the editor, and everything that keeps it saved. */
 export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorProps) {
-  const { project } = opened;
+  const article = useArticleRef(opened.article.project_id, opened.article.id);
   const editor = useRef<EditorHandle>(null);
   const [history, setHistory] = useState<HistoryState>({ canUndo: false, canRedo: false, undoDepth: 0 });
   // The text that was brought back is what the editor starts with; the server's copy stays the saved one.
   const brought = found.candidate.kind === 'brought-back' ? found.candidate.backup.document : undefined;
   const shown = brought ?? opened.document;
-  const saving = useDocumentSaving(userId, project.id, savedCopyOf(opened), { recovered: brought });
+  const saving = useDocumentSaving(userId, article, savedCopyOf(opened), { recovered: brought });
   const { recovery, openCopy, discard, deleteCopy, dismiss } = useRecoveredChanges(found, opened, editor, saving);
 
   // The server decides the title, and says it with every answer.
   usePageTitle(saving.title);
-  const sources = useProjectSources(project.id);
-  const claims = useProjectClaims(project.id, { editor, saving, sources: sources.sources });
-  const tables = useProjectTables(project.id, { saving, sources });
-  const updatingTable = useTableUpdate(project.id, editor, tables);
+  const sources = useProjectSources(article.projectId);
+  const claims = useArticleClaims(article, { editor, saving, sources: sources.sources });
+  const tables = useArticleTables(article, { saving, sources });
+  const updatingTable = useTableUpdate(article, editor, tables);
   const [choosingTable, setChoosingTable] = useState(false);
   const { pathname, search } = useRoute();
-  const draft = useDraft(project.id, { editor, saving, claims });
-  const article = useEmptyArticle(shown);
+  const draft = useDraft(article, { editor, saving, claims });
+  const blank = useEmptyArticle(shown);
   const width = useWindowWidth();
   const wide = width === 'wide';
   const rail = useRailCollapsed(RAIL_COLLAPSED_KEY);
@@ -128,7 +130,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     side.expand();
   };
   // Choosing a state in the left panel asks for the evidence of the next claim in it.
-  const railClaims: ProjectClaimsState = {
+  const railClaims: ArticleClaimsState = {
     ...claims,
     jumpTo: (status) => {
       claims.jumpTo(status);
@@ -144,8 +146,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   const frame = useRef<HTMLDivElement>(null);
   const room = useMarginRoom(frame);
   const margin = wide && room;
-  const reviewRun = useReviewRun({ projectId: project.id, saving, onNoConnection: claims.markConnectionMissing });
-  const comments = useProjectComments(project.id, {
+  const reviewRun = useReviewRun({ article, saving, onNoConnection: claims.markConnectionMissing });
+  const comments = useArticleComments(article, {
     editor,
     saving,
     claims,
@@ -163,7 +165,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     else panel.showReview();
     unfoldSide();
   };
-  const review = useProjectReview({ projectId: project.id, editor, saving, run: reviewRun, comments, drafting: draft.running, empty: article.empty, showPanel: showReviewPanel });
+  const review = useArticleReview({ article, editor, saving, run: reviewRun, comments, drafting: draft.running, empty: blank.empty, showPanel: showReviewPanel });
   const phoneMenu = usePhoneMenu({ commentCount: comments.total, showComments: showPanel, selectedClaimId: claims.selectedId });
   const [evidenceTakesFocus, setEvidenceTakesFocus] = useState(false);
   const stopTakingFocus = useCallback(() => setEvidenceTakesFocus(false), []);
@@ -182,7 +184,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
     if (kind === 'claim' || !margin) unfoldSide();
   };
 
-  useEffect(() => rememberProject(project.id), [project.id]);
+  useEffect(() => rememberArticle(article), [article]);
 
   // A table put in the article from the Sources screen: the editor opens at it, and the address is left as any other.
   useEffect(() => {
@@ -193,10 +195,11 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   }, [pathname, search]);
   useSaveShortcut(saving.saveNow);
 
-  const rename = async (next: string) => saving.retitle((await renameProject(project.id, next)).title);
+  const rename = async (next: string) => saving.retitle((await renameArticle(article, next)).title);
+  const header = useArticleHeader(article, 'editor', <ArticleTitle title={saving.title} onRename={rename} />, (to) => leaveTo(to, saving), saving.title);
 
   const loadNewer = async () => {
-    const newer = await openDocument(project.id);
+    const newer = await openDocument(article);
     editor.current?.setDocument(asDocument(newer.document));
     saving.adopt(savedCopyOf(newer));
     // The text that was brought back is gone from the editor, so there is nothing left to give up.
@@ -206,11 +209,11 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
   return (
     <SourceDropZone variant="page" overlayText="Drop to add as sources" onFiles={sources.add}>
       <WorkspaceLayout
-        project={{ id: project.id, title: <ProjectTitle title={saving.title} onRename={rename} /> }}
+        project={header}
         actions={
           wide ? (
             <EditorActions
-              projectId={project.id}
+              article={article}
               saving={saving}
               canUndo={history.canUndo}
               canRedo={history.canRedo}
@@ -233,7 +236,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         menuItems={wide ? undefined : [...(width === 'phone' ? phoneMenu.items : []), ...reviewMenuItems(review, showReviewPanel)]}
         goTo={(to) => leaveTo(to, saving)}
         railFolded={rail.collapsed}
-        rail={<EditorRail projectId={project.id} claims={railClaims} sources={sources} collapse={rail} />}
+        rail={<EditorRail article={article} claims={railClaims} sources={sources} collapse={rail} />}
         detail={
           wide ? (
             <SidePanel
@@ -244,7 +247,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               evidence={
                 selected ? (
                   <EvidencePanel
-                    projectId={project.id}
+                    article={article}
                     claim={selected}
                     claims={claims}
                     onClose={closeEvidence}
@@ -279,9 +282,9 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
             {updatingTable.problem}
           </Banner>
         )}
-        <DraftBanner draft={draft} projectId={project.id} saving={saving} />
-        <RevisionBanner revision={comments.revision} projectId={project.id} saving={saving} />
-        <ArticleFrame ref={frame} projectId={project.id} saving={saving} empty={article.empty}>
+        <DraftBanner draft={draft} article={article} saving={saving} />
+        <RevisionBanner revision={comments.revision} article={article} saving={saving} />
+        <ArticleFrame ref={frame} article={article} saving={saving} empty={blank.empty}>
           <EditorErrorBoundary document={asDocument(shown)}>
             <Editor
               ref={editor}
@@ -289,7 +292,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               initialDocument={asDocument(shown)}
               onChange={(document) => {
                 saving.change(asStored(document));
-                article.observe(asStored(document));
+                blank.observe(asStored(document));
                 comments.documentChanged(document);
               }}
               onHistoryChange={setHistory}
@@ -306,8 +309,8 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
               composer={wide && comments.composer.text !== null ? <CommentComposer composer={comments.composer} /> : undefined}
               margin={margin ? (positions) => <CommentMargin comments={comments} positions={positions} /> : undefined}
               tables={tables.presentation}
-              sourceHref={(origin) => sourceAddress(project.id, sources.sources, origin)}
-              onTableSource={(origin) => leaveTo(sourceAddress(project.id, sources.sources, origin), saving)}
+              sourceHref={(origin) => sourceAddress(article.projectId, sources.sources, origin)}
+              onTableSource={(origin) => leaveTo(sourceAddress(article.projectId, sources.sources, origin), saving)}
               onTableUpdate={(tableId) => void updatingTable.start(tableId)}
               onRequestSourceTable={() => setChoosingTable(true)}
               proposals={comments.forEditor.proposals}
@@ -318,7 +321,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         </ArticleFrame>
         {draft.showing ? null : <RecheckBar claims={claims} />}
         {!wide && selected ? (
-          <EvidenceDialog projectId={project.id} claim={selected} claims={claims} onClose={() => claims.select(null)} />
+          <EvidenceDialog article={article} claim={selected} claims={claims} onClose={() => claims.select(null)} />
         ) : null}
         {!wide && panel.commentsOpen ? (
           <Dialog open onClose={panel.closeComments} title="Comments" width={520} closeButton>
@@ -333,7 +336,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         {review.formOpen ? <StartReviewDialog review={review} /> : null}
         {choosingTable ? (
           <TableFromSourceDialog
-            projectId={project.id}
+            projectId={article.projectId}
             sources={sources.sources.filter(mayHaveTables)}
             onInsert={async (table) => editor.current?.insertTable(table)}
             onClose={() => {
@@ -344,7 +347,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
         ) : null}
         <UpdateTableDialog updating={updatingTable} />
         {comments.revision.decisions.reviewing && comments.revision.ready ? <RevisionReview waiting={comments.revision.ready} comments={comments} editor={editor} /> : null}
-        {width === 'phone' ? <PhoneSheets menu={phoneMenu} projectId={project.id} claims={claims} sources={sources} /> : null}
+        {width === 'phone' ? <PhoneSheets menu={phoneMenu} article={article} claims={claims} sources={sources} /> : null}
       </WorkspaceLayout>
     </SourceDropZone>
   );

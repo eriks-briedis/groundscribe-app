@@ -13,7 +13,7 @@ describe('whether a panel is folded away', () => {
     expect(result.current.collapsed).toBe(false);
   });
 
-  it('is remembered by the browser, for every project', () => {
+  it('is remembered by the browser, for every article', () => {
     const first = renderHook(() => useRailCollapsed(RAIL_COLLAPSED_KEY));
 
     act(() => first.result.current.toggle());

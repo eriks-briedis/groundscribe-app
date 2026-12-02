@@ -2,11 +2,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { OpenedDocument, Revision, RevisionDiff } from '@/api/projects';
+import type { OpenedDocument, Revision, RevisionDiff } from '@/api/articles';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
 import { plantBackup } from '@/test/backups';
-import { article, project, revision } from '@/test/projects';
+import { article, articleOut, project, revision } from '@/test/projects';
 
 const TITLE = 'Notes on a failed retrieval eval';
 
@@ -21,7 +21,7 @@ function history(...revisions: Partial<Revision>[]): Revision[] {
 const SHORT = history({}, {}, { kind: 'created' });
 
 const opened = (head: number): OpenedDocument => ({
-  project: project({ id: 'p-1', title: TITLE, revision_ordinal: head }),
+  article: articleOut({ title: TITLE, revision_ordinal: head }),
   document: article(TITLE, 'Four of our retrieval tests failed on the new index.'),
   etag: `etag-${head}`,
   revision: revision(head),
@@ -83,12 +83,12 @@ interface Served {
 function versionsBackend({ revisions = SHORT, document, diff, extra = {} }: Served = {}) {
   const head = revisions.find((entry) => entry.is_head)?.ordinal ?? 1;
   const routes: Record<string, unknown> = {
-    '/projects/p-1/document': document ?? opened(head),
-    '/projects/p-1/revisions': revisions,
+    '/projects/p-1/articles/a-1/document': document ?? opened(head),
+    '/projects/p-1/articles/a-1/revisions': revisions,
     ...extra,
   };
   for (const entry of revisions) {
-    routes[`/projects/p-1/revisions/${entry.ordinal}/diff`] = diff ?? (() => PLAIN_DIFF(entry.ordinal, head));
+    routes[`/projects/p-1/articles/a-1/revisions/${entry.ordinal}/diff`] = diff ?? (() => PLAIN_DIFF(entry.ordinal, head));
   }
   return backendFor(WRITER, routes);
 }
@@ -97,7 +97,7 @@ const diffRequests = (backend: ReturnType<typeof versionsBackend>) =>
   backend.requests.filter((request) => request.path.endsWith('/diff'));
 
 async function openVersions(search = '') {
-  openApp(`/projects/p-1/versions${search}`);
+  openApp(`/projects/p-1/articles/a-1/versions${search}`);
   await screen.findByRole('list', { name: 'Versions' });
 }
 
@@ -118,8 +118,16 @@ describe('the page', () => {
     expect(within(header).getByText(TITLE)).toBeInTheDocument();
     expect(within(header).getByText('Version history')).toBeInTheDocument();
     expect(within(header).getByText('Current: revision 3')).toBeInTheDocument();
-    expect(within(header).getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(header).getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     await waitFor(() => expect(document.title).toBe(`${TITLE} — versions · GroundScribe`));
+  });
+
+  it('names the project, which leads to its page, before the article', async () => {
+    versionsBackend({ extra: { '/projects/p-1': project({ title: 'Retrieval evaluation' }) } });
+    await openVersions();
+
+    const header = screen.getByRole('banner');
+    expect(await within(header).findByRole('link', { name: 'Retrieval evaluation' })).toHaveAttribute('href', '/projects/p-1');
   });
 
   it('puts the list beside the version, under a heading that says nothing here needs a model', async () => {
@@ -134,7 +142,7 @@ describe('the page', () => {
 
   it('says there are no versions when the history is empty', async () => {
     versionsBackend({ revisions: [] });
-    openApp('/projects/p-1/versions');
+    openApp('/projects/p-1/articles/a-1/versions');
 
     expect(await screen.findByText('No versions yet')).toBeInTheDocument();
   });
@@ -166,7 +174,7 @@ describe('the list of versions', () => {
     expect(item(/^rev 3/)).toHaveTextContent('From your brief');
     expect(item(/^rev 2/)).toHaveTextContent('Autosaved');
     expect(item(/^rev 2/)).toHaveTextContent('First draft');
-    expect(item(/^rev 1/)).toHaveTextContent('Project created');
+    expect(item(/^rev 1/)).toHaveTextContent('Article created');
   });
 
   it('marks only the current revision as current', async () => {
@@ -238,7 +246,7 @@ describe('choosing a version', () => {
     expect(item(/^rev 2/)).toHaveAttribute('aria-current', 'true');
     expect(item(/^rev 3/)).not.toHaveAttribute('aria-current');
     await screen.findByText('Revision 2 compared with current');
-    expect(diffRequests(backend).map((request) => request.path)).toEqual(['/projects/p-1/revisions/2/diff']);
+    expect(diffRequests(backend).map((request) => request.path)).toEqual(['/projects/p-1/articles/a-1/revisions/2/diff']);
   });
 
   it('opens on the current revision when it is the only one', async () => {
@@ -256,7 +264,7 @@ describe('choosing a version', () => {
 
     await userEvent.click(item(/^rev 1/));
 
-    expect(address()).toBe('/projects/p-1/versions?rev=1');
+    expect(address()).toBe('/projects/p-1/articles/a-1/versions?rev=1');
     expect(window.history.length).toBe(steps);
     expect(item(/^rev 1/)).toHaveAttribute('aria-current', 'true');
     expect(await screen.findByText('Revision 1 compared with current')).toBeInTheDocument();
@@ -268,7 +276,7 @@ describe('choosing a version', () => {
 
     expect(item(/^rev 1/)).toHaveAttribute('aria-current', 'true');
     await screen.findByText('Revision 1 compared with current');
-    expect(diffRequests(backend).map((request) => request.path)).toEqual(['/projects/p-1/revisions/1/diff']);
+    expect(diffRequests(backend).map((request) => request.path)).toEqual(['/projects/p-1/articles/a-1/revisions/1/diff']);
   });
 
   it.each(['?rev=99', '?rev=abc', '?rev='])('falls back to the default for the address %s', async (search) => {
@@ -511,7 +519,7 @@ describe('naming a version', () => {
   const rename = (backend: ReturnType<typeof versionsBackend>) => backend.commands.filter((command) => command.method === 'PATCH');
 
   it('opens a field, saves the name, and shows it on the list', async () => {
-    const backend = versionsBackend({ extra: { '/projects/p-1/revisions/2': (request: RecordedRequest) => revision(2, { is_head: false, kind: 'saved', name: (request.body as { name: string }).name }) } });
+    const backend = versionsBackend({ extra: { '/projects/p-1/articles/a-1/revisions/2': (request: RecordedRequest) => revision(2, { is_head: false, kind: 'saved', name: (request.body as { name: string }).name }) } });
     await openVersions();
     const user = userEvent.setup();
 
@@ -521,7 +529,7 @@ describe('naming a version', () => {
     await user.type(field, 'First draft');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(rename(backend)).toEqual([expect.objectContaining({ path: '/projects/p-1/revisions/2', body: { name: 'First draft' } })]);
+    expect(rename(backend)).toEqual([expect.objectContaining({ path: '/projects/p-1/articles/a-1/revisions/2', body: { name: 'First draft' } })]);
     expect(within(item(/^rev 2/)).getByText('First draft')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Version name' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
@@ -541,7 +549,7 @@ describe('naming a version', () => {
   it('sends the new name when a named version is renamed', async () => {
     const backend = versionsBackend({
       revisions: history({}, { name: 'First draft' }, { kind: 'created' }),
-      extra: { '/projects/p-1/revisions/2': () => revision(2, { is_head: false, name: 'Second draft' }) },
+      extra: { '/projects/p-1/articles/a-1/revisions/2': () => revision(2, { is_head: false, name: 'Second draft' }) },
     });
     await openVersions();
     const user = userEvent.setup();
@@ -559,7 +567,7 @@ describe('naming a version', () => {
   it('clears the name with Remove name', async () => {
     const backend = versionsBackend({
       revisions: history({}, { name: 'First draft' }, { kind: 'created' }),
-      extra: { '/projects/p-1/revisions/2': () => revision(2, { is_head: false, name: null }) },
+      extra: { '/projects/p-1/articles/a-1/revisions/2': () => revision(2, { is_head: false, name: null }) },
     });
     await openVersions();
 
@@ -572,7 +580,7 @@ describe('naming a version', () => {
   });
 
   it('says beside the field why a name was refused, and keeps what was typed', async () => {
-    versionsBackend({ extra: { '/projects/p-1/revisions/2': () => refusal(422, 'A name has at most 80 characters.') } });
+    versionsBackend({ extra: { '/projects/p-1/articles/a-1/revisions/2': () => refusal(422, 'A name has at most 80 characters.') } });
     await openVersions();
     const user = userEvent.setup();
 
@@ -611,7 +619,7 @@ describe('restoring a version', () => {
   const posts = (backend: ReturnType<typeof versionsBackend>) => backend.commands.filter((command) => command.method === 'POST');
 
   const restoreRoute = (answer: (request: RecordedRequest) => unknown) => ({
-    '/projects/p-1/revisions/2/restore': answer,
+    '/projects/p-1/articles/a-1/revisions/2/restore': answer,
   });
 
   it('asks first, and says what restoring does', async () => {
@@ -635,7 +643,7 @@ describe('restoring a version', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(backend.commands).toHaveLength(0);
-    expect(address()).toBe('/projects/p-1/versions');
+    expect(address()).toBe('/projects/p-1/articles/a-1/versions');
   });
 
   it('restores on the current etag of the article and goes to the editor', async () => {
@@ -647,9 +655,23 @@ describe('restoring a version', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/editor'));
     expect(posts(backend)).toHaveLength(1);
-    expect(posts(backend)[0]).toMatchObject({ path: '/projects/p-1/revisions/2/restore', body: { base_etag: 'etag-3', force: false } });
+    expect(posts(backend)[0]).toMatchObject({ path: '/projects/p-1/articles/a-1/revisions/2/restore', body: { base_etag: 'etag-3', force: false } });
+  });
+
+  it('leaves the writer where they went when the restore finishes after they left', async () => {
+    let finish: (answer: unknown) => void = () => undefined;
+    const backend = versionsBackend({ extra: restoreRoute(() => new Promise((resolve) => (finish = resolve))) });
+    await openVersions();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(posts(backend)).toHaveLength(1));
+    act(() => window.history.pushState(null, '', '/projects/p-1/sources'));
+    await act(async () => finish({ etag: 'etag-4', revision: revision(4, { kind: 'restored' }), document: article(TITLE, 'Restored text.') }));
+
+    expect(window.location.pathname).toBe('/projects/p-1/sources');
   });
 
   it('says the article changed, and never overwrites it, when the server refuses the restore', async () => {
@@ -670,7 +692,7 @@ describe('restoring a version', () => {
     const banner = await screen.findByText('The article changed while you were here. Check the current version before restoring.');
     expect(banner.closest('[role="status"]')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(address()).toBe('/projects/p-1/versions');
+    expect(address()).toBe('/projects/p-1/articles/a-1/versions');
     expect(posts(backend)).toHaveLength(1);
     expect(posts(backend).every((request) => (request.body as { force: boolean }).force === false)).toBe(true);
   });
@@ -679,8 +701,8 @@ describe('restoring a version', () => {
     let head = 3;
     const backend = versionsBackend({
       extra: {
-        '/projects/p-1/document': () => opened(head),
-        '/projects/p-1/revisions': () => history(...Array.from({ length: head }, () => ({}))),
+        '/projects/p-1/articles/a-1/document': () => opened(head),
+        '/projects/p-1/articles/a-1/revisions': () => history(...Array.from({ length: head }, () => ({}))),
         ...restoreRoute(
           () =>
             new Response(JSON.stringify({ detail: 'The article changed.', current_etag: 'etag-elsewhere', current_revision: revision(4) }), {
@@ -700,7 +722,7 @@ describe('restoring a version', () => {
 
     expect(await screen.findByText('Current: revision 4')).toBeInTheDocument();
     expect(screen.queryByText(/The article changed while you were here/)).not.toBeInTheDocument();
-    expect(backend.requests.filter((request) => request.path === '/projects/p-1/revisions')).toHaveLength(2);
+    expect(backend.requests.filter((request) => request.path === '/projects/p-1/articles/a-1/revisions')).toHaveLength(2);
   });
 
   it('says why the restore failed in the dialog, and keeps it open', async () => {
@@ -718,18 +740,18 @@ describe('the notice about unsaved text', () => {
   const NOTICE = 'This browser has changes to this article that are not saved yet, so they are not shown here.';
 
   it('is shown at the top, with a way to the editor, when this browser holds text that is not saved', async () => {
-    plantBackup(WRITER.id, 'p-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
+    plantBackup(WRITER.id, 'a-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
     versionsBackend();
     await openVersions();
 
     const notice = screen.getByText(NOTICE).closest('[role="status"]') as HTMLElement;
-    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(notice).getByRole('link', { name: 'Open the editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(within(screen.getByRole('main')).getByText(NOTICE)).toBeInTheDocument();
   });
 
   it('is shown for a copy that an earlier version of the app kept', async () => {
     localStorage.setItem(
-      'groundscribe:unsaved:p-1',
+      'groundscribe:unsaved:a-1',
       JSON.stringify({ version: 1, baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' }),
     );
     versionsBackend();
@@ -739,7 +761,7 @@ describe('the notice about unsaved text', () => {
   });
 
   it('is not shown for text that somebody else kept in this browser', async () => {
-    plantBackup('u-writer2', 'p-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
+    plantBackup('u-writer2', 'a-1', 'tab-b', { baseEtag: 'etag-3', document: article(TITLE, 'Unsaved.'), storedAt: '2026-03-01T10:00:00Z' });
     versionsBackend();
     await openVersions();
 
@@ -761,8 +783,8 @@ describe('restoring after the article changed elsewhere', () => {
     const state = { etag: 'etag-3' };
     const backend = versionsBackend({
       extra: {
-        '/projects/p-1/document': () => ({ ...opened(3), etag: state.etag }),
-        '/projects/p-1/revisions/2/restore': (request: RecordedRequest) =>
+        '/projects/p-1/articles/a-1/document': () => ({ ...opened(3), etag: state.etag }),
+        '/projects/p-1/articles/a-1/revisions/2/restore': (request: RecordedRequest) =>
           (request.body as { base_etag: string }).base_etag === state.etag
             ? { etag: 'etag-5', revision: revision(4, { kind: 'restored' }), document: article(TITLE, 'Restored text.') }
             : new Response(
@@ -775,7 +797,7 @@ describe('restoring after the article changed elsewhere', () => {
   }
 
   const restores = (backend: ReturnType<typeof versionsBackend>) =>
-    backend.commands.filter((command) => command.path === '/projects/p-1/revisions/2/restore');
+    backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/revisions/2/restore');
   const confirmRestore = async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restore revision 2' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
@@ -790,7 +812,7 @@ describe('restoring after the article changed elsewhere', () => {
     await screen.findByText(/The article changed while you were here/);
 
     expect(restores(backend)[0]?.body).toMatchObject({ base_etag: 'etag-3', force: false });
-    expect(backend.requests.filter((request) => request.path === '/projects/p-1/document')).toHaveLength(1);
+    expect(backend.requests.filter((request) => request.path === '/projects/p-1/articles/a-1/document')).toHaveLength(1);
   });
 
   it('is refused, with the warning and nothing restored, when the article changed since the page was loaded', async () => {
@@ -801,7 +823,7 @@ describe('restoring after the article changed elsewhere', () => {
     await confirmRestore();
 
     expect(await screen.findByText('The article changed while you were here. Check the current version before restoring.')).toBeInTheDocument();
-    expect(address()).toBe('/projects/p-1/versions');
+    expect(address()).toBe('/projects/p-1/articles/a-1/versions');
     expect(restores(backend)).toHaveLength(1);
   });
 
@@ -815,7 +837,7 @@ describe('restoring after the article changed elsewhere', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reload versions' }));
     await confirmRestore();
 
-    await waitFor(() => expect(address()).toBe('/projects/p-1/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-1/articles/a-1/editor'));
     expect(restores(backend).map((request) => (request.body as { base_etag: string }).base_etag)).toEqual(['etag-3', 'etag-4']);
   });
 });
@@ -823,8 +845,8 @@ describe('restoring after the article changed elsewhere', () => {
 describe('opening the page', () => {
   it('shows a spinner while the history is fetched', async () => {
     const request: { answer?: (revisions: Revision[]) => void } = {};
-    versionsBackend({ extra: { '/projects/p-1/revisions': () => new Promise((resolve) => (request.answer = resolve)) } });
-    openApp('/projects/p-1/versions');
+    versionsBackend({ extra: { '/projects/p-1/articles/a-1/revisions': () => new Promise((resolve) => (request.answer = resolve)) } });
+    openApp('/projects/p-1/articles/a-1/versions');
 
     await waitFor(() => expect(request.answer).toBeDefined());
     expect(screen.getByRole('status')).toHaveTextContent('Opening the version history');
@@ -832,20 +854,20 @@ describe('opening the page', () => {
     expect(await screen.findByRole('list', { name: 'Versions' })).toBeInTheDocument();
   });
 
-  it('says the page does not exist for a project that is not there', async () => {
+  it('says the page does not exist for an article that is not there', async () => {
     backendFor(WRITER, {
-      '/projects/p-9/document': () => refusal(404, 'No such project.'),
-      '/projects/p-9/revisions': () => refusal(404, 'No such project.'),
+      '/projects/p-9/articles/a-9/document': () => refusal(404, 'No such article.'),
+      '/projects/p-9/articles/a-9/revisions': () => refusal(404, 'No such article.'),
     });
-    openApp('/projects/p-9/versions');
+    openApp('/projects/p-9/articles/a-9/versions');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 
   it('says why the history could not be opened and offers to try again', async () => {
     let up = false;
-    versionsBackend({ extra: { '/projects/p-1/revisions': () => (up ? SHORT : refusal(500, 'Internal Server Error')) } });
-    openApp('/projects/p-1/versions');
+    versionsBackend({ extra: { '/projects/p-1/articles/a-1/revisions': () => (up ? SHORT : refusal(500, 'Internal Server Error')) } });
+    openApp('/projects/p-1/articles/a-1/versions');
 
     const again = await screen.findByRole('button', { name: 'Try again' });
     expect(screen.getByRole('alert')).toHaveTextContent('The version history could not be opened. Internal Server Error');

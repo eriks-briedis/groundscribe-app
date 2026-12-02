@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { listClaims, type Claim } from '@/api/claims';
 
 export interface ExportClaims {
@@ -13,21 +14,21 @@ export interface ExportClaims {
 const NO_CLAIMS: readonly Claim[] = [];
 
 /** The claims marked in the article, for the footnotes. Nothing here can stop the export itself. */
-export function useExportClaims(projectId: string): ExportClaims {
+export function useExportClaims(article: ArticleRef): ExportClaims {
   const [read, setRead] = useState<Pick<ExportClaims, 'status' | 'claims'>>({ status: 'loading', claims: NO_CLAIMS });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
     setRead({ status: 'loading', claims: NO_CLAIMS });
-    listClaims(projectId).then(
+    listClaims(article).then(
       (listed) => current && setRead({ status: 'ready', claims: listed.claims }),
       () => current && setRead({ status: 'failed', claims: NO_CLAIMS }),
     );
     return () => {
       current = false;
     };
-  }, [projectId, attempt]);
+  }, [article, attempt]);
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
   return { ...read, retry };

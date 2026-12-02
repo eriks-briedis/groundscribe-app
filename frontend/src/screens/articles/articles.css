@@ -1,0 +1,117 @@
+/* The project's name as its page's heading: plain text that happens to be a button. */
+.project-name {
+  max-width: 100%;
+  margin: 0 -8px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.project-name:hover {
+  background: var(--surface-subtle);
+}
+
+/* The articles take the room, and the sources they share sit beside them where there is some. */
+.project-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 24px;
+}
+
+.project-page__articles {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.project-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.project-page__sources {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+.project-page__source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.article-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.article-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 20px;
+}
+
+.article-row__about {
+  flex: 999 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.article-row__title {
+  font-family: var(--font-prose);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.article-row__title:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.article-row__meta {
+  color: var(--text-muted);
+}
+
+.article-row__state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+
+.article-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 800px) {
+  .project-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

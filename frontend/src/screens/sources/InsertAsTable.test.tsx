@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument } from '@/api/projects';
+import type { OpenedDocument } from '@/api/articles';
 import { address } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
 import { OPENED, conflictAnswer, savedAs } from '@/test/editorScreen';
@@ -31,7 +31,7 @@ const EMPTY: OpenedDocument = {
 /** The server for the sources, an article that is `current`, and the tables of `results.csv`. */
 function tablesBackend(current: OpenedDocument = OPENED, save: (request: RecordedRequest) => unknown = () => savedAs('etag-1', 4)) {
   return sourcesBackend([RESULTS_CSV, NOTES], {
-    '/projects/p-1/document': (request: RecordedRequest) => (request.method === 'GET' ? current : save(request)),
+    '/projects/p-1/articles/a-1/document': (request: RecordedRequest) => (request.method === 'GET' ? current : save(request)),
     '/projects/p-1/sources/s-1': detailOf(RESULTS_CSV),
     '/projects/p-1/sources/s-1/revisions/1/segments': pagedSegments([]),
     '/projects/p-1/sources/s-1/tables': { tables: [TABLE] },
@@ -91,14 +91,14 @@ describe('inserting a table from the Sources screen', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Insert table' }));
 
-    await waitFor(() => expect(address()).toMatch(/^\/projects\/p-1\/editor/));
+    await waitFor(() => expect(address()).toMatch(/^\/projects\/p-1\/articles\/a-1\/editor/));
     expect(saves(backend)).toHaveLength(1);
     const { document, base_etag: etag } = saves(backend)[0]?.body as { document: { content: { type: string; attrs: { id: string; origin?: unknown } }[] }; base_etag: string };
     expect(etag).toBe('etag-empty');
     expect(document.content.map((node) => node.type)).toEqual(['table', 'paragraph']);
     expect(document.content[0]?.attrs).toMatchObject({ origin: { sourceId: 's-1', sourceRevision: 1, table: 0, rows: [1, 2, 3, 4] } });
     // The editor is opened at the table, by its id.
-    expect(pushed).toHaveBeenCalledWith(null, '', `/projects/p-1/editor?table=${document.content[0]?.attrs.id}`);
+    expect(pushed).toHaveBeenCalledWith(null, '', `/projects/p-1/articles/a-1/editor?table=${document.content[0]?.attrs.id}`);
   });
 
   it('puts the table after what is written, and an empty paragraph after it', async () => {

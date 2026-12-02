@@ -58,8 +58,8 @@ test('a check links a claim to its source, an edit asks for another, and a findi
     await test.step('a project is started and a source is added from the editor\'s rail', async () => {
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await expect(rail.getByText('No factual claims marked yet.')).toBeVisible();
       await expect(rail.getByText('No sources yet. Add a source to check claims.')).toBeVisible();
 

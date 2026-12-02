@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { claim, claimsState } from '@/test/claims';
+import { ARTICLE } from '@/test/projects';
 import { source } from '@/test/sources';
 
 import type { ProjectSources } from '../sources/useProjectSources';
 
-import type { ProjectClaimsState } from './claims/useProjectClaims';
+import type { ArticleClaimsState } from './claims/useArticleClaims';
 import { EditorRail } from './EditorRail';
 
 const sources = { sources: [source({ id: 's-1', name: 'eval-run-notes.md' })], uploads: [], batch: null, loading: false, error: null, add: vi.fn(), reload: vi.fn() } as unknown as ProjectSources;
@@ -22,9 +23,9 @@ const PROBLEMS = [
   claim({ id: 'c-5', state: 'evidence_linked', checked_at: CHECKED }),
 ];
 
-function Rail({ state, startFolded = false }: { state: ProjectClaimsState; startFolded?: boolean }) {
+function Rail({ state, startFolded = false }: { state: ArticleClaimsState; startFolded?: boolean }) {
   const [collapsed, setCollapsed] = useState(startFolded);
-  return <EditorRail projectId="p-1" claims={state} sources={sources} collapse={{ collapsed, toggle: () => setCollapsed(!collapsed) }} />;
+  return <EditorRail article={ARTICLE} claims={state} sources={sources} collapse={{ collapsed, toggle: () => setCollapsed(!collapsed) }} />;
 }
 
 describe('the rail, open', () => {
@@ -38,14 +39,14 @@ describe('the rail, open', () => {
     expect(fold).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('leads to the model calls of the project', () => {
+  it('leads to the model calls of the article', () => {
     render(<Rail state={claimsState(PROBLEMS)} />);
 
-    expect(screen.getByRole('link', { name: 'Model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls');
+    expect(screen.getByRole('link', { name: 'Model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?article=a-1');
   });
 
   it('has no fold button where it is a sheet, which closes instead', () => {
-    render(<EditorRail projectId="p-1" claims={claimsState(PROBLEMS)} sources={sources} />);
+    render(<EditorRail article={ARTICLE} claims={claimsState(PROBLEMS)} sources={sources} />);
 
     expect(screen.queryByRole('button', { name: /claims and sources/ })).not.toBeInTheDocument();
   });

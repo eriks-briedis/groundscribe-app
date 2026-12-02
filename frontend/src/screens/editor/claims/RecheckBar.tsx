@@ -10,7 +10,7 @@ import { useCountdown } from '../../auth/useCountdown';
 import { MissingConnection } from './MissingConnection';
 import type { RecheckBarView } from './useRecheckBar';
 import { useRecheckBar } from './useRecheckBar';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 /**
  * Focus left on a bar that goes away would fall to the top of the page. The main region takes it, as it does
@@ -42,7 +42,7 @@ function Message({ view }: { view: RecheckBarView }) {
   return <span className="recheck-bar__text">{view.text}</span>;
 }
 
-function Bar({ view, claims }: { view: RecheckBarView; claims: ProjectClaimsState }) {
+function Bar({ view, claims }: { view: RecheckBarView; claims: ArticleClaimsState }) {
   const bar = useRef<HTMLDivElement>(null);
   useFocusWhenGone(bar);
   const waitingForTurn = useCountdown(claims.check.waitUntil);
@@ -79,7 +79,7 @@ function Bar({ view, claims }: { view: RecheckBarView; claims: ProjectClaimsStat
  * moment when it has ended. It never takes the focus. One live region carries what it says, and it speaks when
  * the bar's phase changes and not as the counts move.
  */
-export function RecheckBar({ claims }: { claims: ProjectClaimsState }) {
+export function RecheckBar({ claims }: { claims: ArticleClaimsState }) {
   const { view, announcement } = useRecheckBar(claims);
   return (
     <>

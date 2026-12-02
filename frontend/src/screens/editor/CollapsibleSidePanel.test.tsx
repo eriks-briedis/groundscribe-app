@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { comment as commentMark, doc, paragraph, placeCaret, rangeOf, stubLayout, text, claim as claimMark } from '@/editor/testing';
 import { claim, claimList, detail, evidence } from '@/test/claims';
 import { comment, commentList } from '@/test/comments';
@@ -43,7 +43,7 @@ async function open(comments = [comment({ id: 'm-1', body: 'Say what went wrong.
   await openWithComments({
     article: ARTICLE,
     list: commentList(comments),
-    extra: { '/projects/p-1/claims': claimList([PASSED]), '/projects/p-1/claims/c-1': detail(PASSED) },
+    extra: { '/projects/p-1/articles/a-1/claims': claimList([PASSED]), '/projects/p-1/articles/a-1/claims/c-1': detail(PASSED) },
   });
 }
 

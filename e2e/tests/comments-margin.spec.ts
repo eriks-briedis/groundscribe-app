@@ -60,8 +60,8 @@ test('a button beside the selection opens a box to comment in, and the comments 
   try {
     await test.step('two paragraphs are written in a new project', async () => {
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await article(page).click();
       await page.keyboard.type(PARAGRAPHS[0] ?? '');
       await page.keyboard.press('Enter');

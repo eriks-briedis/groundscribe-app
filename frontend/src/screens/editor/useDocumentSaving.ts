@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
+
 import { DocumentSaver, type SavedCopy, type SaverDependencies, type SavingView } from './documentSaver';
 
 export interface DocumentSaving extends SavingView {
@@ -20,7 +22,7 @@ export interface DocumentSaving extends SavingView {
   recover: DocumentSaver['recover'];
   /** Where saving stands this moment: for code that waited for a save and must not read the render it began in. */
   now: DocumentSaver['snapshot'];
-  /** The project was renamed. */
+  /** The article was renamed. */
   retitle: DocumentSaver['retitle'];
   /** Text that was brought back was given up: the article goes back to the one that was opened. */
   discardRecovered: DocumentSaver['discardRecovered'];
@@ -34,11 +36,11 @@ export interface DocumentSaving extends SavingView {
  */
 export function useDocumentSaving(
   userId: string,
-  projectId: string,
+  article: ArticleRef,
   opened: SavedCopy,
   dependencies: SaverDependencies = {},
 ): DocumentSaving {
-  const [saver] = useState(() => new DocumentSaver(userId, projectId, opened, dependencies));
+  const [saver] = useState(() => new DocumentSaver(userId, article, opened, dependencies));
   const view = useSyncExternalStore(saver.subscribe, saver.snapshot);
   useEffect(() => saver.attach(), [saver]);
 

@@ -1,6 +1,7 @@
 /** Claims: the marked sentences of an article, the passages linked to them, and the checks that compare the two. */
 import type { components } from '@contracts/api-types';
 
+import type { ArticleRef } from './articles';
 import { api, ApiError, unwrap } from './client';
 import { isMissingConnection } from './connections';
 
@@ -22,77 +23,81 @@ export type CheckScope = Schemas['CheckScope'];
 /** How the latest finished check went. */
 export type CheckSummary = Schemas['LastCheck'];
 export type CheckState = Schemas['ClaimCheckState'];
-/** The claims of a project: attached ones counted and listed, proposed ones waiting for a mark. */
-export type ProjectClaims = Schemas['ClaimList'];
+/** The claims of an article: attached ones counted and listed, proposed ones waiting for a mark. */
+export type ArticleClaims = Schemas['ClaimList'];
 
 export type CheckStart =
   | { status: 'started'; jobId: string }
   | { status: 'no_connection'; detail: string }
   | { status: 'wait'; retryAfter: number; detail: string };
 
-export async function listClaims(projectId: string): Promise<ProjectClaims> {
-  return unwrap(await api.GET('/projects/{project_id}/claims', { params: { path: { project_id: projectId } } }));
+export async function listClaims(article: ArticleRef): Promise<ArticleClaims> {
+  return unwrap(
+    await api.GET('/projects/{project_id}/articles/{article_id}/claims', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId } },
+    }),
+  );
 }
 
 /** The claim with what happened to it, oldest first. */
-export async function getClaim(projectId: string, claimId: string): Promise<ClaimDetail> {
+export async function getClaim(article: ArticleRef, claimId: string): Promise<ClaimDetail> {
   return unwrap(
-    await api.GET('/projects/{project_id}/claims/{claim_id}', {
-      params: { path: { project_id: projectId, claim_id: claimId } },
+    await api.GET('/projects/{project_id}/articles/{article_id}/claims/{claim_id}', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId } },
     }),
   );
 }
 
 /** Links a passage, or a whole file with a note, as the writer's own citation. Linking a passage again changes nothing. */
-export async function attachEvidence(projectId: string, claimId: string, evidence: NewEvidence): Promise<Claim> {
+export async function attachEvidence(article: ArticleRef, claimId: string, evidence: NewEvidence): Promise<Claim> {
   return unwrap(
-    await api.POST('/projects/{project_id}/claims/{claim_id}/evidence', {
-      params: { path: { project_id: projectId, claim_id: claimId } },
+    await api.POST('/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId } },
       body: evidence,
     }),
   );
 }
 
-export async function removeEvidence(projectId: string, claimId: string, evidenceId: string): Promise<Claim> {
+export async function removeEvidence(article: ArticleRef, claimId: string, evidenceId: string): Promise<Claim> {
   return unwrap(
-    await api.DELETE('/projects/{project_id}/claims/{claim_id}/evidence/{evidence_id}', {
-      params: { path: { project_id: projectId, claim_id: claimId, evidence_id: evidenceId } },
+    await api.DELETE('/projects/{project_id}/articles/{article_id}/claims/{claim_id}/evidence/{evidence_id}', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId, evidence_id: evidenceId } },
     }),
   );
 }
 
 /** Keeps the sentence as written; `other` needs a note. */
 export async function resolveClaim(
-  projectId: string,
+  article: ArticleRef,
   claimId: string,
   resolution: { reason: ResolutionReason; note?: string | null },
 ): Promise<Claim> {
   return unwrap(
-    await api.POST('/projects/{project_id}/claims/{claim_id}/resolve', {
-      params: { path: { project_id: projectId, claim_id: claimId } },
+    await api.POST('/projects/{project_id}/articles/{article_id}/claims/{claim_id}/resolve', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId } },
       body: resolution,
     }),
   );
 }
 
-export async function reopenClaim(projectId: string, claimId: string): Promise<Claim> {
+export async function reopenClaim(article: ArticleRef, claimId: string): Promise<Claim> {
   return unwrap(
-    await api.POST('/projects/{project_id}/claims/{claim_id}/reopen', {
-      params: { path: { project_id: projectId, claim_id: claimId } },
+    await api.POST('/projects/{project_id}/articles/{article_id}/claims/{claim_id}/reopen', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId } },
     }),
   );
 }
 
 /** Passages that may be evidence. Without `query` the claim's own words are searched for. */
 export async function suggestEvidence(
-  projectId: string,
+  article: ArticleRef,
   claimId: string,
   query?: string,
 ): Promise<EvidenceCandidates> {
   return unwrap(
-    await api.GET('/projects/{project_id}/claims/{claim_id}/candidates', {
+    await api.GET('/projects/{project_id}/articles/{article_id}/claims/{claim_id}/candidates', {
       params: {
-        path: { project_id: projectId, claim_id: claimId },
+        path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId },
         query: query ? { q: query } : {},
       },
     }),
@@ -104,14 +109,14 @@ export async function suggestEvidence(
  * there is no model connection (409), or checks are coming too fast (429).
  */
 export async function checkClaims(
-  projectId: string,
+  article: ArticleRef,
   scope: CheckScope,
   claimIds?: readonly string[],
 ): Promise<CheckStart> {
   try {
     const started = unwrap(
-      await api.POST('/projects/{project_id}/claims/check', {
-        params: { path: { project_id: projectId } },
+      await api.POST('/projects/{project_id}/articles/{article_id}/claims/check', {
+        params: { path: { project_id: article.projectId, article_id: article.articleId } },
         body: { scope, claim_ids: scope === 'claims' ? [...(claimIds ?? [])] : null },
       }),
     );
@@ -126,10 +131,10 @@ export async function checkClaims(
 }
 
 /** Drops a claim the server proposed that the writer will not see marked; refused for any other claim. */
-export async function discardClaim(projectId: string, claimId: string): Promise<void> {
+export async function discardClaim(article: ArticleRef, claimId: string): Promise<void> {
   unwrap(
-    await api.DELETE('/projects/{project_id}/claims/{claim_id}', {
-      params: { path: { project_id: projectId, claim_id: claimId } },
+    await api.DELETE('/projects/{project_id}/articles/{article_id}/claims/{claim_id}', {
+      params: { path: { project_id: article.projectId, article_id: article.articleId, claim_id: claimId } },
     }),
   );
 }

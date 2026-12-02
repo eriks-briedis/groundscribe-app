@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import { refOf, type ArticleRef, type OpenedDocument, type StoredDocument } from '@/api/articles';
 import { PageLayout } from '@/app/layouts';
 import { buildPath, usePageTitle } from '@/app/router';
 import { EditorErrorBoundary, countTodoMarkers, documentToMarkdown, type DocumentJSON } from '@/editor';
@@ -8,6 +8,7 @@ import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { RadioGroup, type RadioOption } from '@/ui/Radio';
 
+import { useArticleHeader } from '../articles/useArticleHeader';
 import { UnsavedChangesNotice } from '../shared/UnsavedChangesNotice';
 
 import { ExportActions } from './ExportActions';
@@ -45,15 +46,15 @@ function todoDescription(count: number): string {
   return `Lines that start with TODO: and markers written as [TODO: …] stay in the file. ${held}`;
 }
 
-function ExportBody({ opened }: { opened: OpenedDocument }) {
-  const { project, revision } = opened;
+function ExportBody({ opened, article }: { opened: OpenedDocument; article: ArticleRef }) {
+  const { article: stored, revision } = opened;
   const [includeTodos, setIncludeTodos] = useState(true);
   const [annotations, setAnnotations] = useState<Annotations>('leave-out');
-  const claims = useExportClaims(project.id);
+  const claims = useExportClaims(article);
   const footnotes = annotations === 'footnotes' && claims.status === 'ready';
   const todos = useMemo(() => countTodoMarkers(asDocument(opened.document)), [opened.document]);
   const preview = useRef<HTMLPreElement>(null);
-  const fileName = exportFileName(project.title);
+  const fileName = exportFileName(stored.title);
   const markdown = useMemo(
     () =>
       documentToMarkdown(asDocument(opened.document), {
@@ -91,7 +92,7 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
             onChange={(event) => setIncludeTodos(event.target.checked)}
           />
         </fieldset>
-        <OpenItems projectId={project.id} findings={project.findings} />
+        <OpenItems article={article} findings={stored.findings} />
         <p className="muted">
           Markdown cannot keep empty lines between paragraphs or a line break at the very end of a paragraph; they are
           left out.
@@ -105,25 +106,27 @@ function ExportBody({ opened }: { opened: OpenedDocument }) {
 
 /** An article that has been opened for export: its options, and the file they make. */
 export function OpenedExport({ opened }: { opened: OpenedDocument }) {
-  const { project, revision } = opened;
-  usePageTitle(`${project.title} — export`);
+  const { article, revision } = opened;
+  const ref = useMemo(() => refOf(article), [article.project_id, article.id]);
+  const header = useArticleHeader(ref, 'export', article.title);
+  usePageTitle(`${article.title} — export`);
 
   return (
     <PageLayout
       width={1320}
-      project={{ id: project.id, title: project.title }}
+      project={header}
       actions={
         <>
           <span className="muted">Saved, revision {revision.ordinal}</span>
-          <Button href={buildPath('/projects/:projectId/editor', { projectId: project.id })} variant="outline">
+          <Button href={buildPath('/projects/:projectId/articles/:articleId/editor', { ...ref })} variant="outline">
             Back to editor
           </Button>
         </>
       }
     >
-      <UnsavedChangesNotice projectId={project.id} />
+      <UnsavedChangesNotice article={ref} />
       <EditorErrorBoundary document={asDocument(opened.document)}>
-        <ExportBody opened={opened} />
+        <ExportBody opened={opened} article={ref} />
       </EditorErrorBoundary>
     </PageLayout>
   );

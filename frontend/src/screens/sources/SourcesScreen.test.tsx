@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { address, openApp } from '@/test/app';
 import { fakeEventSource, noContent, refusal, type RecordedRequest } from '@/test/backend';
-import { OPENED } from '@/test/editorScreen';
+import { articleSummary, project } from '@/test/projects';
 import { created, detailOf, heldUploads, readingSource, source, sourceRevision } from '@/test/sources';
 import { chooseFromMenu, dropOnTarget, inList, openSources, pickerIn, rowOf, sourcesBackend } from '@/test/sourcesScreen';
+
+import { rememberArticle } from '../editor/lastArticle';
 
 import { take, stash } from './pendingUploads';
 
@@ -32,22 +34,51 @@ describe('the page', () => {
     await openSources();
 
     const header = screen.getAllByRole('banner')[0] as HTMLElement;
-    expect(within(header).getByText(OPENED.project.title)).toBeInTheDocument();
+    expect(within(header).getByText(project().title)).toBeInTheDocument();
     expect(within(header).getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page');
-    expect(within(header).getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(within(header).getByRole('link', { name: 'Articles' })).toHaveAttribute('href', '/projects/p-1');
     expect(
       screen.getByText('Notes, documents, result files, or a draft you already wrote. Originals are kept unchanged and private to your account.'),
     ).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe(`${OPENED.project.title} — sources · GroundScribe`));
+    await waitFor(() => expect(document.title).toBe(`${project().title} — sources · GroundScribe`));
   });
 
   it('offers to open the editor, says processing needs no model, and does not offer a draft that cannot be made yet', async () => {
     sourcesBackend([NOTES]);
     await openSources();
 
-    expect(screen.getByRole('link', { name: 'Open editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(await screen.findByRole('link', { name: 'Open editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
     expect(screen.getByText('Processing continues in the background and needs no model. You can start writing now.')).toBeInTheDocument();
     expect(screen.queryByText('Request an initial draft')).not.toBeInTheDocument();
+  });
+
+  describe('where the page leads on to', () => {
+    const TWO = { articles: [articleSummary({ id: 'a-1', title: 'Notes on a failed retrieval eval' }), articleSummary({ id: 'a-2', title: 'A second look' })] };
+
+    it('is the project\'s page when the project has several articles and the writer came from none of them', async () => {
+      sourcesBackend([NOTES], { '/projects/p-1/articles': TWO });
+      await openSources();
+
+      expect(await screen.findByRole('link', { name: 'Open the project' })).toHaveAttribute('href', '/projects/p-1');
+      expect(screen.queryByRole('link', { name: 'Open editor' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Back to editor' })).not.toBeInTheDocument();
+    });
+
+    it('is the editor of the article the writer came from, which the header leads back to as well', async () => {
+      rememberArticle({ projectId: 'p-1', articleId: 'a-2' });
+      sourcesBackend([NOTES], { '/projects/p-1/articles': TWO });
+      await openSources();
+
+      expect(await screen.findByRole('link', { name: 'Open editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-2/editor');
+      expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-2/editor');
+    });
+
+    it('is the project\'s page when the project has no article', async () => {
+      sourcesBackend([NOTES], { '/projects/p-1/articles': { articles: [] } });
+      await openSources();
+
+      expect(await screen.findByRole('link', { name: 'Open the project' })).toHaveAttribute('href', '/projects/p-1');
+    });
   });
 
   it('shows only the drop target and the lead for a project with no sources', async () => {
@@ -67,7 +98,7 @@ describe('the page', () => {
   });
 
   it('says the page does not exist for a project that is not there', async () => {
-    sourcesBackend([], { '/projects/p-1/document': () => refusal(404, 'No such project.') });
+    sourcesBackend([], { '/projects/p-1': () => refusal(404, 'No such project.') });
     openApp('/projects/p-1/sources');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
@@ -556,14 +587,18 @@ describe('what can be done with a source', () => {
     open.mockRestore();
   });
 
+  /** The source as the server answers for it: read for who uses it before it is removed, then deleted. */
+  const removable = (used: { id: string; title: string }[] = []) => (request: RecordedRequest) =>
+    request.method === 'DELETE' ? noContent() : { ...detailOf(NOTES), used_by: used };
+
   it('removes a source only after asking, and says what that deletes', async () => {
-    const backend = sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': () => noContent() });
+    const backend = sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': removable() });
     await openSources();
 
     await chooseFromMenu('eval-run-notes.md', 'Remove');
     const dialog = screen.getByRole('dialog', { name: 'Remove this source?' });
-    expect(dialog).toHaveTextContent('The file and its earlier revisions are deleted from this project. The article is not changed.');
-    expect(dialog).toHaveTextContent('Evidence linked from this source is removed, and the claims that relied on it will need checking again.');
+    await waitFor(() => expect(dialog).toHaveTextContent('The file and its earlier revisions are deleted from this project. No article is changed.'));
+    expect(dialog).not.toHaveTextContent('Used by');
     expect(backend.commands).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
 
@@ -572,12 +607,60 @@ describe('what can be done with a source', () => {
     expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1/sources/s-1' });
   });
 
-  it('puts the focus on the heading of the page when the source that had it is removed, so that it is not lost', async () => {
-    sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': () => noContent() });
+  it('names the articles that rest on a source before it is removed, and says what that does to them', async () => {
+    const backend = sourcesBackend([NOTES], { '/projects/p-1/sources/s-1': removable([{ id: 'a-1', title: 'Chunk overlap' }, { id: 'a-2', title: 'Second look' }]) });
     await openSources();
 
     await chooseFromMenu('eval-run-notes.md', 'Remove');
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove source' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove this source?' });
+    await waitFor(() => expect(dialog).toHaveTextContent('Used by: Chunk overlap, Second look.'));
+    expect(dialog).toHaveTextContent('their claims that relied on it will need rechecking');
+    expect(dialog).toHaveTextContent('their tables copied from it will say the source is gone');
+    expect(backend.commands).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
+
+    await waitFor(() => expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1/sources/s-1' }));
+  });
+
+  it('does not list the sources again to find out who uses one, and does not remove it before that is known', async () => {
+    let answer: (detail: unknown) => void = () => undefined;
+    const held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    const backend = sourcesBackend([NOTES], { '/projects/p-1/sources/s-1': (request: RecordedRequest) => (request.method === 'DELETE' ? noContent() : held) });
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
+    const dialog = screen.getByRole('dialog', { name: 'Remove this source?' });
+    expect(dialog).toHaveTextContent('Checking which articles use it…');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
+    expect(backend.commands).toHaveLength(0);
+
+    answer({ ...detailOf(NOTES), used_by: [{ id: 'a-1', title: 'Chunk overlap' }] });
+    await waitFor(() => expect(dialog).toHaveTextContent('Used by: Chunk overlap.'));
+    expect(backend.requests.filter(({ path }) => path === '/projects/p-1/sources')).toHaveLength(1);
+  });
+
+  it('says that who uses a source could not be read, and keeps the source', async () => {
+    const backend = sourcesBackend([NOTES], { '/projects/p-1/sources/s-1': () => refusal(500, 'Internal Server Error') });
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
+    const dialog = screen.getByRole('dialog', { name: 'Remove this source?' });
+    await waitFor(() => expect(dialog).toHaveTextContent('Which articles use it could not be read'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
+
+    expect(backend.commands).toHaveLength(0);
+  });
+
+  it('puts the focus on the heading of the page when the source that had it is removed, so that it is not lost', async () => {
+    sourcesBackend([NOTES, RESULTS], { '/projects/p-1/sources/s-1': removable() });
+    await openSources();
+
+    await chooseFromMenu('eval-run-notes.md', 'Remove');
+    const dialog = screen.getByRole('dialog');
+    await waitFor(() => expect(dialog).toHaveTextContent('No article is changed.'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove source' }));
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'eval-run-notes.md' })).not.toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Sources', level: 1 })).toHaveFocus();

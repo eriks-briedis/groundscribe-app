@@ -37,7 +37,7 @@ interface ChatRequest {
 
 const SENTENCE = '6 of 10 tests passed';
 
-/** The title the scripted draft opens with, which the project's title follows. */
+/** The title the scripted draft opens with, which the article's title follows, and the project's name too until the project is renamed. */
 export const DRAFT_TITLE = 'Notes on a failed retrieval eval';
 
 /** The scripted draft as a streamed answer arrives: pieces, a moment apart, so that it is still being written when the editor opens. */

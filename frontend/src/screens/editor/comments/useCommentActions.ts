@@ -1,12 +1,13 @@
 import { type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { deleteComment, reworded, saveComment, type CommentOut } from '@/api/comments';
 import type { EditorHandle } from '@/editor';
 
 import type { Actions } from '../claims/useAction';
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   refresh: () => Promise<void>;
   action: Actions;
@@ -20,17 +21,17 @@ export interface CommentActions {
 }
 
 /** Changing and deleting the comments that were made. */
-export function useCommentActions({ projectId, editor, refresh, action }: Inputs): CommentActions {
+export function useCommentActions({ article, editor, refresh, action }: Inputs): CommentActions {
   const edit = (comment: CommentOut, body: string) =>
     action.run('edit', async () => {
-      await saveComment(projectId, comment.id, reworded(comment, body.trim()));
+      await saveComment(article, comment.id, reworded(comment, body.trim()));
       await refresh();
     });
 
   const remove = (commentId: string) =>
     action.run('delete', async () => {
       // The mark goes only once the server has let the comment go, so a refusal leaves both in place.
-      await deleteComment(projectId, commentId);
+      await deleteComment(article, commentId);
       editor.current?.removeAnnotation('comment', commentId);
       await refresh();
     });

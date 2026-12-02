@@ -5,6 +5,7 @@ import type { CommentList, EditProposalOut } from '@/api/comments';
 import type { EditorHandle, ReplaceResult } from '@/editor';
 import { fakeBackend, refusal, type FakeBackend } from '@/test/backend';
 import { blocksTarget, comment, commentList, proposal, rangeTarget } from '@/test/comments';
+import { ARTICLE } from '@/test/projects';
 
 import { useAction } from '../claims/useAction';
 
@@ -21,7 +22,7 @@ const second = (overrides: Partial<EditProposalOut> = {}) =>
 const NUMBERS = new Map([['m-1', 1], ['m-2', 2]]);
 
 function mount(decisionsAnswer: () => unknown = () => commentList(), { order = ['m-1', 'm-2'], list = commentList() as CommentList | null } = {}) {
-  const backend = fakeBackend({ '/projects/p-1/proposals/decisions': decisionsAnswer });
+  const backend = fakeBackend({ '/projects/p-1/articles/a-1/proposals/decisions': decisionsAnswer });
   const handle = {
     replaceProposal: vi.fn((..._arguments: unknown[]): ReplaceResult => REPLACED),
     replaceComment: vi.fn((..._arguments: unknown[]): ReplaceResult => REPLACED),
@@ -33,7 +34,7 @@ function mount(decisionsAnswer: () => unknown = () => commentList(), { order = [
   const hook = renderHook(() => {
     const action = useAction();
     const decisions = useProposalDecisions({
-      projectId: 'p-1',
+      article: ARTICLE,
       editor: { current: handle as unknown as EditorHandle },
       list,
       order,

@@ -2,10 +2,12 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { jobPlace } from '@/app/modelCallPlaces';
 import { stubLayout } from '@/editor/testing';
 import { refusal, noConnection, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, note, proposal } from '@/test/comments';
 import { openWithComments } from '@/test/commentsScreen';
+import { ARTICLE } from '@/test/projects';
 import { lastRevision, revisionDelta, revisionDone, waitingRevision } from '@/test/revision';
 import { liveEditor } from '@/test/editorScreen';
 
@@ -28,7 +30,7 @@ afterEach(() => {
 const panel = () => within(screen.getByRole('region', { name: 'Comments' }));
 const section = () => within(screen.getByRole('region', { name: 'Whole article' }));
 const ended = (status: 'succeeded' | 'failed' | 'cancelled', message: string | null = null) => ({ event: 'job.status', data: { status, terminal: true, error_message: message } });
-const revisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/revision');
+const revisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/revision');
 
 async function openNotes(setup: Parameters<typeof openWithComments>[0] = {}) {
   const screenState = await openWithComments(setup);
@@ -102,7 +104,7 @@ describe('the section for the whole article', () => {
     await userEvent.click(section().getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(section().getByText('Lead with the result.')).toBeInTheDocument());
-    expect(backend.commands.find((command) => command.path === '/projects/p-1/comments/n-1')?.body).toEqual({ body: 'Lead with the result.', quote: '', scope: 'article' });
+    expect(backend.commands.find((command) => command.path === '/projects/p-1/articles/a-1/comments/n-1')?.body).toEqual({ body: 'Lead with the result.', quote: '', scope: 'article' });
   });
 
   it('deletes a note', async () => {
@@ -111,7 +113,7 @@ describe('the section for the whole article', () => {
     await userEvent.click(section().getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(section().queryByText('Lead with the failure, not the setup.')).not.toBeInTheDocument());
-    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === '/projects/p-1/comments/n-1')).toBe(true);
+    expect(backend.commands.some((command) => command.method === 'DELETE' && command.path === '/projects/p-1/articles/a-1/comments/n-1')).toBe(true);
   });
 
   it('shows the state of each note, and Done takes an applied one away', async () => {
@@ -164,7 +166,7 @@ describe('the button that revises', () => {
   });
 
   it('is not available while a draft is being written, and says why', async () => {
-    await openNotes({ list: commentList([note()]), extra: { '/projects/p-1/draft': { running_job_id: 'job-draft-1', last: null } } });
+    await openNotes({ list: commentList([note()]), extra: { '/projects/p-1/articles/a-1/draft': { running_job_id: 'job-draft-1', last: null } } });
 
     await waitFor(() => expect(section().getByRole('button', { name: 'Revise the article (1 note)' })).toHaveAttribute('aria-disabled', 'true'));
     expect(section().getByText('A draft is being written. Revise the article when it is done.')).toBeInTheDocument();
@@ -196,7 +198,7 @@ describe('a revision being written', () => {
 
     expect(await section().findByText('Revising the article…')).toBeInTheDocument();
     const order = backend.commands.map((command) => `${command.method} ${command.path}`);
-    expect(order.indexOf('PUT /projects/p-1/document')).toBeLessThan(order.indexOf('POST /projects/p-1/revision'));
+    expect(order.indexOf('PUT /projects/p-1/articles/a-1/document')).toBeLessThan(order.indexOf('POST /projects/p-1/articles/a-1/revision'));
     expect(revisions(backend).find((command) => command.method === 'POST')?.body).toEqual({ comment_ids: null });
   });
 
@@ -271,13 +273,13 @@ describe('a revision being written', () => {
 
   it('links to the model calls of the revision while it is written, and of the one that stopped', async () => {
     const { stream, revisions: server } = await openNotes({ list: one(), revision: { running_job_id: 'job-rev-9' } });
-    expect(await section().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-9');
+    expect(await section().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-rev-9'));
     server.state = { running_job_id: null, waiting: null, last: lastRevision({ job_id: 'job-rev-9', status: 'failed', error: 'The revision stopped: your model endpoint refused the request.' }) };
 
     act(() => stream.emit(ended('failed', 'The revision stopped.')));
 
     expect(await section().findByText('The revision stopped: your model endpoint refused the request.')).toBeInTheDocument();
-    expect(section().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-9');
+    expect(section().getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-rev-9'));
   });
 
   it('shows the error of the last run when the page is opened, until a note changes', async () => {
@@ -326,6 +328,6 @@ describe('a revision being written', () => {
 
     await userEvent.click(await panel().findByRole('button', { name: 'Fix all pending (1)' }));
 
-    await waitFor(() => expect(backend.commands.find((command) => command.path === '/projects/p-1/comments/fix')?.body).toEqual({ comment_ids: null }));
+    await waitFor(() => expect(backend.commands.find((command) => command.path === '/projects/p-1/articles/a-1/comments/fix')?.body).toEqual({ comment_ids: null }));
   });
 });

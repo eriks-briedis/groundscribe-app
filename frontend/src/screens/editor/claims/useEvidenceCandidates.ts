@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { suggestEvidence, type EvidenceCandidates } from '@/api/claims';
 
 /** Typing pauses this long before the sources are searched. */
@@ -12,14 +13,14 @@ interface Candidates {
 }
 
 /** Passages that may be evidence: the claim's own words to begin with, then whatever is typed. */
-export function useEvidenceCandidates(projectId: string, claimId: string, query: string): Candidates {
+export function useEvidenceCandidates(article: ArticleRef, claimId: string, query: string): Candidates {
   const [state, setState] = useState<Candidates>({ found: null, failed: false });
   const words = query.trim();
 
   useEffect(() => {
     let current = true;
     const search = () =>
-      suggestEvidence(projectId, claimId, words === '' ? undefined : words).then(
+      suggestEvidence(article, claimId, words === '' ? undefined : words).then(
         (found) => current && setState({ found, failed: false }),
         () => current && setState({ found: null, failed: true }),
       );
@@ -34,7 +35,7 @@ export function useEvidenceCandidates(projectId: string, claimId: string, query:
       current = false;
       clearTimeout(timer);
     };
-  }, [projectId, claimId, words]);
+  }, [article, claimId, words]);
 
   return state;
 }

@@ -18,7 +18,7 @@ test('text typed while saving fails is brought back, saved, and kept after a rel
 
   await test.step('a paragraph is typed and saved', async () => {
     await page.getByRole('button', { name: 'New project' }).first().click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     const saved = page.waitForResponse(isSave);
     await article(page).click();
     await page.keyboard.type(FIRST);
@@ -29,7 +29,7 @@ test('text typed while saving fails is brought back, saved, and kept after a rel
   const editorUrl = page.url();
 
   await test.step('saving starts to fail, and a second paragraph is typed', async () => {
-    await page.route('**/api/projects/*/document', (route) =>
+    await page.route('**/api/projects/*/articles/*/document', (route) =>
       route.request().method() === 'PUT' ? route.abort() : route.continue(),
     );
     await page.keyboard.press('Enter');
@@ -45,7 +45,7 @@ test('text typed while saving fails is brought back, saved, and kept after a rel
   });
 
   await test.step('the connection is back, and the article is opened again: the text is there', async () => {
-    await page.unroute('**/api/projects/*/document');
+    await page.unroute('**/api/projects/*/articles/*/document');
     const recovered = page.waitForResponse(isSave);
     await page.goto(editorUrl);
 
@@ -69,7 +69,7 @@ test('two pages on one article keep a safety copy each, and neither replaces the
   const first = await context.newPage();
   await signedIn(first);
   await first.getByRole('button', { name: 'New project' }).first().click();
-  await expect(first).toHaveURL(/\/projects\/[^/]+\/editor$/);
+  await expect(first).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
   const saved = first.waitForResponse(isSave);
   await article(first).click();
   await first.keyboard.type(FIRST);
@@ -82,7 +82,7 @@ test('two pages on one article keep a safety copy each, and neither replaces the
   await expect(article(second)).toContainText(FIRST);
 
   await test.step('saving is blocked, and each page types something different', async () => {
-    await context.route('**/api/projects/*/document', (route) =>
+    await context.route('**/api/projects/*/articles/*/document', (route) =>
       route.request().method() === 'PUT' ? route.abort() : route.continue(),
     );
     await article(second).click();
@@ -101,7 +101,7 @@ test('two pages on one article keep a safety copy each, and neither replaces the
   await test.step('after a reload the page has its own text back, and the other page\'s text is one click away', async () => {
     // The browser asks before leaving a page with unsaved text.
     first.once('dialog', (dialog) => void dialog.accept());
-    await context.unroute('**/api/projects/*/document');
+    await context.unroute('**/api/projects/*/articles/*/document');
     await first.reload();
 
     await expect(article(first)).toContainText(THIS_PAGE);

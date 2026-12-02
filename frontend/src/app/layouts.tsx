@@ -13,15 +13,26 @@ import './layouts.css';
 
 type HeaderSlots = Pick<AppHeaderProps, 'project' | 'actions' | 'compact' | 'menuItems' | 'goTo'>;
 
-/** The header, told who is signed in. Every framed screen shows the same person. */
+/**
+ * The header, told who is signed in. Every framed screen shows the same person.
+ * The header's menu can start another article, and its failure is said under it.
+ */
 function SessionHeader(props: HeaderSlots) {
   const { user, signOut } = useSession();
+  const problem = props.project?.article?.problem ?? null;
   return (
-    <AppHeader
-      {...props}
-      user={user ? { displayName: user.display_name, isAdmin: isAdministrator(user) } : undefined}
-      onSignOut={() => void signOut()}
-    />
+    <>
+      <AppHeader
+        {...props}
+        user={user ? { displayName: user.display_name, isAdmin: isAdministrator(user) } : undefined}
+        onSignOut={() => void signOut()}
+      />
+      {problem === null ? null : (
+        <Banner tone="error" title="A new article could not be made." className="page__problem">
+          {problem}
+        </Banner>
+      )}
+    </>
   );
 }
 
@@ -65,7 +76,7 @@ export interface WorkspaceLayoutProps extends HeaderSlots {
   children: ReactNode;
 }
 
-/** The project header above the rail and the work, which fill the window and scroll on their own. */
+/** The project's header above the rail and the work, which fill the window and scroll on their own. */
 export function WorkspaceLayout({ rail, railFolded = false, detail, children, ...header }: WorkspaceLayoutProps) {
   const phone = useWindowWidth() === 'phone';
   return (

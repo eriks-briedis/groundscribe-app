@@ -36,8 +36,8 @@ test('the side panel folds into a rail that is remembered, frees room for the co
   try {
     await test.step('a new project with some text, and both panels open', async () => {
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await article(page).click();
       await page.keyboard.type('We moved the retrieval suite to the new index last week.');
       await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });

@@ -1,5 +1,5 @@
-/* The project's name in the header: plain text that happens to be a button. */
-.project-title {
+/* The article's title in the header: plain text that happens to be a button. */
+.article-title {
   max-width: 360px;
   margin: 0 -6px;
   padding: 4px 6px;
@@ -16,11 +16,11 @@
   cursor: text;
 }
 
-.project-title:hover {
+.article-title:hover {
   background: var(--surface-subtle);
 }
 
-.app-header__project-title .inline-rename {
+.app-header__names .inline-rename {
   width: 320px;
   max-width: 100%;
 }

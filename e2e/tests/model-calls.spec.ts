@@ -63,8 +63,8 @@ test('a review can be traced to the words the model was sent and the words it an
 
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
 
       await article(page).click();
       await page.keyboard.type(`## ${HEADING}`);
@@ -83,7 +83,7 @@ test('a review can be traced to the words the model was sent and the words it an
     await test.step('the link beside the verdict opens the model calls of that one run', async () => {
       await notes.getByRole('link', { name: 'Show model calls' }).click();
 
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/model-calls\?job=[^&]+$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/model-calls\?job=[^&]+&article=[^&]+$/);
       await expect(page.getByRole('heading', { name: 'Model calls', level: 1 })).toBeVisible();
       await expect(page.getByText('Showing the model calls of one run.')).toBeVisible();
       await expect(rows).toHaveCount(2);
@@ -94,7 +94,7 @@ test('a review can be traced to the words the model was sent and the words it an
 
     await test.step('show all lists the run among the project\'s model calls, and the browser goes back to the one run', async () => {
       await page.getByRole('link', { name: 'Show all' }).click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/model-calls$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/model-calls\?article=[^&]+$/);
       await expect(page.getByText('Showing the model calls of one run.')).toHaveCount(0);
       await expect(rows.filter({ hasText: 'Review' })).toHaveCount(1);
 
@@ -108,7 +108,7 @@ test('a review can be traced to the words the model was sent and the words it an
       await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible();
       await page.getByRole('link', { name: 'Call 1' }).click();
 
-      await expect(page).toHaveURL(/\/model-calls\/[^/]+\/calls\/[^/]+$/);
+      await expect(page).toHaveURL(/\/model-calls\/[^/]+\/calls\/[^/?]+\?article=[^&]+$/);
       await expect(page.getByRole('heading', { name: 'Call 1', level: 1 })).toBeVisible();
       const messages = page.getByRole('list', { name: 'Messages sent' });
       await expect(messages).toContainText(HEADING);
@@ -131,6 +131,14 @@ test('a review can be traced to the words the model was sent and the words it an
       await expect(page.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible();
     });
 
+    await test.step('the way back to the editor is still there two clicks in', async () => {
+      await expect(page).toHaveURL(/\/model-calls\/[^/?]+\?article=[^&]+$/);
+      await page.getByRole('link', { name: 'Back to editor' }).click();
+
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      await expect(article(page)).toContainText(HEADING);
+    });
+
     await test.step('under Settings the review is listed with the connection test that came before it', async () => {
       await page.goto('/settings/model');
       await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Model calls' }).click();
@@ -148,12 +156,13 @@ test('a review can be traced to the words the model was sent and the words it an
       await page.goto(`/projects/${projectId}/model-calls`);
       await page.getByRole('button', { name: 'Delete traces' }).click();
       const dialog = page.getByRole('dialog', { name: 'Delete the traces of this project?' });
-      await expect(dialog).toContainText('Your article, sources, claims and comments are not touched.');
+      await expect(dialog).toContainText('Your articles, sources, claims and comments are not touched.');
       await dialog.getByRole('button', { name: 'Delete traces' }).click();
 
       await expect(page.getByText('The traces were deleted.')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'No model calls yet' })).toBeVisible();
-      await page.getByRole('link', { name: 'Back to editor' }).click();
+      await page.getByRole('link', { name: 'Back to the project' }).click();
+      await page.getByRole('list', { name: 'Articles' }).getByRole('link', { name: HEADING, exact: true }).click();
       await expect(article(page)).toContainText(HEADING);
     });
 

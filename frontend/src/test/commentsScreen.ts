@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react';
 
 import type { CommentList } from '@/api/comments';
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { comment as commentMark, doc, paragraph, text } from '@/editor/testing';
 import type { DocumentJSON } from '@/editor';
 
@@ -82,9 +82,9 @@ export async function openWithComments({
   const backend = articleBackend(
     save,
     {
-      '/projects/p-1/comments': () => structuredClone(server.list),
-      '/projects/p-1/comments/fix': (request: RecordedRequest) => (request.method === 'POST' ? fix(request) : noContent()),
-      '/projects/p-1/comments/*': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/comments': () => structuredClone(server.list),
+      '/projects/p-1/articles/a-1/comments/fix': (request: RecordedRequest) => (request.method === 'POST' ? fix(request) : noContent()),
+      '/projects/p-1/articles/a-1/comments/*': (request: RecordedRequest) => {
         const id = request.path.split('/').pop() ?? '';
         if (request.method === 'DELETE') {
           server.remove(id);
@@ -93,30 +93,30 @@ export async function openWithComments({
         const { status, comment: saved } = server.save(id, request.body as Parameters<typeof server.save>[1]);
         return new Response(JSON.stringify(saved), { status });
       },
-      '/projects/p-1/revision': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/revision': (request: RecordedRequest) => {
         if (request.method === 'POST') return revise(request);
         if (request.method === 'DELETE') return noContent();
         return structuredClone(revisions.state);
       },
-      '/projects/p-1/revision/decision': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/revision/decision': (request: RecordedRequest) => {
         const { job_id: jobId, decision } = request.body as { job_id: string; decision: 'accepted' | 'discarded' };
         const answer = revisions.decide(jobId, decision);
         if (answer.status !== 200) return new Response(JSON.stringify({ detail: (answer as { detail: string }).detail }), { status: answer.status });
         return (answer as { list: unknown }).list;
       },
-      '/projects/p-1/review': (request: RecordedRequest) => {
+      '/projects/p-1/articles/a-1/review': (request: RecordedRequest) => {
         if (request.method === 'POST') return startReview(request);
         if (request.method === 'DELETE') return noContent();
         return structuredClone(reviews.state);
       },
-      '/projects/p-1/review/notes/*': (request: RecordedRequest) => {
-        const answer = reviews.decide(request.path.split('/')[5] ?? '', request.body as Parameters<typeof reviews.decide>[1]);
+      '/projects/p-1/articles/a-1/review/notes/*': (request: RecordedRequest) => {
+        const answer = reviews.decide(request.path.split('/')[7] ?? '', request.body as Parameters<typeof reviews.decide>[1]);
         return 'note' in answer ? answer.note : new Response(JSON.stringify({ detail: answer.detail }), { status: answer.status });
       },
-      '/projects/p-1/proposals/decisions': (request: RecordedRequest) =>
+      '/projects/p-1/articles/a-1/proposals/decisions': (request: RecordedRequest) =>
         server.decide((request.body as { decisions: { proposal_id: string; decision: string }[] }).decisions),
-      '/projects/p-1/claims': claimList([]),
-      '/projects/p-1/claims/check': () => new Response(JSON.stringify({ job_id: 'job-check-1' }), { status: 202 }),
+      '/projects/p-1/articles/a-1/claims': claimList([]),
+      '/projects/p-1/articles/a-1/claims/check': () => new Response(JSON.stringify({ job_id: 'job-check-1' }), { status: 202 }),
       '/projects/p-1/sources': [source()],
       '/settings/model-connection': { connection: connected ? connection() : null },
       ...extra,

@@ -28,8 +28,8 @@ describe('the editor on a phone', () => {
   it('has one header row: the mark, the title, the saving indicator and the menu', async () => {
     await openOnPhone();
 
-    // The title is still the control that renames the project.
-    expect(header().getByRole('button', { name: 'Chunk overlap, a first look' })).toHaveAttribute('title', 'Rename project');
+    // The title is the control that renames the article.
+    expect(header().getByRole('button', { name: 'Chunk overlap, a first look' })).toHaveAttribute('title', 'Rename article');
     expect(header().getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual([
       'Chunk overlap, a first look',
       'Saved, revision 3',
@@ -53,18 +53,21 @@ describe('the editor on a phone', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('puts the sources, the comments, the claims and the review in the menu, with the counts', async () => {
+  it('puts the articles, the sources, the comments, the claims and the review in the menu, with the counts', async () => {
     await openOnPhone();
 
     await userEvent.click(more());
 
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Articles',
       'Sources',
       'Editor',
       'Draft',
       'Versions',
       'Export',
       'Model calls',
+      'Chunk overlap, a first look',
+      'New article',
       'Add sources',
       'Paste text',
       'Comments · 0',
@@ -123,7 +126,7 @@ describe('the editor on a phone', () => {
 
     await userEvent.click(screen.getByRole('menuitem', { name: 'Export' }));
 
-    expect(window.location.pathname).toBe('/projects/p-1/export');
+    expect(window.location.pathname).toBe('/projects/p-1/articles/a-1/export');
   });
 });
 

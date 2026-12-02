@@ -39,16 +39,17 @@ async function cleanUp(page: Page, projectId: string | null) {
 const titles = (page: Page) => article(page).getByRole('heading', { name: DRAFT_TITLE });
 
 /** From the editor to the brief screen and back to the editor with a draft on its way. */
-async function generateDraft(page: Page, projectId: string) {
+async function generateDraft(page: Page, articlePath: string) {
   await page.getByRole('link', { name: 'Draft', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/draft$`));
+  await expect(page).toHaveURL(new RegExp(`${articlePath}/draft$`));
   await page.getByRole('button', { name: 'Generate draft' }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${projectId}/editor$`));
+  await expect(page).toHaveURL(new RegExp(`${articlePath}/editor$`));
 }
 
 test('pointers become a draft in the editor, which Undo takes back, and a second draft is added below the writer\'s text', async ({ page }) => {
   await signedIn(page);
   let projectId: string | null = null;
+  let articleId: string | null = null;
 
   try {
     await test.step('a model connection is tested and saved in Settings', async () => {
@@ -65,22 +66,22 @@ test('pointers become a draft in the editor, which Undo takes back, and a second
     await test.step('a new project opens its empty editor, which offers a draft from pointers', async () => {
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      [, projectId = null, articleId = null] = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url()) ?? [];
 
       await expect(page.getByText('Or have one written: draft from pointers.')).toBeVisible();
     });
 
     await test.step('the brief is written without any source, and Generate draft leads back to the editor', async () => {
       await page.getByRole('link', { name: 'draft from pointers' }).click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/draft$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/draft$/);
       await expect(page.getByText('No sources yet. The draft is written from your pointers alone, with a visible TODO wherever a fact is needed.')).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'What should the article say?' })).toBeFocused();
 
       await page.getByRole('textbox', { name: 'What should the article say?' }).fill(POINTERS);
       await page.getByRole('button', { name: 'Generate draft' }).click();
 
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     });
 
     await test.step('the draft is followed while it is written, and arrives with its title', async () => {
@@ -114,7 +115,7 @@ test('pointers become a draft in the editor, which Undo takes back, and a second
       await page.keyboard.type(OWN_TEXT);
       await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
 
-      await generateDraft(page, projectId ?? '');
+      await generateDraft(page, `/projects/${projectId}/articles/${articleId}`);
 
       await expect(page.getByText(/The draft is ready \(\d+ words\)\./)).toBeVisible({ timeout: 60_000 });
       await expect(page.getByRole('button', { name: 'Replace the article' })).toBeVisible();

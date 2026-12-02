@@ -1,3 +1,4 @@
+import type { ArticleRef } from '@/api/articles';
 import type { LastEditRun } from '@/api/comments';
 import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
@@ -12,12 +13,12 @@ import type { Fixing } from './useFixing';
 interface RunStatusProps {
   fixing: Fixing;
   lastRun: LastEditRun | null;
-  projectId: string;
+  article: ArticleRef;
   saving: LeavingSaving;
 }
 
 /** Where writing the edits stands: running with a way to stop it, or how the last run went. Each line is announced as it appears. */
-export function RunStatus({ fixing, lastRun, projectId, saving }: RunStatusProps) {
+export function RunStatus({ fixing, lastRun, article, saving }: RunStatusProps) {
   const waiting = useCountdown(fixing.waitUntil);
   const { running, progress } = fixing;
   const ended = !running && fixing.finished && lastRun !== null;
@@ -45,7 +46,7 @@ export function RunStatus({ fixing, lastRun, projectId, saving }: RunStatusProps
       ) : null}
       {ended ? (
         <p className="comments-run__line">
-          <ModelCallsLink projectId={projectId} jobId={lastRun.job_id} saving={saving} />
+          <ModelCallsLink article={article} jobId={lastRun.job_id} saving={saving} />
         </p>
       ) : null}
       {problem !== null && !running ? (

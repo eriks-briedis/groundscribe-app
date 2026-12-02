@@ -2,13 +2,15 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
+import { jobPlace } from '@/app/modelCallPlaces';
 import { annotatedText, comment as commentMark, doc, paragraph, stubLayout, text } from '@/editor/testing';
 import type { DocumentJSON } from '@/editor';
 import { refusal, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, note } from '@/test/comments';
 import { openWithComments, type CommentsScreen } from '@/test/commentsScreen';
 import { OPENED, liveEditor, saves } from '@/test/editorScreen';
+import { ARTICLE as ARTICLE_REF } from '@/test/projects';
 import { waitingRevision } from '@/test/revision';
 
 beforeEach(() => {
@@ -41,8 +43,8 @@ const REVISED = 'The suite failed four tests.\n\nThat is all for now.\n\nThe old
 const dialog = () => within(screen.getByRole('dialog', { name: 'Review the revision' }));
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const commands = (backend: { commands: RecordedRequest[] }) => backend.commands.map((command) => `${command.method} ${command.path}`);
-const decisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/revision/decision');
-const checks = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/claims/check');
+const decisions = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/revision/decision');
+const checks = (backend: { commands: RecordedRequest[] }) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check');
 const paragraphs = () => liveEditor().state.doc.children.map((child) => child.textContent);
 
 type Setup = Parameters<typeof openWithComments>[0] & { waiting?: Parameters<typeof waitingRevision>[0] };
@@ -53,7 +55,7 @@ async function waiting({ waiting: overrides, extra, ...setup }: Setup = {}): Pro
     article: ARTICLE,
     list: commentList([comment({ id: 'm-1', body: 'Say it in words.', quote: 'We moved the suite.' }), comment({ id: 'm-2', body: 'Keep.', quote: 'Latency stayed low.' }), note({ status: 'proposed' })]),
     revision: { waiting: waitingRevision({ markdown: REVISED, ...overrides }) },
-    extra: { '/projects/p-1/revisions/4': { ordinal: 4, name: 'Before revision' }, ...extra },
+    extra: { '/projects/p-1/articles/a-1/revisions/4': { ordinal: 4, name: 'Before revision' }, ...extra },
     ...setup,
   });
   await screen.findByText('A revision of the article is ready.');
@@ -81,7 +83,7 @@ describe('the banner over the article', () => {
     await waiting();
 
     const banner = screen.getByText('A revision of the article is ready.').closest('[role="status"]') as HTMLElement;
-    expect(within(banner).getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-rev-1');
+    expect(within(banner).getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE_REF, 'job-rev-1'));
   });
 
   it('is there for a revision that finished while the page was closed, and is not there when none waits', async () => {
@@ -173,9 +175,9 @@ describe('using a revision', () => {
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
     const order = commands(backend);
-    const named = order.indexOf('PATCH /projects/p-1/revisions/4');
-    expect(order.indexOf('PUT /projects/p-1/document')).toBeLessThan(named);
-    expect(named).toBeLessThan(order.indexOf('POST /projects/p-1/revision/decision'));
+    const named = order.indexOf('PATCH /projects/p-1/articles/a-1/revisions/4');
+    expect(order.indexOf('PUT /projects/p-1/articles/a-1/document')).toBeLessThan(named);
+    expect(named).toBeLessThan(order.indexOf('POST /projects/p-1/articles/a-1/revision/decision'));
     expect(backend.commands.find((command) => command.method === 'PATCH')?.body).toEqual({ name: 'Before revision' });
     expect(saves(backend)[0]?.body).toMatchObject({ checkpoint: true });
     expect(decisions(backend)[0]?.body).toEqual({ job_id: 'job-rev-1', decision: 'accepted' });
@@ -251,7 +253,7 @@ describe('using a revision', () => {
   });
 
   it('does not change the article when the version could not be named, and says why', async () => {
-    const { backend } = await review({ extra: { '/projects/p-1/revisions/4': () => refusal(422, 'A version name is 1 to 80 characters.') } });
+    const { backend } = await review({ extra: { '/projects/p-1/articles/a-1/revisions/4': () => refusal(422, 'A version name is 1 to 80 characters.') } });
 
     await userEvent.click(dialog().getByRole('button', { name: 'Use the revision' }));
 

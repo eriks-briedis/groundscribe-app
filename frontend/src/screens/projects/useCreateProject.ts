@@ -9,7 +9,7 @@ import { stash } from '../sources/pendingUploads';
 import { titleFromFile } from './titleFromFile';
 
 export interface ProjectCreation {
-  /** Starts an empty project and opens it. A second call while one is running does nothing. */
+  /** Starts an empty project and opens the editor of its first article. A second call while one is running does nothing. */
   create: () => Promise<void>;
   /** Starts a project named after the first file, and opens its Sources screen, which sends the files. */
   createFromFiles: (files: readonly File[]) => Promise<void>;
@@ -18,7 +18,7 @@ export interface ProjectCreation {
   problem: string | null;
 }
 
-/** Starting takes one click, so there is no form: the project exists before its title does. */
+/** Starting takes one click, so there is no form: the project and its first article exist before their titles do. */
 export function useCreateProject(): ProjectCreation {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function useCreateProject(): ProjectCreation {
       const title = titleFromFile(files[0]?.name ?? '');
       const created = await createProject(title ? { title } : {});
       if (files.length === 0) {
-        navigate(buildPath('/projects/:projectId/editor', { projectId: created.id }));
+        navigate(buildPath('/projects/:projectId/articles/:articleId/editor', { projectId: created.id, articleId: created.article.id }));
       } else {
         // The files cannot travel in the address; the screen that opens takes them from here.
         stash(created.id, files);

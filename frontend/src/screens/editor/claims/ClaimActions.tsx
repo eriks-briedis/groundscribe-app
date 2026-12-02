@@ -1,24 +1,25 @@
 import { useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { Claim, ClaimStatus } from '@/api/claims';
 import { Button } from '@/ui/Button';
 
 import { AttachEvidenceDialog } from './AttachEvidenceDialog';
 import { ResolveDialog } from './ResolveDialog';
 import type { Actions } from './useAction';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 const RESOLVABLE: readonly ClaimStatus[] = ['unchecked', 'needs_rechecking', 'unsupported', 'contradicted'];
 
 interface ClaimActionsProps {
-  projectId: string;
+  article: ArticleRef;
   claim: Claim;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
   actions: Actions;
 }
 
 /** What the writer can do about the selected claim. None of it is needed to save or export. */
-export function ClaimActions({ projectId, claim, claims, actions }: ClaimActionsProps) {
+export function ClaimActions({ article, claim, claims, actions }: ClaimActionsProps) {
   const [dialog, setDialog] = useState<'attach' | 'resolve' | null>(null);
   const { busy, run } = actions;
   const close = () => setDialog(null);
@@ -43,7 +44,7 @@ export function ClaimActions({ projectId, claim, claims, actions }: ClaimActions
       <Button variant="quiet" className="claim-actions__unmark" onClick={() => claims.unmark(claim.id)}>
         Not a factual claim
       </Button>
-      {dialog === 'attach' ? <AttachEvidenceDialog projectId={projectId} claim={claim} claims={claims} onClose={close} /> : null}
+      {dialog === 'attach' ? <AttachEvidenceDialog article={article} claim={claim} claims={claims} onClose={close} /> : null}
       {dialog === 'resolve' ? <ResolveDialog claim={claim} claims={claims} onClose={close} /> : null}
     </div>
   );

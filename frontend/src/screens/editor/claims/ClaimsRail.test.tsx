@@ -3,26 +3,27 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { claim, claimsState, fakeSaving } from '@/test/claims';
+import { ARTICLE } from '@/test/projects';
 
 import { CheckStatus } from './CheckStatus';
 import { ClaimsRail } from './ClaimsRail';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => vi.useRealTimers());
 
-function Rail({ state }: { state: ProjectClaimsState }) {
+function Rail({ state }: { state: ArticleClaimsState }) {
   return (
     <>
       <ClaimsRail claims={state} />
-      <CheckStatus claims={state} projectId="p-1" />
+      <CheckStatus claims={state} article={ARTICLE} />
     </>
   );
 }
 
-function show(state: ProjectClaimsState) {
+function show(state: ArticleClaimsState) {
   const { rerender } = render(<Rail state={state} />);
-  return { rerender: (next: ProjectClaimsState) => rerender(<Rail state={next} />) };
+  return { rerender: (next: ArticleClaimsState) => rerender(<Rail state={next} />) };
 }
 
 const MIXED = [
@@ -109,7 +110,7 @@ describe('the counts in the rail', () => {
   });
 });
 
-const check = (extra: Partial<ProjectClaimsState['check']>) => ({ running: false, progress: null, last: null, error: null, waitUntil: null, ...extra });
+const check = (extra: Partial<ArticleClaimsState['check']>) => ({ running: false, progress: null, last: null, error: null, waitUntil: null, ...extra });
 
 describe('where checking stands', () => {
   it('says nothing was checked yet', () => {
@@ -145,7 +146,7 @@ describe('where checking stands', () => {
 
     show(claimsState(MIXED, { checkJobId: 'job-check-3' }));
 
-    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-check-3');
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-check-3&article=a-1');
   });
 
   it('shows the sentence of a check that failed, as a failure', () => {

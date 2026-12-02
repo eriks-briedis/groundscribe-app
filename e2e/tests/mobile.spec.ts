@@ -83,15 +83,15 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
     await test.step('a project is started, and its header is one row of at most 48 pixels', async () => {
       await choose(page, 'Projects');
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
       await expect(article(page)).toBeVisible();
       await expectNoSidewaysScroll(page);
       const header = await page.getByRole('banner').boundingBox();
       expect(header?.height).toBeLessThanOrEqual(48);
     });
 
-    await test.step('the menu marks the editor, and leads to Sources and back', async () => {
+    await test.step('the menu marks the editor, and leads to Sources, the project page and back', async () => {
       await more(page).tap();
       await expect(page.getByRole('menuitem', { name: 'Editor', exact: true })).toHaveAttribute('aria-current', 'page');
       await page.getByRole('menuitem', { name: 'Sources', exact: true }).tap();
@@ -99,8 +99,12 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
       await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeVisible();
       await expectNoSidewaysScroll(page);
 
-      await choose(page, 'Editor');
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+      await choose(page, 'Articles');
+      await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+      await expect(page.getByRole('heading', { name: 'Articles', level: 2 })).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      await page.getByRole('list', { name: 'Articles' }).getByRole('link').first().tap();
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
       await expect(article(page)).toBeVisible();
     });
 
@@ -129,7 +133,8 @@ test('on a phone, the menu leads everywhere, the article can be written, and an 
       await viewer.getByRole('button', { name: 'Back to the list' }).tap();
       await expect(page.getByRole('heading', { name: 'Sources', level: 1 })).toBeInViewport();
       await expectNoSidewaysScroll(page);
-      await choose(page, 'Editor');
+      await choose(page, 'Articles');
+      await page.getByRole('list', { name: 'Articles' }).getByRole('link').first().tap();
       await expect(article(page)).toBeVisible();
     });
 

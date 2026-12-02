@@ -3,10 +3,10 @@ import { Spinner } from '@/ui/Spinner';
 
 import { StreamPreview } from '../StreamPreview';
 
-import type { ProjectDraft } from './useDraft';
+import type { ArticleDraft } from './useDraft';
 
 /** The draft while it is written: how far it is, a way to stop it, and the text as it arrives. */
-export function DraftWriting({ draft }: { draft: ProjectDraft }) {
+export function DraftWriting({ draft }: { draft: ArticleDraft }) {
   return (
     <section className="draft-writing" aria-label="The draft being written">
       <div className="draft-writing__head">

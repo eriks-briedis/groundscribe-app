@@ -21,7 +21,7 @@ test('a writer compares an older version with the current one, names and restore
 
   await test.step('a heading and a paragraph are kept as a version with Ctrl+S', async () => {
     await page.getByRole('button', { name: 'New project' }).first().click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     await article(page).click();
     await page.keyboard.type(`# ${TITLE}`);
     await page.keyboard.press('Enter');
@@ -51,7 +51,7 @@ test('a writer compares an older version with the current one, names and restore
   await test.step('Versions lists the saves, newest first, and compares an earlier one with the current', async () => {
     await page.getByRole('link', { name: 'Versions' }).click();
 
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/versions$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/versions$/);
     await expect(page).toHaveTitle(`${TITLE} — versions · GroundScribe`);
     const saves = page.getByRole('button', { name: /Saved by you/ });
     await expect(saves.first()).toContainText('· current');
@@ -77,7 +77,7 @@ test('a writer compares an older version with the current one, names and restore
     await page.getByRole('button', { name: /^Restore revision/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Restore' }).click();
 
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     await expect(article(page)).toContainText(FIRST);
     await expect(article(page)).not.toContainText(SECOND);
   });
@@ -93,7 +93,7 @@ test('a writer compares an older version with the current one, names and restore
     await page.getByRole('link', { name: 'Back to editor' }).click();
     await page.getByRole('link', { name: 'Export' }).click();
 
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/export$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/export$/);
     await expect(page).toHaveTitle(`${TITLE} — export · GroundScribe`);
     const preview = page.getByRole('region', { name: `Contents of ${FILE_NAME}` });
     await expect(preview).toContainText(`# ${TITLE}`);

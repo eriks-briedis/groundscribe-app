@@ -1,13 +1,16 @@
-import type { Revision, RevisionKind } from '@/api/projects';
+import type { Revision, RevisionKind } from '@/api/articles';
 
 const DESCRIPTION: Record<RevisionKind, string> = {
-  created: 'Project created',
+  created: 'Article created',
   autosave: 'Autosaved',
   saved: 'Saved by you',
   restored: 'Restored an earlier version',
   model_draft: 'Draft written by the model',
   model_edit: 'Edits by the model',
 };
+
+/** What the first version of an article was stored as before projects held several articles: it says the same as the headline. */
+const FORMER_CREATED_SUMMARY = 'Project created';
 
 interface RevisionDescription {
   /** What the revision is, in one line. */
@@ -24,7 +27,8 @@ interface RevisionDescription {
 export function describeRevision({ kind, summary }: Pick<Revision, 'kind' | 'summary'>): RevisionDescription {
   if (kind === 'restored' && summary) return { headline: summary, note: null };
   const headline = DESCRIPTION[kind];
-  return { headline, note: summary && summary !== headline ? summary : null };
+  const repeats = summary === headline || (kind === 'created' && summary === FORMER_CREATED_SUMMARY);
+  return { headline, note: summary && !repeats ? summary : null };
 }
 
 /** An item of the list: a revision, or a run of autosaves folded into one button. */
@@ -67,7 +71,7 @@ export function listEntries(
   return entries;
 }
 
-/** The newest revision that is not the current one; a project with only one revision opens on it. */
+/** The newest revision that is not the current one; an article with only one revision opens on it. */
 function defaultRevision(revisions: readonly Revision[]): Revision | null {
   return revisions.find((revision) => !revision.is_head) ?? revisions[0] ?? null;
 }

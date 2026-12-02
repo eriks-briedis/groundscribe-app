@@ -1,9 +1,9 @@
 /** Claims, evidence and the claim list as the backend answers with them. */
 import { vi } from 'vitest';
 
-import type { Claim, ClaimCounts, ClaimDetail, ClaimEvent, Evidence, ProjectClaims } from '@/api/claims';
+import type { Claim, ClaimCounts, ClaimDetail, ClaimEvent, Evidence, ArticleClaims } from '@/api/claims';
 import type { ApplyClaimsResult, ClaimPlacement, DocumentJSON, EditorHandle } from '@/editor';
-import type { ProjectClaimsState } from '@/screens/editor/claims/useProjectClaims';
+import type { ArticleClaimsState } from '@/screens/editor/claims/useArticleClaims';
 import { waitingForCheck } from '@/screens/editor/claims/waitingForCheck';
 import type { DocumentSaving } from '@/screens/editor/useDocumentSaving';
 
@@ -74,7 +74,7 @@ const NO_COUNTS: ClaimCounts = {
 };
 
 /** The list the server sends for these claims: the counts follow from them. */
-export function claimList(claims: Claim[], extra: Partial<Omit<ProjectClaims, 'claims'>> = {}): ProjectClaims {
+export function claimList(claims: Claim[], extra: Partial<Omit<ArticleClaims, 'claims'>> = {}): ArticleClaims {
   const counts = { ...NO_COUNTS };
   for (const { state } of claims) counts[state] += 1;
   return { counts, claims, pending: [], check: { running_job_id: null, last: null }, ...extra };
@@ -124,7 +124,7 @@ export function fakeEditor(document: DocumentJSON, applied: Partial<ApplyClaimsR
  * What the claims hook gives the screen, for components that are shown without it:
  * the counts and the lookup follow from `claims`, and every action is a spy.
  */
-export function claimsState(claims: Claim[] = [], overrides: Partial<ProjectClaimsState> = {}): ProjectClaimsState {
+export function claimsState(claims: Claim[] = [], overrides: Partial<ArticleClaimsState> = {}): ArticleClaimsState {
   const byId = new Map(claims.map((each) => [each.id, each]));
   const selectedId = overrides.selectedId ?? null;
   return {

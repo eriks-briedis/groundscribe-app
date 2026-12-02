@@ -5,17 +5,18 @@
  * about sequence: one request at a time, the newest text always last, an etag
  * handed from each answer to the next request. React only reads the status.
  */
-import { ApiError } from '@/api/client';
 import {
   openDocument,
   restoreRevision,
   saveDocument,
+  type Article,
+  type ArticleRef,
   type OpenedDocument,
-  type Project,
   type RestoreOutcome,
   type SaveOutcome,
   type StoredDocument,
-} from '@/api/projects';
+} from '@/api/articles';
+import { ApiError } from '@/api/client';
 
 import { clearBackup, clearBackupIfSaved, holdOwnBackup, writeBackup, type Backup } from './localBackup';
 import { sameDocument } from './sameDocument';
@@ -40,13 +41,13 @@ export interface SavedCopy {
   etag: string;
   /** The ordinal of the revision this copy is. */
   revision: number;
-  /** The project's title as the server gave it with this copy. */
+  /** The article's title as the server gave it with this copy. */
   title: string;
 }
 
 /** The article as the server holds it, from what opening it answered with. */
 export function savedCopyOf(opened: OpenedDocument): SavedCopy {
-  return { document: opened.document, etag: opened.etag, revision: opened.revision.ordinal, title: opened.project.title };
+  return { document: opened.document, etag: opened.etag, revision: opened.revision.ordinal, title: opened.article.title };
 }
 
 export interface SavingView {
@@ -56,7 +57,7 @@ export interface SavingView {
   problem: string | null;
   /** The ordinal of the revision saved elsewhere, while the status is `conflict`. */
   conflictRevision: number | null;
-  /** The project's title in the newest answer: the server decides it, from the first heading until somebody renames the project. */
+  /** The article's title in the newest answer: the server decides it, from the first heading until somebody renames the article. */
   title: string;
   /** The browser refused the safety copy of the text that has not been saved. */
   backupFailed: boolean;
@@ -65,7 +66,7 @@ export interface SavingView {
 type SendDocument = (...args: Parameters<typeof saveDocument>) => Promise<SaveOutcome>;
 
 /** Asks the server for the article as it is now. */
-type FetchCurrent = (projectId: string) => Promise<OpenedDocument>;
+type FetchCurrent = (article: ArticleRef) => Promise<OpenedDocument>;
 
 type RestoreOpened = (...args: Parameters<typeof restoreRevision>) => Promise<RestoreOutcome>;
 
@@ -113,7 +114,7 @@ export class DocumentSaver {
 
   constructor(
     private readonly userId: string,
-    private readonly projectId: string,
+    private readonly article: ArticleRef,
     initial: SavedCopy,
     { send = saveDocument, fetchCurrent = openDocument, restore = restoreRevision, recovered }: SaverDependencies = {},
   ) {
@@ -217,7 +218,7 @@ export class DocumentSaver {
    */
   setAside = (): Backup | null => {
     this.writeBackupNow();
-    return this.attached ? holdOwnBackup(this.userId, this.projectId) : null;
+    return this.attached ? holdOwnBackup(this.userId, this.article.articleId) : null;
   };
 
   /**
@@ -231,7 +232,7 @@ export class DocumentSaver {
     return this.writeBackupNow();
   };
 
-  /** The project was renamed: the title is the one the server gave back. */
+  /** The article was renamed: the title is the one the server gave back. */
   retitle = (title: string): void => this.setView({ title });
 
   /** After a conflict: send this tab's text over what was saved elsewhere. */
@@ -257,7 +258,7 @@ export class DocumentSaver {
     this.failures = 0;
     this.unanswered = [];
     this.cancelBackup();
-    if (this.attached) clearBackup(this.userId, this.projectId);
+    if (this.attached) clearBackup(this.userId, this.article.articleId);
     this.setView({
       status: 'saved',
       revision: copy.revision,
@@ -280,7 +281,7 @@ export class DocumentSaver {
       this.adopt(opened);
       return opened;
     }
-    const outcome = await this.restore(this.projectId, opened.revision, this.etag);
+    const outcome = await this.restore(this.article, opened.revision, this.etag);
     if (outcome.status === 'conflict') {
       this.clearTimers();
       this.stopped = true;
@@ -292,7 +293,7 @@ export class DocumentSaver {
       document: outcome.document,
       etag: outcome.etag,
       revision: outcome.revision.ordinal,
-      title: outcome.project.title,
+      title: outcome.article.title,
     };
     this.adopt(restored);
     return restored;
@@ -341,7 +342,7 @@ export class DocumentSaver {
     if (!this.attached) return true;
     // A request in flight may still never arrive, so its text counts as unsaved.
     if (!this.dirty && !this.inFlight) return true;
-    const written = writeBackup(this.userId, this.projectId, { baseEtag: this.etag, document: this.document });
+    const written = writeBackup(this.userId, this.article.articleId, { baseEtag: this.etag, document: this.document });
     if (this.view.backupFailed === written) this.setView({ backupFailed: !written });
     return written;
   }
@@ -360,7 +361,7 @@ export class DocumentSaver {
 
     let outcome: SaveOutcome;
     try {
-      outcome = await this.send(this.projectId, { document, baseEtag: this.etag, checkpoint, force });
+      outcome = await this.send(this.article, { document, baseEtag: this.etag, checkpoint, force });
     } catch (failure) {
       this.inFlight = false;
       this.dirty = true;
@@ -386,12 +387,12 @@ export class DocumentSaver {
       this.checkpoint ||= checkpoint;
       // The text typed since, or the one that was sent now, may be newer than what the server holds.
       this.dirty ||= !sameDocument(stored.document, this.document);
-      this.accepted(stored.etag, stored.revision.ordinal, stored.document, stored.project);
+      this.accepted(stored.etag, stored.revision.ordinal, stored.document, stored.article);
       return;
     }
 
     this.inFlight = false;
-    this.accepted(outcome.etag, outcome.revision.ordinal, document, outcome.project);
+    this.accepted(outcome.etag, outcome.revision.ordinal, document, outcome.article);
   }
 
   /**
@@ -403,7 +404,7 @@ export class DocumentSaver {
   private async alreadyStored(sent: StoredDocument): Promise<OpenedDocument | null> {
     let current: OpenedDocument;
     try {
-      current = await this.fetchCurrent(this.projectId);
+      current = await this.fetchCurrent(this.article);
     } catch {
       return null;
     }
@@ -412,20 +413,20 @@ export class DocumentSaver {
   }
 
   /** The server holds `saved` at this etag. */
-  private accepted(etag: string, revision: number, saved: StoredDocument, project: Project): void {
+  private accepted(etag: string, revision: number, saved: StoredDocument, article: Article): void {
     this.etag = etag;
     this.failures = 0;
     this.unanswered = [];
     // Text typed meanwhile goes out next, so an older text is never sent after a newer one.
     if (this.dirty || this.checkpoint) {
-      this.setView({ revision, title: project.title });
+      this.setView({ revision, title: article.title });
       void this.run();
       return;
     }
     this.cancelBackup();
     // Only the text that was saved: a copy of anything else is text the server does not have.
-    if (this.attached) clearBackupIfSaved(this.userId, this.projectId, saved);
-    this.setView({ status: 'saved', revision, problem: null, title: project.title, backupFailed: false });
+    if (this.attached) clearBackupIfSaved(this.userId, this.article.articleId, saved);
+    this.setView({ status: 'saved', revision, problem: null, title: article.title, backupFailed: false });
   }
 
   private refused(failure: unknown): void {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Revision } from '@/api/projects';
+import type { Revision } from '@/api/articles';
 import { revision } from '@/test/projects';
 
 import { describeRevision, listEntries, selectedRevision } from './revisionList';
@@ -17,7 +17,7 @@ const ordinals = (entries: ReturnType<typeof listEntries>) =>
 
 describe('describeRevision', () => {
   it.each([
-    ['created', 'Project created'],
+    ['created', 'Article created'],
     ['autosave', 'Autosaved'],
     ['saved', 'Saved by you'],
     ['restored', 'Restored an earlier version'],
@@ -42,9 +42,23 @@ describe('describeRevision', () => {
   });
 
   it('does not say it twice when the summary is the headline', () => {
-    expect(describeRevision({ kind: 'created', summary: 'Project created' })).toEqual({
-      headline: 'Project created',
+    expect(describeRevision({ kind: 'created', summary: 'Article created' })).toEqual({
+      headline: 'Article created',
       note: null,
+    });
+  });
+
+  it('calls a first version stored as "Project created" by the same headline, without saying it twice', () => {
+    expect(describeRevision({ kind: 'created', summary: 'Project created' })).toEqual({
+      headline: 'Article created',
+      note: null,
+    });
+  });
+
+  it('keeps what a copy says of where it came from', () => {
+    expect(describeRevision({ kind: 'created', summary: 'Copied from Notes' })).toEqual({
+      headline: 'Article created',
+      note: 'Copied from Notes',
     });
   });
 

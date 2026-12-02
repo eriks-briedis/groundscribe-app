@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DraftState } from '@/api/draft';
-import type { OpenedDocument } from '@/api/projects';
+import type { OpenedDocument } from '@/api/articles';
 import { stubLayout } from '@/editor/testing';
 import { claimList } from '@/test/claims';
 import { connection } from '@/test/connections';
@@ -35,10 +35,10 @@ interface Setup {
   extra?: Parameters<typeof articleBackend>[1];
 }
 
-/** The editor of a project whose draft job the test drives through its stream. */
+/** The editor of an article whose draft job the test drives through its stream. */
 async function openWithDraft({ article = EMPTY_PAGE, state = RUNNING, extra = {} }: Setup = {}) {
   const stream: FakeStream = fakeEventSource();
-  const backend = articleBackend(undefined, { '/projects/p-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? state : noContent()), ...extra }, article);
+  const backend = articleBackend(undefined, { '/projects/p-1/articles/a-1/draft': (request: RecordedRequest) => (request.method === 'GET' ? state : noContent()), ...extra }, article);
   await openEditor();
   return { stream, backend };
 }
@@ -64,7 +64,7 @@ describe('a draft written into an empty article', () => {
   });
 
   it('goes in as the article with its title, is saved as a version, and can be undone and redone', async () => {
-    const { stream, backend } = await openWithDraft({ extra: { '/projects/p-1/sources': [source()], '/settings/model-connection': { connection: connection() }, '/projects/p-1/claims': claimList([]) } });
+    const { stream, backend } = await openWithDraft({ extra: { '/projects/p-1/sources': [source()], '/settings/model-connection': { connection: connection() }, '/projects/p-1/articles/a-1/claims': claimList([]) } });
     await screen.findByText('Writing the draft…');
 
     await emit(stream, done({ markdown: '# Notes on a failed retrieval eval\n\nThe pass rate hid the failure.', words: 11 }), ended('succeeded'));
@@ -74,8 +74,8 @@ describe('a draft written into an empty article', () => {
     expect(screen.queryByText(/Or have one written:/)).not.toBeInTheDocument();
     await waitFor(() => expect(saves(backend).some((save) => (save.body as { checkpoint: boolean }).checkpoint)).toBe(true));
     expect(saves(backend).filter((save) => (save.body as { checkpoint: boolean }).checkpoint)).toHaveLength(1);
-    await waitFor(() => expect(backend.commands.some((command) => command.path === '/projects/p-1/claims/check')).toBe(true));
-    expect(backend.commands.find((command) => command.path === '/projects/p-1/claims/check')?.body).toMatchObject({ scope: 'all' });
+    await waitFor(() => expect(backend.commands.some((command) => command.path === '/projects/p-1/articles/a-1/claims/check')).toBe(true));
+    expect(backend.commands.find((command) => command.path === '/projects/p-1/articles/a-1/claims/check')?.body).toMatchObject({ scope: 'all' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(article()).not.toHaveTextContent('Notes on a failed retrieval eval');
@@ -91,7 +91,7 @@ describe('a draft written into an empty article', () => {
     await screen.findByText(/Draft inserted\./);
     await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
 
-    expect(backend.commands.some((command) => command.path === '/projects/p-1/claims/check')).toBe(false);
+    expect(backend.commands.some((command) => command.path === '/projects/p-1/articles/a-1/claims/check')).toBe(false);
   });
 
   it('goes when dismissed', async () => {
@@ -128,7 +128,7 @@ describe('a draft that is done when the article has text', () => {
   it('links to the model calls of the draft that was written', async () => {
     await readyDraft();
 
-    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-/));
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-[^&]*&article=a-1$/));
   });
 
   it('is offered with three choices and does not change the article by itself', async () => {
@@ -172,7 +172,7 @@ describe('a draft that is done when the article has text', () => {
 
     expect(screen.queryByText('The draft is ready (5 words).')).not.toBeInTheDocument();
     expect(article()).not.toHaveTextContent('A drafted paragraph.');
-    expect(localStorage.getItem('groundscribe:draft-handled:p-1')).toBe('job-1');
+    expect(localStorage.getItem('groundscribe:draft-handled:a-1')).toBe('job-1');
   });
 });
 
@@ -184,8 +184,8 @@ describe('a draft that stopped', () => {
 
     expect(await screen.findByText('The model connection refused the request.')).toBeInTheDocument();
     expect(screen.getByText('No draft was written.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/projects/p-1/draft');
-    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-/));
+    expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/draft');
+    expect(screen.getByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', expect.stringMatching(/^\/projects\/p-1\/model-calls\?job=job-[^&]*&article=a-1$/));
   });
 });
 

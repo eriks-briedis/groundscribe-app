@@ -1,7 +1,7 @@
 import { Button } from '@/ui/Button';
 
 import { MissingConnection } from '../claims/MissingConnection';
-import type { ProjectComments } from '../comments/useProjectComments';
+import type { ArticleComments } from '../comments/useArticleComments';
 
 import { NoteComposer } from './NoteComposer';
 import { NoteList } from './NoteList';
@@ -21,7 +21,7 @@ const WHY_NOT: Partial<Record<RevisionBlock, string>> = {
 const notesCount = (count: number) => (count === 0 ? '' : ` (${count} ${count === 1 ? 'note' : 'notes'})`);
 
 /** Notes on the structure, the voice or the style of the whole article, and the one revision that answers them. */
-export function WholeArticle({ comments }: { comments: ProjectComments }) {
+export function WholeArticle({ comments }: { comments: ArticleComments }) {
   const { revision, notes } = comments;
   const { decisions, ready, blocked } = revision;
   const newestNote = notes.notes.reduce<string | null>((newest, { updated_at: at }) => (newest === null || at > newest ? at : newest), null);
@@ -57,7 +57,7 @@ export function WholeArticle({ comments }: { comments: ProjectComments }) {
           {reason ? <p className="muted comments-panel__note">{reason}</p> : null}
         </div>
       ) : null}
-      <RevisionStatus revision={revision} newestNote={newestNote} projectId={comments.projectId} saving={comments.saving} />
+      <RevisionStatus revision={revision} newestNote={newestNote} article={comments.article} saving={comments.saving} />
     </section>
   );
 }

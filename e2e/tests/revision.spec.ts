@@ -50,6 +50,7 @@ test('a note on the whole article is answered by a revision that is reviewed, us
   const review = page.getByRole('dialog', { name: 'Review the revision' });
   const linked = article(page).locator('.claim--evidence', { hasText: '6 of 10 tests passed' });
   let projectId: string | null = null;
+  let articleId: string | null = null;
 
   try {
     await test.step('a model connection is saved, and a project is started with a source', async () => {
@@ -64,8 +65,8 @@ test('a note on the whole article is answered by a revision that is reviewed, us
 
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      [, projectId = null, articleId = null] = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url()) ?? [];
       await rail.locator('input[type="file"]').setInputFiles({ name: 'eval-run-notes.md', mimeType: 'text/markdown', buffer: Buffer.from(NOTES) });
       await expect(rail.getByRole('link', { name: 'eval-run-notes.md' })).toBeVisible();
       await expect(rail.getByText('No sources yet. Add a source to check claims.')).toHaveCount(0, { timeout: 30_000 });
@@ -155,7 +156,7 @@ test('a note on the whole article is answered by a revision that is reviewed, us
     });
 
     await test.step('the replaced text is kept in Versions under the name "Before revision"', async () => {
-      await page.goto(`/projects/${projectId}/versions`);
+      await page.goto(`/projects/${projectId}/articles/${articleId}/versions`);
 
       await expect(page.getByRole('heading', { name: 'Versions', level: 1 })).toBeVisible();
       await expect(page.getByText('Before revision')).toBeVisible();

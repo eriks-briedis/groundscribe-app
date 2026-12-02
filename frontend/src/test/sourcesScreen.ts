@@ -8,12 +8,19 @@ import type { Source } from '@/api/sources';
 
 import { WRITER, backendFor, openApp } from './app';
 import { OPENED } from './editorScreen';
+import { articleSummary, project } from './projects';
 
 type Routes = Parameters<typeof backendFor>[1];
 
-/** The server for project `p-1` with `list` as its sources; `extra` adds or replaces routes. */
+/** The server for project `p-1`, with its one article `a-1`, and `list` as its sources; `extra` adds or replaces routes. */
 export function sourcesBackend(list: Source[] = [], extra: Routes = {}) {
-  return backendFor(WRITER, { '/projects/p-1/document': OPENED, '/projects/p-1/sources': list, ...extra });
+  return backendFor(WRITER, {
+    '/projects/p-1': project(),
+    '/projects/p-1/articles': { articles: [articleSummary({ title: OPENED.article.title })] },
+    '/projects/p-1/articles/a-1/document': OPENED,
+    '/projects/p-1/sources': list,
+    ...extra,
+  });
 }
 
 /** The Sources screen, once its heading is there and the list has been read. */

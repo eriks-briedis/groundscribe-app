@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import type { CommentList } from '@/api/comments';
 import { decideRevision, type RevisionDecision, type WaitingRevision } from '@/api/revision';
@@ -49,11 +50,11 @@ export interface RevisionDecisions {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   waiting: WaitingRevision | null;
   /** Saves the article and names the version that save left; false when it could not be saved. */
-  nameSaved: (projectId: string, name: string) => Promise<boolean>;
+  nameSaved: (article: ArticleRef, name: string) => Promise<boolean>;
   /** Takes the list of comments the server answered a decision with. */
   adopt: (list: CommentList) => void;
   refreshComments: () => Promise<void>;
@@ -64,7 +65,7 @@ interface Inputs {
   undoDepth: number;
 }
 
-export function useRevisionUse({ projectId, editor, waiting, nameSaved, adopt, refreshComments, refreshRevision, afterUse, undoDepth }: Inputs): RevisionDecisions {
+export function useRevisionUse({ article, editor, waiting, nameSaved, adopt, refreshComments, refreshRevision, afterUse, undoDepth }: Inputs): RevisionDecisions {
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export function useRevisionUse({ projectId, editor, waiting, nameSaved, adopt, r
       const ahead = decision === 'accepted';
       if (ahead) hold(new Map([[jobId, { decision, problem: null }]]));
       try {
-        adopt(await decideRevision(projectId, jobId, decision));
+        adopt(await decideRevision(article, jobId, decision));
         release([jobId]);
         await refreshRevision();
         return true;
@@ -109,7 +110,7 @@ export function useRevisionUse({ projectId, editor, waiting, nameSaved, adopt, r
         return false;
       }
     },
-    [projectId, adopt, hold, release, refreshComments, refreshRevision],
+    [article, adopt, hold, release, refreshComments, refreshRevision],
   );
 
   const guarded = useCallback(async (work: () => Promise<void>) => {
@@ -132,7 +133,7 @@ export function useRevisionUse({ projectId, editor, waiting, nameSaved, adopt, r
         if (!handle || waiting === null) return;
         try {
           // The text that is replaced stays in the version history, under a name that finds it.
-          if (!(await nameSaved(projectId, BEFORE_REVISION))) {
+          if (!(await nameSaved(article, BEFORE_REVISION))) {
             setProblem('Your article could not be saved, so the revision was not used. Try again when it is saved.');
             return;
           }
@@ -153,7 +154,7 @@ export function useRevisionUse({ projectId, editor, waiting, nameSaved, adopt, r
         // The article changed whether or not the server could be told.
         await afterUse();
       }),
-    [guarded, editor, waiting, nameSaved, projectId, send, afterUse],
+    [guarded, editor, waiting, nameSaved, article, send, afterUse],
   );
 
   const discard = useCallback(

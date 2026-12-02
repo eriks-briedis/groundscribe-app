@@ -1,4 +1,4 @@
-/** Sources: files and pasted text a writer supplies for an article, and what was read from them. */
+/** Sources: files and pasted text a writer supplies for the project's articles to draw on, and what was read from them. */
 import type { components } from '@contracts/api-types';
 
 import { api, apiUrl, request, unwrap } from './client';

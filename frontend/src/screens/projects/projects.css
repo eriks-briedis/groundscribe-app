@@ -53,13 +53,6 @@
   color: var(--text-muted);
 }
 
-.project-row__findings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 4px;
-}
-
 .project-row__actions {
   display: flex;
   flex-wrap: wrap;

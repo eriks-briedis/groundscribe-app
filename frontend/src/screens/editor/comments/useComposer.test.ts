@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { EditorHandle } from '@/editor';
 import { fakeBackend, refusal } from '@/test/backend';
+import { ARTICLE } from '@/test/projects';
 
 import { useComposer } from './useComposer';
 
@@ -32,10 +33,10 @@ function fakeHandle(selected = 'old index') {
 
 function mount(answer: () => unknown = () => new Response(JSON.stringify({}), { status: 201 }), selected?: string) {
   vi.mocked(newCommentId).mockReturnValue(ID);
-  const backend = fakeBackend({ [`/projects/p-1/comments/${ID}`]: answer });
+  const backend = fakeBackend({ [`/projects/p-1/articles/a-1/comments/${ID}`]: answer });
   const editor = fakeHandle(selected);
   const onAdded = vi.fn(() => Promise.resolve());
-  const hook = renderHook(() => useComposer('p-1', editor.ref, onAdded));
+  const hook = renderHook(() => useComposer(ARTICLE, editor.ref, onAdded));
   return { ...hook, backend, editor, onAdded };
 }
 
@@ -90,7 +91,7 @@ describe('adding the comment', () => {
     await act(() => result.current.submit('  Cut it.  '));
 
     expect(editor.handle.addComment).toHaveBeenCalledWith(ID);
-    expect(backend.commands[0]).toMatchObject({ method: 'PUT', path: `/projects/p-1/comments/${ID}`, body: { body: 'Cut it.', quote: 'old index' } });
+    expect(backend.commands[0]).toMatchObject({ method: 'PUT', path: `/projects/p-1/articles/a-1/comments/${ID}`, body: { body: 'Cut it.', quote: 'old index' } });
     expect(result.current.text).toBeNull();
     expect(editor.handle.focusAfterSelection).toHaveBeenCalled();
     expect(onAdded).toHaveBeenCalled();
@@ -106,13 +107,13 @@ describe('adding the comment', () => {
   });
 
   it('takes the mark out and keeps the composer open with the reason when the server refuses', async () => {
-    const { result, editor, onAdded } = mount(() => refusal(409, 'A project can have 200 comments.'));
+    const { result, editor, onAdded } = mount(() => refusal(409, 'An article can hold 200 comments.'));
     act(() => result.current.open());
 
     await act(() => result.current.submit('Shorter.'));
 
     expect(editor.handle.removeAnnotation).toHaveBeenCalledWith('comment', ID);
-    expect(result.current.error).toBe('A project can have 200 comments.');
+    expect(result.current.error).toBe('An article can hold 200 comments.');
     expect(result.current.text).toBe('old index');
     expect(result.current.busy).toBe(false);
     expect(onAdded).not.toHaveBeenCalled();

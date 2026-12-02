@@ -322,6 +322,25 @@
   background: var(--selection);
 }
 
+/* One button to a line, as wide as the dialog, so that a long title is read whole and pressed with a finger. */
+.article-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.article-choices .button {
+  width: 100%;
+  height: auto;
+  min-height: var(--control-touch);
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+
 @media (max-width: 640px) {
   .sources-page {
     gap: 20px;

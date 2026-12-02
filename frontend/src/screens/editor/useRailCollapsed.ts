@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-/** Where the choice for the left panel is kept between visits: one for the browser, not one for each project. */
+/** Where the choice for the left panel is kept between visits: one for the browser, not one for each article. */
 export const RAIL_COLLAPSED_KEY = 'groundscribe:rail-collapsed';
 
 /** The same for the side panel on the right, which is folded or open independently of the left one. */

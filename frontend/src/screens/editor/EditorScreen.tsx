@@ -1,16 +1,18 @@
+import type { ArticleRef } from '@/api/articles';
 import { NotFoundScreen } from '@/app/NotFound';
 import { useResource } from '@/app/resource';
 import { useSession } from '@/app/session';
 
 import { PendingPage } from '../shared/PendingPage';
+import { useArticleRef } from '../shared/useArticleRef';
 
 import { OpenedEditor } from './OpenedEditor';
 import { openForEditing } from './openForEditing';
 
 import './editor-screen.css';
 
-function OpenArticle({ userId, projectId }: { userId: string; projectId: string }) {
-  const opened = useResource(() => openForEditing(userId, projectId), [userId, projectId]);
+function OpenArticle({ userId, article }: { userId: string; article: ArticleRef }) {
+  const opened = useResource(() => openForEditing(userId, article), [userId, article]);
 
   if (opened.errorStatus === 404) return <NotFoundScreen />;
   if (opened.data !== null) {
@@ -27,8 +29,9 @@ function OpenArticle({ userId, projectId }: { userId: string; projectId: string 
   );
 }
 
-export function EditorScreen({ projectId }: { projectId: string }) {
+export function EditorScreen({ projectId, articleId }: { projectId: string; articleId: string }) {
   const { user } = useSession();
+  const article = useArticleRef(projectId, articleId);
   // The route admits only people who are signed in; the safety copies are theirs, so nothing opens without one.
-  return user === null ? null : <OpenArticle userId={user.id} projectId={projectId} />;
+  return user === null ? null : <OpenArticle userId={user.id} article={article} />;
 }

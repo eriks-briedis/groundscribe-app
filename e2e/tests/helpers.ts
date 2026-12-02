@@ -4,7 +4,7 @@ import { expect, type Page, type Response } from '@playwright/test';
 export const ADMIN_PASSWORD = 'first administrator passphrase';
 
 export const isSave = (response: Response) =>
-  response.request().method() === 'PUT' && /\/projects\/[^/]+\/document$/.test(response.url());
+  response.request().method() === 'PUT' && /\/projects\/[^/]+\/articles\/[^/]+\/document$/.test(response.url());
 
 export const isCheckpoint = (response: Response) => isSave(response) && response.request().postDataJSON().checkpoint === true;
 

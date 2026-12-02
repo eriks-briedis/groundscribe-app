@@ -8,14 +8,14 @@ import { CommentEditForm } from '../comments/CommentEditForm';
 import { excerpt } from '../comments/excerpt';
 
 import { anchorOf, KIND_LABEL } from './notes';
-import type { ProjectReview } from './useProjectReview';
+import type { ArticleReview } from './useArticleReview';
 
 const GONE_SENTENCE = 'This passage is not in the article any more.';
 const ADJUST_HINT = 'Saving accepts the note with these words.';
 
 interface NoteProps {
   note: ReviewNote;
-  review: ProjectReview;
+  review: ArticleReview;
 }
 
 /** One note of the editor: what kind it is, the passage it is about, what to change, and what stands to be done with it. */

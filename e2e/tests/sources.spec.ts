@@ -38,7 +38,7 @@ test('a writer loads files in one go, reads them, replaces one, and adds more fr
 
   await test.step('a project is started with the button and its Sources screen opened', async () => {
     await page.getByRole('button', { name: 'New project' }).first().click();
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Sources' }).click();
 
     await expect(page).toHaveURL(/\/projects\/[^/]+\/sources$/);
@@ -103,7 +103,7 @@ test('a writer loads files in one go, reads them, replaces one, and adds more fr
   });
 
   await test.step('the editor lists the sources in its rail', async () => {
-    await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Editor' }).click();
+    await page.getByRole('link', { name: 'Open editor' }).click();
 
     const rail = page.getByRole('complementary');
     await expect(rail.getByRole('link', { name: 'eval-run-notes.md' })).toBeVisible();
@@ -129,8 +129,7 @@ test('a writer loads files in one go, reads them, replaces one, and adds more fr
     await page.getByRole('button', { name: 'More actions for whiteboard-photo.png' }).click();
     await page.getByRole('menuitem', { name: 'Remove' }).click();
     const dialog = page.getByRole('dialog', { name: 'Remove this source?' });
-    await expect(dialog).toContainText('The article is not changed.');
-    await expect(dialog).toContainText('the claims that relied on it will need checking again');
+    await expect(dialog).toContainText('No article is changed.');
     await dialog.getByRole('button', { name: 'Remove source' }).click();
 
     await expect(page.getByRole('button', { name: 'whiteboard-photo.png', exact: true })).toHaveCount(0);

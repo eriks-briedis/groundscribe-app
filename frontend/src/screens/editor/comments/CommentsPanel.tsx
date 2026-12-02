@@ -7,7 +7,7 @@ import { CommentComposer } from './CommentComposer';
 import { CommentsFooter } from './CommentsFooter';
 import { OutsideSuggestions } from './OutsideSuggestions';
 import { RunStatus } from './RunStatus';
-import type { ProjectComments } from './useProjectComments';
+import type { ArticleComments } from './useArticleComments';
 
 const HOW_TO_COMMENT = 'Select text in the article and press Comment on selection to say what should change.';
 
@@ -20,7 +20,7 @@ function ReviewNote({ proposals }: { proposals: readonly EditProposalOut[] }) {
 }
 
 interface CommentsPanelProps {
-  comments: ProjectComments;
+  comments: ArticleComments;
   /** Escape takes the focus back to the article. Left out where the panel is in a dialog, which closes on Escape itself. */
   returnsToArticle?: boolean;
 }
@@ -49,7 +49,7 @@ export function CommentsPanel({ comments, returnsToArticle = false }: CommentsPa
           <h2 className="comments-panel__heading">
             Comments on the text
           </h2>
-          <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} projectId={comments.projectId} saving={comments.saving} />
+          <RunStatus fixing={comments.fixing} lastRun={comments.lastRun} article={comments.article} saving={comments.saving} />
           {comments.toReview.length > 0 ? <ReviewNote proposals={comments.toReview} /> : null}
           {loadFailed ? (
             <div className="comments-panel__problem">

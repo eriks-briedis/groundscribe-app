@@ -35,6 +35,13 @@ describe('sources', () => {
     expect(backend.requests[0]).toMatchObject({ method: 'GET', path: '/projects/p-1/sources' });
   });
 
+  it('passes on the articles that rest on a source with the source itself', async () => {
+    const detail = { ...detailOf(source({ id: 's-1' })), used_by: [{ id: 'a-1', title: 'Chunk overlap' }] };
+    fakeBackend({ '/projects/p-1/sources/s-1': detail });
+
+    await expect(getSource('p-1', 's-1')).resolves.toMatchObject({ id: 's-1', used_by: detail.used_by });
+  });
+
   it('uploads a file as a multipart part with the role, and returns the new source', async () => {
     const added = source();
     const backend = fakeBackend({ '/projects/p-1/sources': created(added) });

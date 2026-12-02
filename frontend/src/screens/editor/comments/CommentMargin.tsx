@@ -4,7 +4,7 @@ import type { CommentPositions } from '@/editor';
 
 import { CommentCardView } from './CommentCardView';
 import { layoutMargin, type MarginItem } from './marginLayout';
-import type { ProjectComments } from './useProjectComments';
+import type { ArticleComments } from './useArticleComments';
 
 /** What a card is taken to be tall until it has been measured. */
 const GUESSED_HEIGHT = 76;
@@ -44,7 +44,7 @@ function useCardHeights() {
 }
 
 interface CommentMarginProps {
-  comments: ProjectComments;
+  comments: ArticleComments;
   /** Where each comment's text starts. */
   positions: CommentPositions;
 }

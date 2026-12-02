@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { noContent, refusal, type RecordedRequest } from '@/test/backend';
-import { article, project, revision } from '@/test/projects';
+import { articleSummary, project } from '@/test/projects';
 import { call, callDetail, operation, operationWithCalls, storedRequest } from '@/test/traces';
 import { stubWindowWidth } from '@/test/windowWidth';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const TITLE = 'Notes on a failed retrieval eval';
-const OPENED = { project: project({ id: 'p-1', title: TITLE }), document: article(TITLE, 'Four tests failed.'), etag: 'etag-1', revision: revision(1) };
+const TITLE = 'Retrieval evaluation';
+const ARTICLES = [articleSummary({ title: 'Notes on a failed retrieval eval' }), articleSummary({ id: 'a-2', title: 'A second look' })];
 
 const RUNS = [
   operation({ id: 'op-3', kind: 'check_claims', job_id: 'job-3', call_count: 4, failed_call_count: 1, duration_ms: 31_000, input_tokens: 9_500, output_tokens: 800 }),
@@ -19,13 +19,15 @@ const RUNS = [
   operation({ id: 'op-1', kind: 'draft_article', job_id: 'job-1' }),
 ];
 
-/** A project whose traces are `operations`, with pages of two, as the server pages them. */
+/** A project of two articles whose traces are `operations`, with pages of two, as the server pages them. */
 function projectTraces(operations = RUNS, extra: Parameters<typeof backendFor>[1] = {}) {
   return backendFor(WRITER, {
-    '/projects/p-1/document': OPENED,
+    '/projects/p-1': project({ title: TITLE }),
+    '/projects/p-1/articles': { articles: ARTICLES },
     '/projects/p-1/traces': (request: RecordedRequest) => {
       const job = request.query.get('job_id');
-      const kept = job === null ? operations : operations.filter((item) => item.job_id === job);
+      const article = request.query.get('article_id');
+      const kept = operations.filter((item) => (job === null || item.job_id === job) && (article === null || item.article_id === article));
       const start = request.query.get('before') === 'page-2' ? 2 : 0;
       return { operations: kept.slice(start, start + 2), next: start === 0 && kept.length > 2 ? 'page-2' : null };
     },
@@ -52,7 +54,7 @@ describe('the model calls of a project', () => {
     expect(rows[1]).toHaveTextContent('420 ms');
     expect(rows[1]).toHaveTextContent('Failed');
     expect(rows[1]).toHaveTextContent('The model endpoint did not answer.');
-    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/editor');
+    expect(screen.getByRole('link', { name: 'Back to the project' })).toHaveAttribute('href', '/projects/p-1');
     expect(screen.getByRole('navigation', { name: 'Project' })).toBeInTheDocument();
   });
 
@@ -144,7 +146,7 @@ describe('the model calls of a project', () => {
   });
 
   it('is not found for a project that is not the person\'s', async () => {
-    backendFor(WRITER, { '/projects/p-9/document': () => refusal(404, 'No such project.') });
+    backendFor(WRITER, { '/projects/p-9': () => refusal(404, 'No such project.') });
     openApp('/projects/p-9/model-calls');
 
     expect(await heading('Page not found')).toBeInTheDocument();
@@ -203,6 +205,164 @@ describe('the model calls of one run', () => {
   });
 });
 
+describe('the model calls of one article', () => {
+  const WORKED = [
+    operation({ id: 'op-4', kind: 'draft_article', job_id: 'job-4', article_id: 'a-2' }),
+    operation({ id: 'op-3', kind: 'check_claims', job_id: 'job-3', article_id: 'a-1' }),
+    operation({ id: 'op-2', kind: 'draft_article', job_id: 'job-2', article_id: null }),
+    operation({ id: 'op-1', kind: 'draft_article', job_id: 'job-1', article_id: 'a-gone' }),
+  ];
+  const everything = () => ({ operations: WORKED, next: null });
+  const kind = (name: string) => within(screen.getByRole('table', { name: 'Model calls' })).getByRole('link', { name });
+  const belonging = (row: HTMLElement | null) => row?.querySelector('.operation__belongs')?.textContent ?? null;
+
+  it('says on each row which article the work was for, and nothing for work that is not an article\'s or whose article is gone', async () => {
+    projectTraces(WORKED, { '/projects/p-1/traces': everything });
+    openApp('/projects/p-1/model-calls');
+
+    await table();
+    const rows = within(screen.getByRole('table', { name: 'Model calls' })).getAllByRole('row').slice(1);
+    expect(belonging(rows[0] as HTMLElement)).toBe('A second look');
+    expect(belonging(rows[1] as HTMLElement)).toBe('Notes on a failed retrieval eval');
+    expect(belonging(rows[2] as HTMLElement)).toBeNull();
+    expect(belonging(rows[3] as HTMLElement)).toBeNull();
+    expect(rows[3]).not.toHaveTextContent('a-gone');
+  });
+
+  it('is still a list when the titles of the articles cannot be read', async () => {
+    projectTraces(WORKED, { '/projects/p-1/traces': everything, '/projects/p-1/articles': () => refusal(500, 'Something went wrong on the server.') });
+    openApp('/projects/p-1/model-calls');
+
+    await table();
+    expect(kind('Claim check').closest('tr')).not.toHaveTextContent('Notes on a failed retrieval eval');
+    expect(screen.queryByRole('combobox', { name: 'Article' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the list to the article that is chosen, in the address too, and to all of them again', async () => {
+    const backend = projectTraces(WORKED);
+    openApp('/projects/p-1/model-calls');
+    const user = userEvent.setup();
+
+    const choice = await screen.findByRole('combobox', { name: 'Article' });
+    expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual(['All articles', 'Notes on a failed retrieval eval', 'A second look']);
+    await user.selectOptions(choice, 'A second look');
+
+    await waitFor(() => expect(address()).toBe('/projects/p-1/model-calls?article=a-2'));
+    expect(await screen.findByRole('combobox', { name: 'Article' })).toHaveValue('a-2');
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Claim check' })).not.toBeInTheDocument());
+    expect(kind('Draft')).toBeInTheDocument();
+    expect(backend.requests.filter(({ path }) => path === '/projects/p-1/traces').map(({ query }) => query.get('article_id'))).toEqual([null, 'a-2']);
+    expect(screen.queryByRole('button', { name: 'Delete traces' })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Article' }), 'All articles');
+
+    await waitFor(() => expect(address()).toBe('/projects/p-1/model-calls'));
+    expect(await screen.findByRole('link', { name: 'Claim check' })).toBeInTheDocument();
+  });
+
+  it('keeps the run too when the article is changed, and drops both with "Show all"', async () => {
+    const backend = projectTraces(WORKED);
+    openApp('/projects/p-1/model-calls?job=job-3&article=a-1');
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('combobox', { name: 'Article' })).toHaveValue('a-1');
+    expect(await screen.findByRole('link', { name: 'Claim check' })).toBeInTheDocument();
+    const query = backend.requests.find(({ path }) => path === '/projects/p-1/traces')?.query;
+    expect([query?.get('job_id'), query?.get('article_id')]).toEqual(['job-3', 'a-1']);
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Article' }), 'All articles');
+    await waitFor(() => expect(address()).toBe('/projects/p-1/model-calls?job=job-3'));
+
+    await user.click(await screen.findByRole('link', { name: 'Show all' }));
+    expect(address()).toBe('/projects/p-1/model-calls');
+  });
+
+  it('says so when the article has no model calls yet', async () => {
+    projectTraces();
+    openApp('/projects/p-1/model-calls?article=a-2');
+
+    expect(await screen.findByText('No model calls for this article yet')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Article' })).toHaveValue('a-2');
+  });
+
+  it('does not pretend that an article that is not in the project is all of them', async () => {
+    projectTraces();
+    openApp('/projects/p-1/model-calls?article=a-9');
+
+    const choice = await screen.findByRole('combobox', { name: 'Article' });
+    expect(choice).toHaveValue('a-9');
+    expect(within(choice).getByRole('option', { name: 'An article that is not in this project' })).toBeInTheDocument();
+  });
+
+  it('leads back to the editor of the article it is kept to', async () => {
+    projectTraces();
+    openApp('/projects/p-1/model-calls?article=a-1');
+
+    expect(await screen.findByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
+  });
+
+  it('leads back to the project, not to an editor that is not there, for an article that is not in it', async () => {
+    projectTraces();
+    openApp('/projects/p-1/model-calls?article=a-9');
+
+    expect(await screen.findByRole('link', { name: 'Back to the project' })).toHaveAttribute('href', '/projects/p-1');
+    expect(screen.queryByRole('link', { name: 'Back to editor' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the article through an operation and a call: the way back, the breadcrumbs, the rows and the links to calls', async () => {
+    const operations = [operation({ id: 'op-1', kind: 'propose_edits', article_id: 'a-1' })];
+    projectTraces(operations, {
+      '/projects/p-1/traces/op-1': operationWithCalls([call({ id: 'c-1' })], { id: 'op-1', kind: 'propose_edits' }),
+      '/projects/p-1/traces/op-1/calls/c-1': callDetail({ call: call({ id: 'c-1' }) }),
+    });
+    openApp('/projects/p-1/model-calls?article=a-1');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('link', { name: 'Fix comments' }));
+    expect(address()).toBe('/projects/p-1/model-calls/op-1?article=a-1');
+    expect(await screen.findByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/projects/p-1/articles/a-1/editor');
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?article=a-1');
+
+    await user.click(screen.getByRole('link', { name: 'Call 1' }));
+    expect(address()).toBe('/projects/p-1/model-calls/op-1/calls/c-1?article=a-1');
+    expect(await screen.findByRole('link', { name: 'Back to editor' })).toBeInTheDocument();
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumb' }));
+    expect(crumbs.getByRole('link', { name: 'Fix comments' })).toHaveAttribute('href', '/projects/p-1/model-calls/op-1?article=a-1');
+    expect(crumbs.getByRole('link', { name: 'Model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?article=a-1');
+  });
+
+  it('keeps the article when "Show all" drops the run', async () => {
+    projectTraces(WORKED);
+    openApp('/projects/p-1/model-calls?job=job-3&article=a-1');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Show all' }));
+
+    expect(address()).toBe('/projects/p-1/model-calls?article=a-1');
+  });
+
+  it('says the list is kept to one article, with a way out, when the titles of the articles cannot be read', async () => {
+    projectTraces(WORKED, { '/projects/p-1/articles': () => refusal(500, 'Something went wrong on the server.') });
+    openApp('/projects/p-1/model-calls?article=a-1');
+
+    expect(await screen.findByText(/Showing the model calls of one article\./)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Article' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', { name: 'Show all articles' }));
+    expect(address()).toBe('/projects/p-1/model-calls');
+  });
+
+  it('tells articles of the same title apart in the choice', async () => {
+    projectTraces(WORKED, {
+      '/projects/p-1/articles': { articles: [articleSummary({ id: 'a-1', title: 'Untitled', updated_at: '2026-03-01T10:00:00Z' }), articleSummary({ id: 'a-2', title: 'Untitled', updated_at: '2026-03-02T09:30:00Z' })] },
+    });
+    openApp('/projects/p-1/model-calls');
+
+    const labels = within(await screen.findByRole('combobox', { name: 'Article' })).getAllByRole('option').map((option) => option.textContent);
+    expect(new Set(labels).size).toBe(3);
+    expect(labels[1]).toMatch(/^Untitled · changed /);
+  });
+});
+
 describe('deleting the traces of a project', () => {
   it('says what goes and what stays, then deletes and reads the list again', async () => {
     let kept = RUNS;
@@ -221,7 +381,7 @@ describe('deleting the traces of a project', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete traces' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete the traces of this project?' });
-    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Your article, sources, claims and comments are not touched.'));
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Your articles, sources, claims and comments are not touched.'));
     expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Work that is still running keeps its record until it ends.'));
     await user.click(within(dialog).getByRole('button', { name: 'Delete traces' }));
 

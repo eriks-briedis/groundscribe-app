@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommentList, EditProposalOut } from '@/api/comments';
-import type { OpenedDocument, StoredDocument } from '@/api/projects';
+import type { OpenedDocument, StoredDocument } from '@/api/articles';
 import { annotatedText, comment as commentMark, doc, paragraph, select, stubLayout, text } from '@/editor/testing';
 import type { DocumentJSON } from '@/editor';
 import { refusal, type RecordedRequest } from '@/test/backend';
@@ -68,7 +68,7 @@ async function reviewing(list: CommentList, setup: Parameters<typeof openWithCom
 }
 
 const decisions = (backend: CommentsScreen['backend']) =>
-  backend.commands.filter((command) => command.path === '/projects/p-1/proposals/decisions').map((command) => (command.body as { decisions: unknown[] }).decisions);
+  backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/proposals/decisions').map((command) => (command.body as { decisions: unknown[] }).decisions);
 const fixes = (backend: CommentsScreen['backend']) => backend.commands.filter((command) => command.method === 'POST' && command.path.endsWith('/comments/fix'));
 const card = (number: number) => panel().getAllByRole('listitem')[number - 1] as HTMLElement;
 
@@ -152,8 +152,8 @@ describe('accepting an edit', () => {
     await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
 
     await waitFor(() => expect(saves(backend).some((save) => (save.body as { checkpoint?: boolean }).checkpoint === true)).toBe(true));
-    await waitFor(() => expect(backend.commands.filter((command) => command.path === '/projects/p-1/claims/check')).toHaveLength(1));
-    expect(backend.commands.find((command) => command.path === '/projects/p-1/claims/check')?.body).toMatchObject({ scope: 'all' });
+    await waitFor(() => expect(backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check')).toHaveLength(1));
+    expect(backend.commands.find((command) => command.path === '/projects/p-1/articles/a-1/claims/check')?.body).toMatchObject({ scope: 'all' });
   });
 
   it('can be done with the button in the article as well', async () => {
@@ -195,7 +195,7 @@ describe('accepting an edit', () => {
 
     it('keeps the edit in the article and the text typed meanwhile, and says on the card that it is not saved', async () => {
       const held = failing();
-      const screenState = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/proposals/decisions': held.route } });
+      const screenState = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/articles/a-1/proposals/decisions': held.route } });
       held.state.server = screenState.server;
 
       await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
@@ -211,7 +211,7 @@ describe('accepting an edit', () => {
 
     it('sends the decision again with Try again, and then the card is the one of an applied edit', async () => {
       const held = failing();
-      const { server, backend } = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/proposals/decisions': held.route } });
+      const { server, backend } = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/articles/a-1/proposals/decisions': held.route } });
       held.state.server = server;
       held.release();
       await userEvent.click(within(card(1)).getByRole('button', { name: 'Accept' }));
@@ -231,7 +231,7 @@ describe('accepting an edit', () => {
       const merged = opened(doc(paragraph('intro', text(NEW_TEXT, commentMark('m-1'))), paragraph('next', text('The old index passed 8 of 10.'))));
       await reviewing(commentList([comment({ status: 'applied' })], [X1({ status: 'accepted', original: 'We moved the suite.' })], { last: lastRun() }), {
         article: merged,
-        extra: { '/projects/p-1/proposals/decisions': held.route },
+        extra: { '/projects/p-1/articles/a-1/proposals/decisions': held.route },
       });
 
       await userEvent.click(within(card(1)).getByRole('button', { name: 'Undo' }));
@@ -248,12 +248,12 @@ describe('accepting an edit', () => {
 
     await waitFor(() => expect(decisions(backend)).toHaveLength(1));
     await advance(500);
-    expect(backend.commands.filter((command) => command.path === '/projects/p-1/claims/check')).toHaveLength(0);
+    expect(backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check')).toHaveLength(0);
   });
 });
 
 describe('the claims check after accepting', () => {
-  const checks = (backend: CommentsScreen['backend']) => backend.commands.filter((command) => command.path === '/projects/p-1/claims/check');
+  const checks = (backend: CommentsScreen['backend']) => backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check');
   const finishCheck = (stream: CommentsScreen['stream']) =>
     act(() => stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true, error_message: null } }));
 
@@ -333,7 +333,7 @@ describe('rejecting and trying again', () => {
   });
 
   it('does not ask for another when the edit could not be rejected', async () => {
-    const { backend } = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/proposals/decisions': () => refusal(409, 'Not now.') } });
+    const { backend } = await reviewing(commentList([M1()], [X1()]), { extra: { '/projects/p-1/articles/a-1/proposals/decisions': () => refusal(409, 'Not now.') } });
 
     await userEvent.click(within(card(1)).getByRole('button', { name: 'Retry' }));
 
@@ -355,7 +355,7 @@ describe('all of them at once', () => {
     ]);
     expect(annotatedText(liveEditor())[0]).toBe(`${NEW_TEXT}{m-1}`);
     expect(firstParagraph()).toBe(`${NEW_TEXT} Six of ten tests passed. A decent first result.`);
-    await waitFor(() => expect(backend.commands.filter((command) => command.path === '/projects/p-1/claims/check')).toHaveLength(1));
+    await waitFor(() => expect(backend.commands.filter((command) => command.path === '/projects/p-1/articles/a-1/claims/check')).toHaveLength(1));
   });
 
   it('Reject all leaves the article as it was', async () => {
@@ -545,7 +545,7 @@ describe('an edit that is in the article', () => {
     const { backend, server } = await reviewing(applied(), {
       article: APPLIED(),
       extra: {
-        '/projects/p-1/comments/m-1': (request: RecordedRequest) => {
+        '/projects/p-1/articles/a-1/comments/m-1': (request: RecordedRequest) => {
           if (request.method === 'DELETE') server.list = commentList();
           return new Response(null, { status: 204 });
         },

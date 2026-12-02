@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { attachEvidence, removeEvidence, reopenClaim, resolveClaim, type NewEvidence, type ResolutionReason } from '@/api/claims';
 
 export interface ClaimActions {
@@ -11,7 +12,7 @@ export interface ClaimActions {
 }
 
 /** What the writer can do to a claim; the list is read again after each, whether it worked or was refused. */
-export function useClaimActions(projectId: string, refresh: () => Promise<void>): ClaimActions {
+export function useClaimActions(article: ArticleRef, refresh: () => Promise<void>): ClaimActions {
   return useMemo(() => {
     const changed = async (action: Promise<unknown>) => {
       try {
@@ -21,10 +22,10 @@ export function useClaimActions(projectId: string, refresh: () => Promise<void>)
       }
     };
     return {
-      attach: (claimId, evidence) => changed(attachEvidence(projectId, claimId, evidence)),
-      removeLink: (claimId, evidenceId) => changed(removeEvidence(projectId, claimId, evidenceId)),
-      resolve: (claimId, reason, note) => changed(resolveClaim(projectId, claimId, { reason, note })),
-      reopen: (claimId) => changed(reopenClaim(projectId, claimId)),
+      attach: (claimId, evidence) => changed(attachEvidence(article, claimId, evidence)),
+      removeLink: (claimId, evidenceId) => changed(removeEvidence(article, claimId, evidenceId)),
+      resolve: (claimId, reason, note) => changed(resolveClaim(article, claimId, { reason, note })),
+      reopen: (claimId) => changed(reopenClaim(article, claimId)),
     };
-  }, [projectId, refresh]);
+  }, [article, refresh]);
 }

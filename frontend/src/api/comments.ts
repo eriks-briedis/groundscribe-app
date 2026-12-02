@@ -1,6 +1,7 @@
 /** Comments on selected text, and the edits the model proposes for them. */
 import type { components } from '@contracts/api-types';
 
+import type { ArticleRef } from './articles';
 import { api, ApiError, unwrap } from './client';
 import { isMissingConnection } from './connections';
 
@@ -25,17 +26,17 @@ export type ProposalDecision = Schemas['ProposalDecision'];
 export type FixStart =
   | { status: 'started'; jobId: string }
   | { status: 'no_connection'; detail: string }
-  /** Edits are already being written for this project. */
+  /** Edits are already being written for this article. */
   | { status: 'busy'; detail: string }
   | { status: 'wait'; retryAfter: number; detail: string }
   /** There is no comment that can be fixed, or a named one cannot be. */
   | { status: 'nothing'; detail: string };
 
-const at = (projectId: string) => ({ params: { path: { project_id: projectId } } });
-const atComment = (projectId: string, commentId: string) => ({ params: { path: { project_id: projectId, comment_id: commentId } } });
+const at = (article: ArticleRef) => ({ params: { path: { project_id: article.projectId, article_id: article.articleId } } });
+const atComment = (article: ArticleRef, commentId: string) => ({ params: { path: { project_id: article.projectId, article_id: article.articleId, comment_id: commentId } } });
 
-export async function listComments(projectId: string): Promise<CommentList> {
-  return unwrap(await api.GET('/projects/{project_id}/comments', at(projectId)));
+export async function listComments(article: ArticleRef): Promise<CommentList> {
+  return unwrap(await api.GET('/projects/{project_id}/articles/{article_id}/comments', at(article)));
 }
 
 export type CommentScope = CommentOut['scope'];
@@ -48,8 +49,8 @@ export type NewComment = { body: string; scope: 'selection'; quote: string } | {
  * named: a comment on a passage keeps the `quote` it was made with, a note on the whole article has none (the contract wants the field, and an empty one is how a note has no quote),
  * and the server refuses a change of scope.
  */
-export async function saveComment(projectId: string, commentId: string, comment: NewComment): Promise<CommentOut> {
-  return unwrap(await api.PUT('/projects/{project_id}/comments/{comment_id}', { ...atComment(projectId, commentId), body: { quote: '', ...comment } }));
+export async function saveComment(article: ArticleRef, commentId: string, comment: NewComment): Promise<CommentOut> {
+  return unwrap(await api.PUT('/projects/{project_id}/articles/{article_id}/comments/{comment_id}', { ...atComment(article, commentId), body: { quote: '', ...comment } }));
 }
 
 /** The same comment with other words, in the scope it was made in. */
@@ -57,18 +58,18 @@ export function reworded(comment: CommentOut, body: string): NewComment {
   return comment.scope === 'article' ? { body, scope: 'article' } : { body, quote: comment.quote, scope: 'selection' };
 }
 
-export async function deleteComment(projectId: string, commentId: string): Promise<void> {
-  unwrap(await api.DELETE('/projects/{project_id}/comments/{comment_id}', atComment(projectId, commentId)));
+export async function deleteComment(article: ArticleRef, commentId: string): Promise<void> {
+  unwrap(await api.DELETE('/projects/{project_id}/articles/{article_id}/comments/{comment_id}', atComment(article, commentId)));
 }
 
 /**
  * Starts writing edits for the named comments, or for every pending one when
  * none are named. A refusal the writer can act on comes back as a result.
  */
-export async function fixComments(projectId: string, commentIds: readonly string[] | null): Promise<FixStart> {
+export async function fixComments(article: ArticleRef, commentIds: readonly string[] | null): Promise<FixStart> {
   try {
     const started = unwrap(
-      await api.POST('/projects/{project_id}/comments/fix', { ...at(projectId), body: { comment_ids: commentIds === null ? null : [...commentIds] } }),
+      await api.POST('/projects/{project_id}/articles/{article_id}/comments/fix', { ...at(article), body: { comment_ids: commentIds === null ? null : [...commentIds] } }),
     );
     return { status: 'started', jobId: started.job_id };
   } catch (failure) {
@@ -81,11 +82,11 @@ export async function fixComments(projectId: string, commentIds: readonly string
 }
 
 /** Stops the run that is writing edits, if there is one. What it already proposed stays. */
-export async function stopFixing(projectId: string): Promise<void> {
-  unwrap(await api.DELETE('/projects/{project_id}/comments/fix', at(projectId)));
+export async function stopFixing(article: ArticleRef): Promise<void> {
+  unwrap(await api.DELETE('/projects/{project_id}/articles/{article_id}/comments/fix', at(article)));
 }
 
 /** Decisions are all or nothing; the answer is the list as it is afterwards. */
-export async function decide(projectId: string, decisions: readonly ProposalDecision[]): Promise<CommentList> {
-  return unwrap(await api.POST('/projects/{project_id}/proposals/decisions', { ...at(projectId), body: { decisions: [...decisions] } }));
+export async function decide(article: ArticleRef, decisions: readonly ProposalDecision[]): Promise<CommentList> {
+  return unwrap(await api.POST('/projects/{project_id}/articles/{article_id}/proposals/decisions', { ...at(article), body: { decisions: [...decisions] } }));
 }

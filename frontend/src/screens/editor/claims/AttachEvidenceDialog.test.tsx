@@ -6,11 +6,12 @@ import type { EvidenceCandidates } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import { fakeBackend, type RecordedRequest } from '@/test/backend';
 import { claim, claimsState, fakeSaving } from '@/test/claims';
+import { ARTICLE } from '@/test/projects';
 import { linePassage } from '@/test/sources';
 
 import { AttachEvidenceDialog } from './AttachEvidenceDialog';
 import { SEARCH_DELAY_MS } from './useEvidenceCandidates';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 
@@ -29,11 +30,11 @@ const FOUND: EvidenceCandidates = {
   unreadable: [{ source: { id: 's-3', name: 'whiteboard-photo.png' }, revision_ordinal: 1 }],
 };
 
-function open(overrides: Partial<ProjectClaimsState> = {}, candidates: EvidenceCandidates | ((request: RecordedRequest) => EvidenceCandidates) = FOUND) {
-  const backend = fakeBackend({ '/projects/p-1/claims/c-1/candidates': candidates });
+function open(overrides: Partial<ArticleClaimsState> = {}, candidates: EvidenceCandidates | ((request: RecordedRequest) => EvidenceCandidates) = FOUND) {
+  const backend = fakeBackend({ '/projects/p-1/articles/a-1/claims/c-1/candidates': candidates });
   const state = claimsState([LATENCY], overrides);
   const onClose = vi.fn();
-  render(<AttachEvidenceDialog projectId="p-1" claim={LATENCY} claims={state} onClose={onClose} />);
+  render(<AttachEvidenceDialog article={ARTICLE} claim={LATENCY} claims={state} onClose={onClose} />);
   return { backend, state, onClose };
 }
 
@@ -96,7 +97,7 @@ describe('the suggestions', () => {
 
   it('says when the sources could not be searched', async () => {
     fakeBackend({});
-    render(<AttachEvidenceDialog projectId="p-1" claim={LATENCY} claims={claimsState([LATENCY])} onClose={vi.fn()} />);
+    render(<AttachEvidenceDialog article={ARTICLE} claim={LATENCY} claims={claimsState([LATENCY])} onClose={vi.fn()} />);
 
     expect(await dialog().findByText('The sources could not be searched. Try again.')).toBeInTheDocument();
   });

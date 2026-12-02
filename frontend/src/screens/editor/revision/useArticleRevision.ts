@@ -1,11 +1,12 @@
 /** The whole of revising the article: the run, the review of what it wrote, and using or discarding it. */
 import { type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { CommentList, CommentOut } from '@/api/comments';
 import type { WaitingRevision } from '@/api/revision';
 import type { EditorHandle } from '@/editor';
 
-import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import type { ArticleClaimsState } from '../claims/useArticleClaims';
 import type { DocumentSaving } from '../useDocumentSaving';
 import { useCheckpoint } from '../useCheckpoint';
 
@@ -28,10 +29,10 @@ export interface ArticleRevision {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   saving: DocumentSaving;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
   /** The notes on the whole article that wait for a revision. */
   pending: readonly CommentOut[];
   /** Edits are being written for comments, so the article is being read for them. */
@@ -46,10 +47,10 @@ interface Inputs {
   undoDepth: number;
 }
 
-export function useArticleRevision({ projectId, editor, saving, claims, pending, fixing, drafting, reviewing, adopt, refreshComments, afterUse, undoDepth }: Inputs): ArticleRevision {
-  const run = useRevisionRun({ projectId, saving, onNoConnection: claims.markConnectionMissing, onEnded: () => void refreshComments() });
+export function useArticleRevision({ article, editor, saving, claims, pending, fixing, drafting, reviewing, adopt, refreshComments, afterUse, undoDepth }: Inputs): ArticleRevision {
+  const run = useRevisionRun({ article, saving, onNoConnection: claims.markConnectionMissing, onEnded: () => void refreshComments() });
   const { nameSaved } = useCheckpoint(saving, claims);
-  const decisions = useRevisionUse({ projectId, editor, waiting: run.waiting, nameSaved, adopt, refreshComments, refreshRevision: run.refresh, afterUse, undoDepth });
+  const decisions = useRevisionUse({ article, editor, waiting: run.waiting, nameSaved, adopt, refreshComments, refreshRevision: run.refresh, afterUse, undoDepth });
 
   const ready = run.waiting !== null && !decisions.held.has(run.waiting.job_id) ? run.waiting : null;
   const blocked = ((): RevisionBlock | null => {

@@ -9,7 +9,7 @@ import { Icon } from '@/ui/Icon';
 import { IN_A_TABLE, type CardKind, type CommentCard } from './cards';
 import { CommentEditForm } from './CommentEditForm';
 import { excerpt } from './excerpt';
-import type { ProjectComments } from './useProjectComments';
+import type { ArticleComments } from './useArticleComments';
 
 const STATUS: Record<CardKind, { word: string; tone: 'neutral' | 'primary' | 'danger' }> = {
   pending: { word: 'Pending', tone: 'neutral' },
@@ -28,7 +28,7 @@ const UNSENT_SENTENCE = 'Your article has already changed, but the server could 
 
 interface CardProps {
   card: CommentCard;
-  comments: ProjectComments;
+  comments: ArticleComments;
 }
 
 /**

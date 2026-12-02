@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { stubWindowWidth } from '@/test/windowWidth';
 
-import { AppHeader, type AppHeaderProps } from './AppHeader';
+import { AppHeader, type AppHeaderProps, type HeaderArticle, type HeaderProject } from './AppHeader';
 import { AuthLayout, SettingsLayout, WorkspaceLayout } from './layouts';
 import { Router } from './router';
 import { ThemeProvider } from './theme';
@@ -15,6 +15,18 @@ afterEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
 });
+
+const PROJECT: HeaderProject = { id: 'p1', name: 'Retrieval evaluation' };
+const ARTICLE_SWITCH = [
+  { id: 'a1', label: 'Notes on a failed retrieval eval', group: 'articles', current: true, onSelect: vi.fn() },
+  { id: 'a2', label: 'Chunk overlap', group: 'articles', onSelect: vi.fn() },
+  { id: 'new-article', label: 'New article', group: 'new', onSelect: vi.fn() },
+];
+const NOTES: HeaderArticle = { id: 'a1', title: 'Notes on a failed retrieval eval', switch: ARTICLE_SWITCH, problem: null };
+const ARTICLE: HeaderProject = { ...PROJECT, article: NOTES };
+const WRITER = { displayName: 'Writer', isAdmin: false };
+const more = () => screen.getByRole('button', { name: 'More' });
+const itemsOf = () => [...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent);
 
 describe('AppHeader', () => {
   it('shows the brand, the main navigation, the person and a way out', async () => {
@@ -44,25 +56,65 @@ describe('AppHeader', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
-  it('names the project and offers its tabs in the project form', () => {
-    render(
-      <AppHeader
-        user={{ displayName: 'Writer', isAdmin: false }}
-        project={{ id: 'p 1', title: 'Notes on a failed retrieval eval' }}
-      />,
-    );
+  it('names the project, leads to its page and offers its tabs in the project form', () => {
+    render(<AppHeader user={WRITER} project={{ id: 'p 1', name: 'Retrieval evaluation' }} />);
 
-    expect(screen.getByText('Notes on a failed retrieval eval')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Project' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p%201/editor');
+    expect(screen.getByRole('link', { name: 'Retrieval evaluation' })).toHaveAttribute('href', '/projects/p%201');
+    expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('ArticlesSources');
+    expect(screen.getByRole('link', { name: 'Articles' })).toHaveAttribute('href', '/projects/p%201');
+    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('href', '/projects/p%201/sources');
+    expect(screen.queryByRole('link', { name: 'Editor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch article' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
     expect(screen.getByText('Writer')).toBeInTheDocument();
+  });
+
+  it('names the article after the project and offers its editor on an article\'s screen', () => {
+    render(<AppHeader user={WRITER} project={{ ...ARTICLE, id: 'p 1', article: { ...NOTES, id: 'a 1' } }} />);
+
+    expect(screen.getByRole('link', { name: 'Retrieval evaluation' })).toHaveAttribute('href', '/projects/p%201');
+    expect(screen.getByText('Notes on a failed retrieval eval')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('ArticlesSourcesEditor');
+    expect(screen.getByRole('link', { name: 'Editor' })).toHaveAttribute('href', '/projects/p%201/articles/a%201/editor');
+  });
+
+  it('marks Articles as the current tab only on the project\'s own page', () => {
+    const { unmount } = showAt('/projects/p1', { project: PROJECT });
+    expect(screen.getByRole('link', { name: 'Articles' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    showAt('/projects/p1/sources', { project: PROJECT });
+    expect(screen.getByRole('link', { name: 'Articles' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('has no link where the project has no name yet', () => {
+    render(<AppHeader project={{ ...ARTICLE, name: '' }} />);
+
+    expect(screen.queryByRole('link', { name: 'Retrieval evaluation' })).not.toBeInTheDocument();
+    expect(screen.getByText('Notes on a failed retrieval eval')).toBeInTheDocument();
+  });
+
+  it('moves between the articles from a menu that the keyboard reaches', async () => {
+    const goTo = vi.fn();
+    const switchTo = ARTICLE_SWITCH.map((item) => ({ ...item, onSelect: () => goTo(item.id) }));
+    render(<AppHeader project={{ ...ARTICLE, article: { ...NOTES, switch: switchTo } }} />);
+
+    screen.getByRole('button', { name: 'Switch article' }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+
+    expect(screen.getByRole('menu', { name: 'Switch article' })).toBeInTheDocument();
+    expect(itemsOf()).toEqual(['Notes on a failed retrieval eval', 'Chunk overlap', 'New article']);
+    expect(screen.getByRole('menuitem', { name: 'Notes on a failed retrieval eval' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(goTo).toHaveBeenCalledWith('a2');
+    expect(screen.getByRole('button', { name: 'Switch article' })).toHaveFocus();
   });
 
   it('gives the right-hand side of the project form to the screen', () => {
     render(
       <AppHeader
-        project={{ id: 'p1', title: 'Notes' }}
+        project={{ id: 'p1', name: 'Notes' }}
         actions={<span>Autosaved, revision 14</span>}
       />,
     );
@@ -71,8 +123,8 @@ describe('AppHeader', () => {
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
   });
 
-  it('lets the screen put a control in place of the project\'s name', () => {
-    render(<AppHeader project={{ id: 'p1', title: <button type="button">Rename Notes</button> }} />);
+  it('lets the screen put a control in place of the article\'s title', () => {
+    render(<AppHeader project={{ ...ARTICLE, article: { ...NOTES, title: <button type="button">Rename Notes</button> } }} />);
 
     expect(screen.getByRole('button', { name: 'Rename Notes' })).toBeInTheDocument();
   });
@@ -102,7 +154,7 @@ describe('SettingsLayout', () => {
 describe('WorkspaceLayout', () => {
   it('sets the rail beside the work, under the project header', () => {
     render(
-      <WorkspaceLayout project={{ id: 'p1', title: 'Notes' }} actions={<span>Saved</span>} rail={<p>No sources yet.</p>}>
+      <WorkspaceLayout project={{ id: 'p1', name: 'Notes' }} actions={<span>Saved</span>} rail={<p>No sources yet.</p>}>
         <p>The article</p>
       </WorkspaceLayout>,
     );
@@ -110,6 +162,17 @@ describe('WorkspaceLayout', () => {
     expect(screen.getByRole('banner')).toHaveTextContent('Saved');
     expect(screen.getByRole('complementary')).toHaveTextContent('No sources yet.');
     expect(screen.getByRole('main')).toHaveTextContent('The article');
+  });
+
+  it('says under the header why another article could not be made', () => {
+    render(
+      <WorkspaceLayout project={{ ...ARTICLE, article: { ...NOTES, problem: 'The server is busy.' } }} rail={<p>No sources yet.</p>}>
+        <p>The article</p>
+      </WorkspaceLayout>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('A new article could not be made.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The server is busy.');
   });
 });
 
@@ -139,52 +202,112 @@ function showAt(path: string, props: AppHeaderProps) {
   );
 }
 
-const PROJECT = { id: 'p1', title: 'Notes on a failed retrieval eval' };
-const WRITER = { displayName: 'Writer', isAdmin: false };
-const more = () => screen.getByRole('button', { name: 'More' });
-const itemsOf = () => [...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent);
-
 describe('AppHeader on a phone', () => {
-  it('is one row: the logo mark alone, the project, what the screen keeps beside the menu, and one More button', () => {
+  it('is one row: the logo mark alone, the names, what the screen keeps beside the menu, and one More button', () => {
     stubWindowWidth(390);
-    render(<AppHeader user={WRITER} project={PROJECT} compact={<span>Saved</span>} />);
+    render(<AppHeader user={WRITER} project={ARTICLE} compact={<span>Saved</span>} />);
 
     expect(screen.getByRole('link', { name: 'GroundScribe, all projects' })).toHaveAttribute('href', '/projects');
     expect(screen.queryByText('GroundScribe')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retrieval evaluation' })).toBeInTheDocument();
     expect(screen.getByText('Notes on a failed retrieval eval')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch article' })).not.toBeInTheDocument();
     expect(screen.getByText('Saved')).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /theme/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button')).toEqual([more()]);
   });
 
-  it('holds the project\'s places, what the screen adds, Settings and the theme choice, and marks where the person is', async () => {
+  it('holds the article\'s places, the project\'s articles, what the screen adds, Settings and the theme choice, and marks where the person is', async () => {
     stubWindowWidth(390);
-    showAt('/projects/p1/editor', { user: WRITER, project: PROJECT, menuItems: [{ id: 'comments', label: 'Comments · 2', onSelect: () => undefined }] });
+    showAt('/projects/p1/articles/a1/editor', { user: WRITER, project: ARTICLE, menuItems: [{ id: 'comments', label: 'Comments · 2', onSelect: () => undefined }] });
 
     await userEvent.click(more());
 
-    expect(itemsOf()).toEqual(['Sources', 'Editor', 'Draft', 'Versions', 'Export', 'Model calls', 'Comments · 2', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+    expect(itemsOf()).toEqual([
+      'Articles',
+      'Sources',
+      'Editor',
+      'Draft',
+      'Versions',
+      'Export',
+      'Model calls',
+      'Notes on a failed retrieval eval',
+      'Chunk overlap',
+      'New article',
+      'Comments · 2',
+      'Settings',
+      'System theme',
+      'Light theme',
+      'Dark theme',
+    ]);
     expect(screen.getByRole('menuitem', { name: 'Editor' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('menuitem', { name: 'Sources' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('menuitem', { name: 'Articles' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('menuitemradio', { name: 'System theme' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('opens the model calls of the article from the menu', async () => {
+    stubWindowWidth(390);
+    const goTo = vi.fn();
+    render(<AppHeader user={WRITER} project={ARTICLE} goTo={goTo} />);
+
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Model calls' }));
+
+    expect(goTo).toHaveBeenCalledWith('/projects/p1/model-calls?article=a1');
+  });
+
+  it('holds the project\'s places on a screen of no article, and the model calls of the whole project', async () => {
+    stubWindowWidth(390);
+    showAt('/projects/p1', { user: WRITER, project: PROJECT });
+
+    await userEvent.click(more());
+
+    expect(itemsOf()).toEqual(['Articles', 'Sources', 'Model calls', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
+    expect(screen.getByRole('menuitem', { name: 'Articles' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('chooses another article from the menu', async () => {
+    stubWindowWidth(390);
+    const choose = vi.fn();
+    const switchTo = ARTICLE_SWITCH.map((item) => ({ ...item, onSelect: () => choose(item.id) }));
+    render(<AppHeader user={WRITER} project={{ ...ARTICLE, article: { ...NOTES, switch: switchTo } }} />);
+
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Chunk overlap' }));
+
+    expect(choose).toHaveBeenCalledWith('a2');
+  });
+
+  it('goes by the screen\'s own way of leaving from the project\'s name, its tabs and the logo, and by the router when it has none', async () => {
+    const goTo = vi.fn();
+    render(<AppHeader user={WRITER} project={ARTICLE} goTo={goTo} />);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Retrieval evaluation' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Articles' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Sources' }));
+    await userEvent.click(screen.getByRole('link', { name: 'GroundScribe' }));
+
+    expect(goTo.mock.calls).toEqual([['/projects/p1'], ['/projects/p1'], ['/projects/p1/sources'], ['/projects']]);
+    expect(window.location.pathname).toBe('/');
   });
 
   it('goes to a place through the screen\'s own way of leaving, and gives the focus back to the button', async () => {
     stubWindowWidth(390);
     const goTo = vi.fn();
-    render(<AppHeader user={WRITER} project={PROJECT} goTo={goTo} />);
+    render(<AppHeader user={WRITER} project={ARTICLE} goTo={goTo} />);
 
     await userEvent.click(more());
     await userEvent.click(screen.getByRole('menuitem', { name: 'Versions' }));
 
-    expect(goTo).toHaveBeenCalledWith('/projects/p1/versions');
+    expect(goTo).toHaveBeenCalledWith('/projects/p1/articles/a1/versions');
     expect(more()).toHaveFocus();
   });
 
   it('changes the theme from the menu', async () => {
     stubWindowWidth(390);
-    showAt('/projects/p1/editor', { user: WRITER, project: PROJECT });
+    showAt('/projects/p1/articles/a1/editor', { user: WRITER, project: ARTICLE });
 
     await userEvent.click(more());
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark theme' }));
@@ -212,20 +335,21 @@ describe('AppHeader on a phone', () => {
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('lets the project\'s name be a control that renames it', () => {
+  it('lets the article\'s title be a control that renames it', () => {
     stubWindowWidth(390);
-    render(<AppHeader project={{ id: 'p1', title: <button type="button">Rename Notes</button> }} />);
+    render(<AppHeader project={{ ...ARTICLE, article: { ...NOTES, title: <button type="button">Rename Notes</button> } }} />);
 
     expect(screen.getByRole('button', { name: 'Rename Notes' })).toBeInTheDocument();
   });
 });
 
 describe('AppHeader on a tablet', () => {
-  it('keeps the tabs and the name in the row, and puts the rest in the menu without Sources and Editor twice', async () => {
+  it('keeps the tabs, the names and the article menu in the row, and puts the rest in the menu without them twice', async () => {
     stubWindowWidth(900);
-    render(<AppHeader user={WRITER} project={PROJECT} compact={<span>Saved</span>} />);
+    render(<AppHeader user={WRITER} project={ARTICLE} compact={<span>Saved</span>} />);
 
-    expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('SourcesEditor');
+    expect(screen.getByRole('navigation', { name: 'Project' })).toHaveTextContent('ArticlesSourcesEditor');
+    expect(screen.getByRole('button', { name: 'Switch article' })).toBeInTheDocument();
     expect(screen.queryByText('GroundScribe')).not.toBeInTheDocument();
     await userEvent.click(more());
     expect(itemsOf()).toEqual(['Draft', 'Versions', 'Export', 'Model calls', 'Settings', 'System theme', 'Light theme', 'Dark theme']);
@@ -242,7 +366,7 @@ describe('AppHeader on a tablet', () => {
 describe('AppHeader where there is room', () => {
   it('is the full header on a wide window, with no menu', () => {
     stubWindowWidth(1440);
-    render(<AppHeader user={WRITER} project={PROJECT} actions={<span>Autosaved</span>} compact={<span>Compact</span>} />);
+    render(<AppHeader user={WRITER} project={ARTICLE} actions={<span>Autosaved</span>} compact={<span>Compact</span>} />);
 
     expect(screen.getByText('GroundScribe')).toBeInTheDocument();
     expect(screen.getByText('Autosaved')).toBeInTheDocument();

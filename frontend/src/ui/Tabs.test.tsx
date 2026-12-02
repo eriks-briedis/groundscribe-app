@@ -90,6 +90,34 @@ describe('NavTabs', () => {
     expect(screen.getByRole('link', { name: 'Model connection' })).not.toHaveAttribute('aria-current');
   });
 
+  it('marks an item that asks for the exact path only on that path', () => {
+    window.history.replaceState(null, '', '/settings/password');
+    render(
+      <Router
+        routes={[
+          {
+            path: '/settings/password',
+            name: 'password',
+            title: 'Password',
+            render: () => (
+              <NavTabs
+                label="Settings"
+                items={[
+                  { to: '/settings', label: 'Overview', exact: true },
+                  { to: '/settings/password', label: 'Password' },
+                ]}
+              />
+            ),
+          },
+        ]}
+        notFound={null}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Password' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('navigates without a page load', async () => {
     mount('/settings/password');
 

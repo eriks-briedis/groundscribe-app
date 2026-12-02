@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 
 import { InlineRename } from '../shared/InlineRename';
 
-interface ProjectTitleProps {
+interface ArticleTitleProps {
   title: string;
   onRename: (title: string) => Promise<void>;
 }
 
-/** The project's name in the header; a click turns it into a field. */
-export function ProjectTitle({ title, onRename }: ProjectTitleProps) {
+/** The article's title in the header; a click turns it into a field. */
+export function ArticleTitle({ title, onRename }: ArticleTitleProps) {
   const [renaming, setRenaming] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const wasRenaming = useRef(false);
@@ -20,10 +20,10 @@ export function ProjectTitle({ title, onRename }: ProjectTitleProps) {
   }, [renaming]);
 
   if (renaming) {
-    return <InlineRename title={title} label="Project title" onSave={onRename} onClose={() => setRenaming(false)} />;
+    return <InlineRename title={title} label="Article title" onSave={onRename} onClose={() => setRenaming(false)} />;
   }
   return (
-    <button ref={button} type="button" className="project-title" title="Rename project" onClick={() => setRenaming(true)}>
+    <button ref={button} type="button" className="article-title" title="Rename article" onClick={() => setRenaming(true)}>
       {title}
     </button>
   );

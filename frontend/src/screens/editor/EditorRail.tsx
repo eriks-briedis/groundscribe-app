@@ -1,13 +1,14 @@
+import type { ArticleRef } from '@/api/articles';
+import { articlePlace } from '@/app/modelCallPlaces';
 import { Icon } from '@/ui/Icon';
 import { IconButton } from '@/ui/IconButton';
 
-import { listPlace } from '../modelCalls/places';
 import type { ProjectSources } from '../sources/useProjectSources';
 
 import { CheckStatus } from './claims/CheckStatus';
 import { ClaimsRail } from './claims/ClaimsRail';
 import { STATUS_META } from './claims/stateNames';
-import type { ProjectClaimsState } from './claims/useProjectClaims';
+import type { ArticleClaimsState } from './claims/useArticleClaims';
 import { LeavingTextLink, type LeavingSaving } from './LeavingLink';
 import { SourcesRail } from './SourcesRail';
 
@@ -17,7 +18,7 @@ export interface RailCollapse {
 }
 
 /** What a thin rail keeps showing, so that folding the panel away does not hide a problem. */
-function Attention({ claims }: { claims: ProjectClaimsState }) {
+function Attention({ claims }: { claims: ArticleClaimsState }) {
   const entries = [
     { id: 'contradicted', icon: STATUS_META.contradicted.icon, count: claims.counts.contradicted, words: 'contradicted' },
     { id: 'unsupported', icon: STATUS_META.unsupported.icon, count: claims.counts.unsupported, words: 'potentially unsupported' },
@@ -40,11 +41,11 @@ function Attention({ claims }: { claims: ProjectClaimsState }) {
   );
 }
 
-/** The way to everything the project asked a model for. */
-function ModelCallsRailLink({ projectId, saving }: { projectId: string; saving: LeavingSaving }) {
+/** The way to everything the article asked a model for. */
+function ModelCallsRailLink({ article, saving }: { article: ArticleRef; saving: LeavingSaving }) {
   return (
     <div className="rail-link">
-      <LeavingTextLink to={listPlace({ kind: 'project', projectId })} saving={saving}>
+      <LeavingTextLink to={articlePlace(article)} saving={saving}>
         Model calls
       </LeavingTextLink>
     </div>
@@ -52,15 +53,15 @@ function ModelCallsRailLink({ projectId, saving }: { projectId: string; saving: 
 }
 
 interface EditorRailProps {
-  projectId: string;
-  claims: ProjectClaimsState;
+  article: ArticleRef;
+  claims: ArticleClaimsState;
   sources: ProjectSources;
   /** Where the rail can be folded away. Left out where it is a sheet, which closes instead. */
   collapse?: RailCollapse;
 }
 
 /** The claims by state, the sources, and at the bottom where checking stands; or, folded away, only what needs attention. */
-export function EditorRail({ projectId, claims, sources, collapse }: EditorRailProps) {
+export function EditorRail({ article, claims, sources, collapse }: EditorRailProps) {
   const folded = collapse?.collapsed ?? false;
   return (
     <>
@@ -80,9 +81,9 @@ export function EditorRail({ projectId, claims, sources, collapse }: EditorRailP
       ) : (
         <>
           <ClaimsRail claims={claims} />
-          <SourcesRail projectId={projectId} sources={sources} saving={claims.saving} />
-          <CheckStatus claims={claims} projectId={projectId} />
-          <ModelCallsRailLink projectId={projectId} saving={claims.saving} />
+          <SourcesRail projectId={article.projectId} sources={sources} saving={claims.saving} />
+          <CheckStatus claims={claims} article={article} />
+          <ModelCallsRailLink article={article} saving={claims.saving} />
         </>
       )}
     </>

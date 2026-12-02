@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EditorHandle } from '@/editor';
 import { fakeBackend, noContent, refusal } from '@/test/backend';
 import { comment } from '@/test/comments';
+import { ARTICLE } from '@/test/projects';
 
 import { useAction } from '../claims/useAction';
 
@@ -12,12 +13,12 @@ import { useCommentActions } from './useCommentActions';
 afterEach(() => vi.unstubAllGlobals());
 
 function mount(answer: () => unknown) {
-  const backend = fakeBackend({ '/projects/p-1/comments/m-1': answer });
+  const backend = fakeBackend({ '/projects/p-1/articles/a-1/comments/m-1': answer });
   const handle = { removeAnnotation: vi.fn(() => true) };
   const refresh = vi.fn(() => Promise.resolve());
   const hook = renderHook(() => {
     const action = useAction();
-    return { action, ...useCommentActions({ projectId: 'p-1', editor: { current: handle as unknown as EditorHandle }, refresh, action }) };
+    return { action, ...useCommentActions({ article: ARTICLE, editor: { current: handle as unknown as EditorHandle }, refresh, action }) };
   });
   return { ...hook, backend, handle, refresh };
 }
@@ -51,7 +52,7 @@ describe('deleting a comment', () => {
 
     await act(() => result.current.remove('m-1'));
 
-    expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1/comments/m-1' });
+    expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1/articles/a-1/comments/m-1' });
     expect(handle.removeAnnotation).toHaveBeenCalledWith('comment', 'm-1');
     expect(refresh).toHaveBeenCalled();
   });

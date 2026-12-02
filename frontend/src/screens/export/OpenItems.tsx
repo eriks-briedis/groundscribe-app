@@ -1,9 +1,9 @@
-import type { Project } from '@/api/projects';
+import type { Article, ArticleRef } from '@/api/articles';
 import { buildPath, Link } from '@/app/router';
 import { ClaimBadge } from '@/ui/Badge';
 
 /** What is still open in the revision, for information only: it never stands between the writer and the file. */
-export function OpenItems({ projectId, findings }: { projectId: string; findings: Project['findings'] }) {
+export function OpenItems({ article, findings }: { article: ArticleRef; findings: Article['findings'] }) {
   const { contradicted, unsupported, needs_rechecking: recheck } = findings;
   if (contradicted + unsupported + recheck === 0) return null;
 
@@ -36,7 +36,7 @@ export function OpenItems({ projectId, findings }: { projectId: string; findings
           </li>
         ) : null}
       </ul>
-      <Link to={buildPath('/projects/:projectId/editor', { projectId })}>Review in the editor</Link>
+      <Link to={buildPath('/projects/:projectId/articles/:articleId/editor', { ...article })}>Review in the editor</Link>
     </section>
   );
 }

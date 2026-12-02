@@ -2,11 +2,13 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { jobPlace } from '@/app/modelCallPlaces';
 import { annotatedText, select, stubLayout } from '@/editor/testing';
 import { noConnection, refusal, type RecordedRequest } from '@/test/backend';
 import { comment, commentList, editProgress, editsDone, editsProposed, lastRun, proposal } from '@/test/comments';
 import { commentedArticle, openWithComments } from '@/test/commentsScreen';
 import { liveEditor, saves } from '@/test/editorScreen';
+import { ARTICLE } from '@/test/projects';
 import { stubWindowWidth } from '@/test/windowWidth';
 import { REFRESH_DELAY_MS } from '../useRefreshedList';
 
@@ -80,7 +82,7 @@ describe.each([
   it('marks the text and saves the comment with the writer\'s own id when Add comment is pressed', async () => {
     const { backend } = await openWithComments({
       article: commentedArticle({}),
-      extra: { '/projects/p-1/comments/00000000-0000-4000-8000-000000000001': () => new Response(JSON.stringify(comment({ id: '00000000-0000-4000-8000-000000000001' })), { status: 201 }) },
+      extra: { '/projects/p-1/articles/a-1/comments/00000000-0000-4000-8000-000000000001': () => new Response(JSON.stringify(comment({ id: '00000000-0000-4000-8000-000000000001' })), { status: 201 }) },
     });
     await userEvent.type(await openComposer(), 'Use the failed example instead.');
 
@@ -100,7 +102,7 @@ describe.each([
   it('adds the comment with Ctrl and Enter', async () => {
     const { backend } = await openWithComments({
       article: commentedArticle({}),
-      extra: { '/projects/p-1/comments/00000000-0000-4000-8000-000000000001': () => new Response(JSON.stringify(comment()), { status: 201 }) },
+      extra: { '/projects/p-1/articles/a-1/comments/00000000-0000-4000-8000-000000000001': () => new Response(JSON.stringify(comment()), { status: 201 }) },
     });
     await userEvent.type(await openComposer(), 'Shorter.{Control>}{Enter}{/Control}');
 
@@ -117,13 +119,13 @@ describe.each([
   it('takes the mark out again and says why when the comment could not be saved', async () => {
     await openWithComments({
       article: commentedArticle({}),
-      extra: { '/projects/p-1/comments/00000000-0000-4000-8000-000000000001': () => refusal(409, 'A project can have 200 comments.') },
+      extra: { '/projects/p-1/articles/a-1/comments/00000000-0000-4000-8000-000000000001': () => refusal(409, 'An article can hold 200 comments.') },
     });
     await userEvent.type(await openComposer(), 'Shorter.');
 
     await userEvent.click(form().getByRole('button', { name: 'Add comment' }));
 
-    expect(await form().findByText('A project can have 200 comments.')).toBeInTheDocument();
+    expect(await form().findByText('An article can hold 200 comments.')).toBeInTheDocument();
     expect(annotatedText(liveEditor()).join('')).not.toContain('{0000');
     expect(screen.getByRole('textbox', { name: 'New comment on the selection' })).toHaveValue('Shorter.');
   });
@@ -207,7 +209,7 @@ describe('the comments listed', () => {
   it('can be edited, which sends the new words with the old quote', async () => {
     const { backend, server } = await openWithComments({
       list: commentList([comment()]),
-      extra: { '/projects/p-1/comments/m-1': (request: RecordedRequest) => (request.method === 'PUT' ? comment({ body: 'Lead with the failure.' }) : new Response(null, { status: 204 })) },
+      extra: { '/projects/p-1/articles/a-1/comments/m-1': (request: RecordedRequest) => (request.method === 'PUT' ? comment({ body: 'Lead with the failure.' }) : new Response(null, { status: 204 })) },
     });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
 
@@ -232,7 +234,7 @@ describe('the comments listed', () => {
     const { backend, server } = await openWithComments({
       list: commentList([comment()]),
       extra: {
-        '/projects/p-1/comments/m-1': (request: RecordedRequest) => {
+        '/projects/p-1/articles/a-1/comments/m-1': (request: RecordedRequest) => {
           if (request.method === 'DELETE') server.list = commentList();
           return new Response(null, { status: 204 });
         },
@@ -248,7 +250,7 @@ describe('the comments listed', () => {
   });
 
   it('keep their mark when the server refuses to let them go', async () => {
-    await openWithComments({ list: commentList([comment()]), extra: { '/projects/p-1/comments/m-1': () => refusal(500, 'Broken.') } });
+    await openWithComments({ list: commentList([comment()]), extra: { '/projects/p-1/articles/a-1/comments/m-1': () => refusal(500, 'Broken.') } });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 1' }));
 
     await userEvent.click(await panel().findByRole('button', { name: 'Delete' }));
@@ -283,7 +285,7 @@ describe('the comments listed', () => {
 
   it('say that the list could not be read, and read it again on request', async () => {
     let failing = true;
-    await openWithComments({ extra: { '/projects/p-1/comments': () => (failing ? refusal(500, 'Broken.') : commentList([comment()])) } });
+    await openWithComments({ extra: { '/projects/p-1/articles/a-1/comments': () => (failing ? refusal(500, 'Broken.') : commentList([comment()])) } });
     await userEvent.click(await screen.findByRole('tab', { name: 'Comments · 0' }));
 
     expect(await panel().findByText('The comments could not be read.')).toBeInTheDocument();
@@ -296,7 +298,7 @@ describe('the comments listed', () => {
   it('are read again after the article is saved, which settles which comments the server keeps', async () => {
     const { backend } = await openWithComments({ list: commentList([comment()]) });
     await screen.findByRole('tab', { name: 'Comments · 1' });
-    const reads = () => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/comments').length;
+    const reads = () => backend.requests.filter((request) => request.method === 'GET' && request.path === '/projects/p-1/articles/a-1/comments').length;
     const before = reads();
 
     act(() => liveEditor().commands.insertContentAt(1, 'x'));
@@ -323,7 +325,7 @@ describe('fixing comments', () => {
     await waitFor(() => expect(fixes(backend)).toHaveLength(1));
     expect(fixes(backend)[0]?.body).toEqual({ comment_ids: ['m-1'] });
     const order = backend.commands.map((command) => `${command.method} ${command.path}`);
-    expect(order.indexOf('PUT /projects/p-1/document')).toBeLessThan(order.indexOf('POST /projects/p-1/comments/fix'));
+    expect(order.indexOf('PUT /projects/p-1/articles/a-1/document')).toBeLessThan(order.indexOf('POST /projects/p-1/articles/a-1/comments/fix'));
   });
 
   it('sends the ticked comments with Fix selected, and every pending one with Fix all pending', async () => {
@@ -428,7 +430,7 @@ describe('fixing comments', () => {
 
     act(() => stream.emit({ event: 'job.status', data: { status: 'succeeded', terminal: true, error_message: null } }));
 
-    expect(await panel().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', '/projects/p-1/model-calls?job=job-edit-4');
+    expect(await panel().findByRole('link', { name: 'Show model calls' })).toHaveAttribute('href', jobPlace(ARTICLE, 'job-edit-4'));
   });
 
   it('follows a run that was already going when the page was opened, to its end', async () => {

@@ -10,7 +10,7 @@ import { countdownText, useCountdown } from '../../auth/useCountdown';
 import { MissingConnection } from '../claims/MissingConnection';
 
 import { REVIEW_BLOCK_SENTENCE } from './reviewBlock';
-import type { ProjectReview } from './useProjectReview';
+import type { ArticleReview } from './useArticleReview';
 
 const SENT = 'Sends the article and this line to your model endpoint. Nothing changes in the article.';
 const SENT_WITH_ROUNDS = 'Sends the article, this line and the notes of earlier rounds with what you decided about them to your model endpoint. Nothing changes in the article.';
@@ -21,7 +21,7 @@ const STARTS_OVER = 'The earlier rounds are replaced when the new review is done
 const PLACEHOLDER = 'For engineers. Be strict about length.';
 
 /** The one line the writer can give the editor, and what is sent, before a review is started. */
-export function StartReviewDialog({ review }: { review: ProjectReview }) {
+export function StartReviewDialog({ review }: { review: ArticleReview }) {
   const { run, blocked } = review;
   const formId = useId();
   // What the writer typed; nothing until they type, so that the line that is kept is what shows, and is what is used.

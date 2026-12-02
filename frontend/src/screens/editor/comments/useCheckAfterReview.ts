@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import type { ArticleClaimsState } from '../claims/useArticleClaims';
 
 /** How long after the last accepted edit the claims are checked, when edits are still waiting for a decision. */
 export const CHECK_DELAY_MS = 20_000;
@@ -15,7 +15,7 @@ export const CHECK_DELAY_MS = 20_000;
  *
  * Returns what to call after an edit was accepted.
  */
-export function useCheckAfterReview(claims: ProjectClaimsState, nothingWaiting: boolean): () => void {
+export function useCheckAfterReview(claims: ArticleClaimsState, nothingWaiting: boolean): () => void {
   const [state, setState] = useState<'idle' | 'wanted' | 'due'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(claims);

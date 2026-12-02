@@ -7,12 +7,14 @@
  */
 import { Suspense, lazy, type ReactNode } from 'react';
 
+import { OpenLatestArticle } from '@/screens/articles/OpenLatestArticle';
+import { ProjectScreen } from '@/screens/articles/ProjectScreen';
 import { SetupLinkScreen } from '@/screens/auth/SetupLinkScreen';
 import { SetupScreen } from '@/screens/auth/SetupScreen';
 import { SignInScreen } from '@/screens/auth/SignInScreen';
 import { DraftScreen } from '@/screens/draft/DraftScreen';
 import { EditorScreen } from '@/screens/editor/EditorScreen';
-import { OpenLastProject } from '@/screens/editor/OpenLastProject';
+import { OpenLastArticle } from '@/screens/editor/OpenLastArticle';
 import { ExportScreen } from '@/screens/export/ExportScreen';
 import { AccountModelCalls, ProjectModelCalls } from '@/screens/modelCalls/ModelCallsScreen';
 import { ProjectsScreen } from '@/screens/projects/ProjectsScreen';
@@ -27,7 +29,7 @@ import { Spinner } from '@/ui/Spinner';
 
 import { Guard, type Audience } from './guards';
 import { NotFoundScreen } from './NotFound';
-import { PageTitle, type Route } from './router';
+import { PageTitle, type Route, type RouteParams } from './router';
 
 /** Wrap a screen in the guard that decides who may see it. */
 function guarded(audience: Audience, screen: ReactNode): ReactNode {
@@ -65,8 +67,15 @@ const devRoutes: Route[] = [
   ...devScreen('/_editor', 'editor-playground', 'Editor playground', EditorPlayground),
 ];
 
+const OLD_ARTICLE_SCREENS = [
+  { screen: 'editor', title: 'Editor' },
+  { screen: 'versions', title: 'Version history' },
+  { screen: 'export', title: 'Export' },
+  { screen: 'draft', title: 'Draft' },
+] as const;
+
 export const routes: readonly Route[] = [
-  { path: '/', name: 'start', title: 'Projects', render: () => guarded('user', <OpenLastProject />) },
+  { path: '/', name: 'start', title: 'Projects', render: () => guarded('user', <OpenLastArticle />) },
 
   { path: '/setup', name: 'first-run-setup', title: 'Set up GroundScribe', render: () => guarded('first-run', <SetupScreen />) },
   {
@@ -79,35 +88,48 @@ export const routes: readonly Route[] = [
 
   { path: '/projects', name: 'projects', title: 'Projects', render: () => guarded('user', <ProjectsScreen />) },
   {
+    path: '/projects/:projectId',
+    name: 'project',
+    title: 'Project',
+    render: ({ projectId }) => guarded('user', <ProjectScreen key={projectId} projectId={projectId ?? ''} />),
+  },
+  {
     path: '/projects/:projectId/sources',
     name: 'sources',
     title: 'Sources',
     render: ({ projectId }) => guarded('user', <SourcesScreen key={projectId} projectId={projectId ?? ''} />),
   },
   {
-    path: '/projects/:projectId/draft',
+    path: '/projects/:projectId/articles/:articleId/draft',
     name: 'draft',
     title: 'Draft',
-    render: ({ projectId }) => guarded('user', <DraftScreen key={projectId} projectId={projectId ?? ''} />),
+    render: ({ projectId, articleId }) => guarded('user', <DraftScreen key={articleId} projectId={projectId ?? ''} articleId={articleId ?? ''} />),
   },
   {
-    path: '/projects/:projectId/editor',
+    path: '/projects/:projectId/articles/:articleId/editor',
     name: 'editor',
     title: 'Editor',
-    render: ({ projectId }) => guarded('user', <EditorScreen key={projectId} projectId={projectId ?? ''} />),
+    render: ({ projectId, articleId }) => guarded('user', <EditorScreen key={articleId} projectId={projectId ?? ''} articleId={articleId ?? ''} />),
   },
   {
-    path: '/projects/:projectId/versions',
+    path: '/projects/:projectId/articles/:articleId/versions',
     name: 'versions',
     title: 'Version history',
-    render: ({ projectId }) => guarded('user', <VersionsScreen key={projectId} projectId={projectId ?? ''} />),
+    render: ({ projectId, articleId }) => guarded('user', <VersionsScreen key={articleId} projectId={projectId ?? ''} articleId={articleId ?? ''} />),
   },
   {
-    path: '/projects/:projectId/export',
+    path: '/projects/:projectId/articles/:articleId/export',
     name: 'export',
     title: 'Export',
-    render: ({ projectId }) => guarded('user', <ExportScreen key={projectId} projectId={projectId ?? ''} />),
+    render: ({ projectId, articleId }) => guarded('user', <ExportScreen key={articleId} projectId={projectId ?? ''} articleId={articleId ?? ''} />),
   },
+  // Addresses from before a project held several articles: they lead to the same screen of the article saved last.
+  ...OLD_ARTICLE_SCREENS.map(({ screen, title }) => ({
+    path: `/projects/:projectId/${screen}`,
+    name: `${screen}-of-latest`,
+    title,
+    render: ({ projectId }: RouteParams) => guarded('user', <OpenLatestArticle key={projectId} projectId={projectId ?? ''} screen={screen} />),
+  })),
   {
     path: '/projects/:projectId/model-calls',
     name: 'model-calls',

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeBackend } from '@/test/backend';
 import { claimsState, fakeSaving } from '@/test/claims';
+import { ARTICLE } from '@/test/projects';
 
 import { useCheckpoint } from './useCheckpoint';
 
@@ -55,14 +56,14 @@ describe('useCheckpoint', () => {
     const named = { ordinal: 7, name: 'Before revision' };
 
     it('saves, then names the revision the save left, as the saver says it is now and not as the render did', async () => {
-      const backend = fakeBackend({ '/projects/p-1/revisions/7': named });
+      const backend = fakeBackend({ '/projects/p-1/articles/a-1/revisions/7': named });
       const saving = fakeSaving({ revision: 3, now: vi.fn(() => ({ ...fakeSaving().now(), revision: 7 })) });
       const { result } = renderHook(() => useCheckpoint(saving, claimsState()));
 
-      await expect(result.current.nameSaved('p-1', 'Before revision')).resolves.toBe(true);
+      await expect(result.current.nameSaved(ARTICLE, 'Before revision')).resolves.toBe(true);
 
       expect(saving.saveNow).toHaveBeenCalled();
-      expect(backend.commands[0]).toMatchObject({ method: 'PATCH', path: '/projects/p-1/revisions/7', body: { name: 'Before revision' } });
+      expect(backend.commands[0]).toMatchObject({ method: 'PATCH', path: '/projects/p-1/articles/a-1/revisions/7', body: { name: 'Before revision' } });
     });
 
     it('names nothing when the text could not be saved', async () => {
@@ -70,7 +71,7 @@ describe('useCheckpoint', () => {
       const saving = fakeSaving({ now: vi.fn(() => ({ ...fakeSaving().now(), status: 'offline' as const })) });
       const { result } = renderHook(() => useCheckpoint(saving, claimsState()));
 
-      await expect(result.current.nameSaved('p-1', 'Before revision')).resolves.toBe(false);
+      await expect(result.current.nameSaved(ARTICLE, 'Before revision')).resolves.toBe(false);
       expect(backend.commands).toEqual([]);
     });
   });

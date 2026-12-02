@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { Claim } from '@/api/claims';
 import { ApiError } from '@/api/client';
 import { buildPath } from '@/app/router';
@@ -13,23 +14,23 @@ import { LeavingLink } from '../LeavingLink';
 import { PassageChoices, type Choice } from './PassageChoices';
 import { StatusBadge } from './StatusBadge';
 import { useEvidenceCandidates } from './useEvidenceCandidates';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 interface AttachEvidenceDialogProps {
-  projectId: string;
+  article: ArticleRef;
   claim: Claim;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
   onClose: () => void;
 }
 
 /** Links a passage of a source, or a file that cannot be read, to the sentence, and has it checked again. */
-export function AttachEvidenceDialog({ projectId, claim, claims, onClose }: AttachEvidenceDialogProps) {
+export function AttachEvidenceDialog({ article, claim, claims, onClose }: AttachEvidenceDialogProps) {
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<Choice | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const { found, failed } = useEvidenceCandidates(projectId, claim.id, query);
+  const { found, failed } = useEvidenceCandidates(article, claim.id, query);
 
   const wholeFile = chosen?.kind === 'file';
   const ready = chosen !== null && (!wholeFile || note.trim() !== '');
@@ -82,7 +83,7 @@ export function AttachEvidenceDialog({ projectId, claim, claims, onClose }: Atta
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <LeavingLink to={buildPath('/projects/:projectId/sources', { projectId })} variant="secondary" size="lg" saving={claims.saving}>
+          <LeavingLink to={buildPath('/projects/:projectId/sources', { projectId: article.projectId })} variant="secondary" size="lg" saving={claims.saving}>
             Add a new source
           </LeavingLink>
         </div>

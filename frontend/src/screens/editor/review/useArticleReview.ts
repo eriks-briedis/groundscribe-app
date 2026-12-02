@@ -6,19 +6,20 @@
  */
 import { useMemo, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { Review, ReviewNote } from '@/api/review';
 import type { EditorHandle } from '@/editor';
 
 import type { DocumentSaving } from '../useDocumentSaving';
-import type { ProjectComments } from '../comments/useProjectComments';
+import type { ArticleComments } from '../comments/useArticleComments';
 
 import { decidedNotes, isUnweighed, openNotes, optional, toSettle } from './notes';
 import { reviewBlock, type ReviewBlock } from './reviewBlock';
 import { useNoteDecisions, type NoteDecisions } from './useNoteDecisions';
 import type { ReviewRun } from './useReviewRun';
 
-export interface ProjectReview {
-  projectId: string;
+export interface ArticleReview {
+  article: ArticleRef;
   run: ReviewRun;
   decisions: NoteDecisions;
   /** The article's saving, for links that leave the editor and wait for it. */
@@ -56,11 +57,11 @@ export interface ProjectReview {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   saving: DocumentSaving;
   run: ReviewRun;
-  comments: ProjectComments;
+  comments: ArticleComments;
   /** A draft is being written. */
   drafting: boolean;
   /** The article has no text. */
@@ -71,9 +72,9 @@ interface Inputs {
 
 const NONE: readonly ReviewNote[] = [];
 
-export function useProjectReview({ projectId, editor, saving, run, comments, drafting, empty, showPanel }: Inputs): ProjectReview {
+export function useArticleReview({ article, editor, saving, run, comments, drafting, empty, showPanel }: Inputs): ArticleReview {
   const [formOpen, setFormOpen] = useState(false);
-  const decisions = useNoteDecisions({ projectId, editor, run, comments });
+  const decisions = useNoteDecisions({ article, editor, run, comments });
   const { review } = run;
 
   const blocked = reviewBlock({
@@ -103,7 +104,7 @@ export function useProjectReview({ projectId, editor, saving, run, comments, dra
   };
 
   return {
-    projectId,
+    article,
     run,
     decisions,
     saving,

@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import type { OpenedDocument, Revision } from '@/api/projects';
+import { refOf, type OpenedDocument, type Revision } from '@/api/articles';
 import { SplitLayout } from '@/app/layouts';
 import { buildPath, navigate, usePageTitle, useRoute } from '@/app/router';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 
+import { useArticleHeader } from '../articles/useArticleHeader';
 import { UnsavedChangesNotice } from '../shared/UnsavedChangesNotice';
 
 import { RevisionList } from './RevisionList';
@@ -23,12 +24,22 @@ interface OpenedVersionsProps {
 
 /** The versions of an article that has been opened: the list, and the one that is chosen. */
 export function OpenedVersions({ opened, revisions: listed, onReload }: OpenedVersionsProps) {
-  const { project } = opened;
+  const { article } = opened;
+  const ref = useMemo(() => refOf(article), [article.project_id, article.id]);
   const [revisions, setRevisions] = useState(listed);
   const { pathname, search } = useRoute();
   const selected = selectedRevision(revisions, search);
   const head = revisions.find((revision) => revision.is_head) ?? revisions[0];
-  usePageTitle(`${project.title} — versions`);
+  usePageTitle(`${article.title} — versions`);
+
+  const header = useArticleHeader(
+    ref,
+    'versions',
+    <>
+      {article.title}
+      <span className="versions-where">Version history</span>
+    </>,
+  );
 
   const select = (revision: Revision) => navigate(`${pathname}?rev=${revision.ordinal}`, { replace: true });
   const named = (renamed: Revision) =>
@@ -36,20 +47,12 @@ export function OpenedVersions({ opened, revisions: listed, onReload }: OpenedVe
 
   return (
     <SplitLayout
-      project={{
-        id: project.id,
-        title: (
-          <>
-            {project.title}
-            <span className="versions-where">Version history</span>
-          </>
-        ),
-      }}
+      project={header}
       actions={
         head ? (
           <>
             <span className="muted">Current: revision {head.ordinal}</span>
-            <Button href={buildPath('/projects/:projectId/editor', { projectId: project.id })} variant="outline">
+            <Button href={buildPath('/projects/:projectId/articles/:articleId/editor', { ...ref })} variant="outline">
               Back to editor
             </Button>
           </>
@@ -68,11 +71,11 @@ export function OpenedVersions({ opened, revisions: listed, onReload }: OpenedVe
         </>
       }
     >
-      <UnsavedChangesNotice projectId={project.id} />
+      <UnsavedChangesNotice article={ref} />
       {selected && head ? (
         <RevisionPane
           key={selected.ordinal}
-          projectId={project.id}
+          article={ref}
           revision={selected}
           head={head}
           document={opened.document}

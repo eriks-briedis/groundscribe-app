@@ -56,19 +56,32 @@ function Headers() {
       <AppHeader user={{ displayName: 'Admin', isAdmin: true }} onSignOut={() => undefined} />
       <AppHeader
         user={{ displayName: 'Writer', isAdmin: false }}
-        project={{ id: 'sample', title: 'Notes on a failed retrieval eval' }}
+        project={{ id: 'sample', name: 'Retrieval evaluation' }}
       />
       <AppHeader
-        project={{ id: 'sample', title: 'Notes on a failed retrieval eval' }}
+        project={{
+          id: 'sample',
+          name: 'Retrieval evaluation',
+          article: {
+            id: 'notes',
+            title: 'Notes on a failed retrieval eval',
+            switch: [
+              { id: 'notes', label: 'Notes on a failed retrieval eval', group: 'articles', current: true, onSelect: () => undefined },
+              { id: 'overlap', label: 'Chunk overlap, a first look', group: 'articles', onSelect: () => undefined },
+              { id: 'new-article', label: 'New article', group: 'new', onSelect: () => undefined },
+            ],
+            problem: null,
+          },
+        }}
         actions={
           <>
             <span className="muted">Autosaved, revision 14</span>
             <IconButton icon="undo" label="Undo" />
             <IconButton icon="redo" label="Redo" />
-            <Button variant="quiet" href="/projects/sample/versions">
+            <Button variant="quiet" href="/projects/sample/articles/notes/versions">
               Versions
             </Button>
-            <Button variant="primary" href="/projects/sample/export">
+            <Button variant="primary" href="/projects/sample/articles/notes/export">
               Export
             </Button>
           </>

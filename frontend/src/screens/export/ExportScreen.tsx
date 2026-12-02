@@ -1,13 +1,15 @@
-import { openDocument } from '@/api/projects';
+import { openDocument } from '@/api/articles';
 import { NotFoundScreen } from '@/app/NotFound';
 import { useResource } from '@/app/resource';
 
 import { PendingPage } from '../shared/PendingPage';
+import { useArticleRef } from '../shared/useArticleRef';
 
 import { OpenedExport } from './OpenedExport';
 
-export function ExportScreen({ projectId }: { projectId: string }) {
-  const opened = useResource(() => openDocument(projectId), [projectId]);
+export function ExportScreen({ projectId, articleId }: { projectId: string; articleId: string }) {
+  const article = useArticleRef(projectId, articleId);
+  const opened = useResource(() => openDocument(article), [article]);
 
   if (opened.errorStatus === 404) return <NotFoundScreen />;
   if (opened.data !== null) return <OpenedExport opened={opened.data} />;

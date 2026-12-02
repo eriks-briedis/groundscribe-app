@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { Revision } from '@/api/projects';
+import type { Revision } from '@/api/articles';
 import { Badge } from '@/ui/Badge';
 
 import { RelativeTime } from '../shared/RelativeTime';

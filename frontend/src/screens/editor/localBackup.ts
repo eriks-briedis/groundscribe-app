@@ -3,19 +3,19 @@
  *
  * Saving can fail for reasons nobody controls (the network, the session, a
  * closed tab), and the writer's text must outlive all of them. Every tab keeps
- * a copy of its own, per user and project, so that one tab never replaces
+ * a copy of its own, per user and article, so that one tab never replaces
  * what another typed and one user never sees another's text. Everything here
  * is best effort: storage can be full, switched off or damaged, and none of
  * that may ever throw into the editor.
  */
-import type { StoredDocument } from '@/api/projects';
+import type { StoredDocument } from '@/api/articles';
 
 import { heldKey, keyPrefix, legacyKey, ownKey, parseKey } from './backupKeys';
 import { sameDocument } from './sameDocument';
 
 const VERSION = 2;
 
-/** Copies for other projects that have not been touched for this long are the first to go when storage is full. */
+/** Copies for other articles that have not been touched for this long are the first to go when storage is full. */
 const STALE_MS = 30 * 24 * 3600 * 1000;
 
 interface BackupSnapshot {
@@ -90,45 +90,50 @@ function read(key: string): Backup | null {
   return { key, own: false, baseEtag: parsed.baseEtag, document: parsed.document, storedAt: parsed.storedAt };
 }
 
-/** Every copy of the user's for the project, from any tab, the newest first. */
-export function listBackups(userId: string, projectId: string): Backup[] {
-  const prefix = keyPrefix(userId, projectId);
-  const own = ownKey(userId, projectId);
-  const found = [...keys().filter((key) => key.startsWith(prefix)), legacyKey(projectId)]
+/** Every copy of the user's for the article, from any tab, the newest first. */
+export function listBackups(userId: string, articleId: string): Backup[] {
+  const prefix = keyPrefix(userId, articleId);
+  const own = ownKey(userId, articleId);
+  const found = [...keys().filter((key) => key.startsWith(prefix)), legacyKey(articleId)]
     .map((key) => read(key))
     .filter((backup) => backup !== null)
     .map((backup) => ({ ...backup, own: backup.key === own }));
   return found.sort((a, b) => Date.parse(b.storedAt) - Date.parse(a.storedAt));
 }
 
-/** Whether any tab kept a readable copy for the user and the project. */
-export function hasBackup(userId: string, projectId: string): boolean {
-  return listBackups(userId, projectId).length > 0;
+/** Whether any tab kept a readable copy for the user and the article. */
+export function hasBackup(userId: string, articleId: string): boolean {
+  return listBackups(userId, articleId).length > 0;
 }
 
-/** Copies of this user's for other projects that nobody has touched for a month. */
-function removeStale(userId: string, keepProjectId: string): void {
+/** Copies of this user's for other articles that nobody has touched for a month. */
+function removeStale(userId: string, keepArticleId: string): void {
   const cutoff = Date.now() - STALE_MS;
   for (const key of keys()) {
     const owner = parseKey(key);
-    if (owner?.userId !== userId || owner.projectId === keepProjectId) continue;
+    if (owner?.userId !== userId || owner.articleId === keepArticleId) continue;
     const backup = read(key);
     if (backup !== null && Date.parse(backup.storedAt) < cutoff) remove(key);
   }
 }
 
-/** Replaces this tab's copy. When the browser refuses, old copies of other projects make room, once. False when it still refuses. */
-export function writeBackup(userId: string, projectId: string, snapshot: BackupSnapshot): boolean {
-  const key = ownKey(userId, projectId);
+/** Replaces this tab's copy. When the browser refuses, old copies of other articles make room, once. False when it still refuses. */
+export function writeBackup(userId: string, articleId: string, snapshot: BackupSnapshot): boolean {
+  const key = ownKey(userId, articleId);
   const entry = JSON.stringify({ version: VERSION, ...snapshot, storedAt: new Date().toISOString() });
   if (store(key, entry)) return true;
-  removeStale(userId, projectId);
+  removeStale(userId, articleId);
   return store(key, entry);
 }
 
 /** Removes this tab's copy. */
-export function clearBackup(userId: string, projectId: string): void {
-  remove(ownKey(userId, projectId));
+export function clearBackup(userId: string, articleId: string): void {
+  remove(ownKey(userId, articleId));
+}
+
+/** Removes every copy for the article, whichever tab wrote it: the article is gone, and nothing can be recovered into it. */
+export function discardBackups(userId: string, articleId: string): void {
+  for (const { key } of listBackups(userId, articleId)) remove(key);
 }
 
 /** Removes one copy, whichever tab wrote it. */
@@ -137,8 +142,8 @@ export function removeBackup(key: string): void {
 }
 
 /** Removes this tab's copy only when it is the document that was saved: text typed since is not. */
-export function clearBackupIfSaved(userId: string, projectId: string, saved: StoredDocument): void {
-  const key = ownKey(userId, projectId);
+export function clearBackupIfSaved(userId: string, articleId: string, saved: StoredDocument): void {
+  const key = ownKey(userId, articleId);
   const backup = read(key);
   if (backup !== null && sameDocument(backup.document, saved)) remove(key);
 }
@@ -148,12 +153,12 @@ export function clearBackupIfSaved(userId: string, projectId: string, saved: Sto
  * it. The copy as it is kept now, or `null` when this tab has none; it stays
  * where it was if the browser refuses the new key.
  */
-export function holdOwnBackup(userId: string, projectId: string): Backup | null {
-  const key = ownKey(userId, projectId);
+export function holdOwnBackup(userId: string, articleId: string): Backup | null {
+  const key = ownKey(userId, articleId);
   const backup = read(key);
   const stored = load(key);
   if (backup === null || stored === null) return null;
-  const held = heldKey(userId, projectId);
+  const held = heldKey(userId, articleId);
   if (!store(held, stored)) return { ...backup, own: true };
   remove(key);
   return { ...backup, key: held };

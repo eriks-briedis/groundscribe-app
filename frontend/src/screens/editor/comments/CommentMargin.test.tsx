@@ -120,7 +120,7 @@ describe('the comments beside the article', () => {
     await userEvent.click(within(cards()[1] as HTMLElement).getByRole('button', { name: /Cut this in half/ }));
     await userEvent.click(within(cards()[1] as HTMLElement).getByRole('button', { name: 'Fix this' }));
 
-    await waitFor(() => expect(backend.commands.find((command) => command.path === '/projects/p-1/comments/fix')?.body).toEqual({ comment_ids: ['m-2'] }));
+    await waitFor(() => expect(backend.commands.find((command) => command.path === '/projects/p-1/articles/a-1/comments/fix')?.body).toEqual({ comment_ids: ['m-2'] }));
   });
 });
 

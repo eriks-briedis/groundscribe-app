@@ -94,8 +94,8 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
     await test.step('two paragraphs are written in a new project', async () => {
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
 
       await article(page).click();
       await page.keyboard.type(PARAGRAPHS[0] ?? '');
@@ -176,7 +176,7 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
       await card('Make it shorter.').getByRole('button', { name: 'Fix this' }).click();
       await expect(card('Make it shorter.')).toContainText('Proposed', { timeout: 60_000 });
       let refuse = true;
-      await page.route('**/api/projects/*/proposals/decisions', async (route) => {
+      await page.route('**/api/projects/*/articles/*/proposals/decisions', async (route) => {
         if (!refuse) return route.continue();
         // Held back a moment, so that there is time to type while the request is out.
         await new Promise((resolve) => setTimeout(resolve, 600));
@@ -199,7 +199,7 @@ test('a comment is fixed by the model, shown in the article, accepted, kept over
 
       await expect(card('Make it shorter.')).toContainText('Applied');
       await expect(article(page)).toContainText('Typed meanwhile.');
-      await page.unroute('**/api/projects/*/proposals/decisions');
+      await page.unroute('**/api/projects/*/articles/*/proposals/decisions');
     });
   } finally {
     await cleanUp(page, projectId);

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { listArticles } from '@/api/articles';
 import { deleteProject, listProjects, renameProject, type Project } from '@/api/projects';
 import { PageLayout } from '@/app/layouts';
 import { Loaded, useResource } from '@/app/resource';
+import { useSession } from '@/app/session';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 
+import { forgetDeletedProject } from '../editor/forgetDeleted';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { SourceDropZone } from '../sources/SourceDropZone';
 
@@ -26,6 +29,7 @@ function NewProjectButton({ creation }: { creation: ProjectCreation }) {
 }
 
 export function ProjectsScreen() {
+  const { user } = useSession();
   const projects = useResource(listProjects, []);
   const creation = useCreateProject();
   const [pending, setPending] = useState<Project | null>(null);
@@ -45,7 +49,10 @@ export function ProjectsScreen() {
   };
 
   const remove = async (project: Project) => {
+    // What the browser kept for the articles is theirs to forget once the project is gone, and their ids are known only now.
+    const articles = await listArticles(project.id).catch(() => []);
     await deleteProject(project.id);
+    if (user !== null) forgetDeletedProject(user.id, project.id, articles.map((article) => article.id));
     setPending(null);
     setDeletedFrom(projects.data);
     projects.reload();
@@ -60,7 +67,7 @@ export function ProjectsScreen() {
               Projects
             </h1>
             <p className="screen-lead">
-              One article per project, with its sources, versions and findings. Private to your account.
+              A project holds the sources its articles share, and the articles themselves. Private to your account.
             </p>
           </header>
           <NewProjectButton creation={creation} />
@@ -90,7 +97,7 @@ export function ProjectsScreen() {
         {pending ? (
           <ConfirmDialog
             title="Delete this project?"
-            consequence="The article, all of its versions, its sources, its claims and its comments are deleted. This cannot be undone."
+            consequence="The articles, all of their versions, the sources, the claims and the comments are deleted. This cannot be undone."
             confirmLabel="Delete project"
             danger
             onConfirm={() => remove(pending)}

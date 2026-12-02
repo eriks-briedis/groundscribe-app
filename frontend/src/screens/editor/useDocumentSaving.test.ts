@@ -2,9 +2,9 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/api/client';
-import type { DocumentSave, OpenedDocument, RestoreOutcome, SaveOutcome, StoredDocument } from '@/api/projects';
+import type { ArticleRef, DocumentSave, OpenedDocument, RestoreOutcome, SaveOutcome, StoredDocument } from '@/api/articles';
 import { ownBackup } from '@/test/backups';
-import { REFUSED_LINK, article, project, revision } from '@/test/projects';
+import { ARTICLE, REFUSED_LINK, article, articleOut, revision } from '@/test/projects';
 
 import { AUTOSAVE_DELAY_MS, BACKUP_DELAY_MS, LEAVE_WAIT_MS, RETRY_DELAYS_MS, type SavedCopy } from './documentSaver';
 import { listBackups, writeBackup, type Backup } from './localBackup';
@@ -26,7 +26,7 @@ function slowServer() {
   let running = 0;
   let mostAtOnce = 0;
   const send = vi.fn(
-    (_projectId: string, save: DocumentSave) =>
+    (_article: ArticleRef, save: DocumentSave) =>
       new Promise<SaveOutcome>((resolve, reject) => {
         running += 1;
         mostAtOnce = Math.max(mostAtOnce, running);
@@ -51,7 +51,7 @@ const saved = (etag: string, ordinal: number, title = 'Opened title'): SaveOutco
   etag,
   revision: revision(ordinal),
   savedAt: '2026-03-01T10:05:00Z',
-  project: project({ id: 'p-1', title }),
+  article: articleOut({ title }),
 });
 
 const conflict: SaveOutcome = {
@@ -65,21 +65,21 @@ const unreachable = () => new ApiError(0, 'The server could not be reached.');
 
 /** The article as the server has it now, for the check that follows a refused save. */
 const servedAs = (document: StoredDocument, etag: string, ordinal: number): OpenedDocument => ({
-  project: project({ id: 'p-1' }),
+  article: articleOut(),
   document,
   etag,
   revision: revision(ordinal),
 });
 
 interface Setup {
-  fetchCurrent?: (projectId: string) => Promise<OpenedDocument>;
+  fetchCurrent?: (article: ArticleRef) => Promise<OpenedDocument>;
   recovered?: StoredDocument;
 }
 
 function setup({ fetchCurrent = () => Promise.reject(unreachable()), recovered }: Setup = {}) {
   const server = slowServer();
   const current = vi.fn(fetchCurrent);
-  const hook = renderHook(() => useDocumentSaving(USER, 'p-1', OPENED, { send: server.send, fetchCurrent: current, recovered }));
+  const hook = renderHook(() => useDocumentSaving(USER, ARTICLE, OPENED, { send: server.send, fetchCurrent: current, recovered }));
   return { server, fetchCurrent: current, ...hook };
 }
 
@@ -175,7 +175,7 @@ describe('autosaving', () => {
     expect(result.current.title).toBe('A heading that was changed');
   });
 
-  it('takes the title of a project somebody renamed, with the save answer that follows', async () => {
+  it('takes the title of an article somebody renamed, with the save answer that follows', async () => {
     const { result, server } = setup();
     act(() => result.current.retitle('Renamed by hand'));
     expect(result.current.title).toBe('Renamed by hand');
@@ -487,9 +487,9 @@ describe('when the server refuses the document', () => {
     act(() => result.current.change(text('a')));
     await pass(AUTOSAVE_DELAY_MS);
 
-    await server.requests[0]?.fail(new ApiError(404, 'No such project.'));
+    await server.requests[0]?.fail(new ApiError(404, 'No such article.'));
 
-    expect(result.current).toMatchObject({ status: 'invalid', problem: 'No such project.' });
+    expect(result.current).toMatchObject({ status: 'invalid', problem: 'No such article.' });
   });
 });
 
@@ -601,7 +601,7 @@ describe('closing the tab', () => {
 });
 
 describe('the safety copy in this browser', () => {
-  const stored = () => ownBackup(USER, 'p-1');
+  const stored = () => ownBackup(USER, 'a-1');
 
   it('is written 300 ms after the last change, with the newest text and the etag the next save builds on', () => {
     const { result } = setup();
@@ -764,7 +764,7 @@ describe('the safety copy in this browser', () => {
   });
 
   it('leaves a copy that was already there alone when leaving a screen with nothing unsaved', () => {
-    writeBackup(USER, 'p-1', { baseEtag: 'etag-0', document: text('kept') });
+    writeBackup(USER, 'a-1', { baseEtag: 'etag-0', document: text('kept') });
     const { unmount } = setup();
 
     unmount();
@@ -785,7 +785,7 @@ describe('the safety copy in this browser', () => {
 
   it('is kept by another tab\'s copy being there, and the other tab\'s is never touched', async () => {
     localStorage.setItem(
-      'groundscribe:unsaved:writer:p-1:tab-b',
+      'groundscribe:unsaved:writer:a-1:tab-b',
       JSON.stringify({ version: 2, baseEtag: 'etag-0', document: text('theirs'), storedAt: '2026-03-01T09:00:00.000Z' }),
     );
     const { result, server } = setup();
@@ -794,8 +794,8 @@ describe('the safety copy in this browser', () => {
     await pass(AUTOSAVE_DELAY_MS);
     await server.requests[0]?.answer(saved('etag-1', 4));
 
-    expect(ownBackup(USER, 'p-1')).toBeNull();
-    expect(listBackups(USER, 'p-1').map((backup) => backup.document)).toEqual([text('theirs')]);
+    expect(ownBackup(USER, 'a-1')).toBeNull();
+    expect(listBackups(USER, 'a-1').map((backup) => backup.document)).toEqual([text('theirs')]);
   });
 
   describe('when the save that finished is not the newest text', () => {
@@ -808,18 +808,18 @@ describe('the safety copy in this browser', () => {
 
       await server.requests[0]?.answer(saved('etag-1', 4));
 
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('ab'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('ab'));
     });
 
     it('is kept when the copy is of text other than the text that was saved, even with nothing newer waiting', async () => {
       const { result, server } = setup();
       act(() => result.current.change(text('a')));
       await pass(AUTOSAVE_DELAY_MS);
-      writeBackup(USER, 'p-1', { baseEtag: 'etag-0', document: text('typed in another window of this tab') });
+      writeBackup(USER, 'a-1', { baseEtag: 'etag-0', document: text('typed in another window of this tab') });
 
       await server.requests[0]?.answer(saved('etag-1', 4));
 
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('typed in another window of this tab'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('typed in another window of this tab'));
     });
   });
 
@@ -835,7 +835,7 @@ describe('the safety copy in this browser', () => {
       act(() => void vi.advanceTimersByTime(BACKUP_DELAY_MS));
       await first.server.requests[0]?.answer(saved('etag-1', 4));
 
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('newer'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('newer'));
     });
 
     it('is not cleared by the answer to a save that was still in flight, even when it was the same text', async () => {
@@ -843,11 +843,11 @@ describe('the safety copy in this browser', () => {
       act(() => result.current.change(text('a')));
       await pass(AUTOSAVE_DELAY_MS);
       unmount();
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('a'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('a'));
 
       await server.requests[0]?.answer(saved('etag-1', 4));
 
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('a'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('a'));
     });
 
     it('writes nothing when a request fails, or the session ends, after it', async () => {
@@ -859,7 +859,7 @@ describe('the safety copy in this browser', () => {
 
       await server.requests[0]?.fail(new ApiError(401, 'Sign in.'));
 
-      expect(listBackups(USER, 'p-1')).toEqual([]);
+      expect(listBackups(USER, 'a-1')).toEqual([]);
     });
 
     it('writes nothing when a timer that was already due fires, or the page is hidden', async () => {
@@ -871,7 +871,7 @@ describe('the safety copy in this browser', () => {
       act(() => void vi.advanceTimersByTime(BACKUP_DELAY_MS * 2));
       window.dispatchEvent(new Event('pagehide'));
 
-      expect(listBackups(USER, 'p-1')).toEqual([]);
+      expect(listBackups(USER, 'a-1')).toEqual([]);
     });
 
     it('is not touched by adopting a newer copy of the article', () => {
@@ -881,7 +881,7 @@ describe('the safety copy in this browser', () => {
 
       act(() => result.current.adopt({ document: text('theirs'), etag: 'etag-9', revision: 9, title: 'Theirs' }));
 
-      expect(ownBackup(USER, 'p-1')?.document).toEqual(text('a'));
+      expect(ownBackup(USER, 'a-1')?.document).toEqual(text('a'));
     });
   });
 
@@ -953,7 +953,7 @@ describe('when the session has ended', () => {
 
     expect(server.send).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe('signed-out');
-    expect(ownBackup(USER, 'p-1')?.document).toEqual(text('ab'));
+    expect(ownBackup(USER, 'a-1')?.document).toEqual(text('ab'));
   });
 
   it('sends nothing more when the screen is left, and keeps the backup', async () => {
@@ -963,7 +963,7 @@ describe('when the session has ended', () => {
     unmount();
 
     expect(server.send).toHaveBeenCalledTimes(1);
-    expect(ownBackup(USER, 'p-1')?.document).toEqual(text('ab'));
+    expect(ownBackup(USER, 'a-1')?.document).toEqual(text('ab'));
   });
 });
 
@@ -1077,7 +1077,7 @@ describe('when only the answer to a save was lost', () => {
     await pass(2000);
     await context.server.requests[1]?.answer(conflict);
 
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
   });
 
   it('saves the text typed since on the etag the server holds, with no warning', async () => {
@@ -1123,7 +1123,7 @@ describe('when only the answer to a save was lost', () => {
     expect(result.current).toMatchObject({ status: 'conflict', conflictRevision: 9 });
     await pass(AUTOSAVE_DELAY_MS * 3);
     expect(server.send).toHaveBeenCalledTimes(2);
-    expect(ownBackup(USER, 'p-1')?.document).toEqual(text('a'));
+    expect(ownBackup(USER, 'a-1')?.document).toEqual(text('a'));
   });
 
   it('asks the server only after a refusal as a conflict, and only once', async () => {
@@ -1135,7 +1135,7 @@ describe('when only the answer to a save was lost', () => {
     await context.server.requests[1]?.answer(conflict);
 
     expect(context.fetchCurrent).toHaveBeenCalledTimes(1);
-    expect(context.fetchCurrent).toHaveBeenCalledWith('p-1');
+    expect(context.fetchCurrent).toHaveBeenCalledWith(ARTICLE);
   });
 
   it('is a conflict when the check itself fails', async () => {
@@ -1204,11 +1204,11 @@ describe('text that was brought back from this browser', () => {
     });
 
     expect(held).toMatchObject({ document: text('typed here'), own: false });
-    expect(ownBackup(USER, 'p-1')?.document).toEqual(text('mine'));
-    expect(listBackups(USER, 'p-1').map((backup) => backup.document)).toEqual(
+    expect(ownBackup(USER, 'a-1')?.document).toEqual(text('mine'));
+    expect(listBackups(USER, 'a-1').map((backup) => backup.document)).toEqual(
       expect.arrayContaining([text('mine'), text('typed here')]),
     );
-    expect(listBackups(USER, 'p-1')).toHaveLength(2);
+    expect(listBackups(USER, 'a-1')).toHaveLength(2);
   });
 
   it('has nothing to set aside when this tab kept nothing', () => {
@@ -1244,7 +1244,7 @@ describe('going back to the article that was opened, after its recovered text', 
     const restore = vi.fn(outcome);
     const server = slowServer();
     const hook = renderHook(() =>
-      useDocumentSaving(USER, 'p-1', OPENED, { send: server.send, restore, recovered: text('recovered') }),
+      useDocumentSaving(USER, ARTICLE, OPENED, { send: server.send, restore, recovered: text('recovered') }),
     );
     return { restore, server, ...hook };
   }
@@ -1254,7 +1254,7 @@ describe('going back to the article that was opened, after its recovered text', 
     document: text('opened'),
     etag: 'etag-9',
     revision: revision(7, { kind: 'restored' }),
-    project: project({ id: 'p-1', title: 'Title after the restore' }),
+    article: articleOut({ title: 'Title after the restore' }),
   });
 
   it('is the opened article as it was, with nothing asked of the server, when nothing was saved since', async () => {
@@ -1270,7 +1270,7 @@ describe('going back to the article that was opened, after its recovered text', 
     expect(result.current).toMatchObject({ status: 'saved', revision: 3, title: 'Opened title' });
     await pass(AUTOSAVE_DELAY_MS * 3);
     expect(server.send).not.toHaveBeenCalled();
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
   });
 
   it('restores the opened revision on the etag now current, when the recovered text was saved since', async () => {
@@ -1283,10 +1283,10 @@ describe('going back to the article that was opened, after its recovered text', 
       back = await result.current.discardRecovered(OPENED_COPY);
     });
 
-    expect(restore).toHaveBeenCalledWith('p-1', 3, 'etag-5');
+    expect(restore).toHaveBeenCalledWith(ARTICLE, 3, 'etag-5');
     expect(back).toEqual({ document: text('opened'), etag: 'etag-9', revision: 7, title: 'Title after the restore' });
     expect(result.current).toMatchObject({ status: 'saved', revision: 7, title: 'Title after the restore' });
-    expect(ownBackup(USER, 'p-1')).toBeNull();
+    expect(ownBackup(USER, 'a-1')).toBeNull();
     act(() => result.current.change(text('typed after')));
     await pass(AUTOSAVE_DELAY_MS);
     expect(server.requests[1]?.save).toMatchObject({ baseEtag: 'etag-9', document: text('typed after') });

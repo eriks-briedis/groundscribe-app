@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@/api/projects';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { noContent, refusal, type RecordedRequest } from '@/test/backend';
-import { project } from '@/test/projects';
+import { plantBackup } from '@/test/backups';
+import { article, articleOut, articleSummary, project } from '@/test/projects';
+
+import { lastArticle, rememberArticle } from '../editor/lastArticle';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -14,17 +17,21 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 const NOTES = project({
   id: 'p-1',
   title: 'Notes on a failed retrieval eval',
-  revision_ordinal: 18,
-  word_count: 1240,
+  article_count: 3,
+  source_count: 5,
   updated_at: ago(3),
 });
 const OVERLAP = project({
   id: 'p-2',
   title: 'Chunk overlap, a first look',
-  revision_ordinal: 2,
-  word_count: 1,
+  article_count: 1,
+  source_count: 0,
   updated_at: ago(60 * 24 * 30),
 });
+
+/** What the server answers with when a project is made: the project, and its first article. */
+const createdAs = (id: string, title: string) =>
+  new Response(JSON.stringify({ ...project({ id, title, article_count: 1 }), article: articleOut({ id: 'a-new', project_id: id }) }), { status: 201 });
 
 type Routes = Parameters<typeof backendFor>[1];
 
@@ -45,9 +52,8 @@ function projectsBackend(initial: Project[], extra: Routes = {}) {
     '/projects': (request: RecordedRequest) =>
       request.method === 'GET'
         ? list
-        : new Response(JSON.stringify(project({ id: 'p-new', title: 'Untitled' })), { status: 201 }),
+        : createdAs('p-new', 'Untitled'),
     ...Object.fromEntries(initial.map((item) => [`/projects/${item.id}`, perProject(item.id)])),
-    '/projects/p-new/document': () => refusal(404, 'No such project.'),
     ...extra,
   });
 }
@@ -55,43 +61,24 @@ function projectsBackend(initial: Project[], extra: Routes = {}) {
 const row = (title: string) => screen.findByRole('link', { name: title }).then((link) => link.closest('li') as HTMLElement);
 
 describe('the projects screen', () => {
-  it('lists each project with its revision, size and when it was edited', async () => {
+  it('lists each project with its articles, its sources and when it changed', async () => {
     projectsBackend([NOTES, OVERLAP]);
     openApp('/projects');
 
     const notes = await row('Notes on a failed retrieval eval');
-    expect(notes).toHaveTextContent('revision 18 · 1240 words · edited 3 minutes ago');
-    expect(within(notes).getByRole('link', { name: 'Notes on a failed retrieval eval' })).toHaveAttribute(
-      'href',
-      '/projects/p-1/editor',
-    );
-    expect(within(notes).getByRole('link', { name: 'Open Notes on a failed retrieval eval' })).toHaveAttribute(
-      'href',
-      '/projects/p-1/editor',
-    );
-    expect(await row('Chunk overlap, a first look')).toHaveTextContent(
-      'revision 2 · 1 word · edited last month',
-    );
+    expect(notes).toHaveTextContent('3 articles · 5 sources · changed 3 minutes ago');
+    expect(within(notes).getByRole('link', { name: 'Notes on a failed retrieval eval' })).toHaveAttribute('href', '/projects/p-1');
+    expect(within(notes).getByRole('link', { name: 'Open Notes on a failed retrieval eval' })).toHaveAttribute('href', '/projects/p-1');
+    expect(await row('Chunk overlap, a first look')).toHaveTextContent('1 article · 0 sources · changed last month');
   });
 
-  it('puts the number of sources first when there are any, and says "1 source" for one', async () => {
-    projectsBackend([{ ...NOTES, source_count: 5 }, { ...OVERLAP, source_count: 1 }]);
+  it('says "1 source" for one, and shows no words, revisions or findings, which belong to the articles', async () => {
+    projectsBackend([{ ...NOTES, source_count: 1 }]);
     openApp('/projects');
 
-    expect(await row('Notes on a failed retrieval eval')).toHaveTextContent(
-      '5 sources · revision 18 · 1240 words · edited 3 minutes ago',
-    );
-    expect(await row('Chunk overlap, a first look')).toHaveTextContent(
-      '1 source · revision 2 · 1 word · edited last month',
-    );
-  });
-
-  it('leaves sources out of the line when there are none', async () => {
-    projectsBackend([NOTES]);
-    openApp('/projects');
-
-    const meta = (await row('Notes on a failed retrieval eval')).querySelector('.project-row__meta');
-    expect(meta).toHaveTextContent(/^revision 18 · 1240 words · edited 3 minutes ago$/);
+    const notes = await row('Notes on a failed retrieval eval');
+    expect(notes).toHaveTextContent('3 articles · 1 source');
+    expect(notes).not.toHaveTextContent(/words|revision|contradicted|unsupported|recheck/i);
   });
 
   it('introduces itself and says a model is not needed to start', async () => {
@@ -99,42 +86,8 @@ describe('the projects screen', () => {
     openApp('/projects');
 
     expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
-    expect(screen.getByText(/One article per project, with its sources, versions and findings\./)).toBeInTheDocument();
+    expect(screen.getByText(/A project holds the sources its articles share, and the articles themselves\./)).toBeInTheDocument();
     expect(screen.getByText(/Starting a project needs no model\./)).toBeInTheDocument();
-  });
-
-  it('shows no sources and no findings for a project that has neither', async () => {
-    projectsBackend([NOTES]);
-    openApp('/projects');
-
-    const notes = await row('Notes on a failed retrieval eval');
-    expect(notes).not.toHaveTextContent(/source|contradicted|unsupported|recheck/i);
-  });
-
-  it('shows the open findings of a project, each with its icon and its words, and leaves out the ones that are zero', async () => {
-    projectsBackend([
-      project({ ...NOTES, source_count: 5, findings: { contradicted: 1, unsupported: 2, needs_rechecking: 3 } }),
-      project({ ...OVERLAP, findings: { contradicted: 0, unsupported: 1, needs_rechecking: 0 } }),
-    ]);
-    openApp('/projects');
-
-    const notes = await row('Notes on a failed retrieval eval');
-    expect(within(notes).getByText('1 contradicted')).toBeInTheDocument();
-    expect(within(notes).getByText('2 unsupported')).toBeInTheDocument();
-    expect(within(notes).getByText('3 to recheck')).toBeInTheDocument();
-    expect(notes.querySelectorAll('.badge svg').length).toBe(3);
-    const overlap = await row('Chunk overlap, a first look');
-    expect(overlap).toHaveTextContent('1 unsupported');
-    expect(overlap).not.toHaveTextContent(/contradicted|recheck/);
-  });
-
-  it('does not say there are no findings for a project with sources and none open', async () => {
-    projectsBackend([project({ ...NOTES, source_count: 3 })]);
-    openApp('/projects');
-
-    const notes = await row('Notes on a failed retrieval eval');
-    expect(notes).toHaveTextContent('3 sources');
-    expect(notes).not.toHaveTextContent(/findings|contradicted|unsupported|recheck/i);
   });
 
   it('invites a first project when there are none', async () => {
@@ -146,14 +99,14 @@ describe('the projects screen', () => {
     expect(screen.getAllByRole('button', { name: 'New project' })).toHaveLength(2);
   });
 
-  it('starts an empty project with one click and opens it', async () => {
+  it('starts an empty project with one click and opens the editor of its first article', async () => {
     const backend = projectsBackend([NOTES]);
     openApp('/projects');
 
     await userEvent.click(await screen.findByRole('button', { name: 'New project' }));
 
     expect(backend.commands[0]).toMatchObject({ method: 'POST', path: '/projects', body: {} });
-    await waitFor(() => expect(address()).toBe('/projects/p-new/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-new/articles/a-new/editor'));
   });
 
   it('shows the button busy and sends one request however often it is clicked', async () => {
@@ -175,8 +128,8 @@ describe('the projects screen', () => {
     expect(screen.getByRole('button', { name: 'Creating…' })).toHaveAttribute('aria-disabled', 'true');
     expect(backend.commands).toHaveLength(1);
 
-    await act(async () => answer(new Response(JSON.stringify(project({ id: 'p-new' })), { status: 201 })));
-    await waitFor(() => expect(address()).toBe('/projects/p-new/editor'));
+    await act(async () => answer(createdAs('p-new', 'Untitled')));
+    await waitFor(() => expect(address()).toBe('/projects/p-new/articles/a-new/editor'));
   });
 
   it('says why no project was made and lets the person try again', async () => {
@@ -184,9 +137,7 @@ describe('the projects screen', () => {
     const backend = projectsBackend([NOTES], {
       '/projects': (request: RecordedRequest) => {
         if (request.method === 'GET') return [NOTES];
-        return refused
-          ? refusal(503, 'busy')
-          : new Response(JSON.stringify(project({ id: 'p-new' })), { status: 201 });
+        return refused ? refusal(503, 'busy') : createdAs('p-new', 'Untitled');
       },
     });
     openApp('/projects');
@@ -198,17 +149,17 @@ describe('the projects screen', () => {
     expect(address()).toBe('/projects');
     refused = false;
     await user.click(screen.getByRole('button', { name: 'New project' }));
-    await waitFor(() => expect(address()).toBe('/projects/p-new/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-new/articles/a-new/editor'));
     expect(backend.commands).toHaveLength(2);
   });
 
-  it('renames a project in place', async () => {
+  it('renames a project in place, which leaves its articles as they are', async () => {
     const backend = projectsBackend([NOTES, OVERLAP]);
     openApp('/projects');
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Rename Notes on a failed retrieval eval' }));
-    const field = screen.getByRole('textbox', { name: 'Title of Notes on a failed retrieval eval' });
+    const field = screen.getByRole('textbox', { name: 'Name of Notes on a failed retrieval eval' });
     expect(field).toHaveFocus();
     await user.clear(field);
     await user.type(field, 'Why six of ten passed{Enter}');
@@ -290,7 +241,7 @@ describe('the projects screen', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Delete this project?' });
     expect(dialog).toHaveAccessibleDescription(
-      'The article, all of its versions, its sources, its claims and its comments are deleted. This cannot be undone.',
+      'The articles, all of their versions, the sources, the claims and the comments are deleted. This cannot be undone.',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
@@ -314,6 +265,21 @@ describe('the projects screen', () => {
     expect(await row('Chunk overlap, a first look')).toBeInTheDocument();
     expect(backend.commands[0]).toMatchObject({ method: 'DELETE', path: '/projects/p-1' });
     expect(screen.getByRole('heading', { name: 'Projects' })).toHaveFocus();
+  });
+
+  it('forgets where the writer was last open, and what the browser kept for the articles, when their project is deleted', async () => {
+    rememberArticle({ projectId: 'p-1', articleId: 'a-1' });
+    plantBackup(WRITER.id, 'a-1', 'tab-x', { baseEtag: 'etag-0', document: article('Title', 'Unsaved.'), storedAt: '2026-03-01T09:00:00.000Z' });
+    projectsBackend([NOTES, OVERLAP], { '/projects/p-1/articles': { articles: [articleSummary({ id: 'a-1' })] } });
+    openApp('/projects');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Notes on a failed retrieval eval' }));
+    await user.click(screen.getByRole('button', { name: 'Delete project' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(lastArticle()).toBeNull();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('groundscribe:unsaved:'))).toEqual([]);
   });
 
   it('keeps the row and says why when a deletion is refused', async () => {

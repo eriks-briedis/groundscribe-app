@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claim, claimsState } from '@/test/claims';
 
 import { RecheckBar } from './RecheckBar';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 import { OUTCOME_SHOWN_MS } from './useRecheckBar';
 
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
@@ -17,7 +17,7 @@ const LINKED = claim({ id: 'c-3', state: 'evidence_linked' });
 const LAST = { finished_at: '2026-03-01T10:00:00Z', revision_ordinal: 14, checked: 2, proposed: 0, discarded: 0, error: null };
 const IDLE = { running: false, progress: null, last: null, error: null, waitUntil: null };
 
-function Screen({ state }: { state: ProjectClaimsState }) {
+function Screen({ state }: { state: ArticleClaimsState }) {
   return (
     <main>
       <RecheckBar claims={state} />
@@ -25,9 +25,9 @@ function Screen({ state }: { state: ProjectClaimsState }) {
   );
 }
 
-function show(state: ProjectClaimsState) {
+function show(state: ArticleClaimsState) {
   const view = render(<Screen state={state} />);
-  return { update: (next: ProjectClaimsState) => view.rerender(<Screen state={next} />) };
+  return { update: (next: ArticleClaimsState) => view.rerender(<Screen state={next} />) };
 }
 
 const bar = () => document.querySelector('.recheck-bar');

@@ -1,6 +1,7 @@
 /** Revising the whole article: started from the saved text, followed while the model writes, stopped on request. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { getRevisionState, startRevision, stopRevision, type LastRevision, type WaitingRevision } from '@/api/revision';
 
@@ -38,7 +39,7 @@ export interface RevisionRun {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   saving: DocumentSaving;
   /** The server says there is no model connection. */
   onNoConnection: () => void;
@@ -46,8 +47,8 @@ interface Inputs {
   onEnded: () => void;
 }
 
-export function useRevisionRun({ projectId, saving, onNoConnection, onEnded }: Inputs): RevisionRun {
-  const { list: state, refresh } = useRefreshedList(useCallback(() => getRevisionState(projectId), [projectId]));
+export function useRevisionRun({ article, saving, onNoConnection, onEnded }: Inputs): RevisionRun {
+  const { list: state, refresh } = useRefreshedList(useCallback(() => getRevisionState(article), [article]));
   const streamed = useStreamedText();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -88,7 +89,7 @@ export function useRevisionRun({ projectId, saving, onNoConnection, onEnded }: I
       try {
         // The revision reads the saved article, so what was typed a moment ago is sent first.
         await saving.saveBeforeLeaving();
-        const outcome = await startRevision(projectId, commentIds);
+        const outcome = await startRevision(article, commentIds);
         if (outcome.status === 'started') {
           setWaitUntil(null);
           reset();
@@ -109,18 +110,18 @@ export function useRevisionRun({ projectId, saving, onNoConnection, onEnded }: I
         starting.current = false;
       }
     },
-    [projectId, saving, running, follow, reset, onNoConnection, refresh],
+    [article, saving, running, follow, reset, onNoConnection, refresh],
   );
 
   const stop = useCallback(async () => {
     setStopping(true);
     try {
-      await stopRevision(projectId);
+      await stopRevision(article);
     } catch (failure) {
       setStopping(false);
       setError(failure instanceof ApiError ? failure.detail : 'The revision could not be stopped. Try again.');
     }
-  }, [projectId]);
+  }, [article]);
 
   return {
     loaded: state !== null,

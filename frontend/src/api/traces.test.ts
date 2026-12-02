@@ -29,6 +29,18 @@ describe('listing traces', () => {
     expect(backend.requests[0]?.query.get('job_id')).toBe('job-9');
   });
 
+  it('keeps the list to one article when asked, in either scope', async () => {
+    const backend = fakeBackend({
+      '/projects/p-1/traces': { operations: [], next: null },
+      '/settings/traces': { operations: [], next: null },
+    });
+
+    await listTraces(PROJECT, { articleId: 'a-1' });
+    await listTraces(ACCOUNT, { articleId: 'a-1' });
+
+    expect(backend.requests.map((request) => request.query.get('article_id'))).toEqual(['a-1', 'a-1']);
+  });
+
   it("asks for everything the person owns under Settings", async () => {
     const backend = fakeBackend({ '/settings/traces': { operations: [], next: null } });
 

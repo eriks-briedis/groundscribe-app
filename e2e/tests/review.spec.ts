@@ -71,8 +71,8 @@ test('the model reviews the article as an editor; its notes are accepted, adjust
 
       await page.getByRole('link', { name: 'Projects' }).click();
       await page.getByRole('button', { name: 'New project' }).first().click();
-      await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-      projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+      await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+      projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
 
       await expect(page.getByRole('button', { name: 'Review article' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Review article' })).toHaveAttribute('title', 'There is nothing to review yet. Write or draft the article first.');

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-import { nameRevision } from '@/api/projects';
+import { nameRevision, type ArticleRef } from '@/api/articles';
 
-import type { ProjectClaimsState } from './claims/useProjectClaims';
+import type { ArticleClaimsState } from './claims/useArticleClaims';
 import type { DocumentSaving } from './useDocumentSaving';
 
 interface Checkpoint {
@@ -12,13 +12,13 @@ interface Checkpoint {
    * Sends the text as it is now and gives the version it leaves a name, so that it can be found in Versions.
    * False, with nothing named, when the text could not be saved.
    */
-  nameSaved: (projectId: string, name: string) => Promise<boolean>;
+  nameSaved: (article: ArticleRef, name: string) => Promise<boolean>;
   /** With sources and a model connection, every claim is looked at again: the text they are about has changed. */
   checkClaims: () => Promise<void>;
 }
 
 /** What follows a change that did not come from typing, such as a draft or an accepted edit. */
-export function useCheckpoint(saving: DocumentSaving, claims: ProjectClaimsState): Checkpoint {
+export function useCheckpoint(saving: DocumentSaving, claims: ArticleClaimsState): Checkpoint {
   const latest = useRef({ saving, claims });
   useEffect(() => {
     latest.current = { saving, claims };
@@ -31,12 +31,12 @@ export function useCheckpoint(saving: DocumentSaving, claims: ProjectClaimsState
   }, []);
 
   const nameSaved = useCallback(
-    async (projectId: string, name: string) => {
+    async (article: ArticleRef, name: string) => {
       await checkpoint();
       // Not the render this began in: the save that was waited for has come in since.
       const { status, revision } = latest.current.saving.now();
       if (status !== 'saved') return false;
-      await nameRevision(projectId, revision, name);
+      await nameRevision(article, revision, name);
       return true;
     },
     [checkpoint],

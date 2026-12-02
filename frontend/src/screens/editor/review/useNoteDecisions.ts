@@ -7,13 +7,14 @@
  */
 import { useRef, useState, type RefObject } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import { deleteComment, listComments, saveComment } from '@/api/comments';
 import { decideNote, type ReviewNote } from '@/api/review';
 import type { Anchor, EditorHandle } from '@/editor';
 
 import { Refusal, useAction } from '../claims/useAction';
 import { newCommentId } from '../comments/commentId';
-import type { ProjectComments } from '../comments/useProjectComments';
+import type { ArticleComments } from '../comments/useArticleComments';
 
 import { acceptedSummary, anchorOf, openNotes, withContext } from './notes';
 import type { ReviewRun } from './useReviewRun';
@@ -50,17 +51,17 @@ export interface NoteDecisions {
 }
 
 interface Inputs {
-  projectId: string;
+  article: ArticleRef;
   editor: RefObject<EditorHandle | null>;
   run: ReviewRun;
-  comments: Pick<ProjectComments, 'loaded' | 'cards' | 'notes' | 'reload'>;
+  comments: Pick<ArticleComments, 'loaded' | 'cards' | 'notes' | 'reload'>;
 }
 
 type Outcome = 'accepted' | 'gone';
 
 const NOT_OPEN = 'The article is not open yet. Try again in a moment.';
 
-export function useNoteDecisions({ projectId, editor, run, comments }: Inputs): NoteDecisions {
+export function useNoteDecisions({ article, editor, run, comments }: Inputs): NoteDecisions {
   const action = useAction();
   const [summary, setSummary] = useState<string | null>(null);
   const [gone, setGone] = useState<ReadonlyMap<string, string>>(new Map());
@@ -96,7 +97,7 @@ export function useNoteDecisions({ projectId, editor, run, comments }: Inputs): 
 
   /** The comment is taken out again, when the server could not be told of the note it came from. */
   const unmake = async (commentId: string) => {
-    await deleteComment(projectId, commentId).catch(() => undefined);
+    await deleteComment(article, commentId).catch(() => undefined);
     editor.current?.removeAnnotation('comment', commentId);
   };
 
@@ -106,21 +107,21 @@ export function useNoteDecisions({ projectId, editor, run, comments }: Inputs): 
     const id = newCommentId();
     const body = words.trim();
     if (anchor === null) {
-      await saveComment(projectId, id, { body, scope: 'article' });
+      await saveComment(article, id, { body, scope: 'article' });
     } else {
       const handle = editor.current;
       if (handle === null) throw new Refusal(NOT_OPEN);
       const marked = handle.addCommentAt(id, anchor);
       if (marked === null) return 'gone';
       try {
-        await saveComment(projectId, id, { body, quote: marked, scope: 'selection' });
+        await saveComment(article, id, { body, quote: marked, scope: 'selection' });
       } catch (failure) {
         handle.removeAnnotation('comment', id);
         throw failure;
       }
     }
     try {
-      await decideNote(projectId, note.id, 'accepted', id);
+      await decideNote(article, note.id, 'accepted', id);
     } catch (failure) {
       await unmake(id);
       throw failure;
@@ -159,7 +160,7 @@ export function useNoteDecisions({ projectId, editor, run, comments }: Inputs): 
   const discard = (note: ReviewNote) =>
     decide(note.id, async () => {
       begin(note.id);
-      await decideNote(projectId, note.id, 'discarded');
+      await decideNote(article, note.id, 'discarded');
       forget(note.id);
       await run.refresh();
       return true;
@@ -169,13 +170,13 @@ export function useNoteDecisions({ projectId, editor, run, comments }: Inputs): 
     decide(note.id, async () => {
       begin(note.id);
       // The comments are read now: the list on screen may not have caught up with a comment made a moment ago.
-      const made = note.comment_id === null ? undefined : (await listComments(projectId)).comments.find(({ id }) => id === note.comment_id);
+      const made = note.comment_id === null ? undefined : (await listComments(article)).comments.find(({ id }) => id === note.comment_id);
       // A comment the writer has already worked on, or removed, is theirs to keep or to have gone.
       if (made?.status === 'pending') {
-        await deleteComment(projectId, made.id);
+        await deleteComment(article, made.id);
         editor.current?.removeAnnotation('comment', made.id);
       }
-      await decideNote(projectId, note.id, 'reopened');
+      await decideNote(article, note.id, 'reopened');
       await settled();
       return true;
     });

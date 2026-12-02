@@ -1,4 +1,4 @@
-import type { RevisionDiff } from '@/api/projects';
+import type { RevisionDiff } from '@/api/articles';
 
 import { DiffBlockView, DiffSheet } from '../shared/DiffBlock';
 

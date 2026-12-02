@@ -1,7 +1,7 @@
+import { openDocument, type ArticleRef, type OpenedDocument } from '@/api/articles';
 import { ApiError } from '@/api/client';
-import { openDocument, type OpenedDocument } from '@/api/projects';
 
-import { forgetProject } from './lastProject';
+import { forgetArticle } from './lastArticle';
 import { holdOwnBackup, listBackups, removeBackup, type Backup } from './localBackup';
 import { sameDocument } from './sameDocument';
 
@@ -23,9 +23,9 @@ export interface Recovery {
 const NOTHING: Recovery = { candidate: { kind: 'none' }, older: [] };
 
 function recoveryFor(userId: string, opened: OpenedDocument): Recovery {
-  const projectId = opened.project.id;
+  const articleId = opened.article.id;
   // A copy that says what the article says holds nothing to recover.
-  const copies = listBackups(userId, projectId).filter((copy) => {
+  const copies = listBackups(userId, articleId).filter((copy) => {
     if (!sameDocument(copy.document, opened.document)) return true;
     removeBackup(copy.key);
     return false;
@@ -34,7 +34,7 @@ function recoveryFor(userId: string, opened: OpenedDocument): Recovery {
   if (newest === undefined) return NOTHING;
 
   // This tab types into its own copy as soon as the editor is there: one that is not in the editor is moved aside first.
-  const aside = (copy: Backup) => (copy.own ? (holdOwnBackup(userId, projectId) ?? copy) : copy);
+  const aside = (copy: Backup) => (copy.own ? (holdOwnBackup(userId, articleId) ?? copy) : copy);
   if (newest.baseEtag === opened.etag) {
     return { candidate: { kind: 'brought-back', backup: newest }, older: rest.map(aside) };
   }
@@ -47,13 +47,13 @@ interface EditorOpening {
 }
 
 /** Opens the article and looks for text of the person's own that this browser kept, before anything is shown. */
-export async function openForEditing(userId: string, projectId: string): Promise<EditorOpening> {
+export async function openForEditing(userId: string, article: ArticleRef): Promise<EditorOpening> {
   try {
-    const opened = await openDocument(projectId);
+    const opened = await openDocument(article);
     return { opened, recovery: recoveryFor(userId, opened) };
   } catch (failure) {
-    // A project that is gone must not be where the next start leads.
-    if (failure instanceof ApiError && failure.status === 404) forgetProject(projectId);
+    // An article that is gone must not be where the next start leads.
+    if (failure instanceof ApiError && failure.status === 404) forgetArticle(article);
     throw failure;
   }
 }

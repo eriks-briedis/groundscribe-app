@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WRITER, address, backendFor, openApp } from '@/test/app';
 import { refusal, type RecordedRequest } from '@/test/backend';
 import { OPENED } from '@/test/editorScreen';
-import { project } from '@/test/projects';
+import { articleOut, articleSummary, project } from '@/test/projects';
 import { heldUploads } from '@/test/sources';
 import { dragOf } from '@/test/sourcesScreen';
 
@@ -27,14 +27,19 @@ const file = (name: string) => new File(['text'], name);
 function startingBackend(create: (request: RecordedRequest) => unknown, uploads = heldUploads()) {
   const backend = backendFor(WRITER, {
     '/projects': (request: RecordedRequest) => (request.method === 'GET' ? [] : create(request)),
-    '/projects/p-new/document': { ...OPENED, project: project({ id: 'p-new', title: 'Eval run notes' }) },
+    '/projects/p-new': project({ id: 'p-new', title: 'Eval run notes' }),
+    '/projects/p-new/articles': { articles: [articleSummary({ id: 'a-new', project_id: 'p-new', title: 'Eval run notes' })] },
+    '/projects/p-new/articles/a-new/document': { ...OPENED, article: articleOut({ id: 'a-new', project_id: 'p-new', title: 'Eval run notes' }) },
     '/projects/p-new/sources': uploads.route,
   });
   return { backend, uploads };
 }
 
-const made = (request: RecordedRequest) =>
-  new Response(JSON.stringify(project({ id: 'p-new', title: (request.body as { title?: string }).title ?? 'Untitled' })), { status: 201 });
+const made = (request: RecordedRequest) => {
+  const title = (request.body as { title?: string }).title ?? 'Untitled';
+  const first = articleOut({ id: 'a-new', project_id: 'p-new', title });
+  return new Response(JSON.stringify({ ...project({ id: 'p-new', title, article_count: 1 }), article: first }), { status: 201 });
+};
 
 describe('starting a project by dropping files', () => {
   it('shows an overlay that says what the drop does, while files are dragged over the page', async () => {
@@ -130,6 +135,6 @@ describe('starting a project by dropping files', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: 'New project' }))[0] as HTMLElement);
 
     expect(backend.commands[0]).toMatchObject({ body: {} });
-    await waitFor(() => expect(address()).toBe('/projects/p-new/editor'));
+    await waitFor(() => expect(address()).toBe('/projects/p-new/articles/a-new/editor'));
   });
 });

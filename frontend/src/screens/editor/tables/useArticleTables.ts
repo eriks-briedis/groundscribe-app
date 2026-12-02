@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
+import type { ArticleRef } from '@/api/articles';
 import type { Source } from '@/api/sources';
 import { getFreshTable, listTableLinks, type FreshTable, type TableLink } from '@/api/tables';
 import type { EditorTableLink, EditorTablePresentation } from '@/editor';
@@ -13,7 +14,7 @@ interface Inputs {
   sources: Pick<ProjectSources, 'sources' | 'loading'>;
 }
 
-export interface ProjectTables {
+export interface ArticleTables {
   /** The tables of the saved article that were made from a source, in article order. */
   links: readonly TableLink[];
   /** What the editor draws them with. */
@@ -52,17 +53,17 @@ const nameOf = (sources: readonly Source[]) => Object.fromEntries(sources.map(({
  * article. It is asked again after each save, and when a source was read again, since a table that is not
  * saved yet is not there to be read.
  */
-export function useProjectTables(projectId: string, { saving, sources }: Inputs): ProjectTables {
+export function useArticleTables(article: ArticleRef, { saving, sources }: Inputs): ArticleTables {
   const load = useCallback(async (): Promise<Read> => {
-    const links = await listTableLinks(projectId);
+    const links = await listTableLinks(article);
     // What the source says where a cell was changed by hand is on the cell's pointer, so it is read for those tables.
     const pairs = await Promise.all(
       links
         .filter((link) => link.state !== 'source_removed' && link.changed_by_hand.length > 0)
-        .map((link) => getFreshTable(projectId, link.table_id).then((fresh) => [link.table_id, fresh] as const, () => null)),
+        .map((link) => getFreshTable(article, link.table_id).then((fresh) => [link.table_id, fresh] as const, () => null)),
     );
     return { links, fresh: new Map(pairs.filter((pair) => pair !== null)) };
-  }, [projectId]);
+  }, [article]);
   const { list, refreshSoon } = useRefreshedList(load);
 
   const previousStatus = useRef(saving.status);

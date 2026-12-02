@@ -22,12 +22,14 @@ export interface TraceQuery {
   before?: string;
   /** Keeps the operations that ran for this job. */
   jobId?: string;
+  /** Keeps the operations that worked on this article. */
+  articleId?: string;
 }
 
 const project = (projectId: string) => ({ project_id: projectId });
 
-export async function listTraces(scope: TraceScope, { before, jobId }: TraceQuery = {}): Promise<OperationList> {
-  const query = { before, job_id: jobId };
+export async function listTraces(scope: TraceScope, { before, jobId, articleId }: TraceQuery = {}): Promise<OperationList> {
+  const query = { before, job_id: jobId, article_id: articleId };
   if (scope.kind === 'account') return unwrap(await api.GET('/settings/traces', { params: { query } }));
   return unwrap(await api.GET('/projects/{project_id}/traces', { params: { path: project(scope.projectId), query } }));
 }
@@ -58,7 +60,7 @@ export async function getTraceCall(scope: TraceScope, operationId: string, callI
   );
 }
 
-/** Removes the traces that have finished. The article, sources, claims and comments are not touched. */
+/** Removes the traces that have finished. The articles, sources, claims and comments are not touched. */
 export async function deleteTraces(scope: TraceScope): Promise<void> {
   if (scope.kind === 'account') {
     unwrap(await api.DELETE('/settings/traces'));

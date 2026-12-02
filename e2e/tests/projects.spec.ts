@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test';
 import { article, isCheckpoint, isSave, saveStatus, signedIn } from './helpers';
 
 const TITLE = 'Chunk overlap, a first look';
-const RENAMED = 'Chunk overlap, revisited';
+const RENAMED = 'Chunk overlap project';
 
 test('a writer starts a project in one click, writes, and is warned before a second tab overwrites them', async ({
   context,
@@ -20,7 +20,7 @@ test('a writer starts a project in one click, writes, and is warned before a sec
   await test.step('New project opens an empty article at once', async () => {
     await page.getByRole('button', { name: 'New project' }).first().click();
 
-    await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
+    await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
     await expect(article(page)).toBeVisible();
     await expect(saveStatus(page)).toContainText('Saved, revision');
     await expect(page.getByText('No sources yet. Drop files anywhere on this page.')).toBeVisible();
@@ -89,22 +89,33 @@ test('a writer starts a project in one click, writes, and is warned before a sec
     await second.close();
   });
 
-  await test.step('Projects lists the project under the title of its heading', async () => {
+  await test.step('Projects lists the project under the heading of its first article, with its counts, and opening it shows its articles', async () => {
     await page.getByRole('link', { name: 'GroundScribe' }).click();
 
     await expect(page).toHaveURL(/\/projects$/);
     const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: TITLE, exact: true }) });
-    await expect(row).toContainText('words');
-    await expect(row).toContainText('edited');
+    await expect(row).toContainText('1 article');
+    await expect(row).toContainText('0 sources');
+    await row.getByRole('link', { name: TITLE, exact: true }).click();
+
+    await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+    const articles = page.getByRole('list', { name: 'Articles' });
+    await expect(articles.getByRole('link', { name: TITLE, exact: true })).toBeVisible();
+    await expect(articles).toContainText('words');
+    await expect(articles).toContainText('changed');
   });
 
-  await test.step('a project can be renamed', async () => {
+  await test.step('a project can be renamed, and its article keeps its title', async () => {
+    await page.getByRole('link', { name: 'GroundScribe' }).click();
     await page.getByRole('button', { name: `Rename ${TITLE}` }).click();
-    await page.getByRole('textbox', { name: `Title of ${TITLE}` }).fill(RENAMED);
+    await page.getByRole('textbox', { name: `Name of ${TITLE}` }).fill(RENAMED);
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(page.getByRole('link', { name: RENAMED, exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: TITLE, exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: RENAMED, exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Articles' }).getByRole('link', { name: TITLE, exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'GroundScribe' }).click();
   });
 
   await test.step('deleting asks first, then removes the project', async () => {

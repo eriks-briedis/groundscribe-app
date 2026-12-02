@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import type { RevisionDiff } from '@/api/projects';
+import type { RevisionDiff } from '@/api/articles';
 
 import './diff-blocks.css';
 

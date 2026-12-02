@@ -79,6 +79,7 @@ for (const scheme of ['light', 'dark'] as const) {
       // A model connection to test, and a revision to wait for, besides the many screens.
       test.setTimeout(180_000);
       let projectId: string | null = null;
+      let articleId: string | null = null;
 
       try {
         await test.step('the first screen, which is setup on a new server and sign-in after that', async () => {
@@ -94,14 +95,27 @@ for (const scheme of ['light', 'dark'] as const) {
           await expectAccessible(page);
 
           await page.getByRole('button', { name: 'New project' }).first().click();
-          await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-          projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+          await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+          [, projectId = null, articleId = null] = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url()) ?? [];
           await page.goto('/projects');
           await expect(page.getByRole('button', { name: /^Delete/ }).first()).toBeVisible();
           await expectAccessible(page);
         });
 
+        await test.step('the project page, with its articles and sources, and the dialog that asks before an article is deleted', async () => {
+          await page.goto(`/projects/${projectId}`);
+          await expect(page.getByRole('heading', { name: 'Articles', level: 2 })).toBeVisible();
+          await expectAccessible(page);
+
+          await page.getByRole('button', { name: /^Delete/ }).first().click();
+          await expect(page.getByRole('dialog', { name: 'Delete this article?' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('dialog')).toHaveCount(0);
+        });
+
         await test.step('the dialog that asks before a project is deleted', async () => {
+          await page.goto('/projects');
           await page.getByRole('button', { name: /^Delete/ }).first().click();
           await expect(page.getByRole('dialog')).toBeVisible();
           await expectAccessible(page);
@@ -110,12 +124,19 @@ for (const scheme of ['light', 'dark'] as const) {
         });
 
         await test.step('the editor with its claims, sources and evidence', async () => {
-          await page.goto(`/projects/${projectId}/editor`);
+          await page.goto(`/projects/${projectId}/articles/${articleId}/editor`);
           await article(page).click();
           await page.keyboard.type('Overlap helps multi-hop questions. We kept it.');
           await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
           await expect(page.getByRole('complementary').first()).toBeVisible();
           await expectAccessible(page);
+        });
+
+        await test.step('the editor with the menu that switches article open', async () => {
+          await page.getByRole('button', { name: 'Switch article' }).click();
+          await expect(page.getByRole('menu', { name: 'Switch article' })).toBeVisible();
+          await expectAccessible(page);
+          await page.keyboard.press('Escape');
         });
 
         await test.step('the editor with the comments tab open', async () => {
@@ -143,7 +164,7 @@ for (const scheme of ['light', 'dark'] as const) {
           await expect(page.getByText('Saved.')).toBeVisible();
 
           await page.setViewportSize({ width: 1680, height: 1000 });
-          await page.goto(`/projects/${projectId}/editor`);
+          await page.goto(`/projects/${projectId}/articles/${articleId}/editor`);
           const margin = page.getByRole('region', { name: 'Comments beside the text' });
           await expect(margin).toBeAttached();
 
@@ -226,12 +247,12 @@ for (const scheme of ['light', 'dark'] as const) {
 
         for (const [name, path, heading] of [
           ['Sources', 'sources', 'Sources'],
-          ['the brief for a draft', 'draft', 'Draft from your sources'],
-          ['Versions', 'versions', 'Versions'],
-          ['Export', 'export', 'Export'],
+          ['the brief for a draft', 'articles/ARTICLE/draft', 'Draft from your sources'],
+          ['Versions', 'articles/ARTICLE/versions', 'Versions'],
+          ['Export', 'articles/ARTICLE/export', 'Export'],
         ] as const) {
           await test.step(name, async () => {
-            await page.goto(`/projects/${projectId}/${path}`);
+            await page.goto(`/projects/${projectId}/${path.replace('ARTICLE', articleId ?? '')}`);
             await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
             await expectAccessible(page);
           });
@@ -262,7 +283,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test.describe(`on a phone in the ${scheme} colour scheme`, () => {
     test.use({ colorScheme: scheme, viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test('the editor, with its menu and a sheet open, Projects and Sources have no serious findings', async ({ page }) => {
+    test('the editor, with its menu and a sheet open, Projects, the project page and Sources have no serious findings', async ({ page }) => {
       let projectId: string | null = null;
 
       try {
@@ -279,8 +300,8 @@ for (const scheme of ['light', 'dark'] as const) {
 
         await test.step('the editor, with the toolbar that scrolls sideways', async () => {
           await page.getByRole('button', { name: 'New project' }).first().click();
-          await expect(page).toHaveURL(/\/projects\/[^/]+\/editor$/);
-          projectId = /\/projects\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
+          await expect(page).toHaveURL(/\/projects\/[^/]+\/articles\/[^/]+\/editor$/);
+          projectId = /\/projects\/([^/]+)\/articles\/([^/]+)\/editor$/.exec(page.url())?.[1] ?? null;
           await article(page).click();
           await page.keyboard.type('Overlap helps multi-hop questions. We kept it.');
           await expect(saveStatus(page)).toContainText(/Saved, revision \d+/, { timeout: 15_000 });
@@ -308,6 +329,12 @@ for (const scheme of ['light', 'dark'] as const) {
           await expect(page.getByRole('dialog', { name: 'Comments' })).toBeVisible();
           await expectAccessible(page);
           await page.keyboard.press('Escape');
+        });
+
+        await test.step('the project page', async () => {
+          await page.goto(`/projects/${projectId}`);
+          await expect(page.getByRole('heading', { name: 'Articles', level: 2 })).toBeVisible();
+          await expectAccessible(page);
         });
 
         await test.step('Sources', async () => {

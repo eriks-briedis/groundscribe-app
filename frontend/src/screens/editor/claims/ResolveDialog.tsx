@@ -10,7 +10,7 @@ import { TextArea } from '@/ui/TextArea';
 import { locatorInWords } from '../../sources/describe';
 
 import { StatusBadge } from './StatusBadge';
-import type { ProjectClaimsState } from './useProjectClaims';
+import type { ArticleClaimsState } from './useArticleClaims';
 
 const REASONS: readonly RadioOption<ResolutionReason>[] = [
   { value: 'source_wrong', label: 'The source is wrong or out of date' },
@@ -28,7 +28,7 @@ function FirstLink({ claim }: { claim: Claim }) {
 
 interface ResolveDialogProps {
   claim: Claim;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
   onClose: () => void;
 }
 

@@ -8,13 +8,13 @@
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
+import type { ArticleRef, StoredDocument } from '@/api/articles';
 import { ApiError } from '@/api/client';
 import { cancelDraft, getDraft, type FinishedDraft } from '@/api/draft';
-import type { StoredDocument } from '@/api/projects';
 import { markdownToDocument, type EditorHandle } from '@/editor';
 
 import { isEmptyArticle } from '../../sources/emptyArticle';
-import type { ProjectClaimsState } from '../claims/useProjectClaims';
+import type { ArticleClaimsState } from '../claims/useArticleClaims';
 import { useCheckpoint } from '../useCheckpoint';
 import type { DocumentSaving } from '../useDocumentSaving';
 
@@ -36,7 +36,7 @@ export type DraftNotice =
   | { kind: 'placed'; how: 'empty' | 'replaced' | 'added'; words: number; jobId: string }
   | { kind: 'failed'; message: string; jobId: string };
 
-export interface ProjectDraft {
+export interface ArticleDraft {
   running: boolean;
   /** The text that has arrived so far. */
   text: string;
@@ -60,7 +60,7 @@ export interface ProjectDraft {
 interface Inputs {
   editor: RefObject<EditorHandle | null>;
   saving: DocumentSaving;
-  claims: ProjectClaimsState;
+  claims: ArticleClaimsState;
 }
 
 const readyFrom = (jobId: string, result: DraftResult): ReadyDraft => ({
@@ -77,9 +77,9 @@ function readyFromLast(last: FinishedDraft): ReadyDraft | null {
 const isRecent = (finishedAt: string) => Date.now() - Date.parse(finishedAt) < OFFER_WINDOW_MS;
 
 /** The text of a finished draft, asked for when its stream was missed. */
-async function readyFromServer(projectId: string, jobId: string): Promise<ReadyDraft | null> {
+async function readyFromServer(article: ArticleRef, jobId: string): Promise<ReadyDraft | null> {
   try {
-    const { last } = await getDraft(projectId);
+    const { last } = await getDraft(article);
     return last !== null && last.job_id === jobId ? readyFromLast(last) : null;
   } catch {
     return null;
@@ -87,16 +87,16 @@ async function readyFromServer(projectId: string, jobId: string): Promise<ReadyD
 }
 
 /** What the editor says about a draft it finds when it opens, and remembers that it said it. */
-function noticeForFound(projectId: string, last: FinishedDraft): DraftNotice | null {
+function noticeForFound(article: ArticleRef, last: FinishedDraft): DraftNotice | null {
   if (last.error !== null) {
-    rememberHandledDraft(projectId, last.job_id);
+    rememberHandledDraft(article.articleId, last.job_id);
     return { kind: 'failed', message: last.error, jobId: last.job_id };
   }
   const ready = readyFromLast(last);
   return ready === null ? null : { kind: 'ready', ...ready };
 }
 
-export function useDraft(projectId: string, { editor, saving, claims }: Inputs): ProjectDraft {
+export function useDraft(article: ArticleRef, { editor, saving, claims }: Inputs): ArticleDraft {
   const [notice, setNotice] = useState<DraftNotice | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -111,7 +111,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
       if (handle === null || placingNow.current) return;
       placingNow.current = true;
       setPlacing(true);
-      rememberHandledDraft(projectId, draft.jobId);
+      rememberHandledDraft(article.articleId, draft.jobId);
       try {
         // The text that is replaced stays in the version history.
         if (how === 'replaced') await checkpoint();
@@ -127,12 +127,12 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
         setPlacing(false);
       }
     },
-    [editor, projectId, checkpoint, checkClaims],
+    [editor, article, checkpoint, checkClaims],
   );
 
   const finish = useCallback(
     async (jobId: string, result: DraftResult | null) => {
-      const ready = result !== null ? readyFrom(jobId, result) : await readyFromServer(projectId, jobId);
+      const ready = result !== null ? readyFrom(jobId, result) : await readyFromServer(article, jobId);
       const handle = editor.current;
       if (handle === null) return;
       if (ready === null) {
@@ -142,18 +142,18 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
       if (isEmptyArticle(handle.getDocument() as unknown as StoredDocument)) await place('empty', ready);
       else setNotice({ kind: 'ready', ...ready });
     },
-    [editor, projectId, place],
+    [editor, article, place],
   );
 
   const ended = useCallback(
     (end: DraftEnd) => {
       if (end.kind === 'succeeded') void finish(end.jobId, end.result);
       else if (end.kind === 'failed') {
-        rememberHandledDraft(projectId, end.jobId);
+        rememberHandledDraft(article.articleId, end.jobId);
         setNotice({ kind: 'failed', message: end.message, jobId: end.jobId });
       }
     },
-    [finish, projectId],
+    [finish, article],
   );
 
   const stream = useDraftStream(ended);
@@ -162,11 +162,11 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
   // The state of the draft when the editor opens: one being written is followed, one that finished unseen is offered.
   useEffect(() => {
     let current = true;
-    getDraft(projectId).then(
+    getDraft(article).then(
       ({ running_job_id: running, last }) => {
         if (!current) return;
         if (running !== null) follow(running);
-        else if (last !== null && last.job_id !== handledDraft(projectId) && isRecent(last.finished_at)) setNotice(noticeForFound(projectId, last));
+        else if (last !== null && last.job_id !== handledDraft(article.articleId) && isRecent(last.finished_at)) setNotice(noticeForFound(article, last));
       },
       // The editor works without it: a draft is something extra.
       () => undefined,
@@ -174,13 +174,13 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
     return () => {
       current = false;
     };
-  }, [projectId, follow]);
+  }, [article, follow]);
 
   const stop = async () => {
     setStopping(true);
     setProblem(null);
     try {
-      await cancelDraft(projectId);
+      await cancelDraft(article);
       release();
       // The Stop button went with the panel it was in.
       editor.current?.focus();
@@ -200,7 +200,7 @@ export function useDraft(projectId: string, { editor, saving, claims }: Inputs):
 
   const discard = () => {
     if (notice?.kind !== 'ready') return;
-    rememberHandledDraft(projectId, notice.jobId);
+    rememberHandledDraft(article.articleId, notice.jobId);
     setNotice(null);
     editor.current?.focus();
   };
