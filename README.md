@@ -81,13 +81,40 @@ never any other.
 
 ## Screenshots
 
-![The sources of a project, with the text of one open beside the list](docs/images/sources.png)
+Taken from the running application, with a demo project of invented material and a scripted
+stand-in for the model ([how they are made](docs/development.md#readme-screenshots)).
 
-![The draft brief: what to say, your own reactions, reader, length and voice, with the sources to draw on](docs/images/draft-brief.png)
+![A project page listing three articles with their word counts, open comments and claim findings, and a Sources card with three sources](docs/images/project.png)
 
-![Factual sentences marked by state in the article, with the supporting source passage quoted beside the selected one](docs/images/claims-evidence.png)
+*A project holds the sources its articles share, and the articles themselves.*
 
-![Three proposed edits shown inline in the article and in the Comments panel, ready to accept or reject](docs/images/review-edits.png)
+![The Sources screen: three files, each read and addressable by line or row, with the text of eval-run-notes.md open beside the list with its line numbers](docs/images/sources.png)
+
+*Sources are kept as they came, and every passage keeps its place in them.*
+
+![The draft brief: what the article should say, the writer's own reactions, reader, length and voice, with the sources to draw on ticked](docs/images/draft-brief.png)
+
+*A draft starts from a short brief: pointers, your own reactions, a reader, a length, a voice, and the sources to draw on.*
+
+![The editor with factual sentences underlined by state and, beside it, the Evidence panel quoting the source lines that support the selected claim](docs/images/claims-evidence.png)
+
+*Factual sentences are marked by state. Select one to see the passage of your sources that supports or contradicts it.*
+
+![The editor with two comments beside the text, each with an edit proposed by the model drawn inline in the article, and the Comments panel with Accept, Reject and Retry buttons](docs/images/comments-edits.png)
+
+*Comment on a passage and ask for a fix. The proposal appears in the text, and nothing changes until you accept it.*
+
+![The editorial review: a verdict of nearly ready, a short summary, and notes grouped as To settle before publishing and Optional, each with Accept, Adjust and Discard](docs/images/editorial-review.png)
+
+*The editor's review: a verdict, a summary, and notes to settle before publishing or to leave. An accepted note becomes a comment.*
+
+![The Table from a source dialog: three of six columns of results.csv ticked and renamed, rows chosen by the words in a column, and a preview of the two rows that result](docs/images/table-from-source.png)
+
+*A table built from a source: choose columns and rows, see the preview, and the table stays linked to its file.*
+
+![A model call opened: the settings it was made under, the messages sent to the model word for word, and what the model answered](docs/images/model-calls.png)
+
+*Every call to a model is kept: what was sent, word for word, and what came back.*
 
 ## Quick start
 

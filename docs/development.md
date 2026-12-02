@@ -324,3 +324,32 @@ node e2e/shot.mjs http://127.0.0.1:4173/SignIn.dc.html e2e/out/design-sign-in.pn
 
 The mock-ups need their viewer runtime in `design/_runtime/`, which is not kept
 in the repository.
+
+## README screenshots
+
+The images in `docs/images/` (shown in the README) are taken from the running application, never
+mocked up. `e2e/readme-screenshots/run.sh` retakes all of them:
+
+```sh
+e2e/readme-screenshots/run.sh              # writes docs/images/*.png
+e2e/readme-screenshots/run.sh /tmp/shots   # or into another directory
+```
+
+It needs the set-up of the e2e suite (`npm --prefix e2e install`, `npx --prefix e2e playwright install
+chromium`, and the frontend dependencies). Like `start-stack.sh` it runs a fresh database in a temporary
+directory with the API, the worker and the web app, here on ports 8043 and 5187, so it can run beside
+the e2e suite; it also starts a fake model endpoint on port 8079, and removes all of it when it ends.
+
+- `shoot.mjs` signs in as the administrator, creates a `Writer` account, saves the fake endpoint
+  (`http://127.0.0.1:8079/v1`, key `sk-test-1234`, model `example-model`) as Writer's connection, and
+  builds the demo project through the web app: sources, a draft from a brief, a claim check, a review,
+  comments with proposed edits, a table from `results.csv`, and two more articles. Every screenshot is
+  1440 pixels wide at a scale of 1.5, in the light theme; a short page is cut where its content ends.
+- `demo.mjs` holds the demo material: the project, three articles, three sources and the briefs. It is all
+  invented. Keep it that way: no real names, addresses or data in an image.
+- `fake-model.mjs` is the model: scripted drafts, claim verdicts, edits and a review for that material, in
+  the manner of `e2e/tests/fakeModelEndpoint.ts`. Change a text in `demo.mjs` that the fake model quotes
+  and change its quote there too.
+
+The script exits with an error if the browser logs a console error or the API answers with a failure. Look
+at every image before keeping it. Images are compressed without loss when Pillow is installed.
