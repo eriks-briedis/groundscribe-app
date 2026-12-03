@@ -1,10 +1,13 @@
 # GroundScribe in one container: the API, the web app and the background
 # worker. Start it with `docker compose up -d` and open http://localhost:8000.
 # Nothing needs to be set; docs/installation.md lists what can be.
+#
+# The image is the published one. GROUNDSCRIBE_VERSION picks a release, such as
+# 0.1.0, instead of the latest. To build it from this checkout instead, add
+# compose.build.yaml.
 services:
   groundscribe:
-    build: .
-    image: groundscribe
+    image: ghcr.io/eriks-briedis/groundscribe-app:${GROUNDSCRIBE_VERSION:-latest}
     restart: unless-stopped
     ports:
       # Reachable from this machine only by default. GROUNDSCRIBE_BIND=0.0.0.0

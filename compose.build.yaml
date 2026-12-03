@@ -1,0 +1,11 @@
+# Optional: build the image from this checkout instead of pulling the
+# published one.
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+#
+# The image is built under the name compose.yaml uses, so later commands work
+# with or without this file.
+services:
+  groundscribe:
+    build: .
+    pull_policy: build

@@ -132,8 +132,7 @@ cd groundscribe
 docker compose up -d
 ```
 
-The first start builds the image, which takes a few minutes. Open
-<http://localhost:8000>. If port 8000 is taken, start it with
+The first start downloads the image. Open <http://localhost:8000>. If port 8000 is taken, start it with
 `GROUNDSCRIBE_PORT=8080 docker compose up -d` and open that port instead.
 
 ### Without Docker
@@ -249,7 +248,7 @@ it locally.
 | `design/` | Screen mock-ups, light and dark: reference material, not runnable from a clone |
 | `e2e/` | Headless-browser driver and end-to-end tests |
 | `scripts/` | Development script and repository checks |
-| `Dockerfile`, `compose.yaml` | The container image and how to run it |
+| `Dockerfile`, `compose.yaml`, `compose.build.yaml`, `compose.postgres.yaml` | The container image, how to run it, how to build it yourself, and PostgreSQL beside it |
 
 ## Licence
 

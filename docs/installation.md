@@ -20,8 +20,9 @@ docker compose up -d
 
 Open <http://localhost:8000> and create the administrator account.
 
-No settings are needed. The first start builds the image, which takes a few
-minutes. Data is kept in the `groundscribe-data` volume. To check that it is
+No settings are needed. The first start downloads the image
+`ghcr.io/eriks-briedis/groundscribe-app`, which is published for amd64 and arm64 with every
+release. Data is kept in the `groundscribe-data` volume. To check that it is
 up, `docker compose ps` shows it as healthy, and
 `curl http://localhost:8000/health` answers `{"status":"ok",...}`.
 
@@ -38,7 +39,7 @@ account, project and key. Use it only to start again from nothing.
 By default the application is reachable from the same machine only. To use
 another port, set `GROUNDSCRIBE_PORT`, in the environment as below or in a
 `.env` file beside `compose.yaml` (Compose reads `GROUNDSCRIBE_PORT`,
-`GROUNDSCRIBE_BIND` and `POSTGRES_PASSWORD` from that file, and passes no other
+`GROUNDSCRIBE_BIND`, `GROUNDSCRIBE_VERSION` and `POSTGRES_PASSWORD` from that file, and passes no other
 setting into the container):
 
 ```sh
@@ -46,6 +47,32 @@ GROUNDSCRIBE_PORT=8080 docker compose up -d
 ```
 
 To reach it from other devices, read [section 5](#5-from-other-devices-local-network-and-tailscale).
+
+### A fixed version
+
+`docker compose up -d` runs the latest release. To stay on one release until
+you choose to move, name it:
+
+```sh
+GROUNDSCRIBE_VERSION=0.1.0 docker compose up -d
+```
+
+Put `GROUNDSCRIBE_VERSION=0.1.0` in the `.env` file beside `compose.yaml` to
+keep it for every later command. The [changelog](../CHANGELOG.md) lists the
+releases.
+
+### Building the image yourself
+
+To run the code of the checkout instead of a release (a branch, or a change of
+your own), add `compose.build.yaml`:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+The build takes a few minutes. The image gets the name `compose.yaml` uses, so
+the other commands on this page work unchanged. Without the two `-f` options
+and `--build`, Compose goes back to the published image the next time it pulls.
 
 ## 2. Without Docker
 
@@ -181,9 +208,14 @@ version, start it. Your data is kept.
 Container:
 
 ```sh
-git pull
-docker compose up -d --build
+git pull                  # the Compose files
+docker compose pull       # the image
+docker compose up -d
 ```
+
+With `GROUNDSCRIBE_VERSION` set, change it to the new release first. If you
+build the image yourself, the upgrade is `git pull`, then the `up -d --build`
+command of [section 1](#building-the-image-yourself).
 
 Checkout:
 
@@ -474,7 +506,7 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8000", "--no-worker"]
 
   worker:
-    image: groundscribe
+    image: ghcr.io/eriks-briedis/groundscribe-app:${GROUNDSCRIBE_VERSION:-latest}
     restart: unless-stopped
     command: ["worker", "run"]
     volumes:
@@ -488,7 +520,7 @@ start it after the database:
 
 ```yaml
   worker:
-    image: groundscribe
+    image: ghcr.io/eriks-briedis/groundscribe-app:${GROUNDSCRIBE_VERSION:-latest}
     restart: unless-stopped
     command: ["worker", "run"]
     environment:
@@ -537,6 +569,7 @@ Read by the Compose files only:
 | Variable | Default | Meaning |
 |---|---|---|
 | `GROUNDSCRIBE_PORT` | `8000` | The port published on the host. |
+| `GROUNDSCRIBE_VERSION` | `latest` | The release of the image to run, such as `0.1.0` ([section 1](#a-fixed-version)). |
 | `GROUNDSCRIBE_BIND` | `127.0.0.1` | The host address the port is published on. `0.0.0.0` opens it to other devices ([section 5](#5-from-other-devices-local-network-and-tailscale)). |
 | `POSTGRES_PASSWORD` | none; required | The database password, with `compose.postgres.yaml`. |
 

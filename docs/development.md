@@ -75,7 +75,7 @@ Compose project name of its own and a free port, so that it cannot touch the
 data volume of a container you run for real:
 
 ```sh
-GROUNDSCRIBE_PORT=8199 docker compose -p groundscribe-check up --detach --build
+GROUNDSCRIBE_PORT=8199 docker compose -p groundscribe-check -f compose.yaml -f compose.build.yaml up --detach --build
 curl --fail http://127.0.0.1:8199/health
 curl --fail http://127.0.0.1:8199/ | grep '<div id="root">'
 curl --fail http://127.0.0.1:8199/api/auth/status      # {"setup_required":true,"user":null,...
@@ -132,6 +132,10 @@ A release is a tag. `.github/workflows/release.yml` runs when a tag of the form
    repository;
 3. joins the two under the tags `X.Y.Z` and `latest`, and creates the GitHub
    release with the section of the changelog as its notes.
+
+`compose.yaml` runs that image. After the first release, check in the
+repository's **Packages** that the image is public: a registry package can
+start out private, and then `docker compose up -d` fails for everyone else.
 
 To make one:
 
