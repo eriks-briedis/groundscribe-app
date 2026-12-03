@@ -88,6 +88,23 @@ describe('a claim that changed while a check was running', () => {
   });
 });
 
+describe('a claim a finished check left in a state that wants a check', () => {
+  /** The check read the article at EARLIER and ended at LATER; the claim was last changed before it read. */
+  const CHECKED = { lastCheckFinishedAt: LATER, claims: [claim('unsupported', EARLIER, EARLIER)] };
+
+  it.each(['unchecked', 'unsupported'] as const)('is not checked again when it is %s and nothing changed since the check', (state) => {
+    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: LATER, claims: [claim(state, EARLIER, EARLIER)] })).toBe(false);
+  });
+
+  it('stays quiet however long the page stays open, so that a check never starts the next one', () => {
+    expect(shouldAutoCheck({ ...READY, ...CHECKED, lastAutoAt: NOW - 10 * AUTO_CHECK_INTERVAL_MS })).toBe(false);
+  });
+
+  it('is checked again once the writer changes it after the check', () => {
+    expect(shouldAutoCheck({ ...READY, lastCheckFinishedAt: LATER, claims: [claim('unsupported', MUCH_LATER, EARLIER)] })).toBe(true);
+  });
+});
+
 describe('a check that left results out', () => {
   /** The claim was created while the check ran, so the end of that check is later than its last change. */
   const NEWLY_MARKED = [claim('unchecked', LATER)];

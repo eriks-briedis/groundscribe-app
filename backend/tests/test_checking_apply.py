@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from account_helpers import START, Browser
+from account_helpers import START, Browser, SteppedClock
 from checking_helpers import (
     PASSED,
     RERANKER_LINE,
@@ -158,6 +158,38 @@ async def test_an_assessment_is_recorded_at_the_revision_read_by_the_model_in_th
         ("evidence_attached", "model"),
     ]
     assert events[-1]["summary"] == "A check linked eval-run-notes.md, line 1."
+
+
+async def test_a_finished_check_does_not_make_the_claim_look_edited_after_it(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    edited_at = run.claim()["updated_at"]
+
+    _apply(run, snapshot, _unsupported(_claim_subject(snapshot)), now=START + timedelta(minutes=3))
+
+    found = run.claim()
+    assert found["state"] == "unsupported"
+    assert found["updated_at"] == edited_at
+    assert datetime.fromisoformat(found["updated_at"]) <= datetime.fromisoformat(
+        found["checked_at"]
+    )
+
+
+async def test_an_edit_after_a_finished_check_is_later_than_the_check(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient, clock: SteppedClock
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    _apply(run, snapshot, _unsupported(_claim_subject(snapshot)), now=START + timedelta(minutes=3))
+
+    clock.advance(minutes=10)
+    run.save(article("9 of 10 tests passed"), checkpoint=True)
+
+    found = run.claim()
+    assert found["state"] == "needs_rechecking"
+    assert datetime.fromisoformat(found["updated_at"]) > datetime.fromisoformat(found["checked_at"])
 
 
 async def test_a_recheck_replaces_the_models_link_and_keeps_the_writers_own(

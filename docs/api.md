@@ -293,6 +293,10 @@ updated_at}`. `state` is one of the six above; `kind` is `factual`, `opinion`,
 not marked in the document yet, else null. `resolution` is `{reason, note,
 resolved_at}` while the claim is resolved, else null, and its `reason` is
 `source_wrong`, `evidence_elsewhere`, `interpretation` or `other`.
+`updated_at` is when the claim last changed in the writer's work: its sentence, its
+links, its resolution. A check that records its finding does not move it, so a
+claim whose `updated_at` is later than `checked_at` was changed after it was
+checked.
 
 A link is `{id, source: {id, name}, source_revision_ordinal, segment_ordinal,
 locator, locator_kind, segment_text, quote, note, stance, attached_by, stale,

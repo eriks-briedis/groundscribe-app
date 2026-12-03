@@ -253,7 +253,10 @@ class ClaimLedger:
         claim.checked_state = outcome
         claim.checked_reason = reason
         if claim.state is not ClaimState.RESOLVED:
-            move(claim, outcome.state, reason, now)
+            # Not ``move``: ``updated_at`` dates the last change to the claim itself, and
+            # an assessment dated ``checked_at`` must never look older than it.
+            claim.state = outcome.state
+            claim.reason = reason
         History(self._session, claim.article_id).add(
             claim, EventKind.CHECKED, summary, Stamp(now, revision_ordinal, EventActor.MODEL)
         )

@@ -32,6 +32,13 @@ describe('the claims a check is due for', () => {
     expect(due).toEqual({ ids: ['c-1'], recheck: 0, edited: 1, unchecked: 0 });
   });
 
+  it('leaves a claim a finished check judged unsupported alone, and takes it again when the writer changed it after', () => {
+    const judged = claim({ id: 'c-1', state: 'unsupported', checked_at: BEFORE, updated_at: BEFORE });
+
+    expect(waitingForCheck([judged], true, FINISHED).ids).toEqual([]);
+    expect(waitingForCheck([{ ...judged, updated_at: AFTER }], true, FINISHED).ids).toEqual(['c-1']);
+  });
+
   it('leaves evidence-linked, contradicted and resolved claims alone', () => {
     const due = waitingForCheck(
       [claim({ state: 'evidence_linked' }), claim({ id: 'c-2', state: 'contradicted' }), claim({ id: 'c-3', state: 'resolved' })],
