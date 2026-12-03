@@ -39,6 +39,17 @@ describe('the claims a check is due for', () => {
     expect(waitingForCheck([{ ...judged, updated_at: AFTER }], true, FINISHED).ids).toEqual(['c-1']);
   });
 
+  it('leaves a claim a finished check read as not factual alone, and takes it again when the writer changed it after', () => {
+    const read = claim({ id: 'c-1', state: 'unchecked', kind: 'opinion', checked_at: BEFORE, updated_at: BEFORE });
+
+    expect(waitingForCheck([read], true, FINISHED).ids).toEqual([]);
+    expect(waitingForCheck([{ ...read, updated_at: AFTER }], true, FINISHED)).toEqual({ ids: ['c-1'], recheck: 0, edited: 0, unchecked: 1 });
+  });
+
+  it('counts a claim never checked even when the last check ended after it was made', () => {
+    expect(waitingForCheck([claim({ state: 'unchecked', checked_at: null, updated_at: BEFORE })], true, FINISHED).ids).toEqual(['c-1']);
+  });
+
   it('leaves evidence-linked, contradicted and resolved claims alone', () => {
     const due = waitingForCheck(
       [claim({ state: 'evidence_linked' }), claim({ id: 'c-2', state: 'contradicted' }), claim({ id: 'c-3', state: 'resolved' })],

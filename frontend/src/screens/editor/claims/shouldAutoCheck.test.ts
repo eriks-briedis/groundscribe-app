@@ -127,6 +127,14 @@ describe('a check that left results out', () => {
     expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, claims: [claim('evidence_linked', LATER), claim('resolved', LATER)] })).toBe(false);
   });
 
+  it('is not followed when the only claims left in a state that wants a check were read by that check and not changed since', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, claims: [claim('unchecked', EARLIER, EARLIER), claim('unsupported', EARLIER, EARLIER)] })).toBe(false);
+  });
+
+  it('is followed when a claim changed after its check, even beside one read and left alone', () => {
+    expect(shouldAutoCheck({ ...READY, ...LEFT_OUT, claims: [claim('unchecked', EARLIER, EARLIER), claim('unsupported', MUCH_LATER, EARLIER)] })).toBe(true);
+  });
+
   it.each<[string, Partial<AutoCheckInputs>]>([
     ['the text was saved less than twenty seconds ago', { savedSince: NOW - AUTO_CHECK_QUIET_MS + 1 }],
     ['the last automatic check was less than two minutes ago', { lastAutoAt: NOW - AUTO_CHECK_INTERVAL_MS + 1 }],

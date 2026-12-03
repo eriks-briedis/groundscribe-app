@@ -28,7 +28,7 @@ a model is [described below](#how-checking-works). The routes are in
 
 | State | Meaning | What the writer can do |
 |---|---|---|
-| **Unchecked** | No current assessment | Link evidence, resolve, or leave it |
+| **Unchecked** | No comparison with the sources: the sentence was never checked, or a check read it as not a factual claim (opinion, interpretation) and found nothing to compare | Link evidence, resolve, or leave it |
 | **Evidence-linked** | Supporting material is attached and can be opened. A link shows where to look; it does not certify that the passage supports the sentence | Open the passage, link more, remove a link |
 | **Needs rechecking** | The sentence or its source changed after the last assessment, or evidence was linked that has not been checked | Link evidence, change the sentence back, resolve |
 | **Potentially unsupported** | No adequate support was found in the supplied material. This is not the same as false | Link evidence, change or qualify the sentence, resolve |

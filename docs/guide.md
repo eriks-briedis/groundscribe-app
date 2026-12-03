@@ -445,7 +445,9 @@ A check never blocks typing, saving or export.
 bottom of the article and says why: that some claims have not been checked yet,
 that the article changed since the last check, or that claims need rechecking.
 **Check now** on it does what the button in the left panel does, and **Dismiss**
-hides it until the claims waiting change. While a check runs the bar says
+hides it until the claims waiting change. A sentence a check read as opinion or
+interpretation stays *Unchecked* but is not waiting: it counts again, and is
+checked again, only after you change it. While a check runs the bar says
 *Checking...* and how far it is, and when the check ends it says how it went (for
 example *Checked. 1 contradicted, 2 linked.*) for a few seconds. Without a model
 connection it says so, with a link to Settings. The bar never takes the keyboard
@@ -455,7 +457,7 @@ focus away from the article.
 
 | State | What it means | What it asks of you |
 |---|---|---|
-| Unchecked | Nothing has compared the sentence with your sources yet. | Check, link evidence yourself, or resolve it. |
+| Unchecked | Nothing has compared the sentence with your sources: it was never checked, or a check read it as opinion or interpretation, which has nothing to compare. | Check, link evidence yourself, or resolve it. |
 | Evidence-linked | Supporting material is linked, by the last check or by you. A link shows where to look. It does not certify the sentence. | Open the passage and read it. |
 | Needs rechecking | The sentence or a linked source changed after the last check, or you linked something not yet checked. | Wait for the next check, press **Recheck**, or resolve it. |
 | Potentially unsupported | The sources you supplied do not settle it. That is not the same as false. | Link evidence, change or qualify the sentence, or resolve it. |

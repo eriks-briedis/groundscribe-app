@@ -1,6 +1,6 @@
 import type { Claim } from '@/api/claims';
 
-import { wantsCheck } from './shouldAutoCheck';
+import { readAndUnchanged, wantsCheck } from './shouldAutoCheck';
 
 export interface WaitingClaims {
   /** Sorted, so that the same set always has the same key. */
@@ -20,12 +20,13 @@ const NONE: WaitingClaims = { ids: [], recheck: 0, edited: 0, unchecked: 0 };
  *
  * Those whose verdict is out of date, those never checked, and any the automatic check would
  * pick up because they changed since the last one: that is `wantsCheck`, so that this and the
- * automatic check never disagree about what "out of date" means. With nothing to compare them
- * with, nothing is due.
+ * automatic check never disagree about what "out of date" means. A claim a check has read stays
+ * `unchecked` when it read it as not factual; it is not due until it changes. With nothing to
+ * compare them with, nothing is due.
  */
 export function waitingForCheck(claims: readonly Claim[], hasReadySource: boolean, lastCheckFinishedAt: string | null): WaitingClaims {
   if (!hasReadySource) return NONE;
-  const due = claims.filter((claim) => claim.state === 'needs_rechecking' || claim.state === 'unchecked' || wantsCheck(claim, lastCheckFinishedAt));
+  const due = claims.filter((claim) => claim.state === 'needs_rechecking' || (claim.state === 'unchecked' && !readAndUnchanged(claim)) || wantsCheck(claim, lastCheckFinishedAt));
   if (due.length === 0) return NONE;
   return {
     ids: due.map((claim) => claim.id).sort(),

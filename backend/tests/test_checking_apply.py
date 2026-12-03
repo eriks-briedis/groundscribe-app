@@ -23,7 +23,7 @@ from groundscribe.checking.detection import Proposal
 from groundscribe.checking.retrieval import Subject
 from groundscribe.checking.snapshot import Snapshot, take_snapshot
 from groundscribe.checking.verdicts import NOT_FACTUAL, Judgement, Link
-from groundscribe.claims.enums import CheckOutcome, ClaimKind, EvidenceStance
+from groundscribe.claims.enums import CheckOutcome, ClaimKind, ClaimState, EvidenceStance
 from groundscribe.claims.models import Claim
 from groundscribe.document import Document
 from groundscribe.document.utf16 import utf16_length, utf16_offset
@@ -336,6 +336,34 @@ async def test_text_that_is_not_a_factual_claim_is_left_unchecked_and_kept_apart
 
     found = run.claim()
     assert (found["state"], found["kind"], found["reason"]) == ("unchecked", "opinion", NOT_FACTUAL)
+
+
+async def test_a_claim_read_as_not_factual_is_dated_by_the_check_and_not_changed_by_it(
+    writer: Browser, check_runtime: Runtime, model: FakeLLMClient
+) -> None:
+    run = await started(writer, check_runtime, article())
+    snapshot = _snapshot(run)
+    edited_at = run.claim()["updated_at"]
+    opinion = Judgement(
+        _claim_subject(snapshot),
+        CheckOutcome.UNCHECKED,
+        NOT_FACTUAL,
+        ClaimKind.OPINION,
+        "Checked: read as opinion or interpretation.",
+    )
+
+    _apply(run, snapshot, opinion, now=START + timedelta(minutes=3))
+
+    (row,) = _claims(run)
+    assert (row.state, row.kind, row.checked_state) == (
+        ClaimState.UNCHECKED,
+        ClaimKind.OPINION,
+        CheckOutcome.UNCHECKED,
+    )
+    assert row.checked_at is not None
+    assert row.checked_at.replace(tzinfo=None) == snapshot.taken_at.replace(tzinfo=None)
+    assert run.claim()["updated_at"] == edited_at
+    assert datetime.fromisoformat(edited_at) <= datetime.fromisoformat(run.claim()["checked_at"])
 
 
 # ---------------------------------------------------------------- claims the check found

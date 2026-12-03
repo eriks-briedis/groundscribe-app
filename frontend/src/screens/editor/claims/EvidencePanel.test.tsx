@@ -60,6 +60,26 @@ describe('what the panel says about the claim', () => {
     expect(panel().getByText(sentence)).toBeInTheDocument();
   });
 
+  it('does not say nothing has compared a sentence that a check read as not factual, until it changes', () => {
+    const read = claim({
+      state: 'unchecked',
+      kind: 'opinion',
+      reason: 'This reads as opinion or interpretation, so it was not checked against the sources.',
+      checked_at: '2026-03-01T10:00:00Z',
+      updated_at: '2026-03-01T09:00:00Z',
+    });
+    show(read);
+
+    expect(panel().getByText('A check read this sentence and found nothing to compare with your sources. It is checked again if you change it.')).toBeInTheDocument();
+    expect(panel().queryByText('Nothing has compared this sentence with your sources yet.')).not.toBeInTheDocument();
+  });
+
+  it('says again that nothing has compared a sentence that changed after the check read it as not factual', () => {
+    show(claim({ state: 'unchecked', kind: 'opinion', checked_at: '2026-03-01T10:00:00Z', updated_at: '2026-03-01T11:00:00Z' }));
+
+    expect(panel().getByText('Nothing has compared this sentence with your sources yet.')).toBeInTheDocument();
+  });
+
   it('shows the note of a resolved claim', () => {
     show(claim({ state: 'resolved', resolution: { reason: 'source_wrong', note: 'The run config shows the reranker off.', resolved_at: '2026-03-01T10:00:00Z' } }));
 

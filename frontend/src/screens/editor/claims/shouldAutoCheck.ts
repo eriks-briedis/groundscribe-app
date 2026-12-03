@@ -36,6 +36,15 @@ type Claim = AutoCheckInputs['claims'][number];
 const isWanting = (claim: Claim) => WANTING_A_CHECK.includes(claim.state);
 
 /**
+ * Whether a finished check read the claim and nothing has changed it since.
+ *
+ * Whatever state the check left it in: a claim read as not factual stays `unchecked`.
+ */
+export function readAndUnchanged(claim: Claim): boolean {
+  return claim.checked_at !== null && new Date(claim.updated_at).getTime() <= new Date(claim.checked_at).getTime();
+}
+
+/**
  * Whether a claim changed since it was last checked, and has no judgement that stands.
  *
  * A claim edited while a check ran was not judged by it, so its own moment of
@@ -50,7 +59,7 @@ export function wantsCheck(claim: Claim, finishedAt: string | null): boolean {
 
 /** The last check left results out, and no check was asked for since: whatever it missed is due once. */
 function discardsToRetry({ lastCheckFinishedAt, lastCheckDiscarded, followedCheck, claims }: AutoCheckInputs): boolean {
-  return lastCheckDiscarded > 0 && lastCheckFinishedAt !== followedCheck && claims.some(isWanting);
+  return lastCheckDiscarded > 0 && lastCheckFinishedAt !== followedCheck && claims.some((claim) => isWanting(claim) && !readAndUnchanged(claim));
 }
 
 /** Every condition for a check after a pause, in one place. */

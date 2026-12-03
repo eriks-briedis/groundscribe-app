@@ -1,5 +1,6 @@
 import type { Claim, ClaimStatus } from '@/api/claims';
 
+import { readAndUnchanged } from './shouldAutoCheck';
 import { StatusBadge } from './StatusBadge';
 
 const SENTENCE: Record<ClaimStatus, string> = {
@@ -11,6 +12,11 @@ const SENTENCE: Record<ClaimStatus, string> = {
   resolved: 'You decided to keep this as written.',
 };
 
+/** A check that read the sentence as not factual leaves it unchecked: it has nothing to compare with the sources. */
+const READ_AS_NOT_FACTUAL = 'A check read this sentence and found nothing to compare with your sources. It is checked again if you change it.';
+
+const sentenceFor = (claim: Claim) => (claim.state === 'unchecked' && readAndUnchanged(claim) ? READ_AS_NOT_FACTUAL : SENTENCE[claim.state]);
+
 /** The sentence, its state, and what the server says about why. */
 export function ClaimSummary({ claim }: { claim: Claim }) {
   return (
@@ -19,7 +25,7 @@ export function ClaimSummary({ claim }: { claim: Claim }) {
       <p className="claim-summary__text">{claim.text}</p>
       <StatusBadge status={claim.state} />
       {claim.reason ? <p>{claim.reason}</p> : null}
-      <p className="muted">{SENTENCE[claim.state]}</p>
+      <p className="muted">{sentenceFor(claim)}</p>
       {claim.state === 'resolved' && claim.resolution?.note ? <p>{claim.resolution.note}</p> : null}
     </section>
   );
