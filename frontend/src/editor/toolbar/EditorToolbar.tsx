@@ -166,6 +166,7 @@ export function EditorToolbar({ editor, linkOpen, onLinkOpenChange, onRequestCom
             type="button"
             className={buttonClassName('primary', 'sm', false, 'editor-toolbar__comment')}
             aria-keyshortcuts="Control+Alt+M Meta+Alt+M"
+            title="Comment on selection"
             disabled={!state.hasSelection}
             onClick={onRequestComment}
           >

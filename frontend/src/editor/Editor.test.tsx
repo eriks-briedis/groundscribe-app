@@ -702,7 +702,7 @@ describe('proposed edits in the editor', () => {
 });
 
 describe('the button that comes up beside selected text', () => {
-  const floating = () => screen.queryByRole('button', { name: 'Comment on selection', description: '' }) ?? null;
+  const floating = () => document.querySelector<HTMLElement>('.editor-toolbar__comment');
   /** What a person does: the article has the focus, and text is selected in it. */
   const selectWithFocus = (live: TiptapEditor, needle: string) => {
     (live.view.dom as HTMLElement).focus();

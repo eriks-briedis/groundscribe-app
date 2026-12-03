@@ -26,6 +26,10 @@ test('every toolbar control is whole and reachable beside the rail and the evide
       await expect(comment).toBeEnabled();
       if (width >= 1280) await expect(page.getByRole('tab', { name: 'Evidence' })).toBeVisible();
 
+      const bold = await toolbar.getByRole('button', { name: 'Bold' }).boundingBox();
+      const commentBox = await comment.boundingBox();
+      expect(commentBox?.y, `the comment button is on the row of the others at ${width} px`).toBeCloseTo(bold?.y ?? -1, 0);
+
       const column = await page.locator('.editor').boundingBox();
       expect(column, `editor column at ${width} px`).not.toBeNull();
       for (const control of await toolbar.getByRole('button').all()) {

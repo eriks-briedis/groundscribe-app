@@ -70,7 +70,7 @@
   padding: 0 12px;
 }
 
-/* Beside its words on a wide screen; on a phone the icon stands for them and they are only for a screen reader. */
+/* Hidden on a wide screen, which shows the words; where room is short the icon stands for them. */
 .editor-toolbar__comment-icon {
   display: none;
 }
@@ -276,9 +276,35 @@
 }
 
 /*
- * A phone: controls the size of a fingertip, comments as an icon, and the sheet is the page. The
- * toolbar is one row that scrolls sideways; the edges of the row fade where more is hidden, drawn by
- * the same background that scrolls with it. Wider than a phone it wraps, so that no control is cut off.
+ * Where the rail and the side column leave the toolbar too little room for the words of the comment
+ * button, its icon stands for them and the toolbar stays one row. The words remain its name and its tooltip.
+ */
+@media (max-width: 1439px) {
+  .editor-toolbar__comment {
+    position: relative;
+    min-width: 34px;
+    padding: 0;
+  }
+
+  .editor-toolbar__comment-icon {
+    display: block;
+  }
+
+  .editor-toolbar__comment-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * A phone: controls the size of a fingertip, and the sheet is the page. The toolbar is one row that
+ * scrolls sideways; the edges of the row fade where more is hidden, drawn by the same background that
+ * scrolls with it. Wider than a phone it wraps if it must, so that no control is cut off.
  */
 @media (max-width: 640px) {
   .editor-toolbar__items {
@@ -329,23 +355,7 @@
   }
 
   .editor-toolbar__comment {
-    position: relative;
     margin-left: 0;
-    padding: 0;
-  }
-
-  .editor-toolbar__comment-icon {
-    display: block;
-  }
-
-  .editor-toolbar__comment-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .editor-menu__item {
