@@ -51,6 +51,9 @@ each commit.
 - **Documentation comes with the change.** A change a user can see updates the
   [user guide](docs/guide.md) and the page of the feature it touches. A setting
   is added to [docs/installation.md](docs/installation.md) and `.env.example`.
+- **The changelog comes with the change.** A change a user or an operator
+  can notice adds a line to [CHANGELOG.md](CHANGELOG.md), under the next
+  version.
 - **The API contract is generated.** After changing a route or schema, run
   `uv run groundscribe contracts export`; CI fails if `contracts/openapi.json`
   is out of date.

@@ -1,0 +1,73 @@
+name: Bug report
+description: Something does not work as the documentation says, or fails.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem does not belong here: report it privately as
+        [SECURITY.md](../blob/main/SECURITY.md) describes.
+
+        Leave API keys, passwords and private text out of the report. Use a
+        placeholder such as `sk-test-1234`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest path from a new project to the problem, if you can find one.
+      placeholder: |
+        1. Create a project and add a CSV source
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or the commit if you run from source.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How the server runs
+      options:
+        - Docker Compose
+        - From source (`groundscribe serve`)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - SQLite
+        - PostgreSQL
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model connection
+      description: Only if a model is involved. The API type and the model name, not the key.
+      placeholder: "OpenAI-compatible, model name"
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Only if the problem is in the web app.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The lines of the server log or the browser console from the time of the problem.
+      render: text

@@ -1,0 +1,118 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 publishes the container image for that version
+# and a GitHub release with the notes from CHANGELOG.md.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: tag · version · notes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the version of the package and the web app
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          package="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)"
+          web="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' frontend/package.json | head -n 1)"
+          if [ "$version" != "$package" ] || [ "$version" != "$web" ]; then
+            echo "Tag $GITHUB_REF_NAME, pyproject.toml $package, frontend/package.json $web: these must agree." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: CHANGELOG.md has notes for this version
+        run: scripts/release_notes.sh "${{ steps.version.outputs.version }}" > /dev/null
+
+  image:
+    name: image · ${{ matrix.arch }}
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sign in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${{ needs.check.outputs.version }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            --tag "$image:${{ needs.check.outputs.version }}-${{ matrix.arch }}" .
+
+      # The same check the CI job makes of the image built from the compose file.
+      - name: The image starts and answers
+        run: |
+          docker run --detach --name released --publish 127.0.0.1:8000:8000 \
+            "$IMAGE:${{ needs.check.outputs.version }}-${{ matrix.arch }}"
+          for _ in $(seq 1 60); do
+            curl --silent --fail --output /dev/null http://127.0.0.1:8000/health && exit 0
+            sleep 1
+          done
+          docker logs released
+          exit 1
+
+      - name: Push
+        run: docker push "$IMAGE:${{ needs.check.outputs.version }}-${{ matrix.arch }}"
+
+  publish:
+    name: manifest · release
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sign in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: One tag for both architectures
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${{ needs.check.outputs.version }}"
+          docker buildx imagetools create \
+            --tag "$image:$version" \
+            --tag "$image:latest" \
+            "$image:$version-amd64" "$image:$version-arm64"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          scripts/release_notes.sh "${{ needs.check.outputs.version }}" > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

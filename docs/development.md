@@ -120,6 +120,35 @@ npm --prefix frontend run build
 uv run groundscribe serve
 ```
 
+## Releases
+
+A release is a tag. `.github/workflows/release.yml` runs when a tag of the form
+`vX.Y.Z` is pushed, and:
+
+1. checks that the tag agrees with `version` in `pyproject.toml` and in
+   `frontend/package.json`, and that `CHANGELOG.md` has a section for it;
+2. builds the container image for amd64 and arm64, starts each and waits for
+   `/health`, and pushes them to the GitHub container registry of the
+   repository;
+3. joins the two under the tags `X.Y.Z` and `latest`, and creates the GitHub
+   release with the section of the changelog as its notes.
+
+To make one:
+
+```sh
+# Set the version in pyproject.toml and frontend/package.json, then:
+uv lock
+npm --prefix frontend install --package-lock-only
+uv run groundscribe contracts export
+scripts/release_notes.sh X.Y.Z      # prints the notes; fails if there are none
+git commit --all --message "chore: release X.Y.Z"
+git tag vX.Y.Z
+git push origin main vX.Y.Z
+```
+
+Tag a commit only after CI has passed on it: the release workflow does not run
+the tests again.
+
 ## Backend tests
 
 Tests live in `backend/tests/`. Useful fixtures (`conftest.py`):

@@ -21,6 +21,10 @@ person's projects, sources and model key are private to their account.
 A link to a source and an automated check help you inspect a draft. They are
 not a guarantee that it is true.
 
+**Status:** early, version 0.1. It is complete enough for daily writing, and
+it will change: back up the data directory before an upgrade, and read the
+[changelog](CHANGELOG.md) for what a release needs.
+
 ## What it does
 
 - **Accounts.** The first person to open it creates the administrator, who
@@ -216,6 +220,7 @@ every setting and covers backup, upgrades, HTTPS and PostgreSQL.
 - [Architecture](docs/architecture.md): how the parts fit together.
 - [Development](docs/development.md): checks, tests, conventions, the browser driver.
 - [Contributing](CONTRIBUTING.md).
+- [Changelog](CHANGELOG.md): what changed in each release, and what an upgrade needs.
 - [Security policy](SECURITY.md): how to report a vulnerability, and what counts as one.
 
 ## Development
