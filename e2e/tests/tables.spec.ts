@@ -61,6 +61,13 @@ test('a table is built from three columns and some rows of a CSV file, stays lin
     await test.step('three columns and three rows are chosen, and a heading is renamed, in the dialog with a preview', async () => {
       await viewer.getByRole('button', { name: 'Insert as table' }).click();
       await expect(dialog.getByText('The table has 4 rows and 5 columns.')).toBeVisible();
+      await expect(dialog.getByRole('checkbox', { name: 'notes' })).toBeVisible();
+
+      const { height } = page.viewportSize() ?? { height: 0 };
+      const box = await dialog.boundingBox();
+      expect(box?.y).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height);
+      await expect(dialog.getByRole('button', { name: 'Insert table' })).toBeInViewport();
 
       await dialog.getByRole('checkbox', { name: 'failed' }).uncheck();
       await dialog.getByRole('checkbox', { name: 'seconds' }).uncheck();

@@ -48,6 +48,17 @@ describe('Dialog', () => {
     expect(dialog.style.maxWidth).toBe('');
   });
 
+  it('scrolls its body between the title and the buttons when it is asked to', () => {
+    render(
+      <Dialog open onClose={() => undefined} title="Table" scrollBody footer={<Button>Insert</Button>}>
+        Body
+      </Dialog>,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Table' })).toHaveClass('dialog--bounded');
+    expect(screen.getByText('Body')).toHaveClass('dialog__body', 'scroll-box');
+  });
+
   it('renders nothing while closed', () => {
     render(<Harness />);
 

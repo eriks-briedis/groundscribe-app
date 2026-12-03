@@ -66,6 +66,22 @@
   gap: 10px;
 }
 
+/*
+ * A dialog that can be taller than the window: the title and the buttons stay where they are and the body
+ * scrolls between them. The body's padding keeps a focus ring at its edge from being cut off.
+ */
+.dialog--bounded {
+  overflow: hidden;
+}
+
+.dialog--bounded .dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
 /* The quoted claim at the top of the evidence dialogs. */
 .dialog-quote {
   display: flex;

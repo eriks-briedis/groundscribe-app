@@ -216,13 +216,12 @@
 
 /* Long text wraps and scrolls inside its own box, so that a payload of megabytes does not stretch the page. */
 .payload__text {
+  --scroll-bg: var(--surface-sunken);
   margin: 0;
   max-height: 28rem;
-  overflow: auto;
   padding: 10px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
-  background: var(--surface-sunken);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

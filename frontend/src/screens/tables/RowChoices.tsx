@@ -49,7 +49,7 @@ function Ticked({ rows, value, onChange }: Pick<RowChoicesProps, 'rows'> & { val
       />
       <p className="table-choices__summary" role="status">{`${value.size} ${value.size === 1 ? 'row' : 'rows'} ticked.`}</p>
       {found.length === 0 ? <p className="muted">No row has those words.</p> : null}
-      <ul className="table-rows__list" aria-label="Rows to tick">
+      <ul className="table-rows__list scroll-box" aria-label="Rows to tick">
         {found.slice(0, listed).map((row) => (
           <li key={row.row}>
             <Checkbox label={summary(row)} checked={value.has(row.row)} onChange={() => toggle(row.row)} />

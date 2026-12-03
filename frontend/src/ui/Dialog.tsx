@@ -61,6 +61,8 @@ export interface DialogProps {
   footer?: ReactNode;
   /** Maximum width in CSS pixels, or `full` to fill the window, as a phone's screen is filled. */
   width?: number | 'full';
+  /** For a dialog that can be taller than the window: the title and the buttons stay in view and the body scrolls between them. */
+  scrollBody?: boolean;
   /** A Close button beside the title, for a dialog that has no button of its own to end it: a phone has no Escape key. */
   closeButton?: boolean;
   /** For a dialog that is laid out differently from the rest, such as one that fills a phone's screen. */
@@ -75,6 +77,7 @@ export function Dialog({
   children,
   footer,
   width = 660,
+  scrollBody = false,
   closeButton = false,
   className,
 }: DialogProps) {
@@ -134,7 +137,7 @@ export function Dialog({
     <div className="dialog-backdrop" data-testid="dialog-backdrop" onMouseDown={handleBackdrop}>
       <div
         ref={panel}
-        className={['dialog', width === 'full' ? 'dialog--full' : '', className ?? ''].filter(Boolean).join(' ')}
+        className={['dialog', width === 'full' ? 'dialog--full' : '', scrollBody ? 'dialog--bounded' : '', className ?? ''].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -154,7 +157,7 @@ export function Dialog({
             {description}
           </p>
         ) : null}
-        <div className="dialog__body">{children}</div>
+        <div className={scrollBody ? 'dialog__body scroll-box' : 'dialog__body'}>{children}</div>
         {footer ? <div className="dialog__footer">{footer}</div> : null}
       </div>
     </div>,

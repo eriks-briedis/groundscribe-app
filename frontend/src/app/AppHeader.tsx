@@ -86,7 +86,7 @@ function Names({ project, goTo }: { project: HeaderProject; goTo: AppHeaderProps
   return (
     <span className="app-header__names">
       {name === '' ? null : (
-        <Link to={buildPath('/projects/:projectId', { projectId: project.id })} goTo={goTo} className="app-header__project-link">
+        <Link to={buildPath('/projects/:projectId', { projectId: project.id })} goTo={goTo} className="app-header__project-link" title={name}>
           {name}
         </Link>
       )}

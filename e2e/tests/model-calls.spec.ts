@@ -116,6 +116,10 @@ test('a review can be traced to the words the model was sent and the words it an
       await expect(page.getByRole('heading', { name: 'What the model answered', level: 3 })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Response' })).toContainText(REVIEW_SUMMARY);
       await expect(page.getByRole('main')).toContainText('example-model');
+
+      const boxes = page.getByRole('region', { name: 'Request' }).locator('.payload__text');
+      await expect(boxes.last()).toHaveClass(/scroll-box/);
+      expect(await boxes.last().evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(true);
     });
 
     await test.step('the request can be seen as the JSON it was stored as, and copied', async () => {

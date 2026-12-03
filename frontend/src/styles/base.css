@@ -144,6 +144,43 @@ input[type='radio'] {
   border: 0;
 }
 
+/*
+ * A box that scrolls on its own says so. The scrollbar is drawn even where the system keeps it away until
+ * the pointer moves, and a shadow on the edge that has more behind it shows that there is more, whatever the
+ * scrollbar looks like. The box's own colour is `--scroll-bg`, which the shadows' covers are drawn in.
+ */
+.scroll-box {
+  --scroll-shadow: color-mix(in srgb, var(--text) 22%, transparent);
+  overflow: auto;
+  background:
+    linear-gradient(var(--scroll-bg, var(--surface)) 30%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--scroll-bg, var(--surface)) 70%) bottom / 100% 28px no-repeat local,
+    linear-gradient(var(--scroll-shadow), transparent) top / 100% 10px no-repeat scroll,
+    linear-gradient(transparent, var(--scroll-shadow)) bottom / 100% 10px no-repeat scroll,
+    var(--scroll-bg, var(--surface));
+}
+
+.scroll-box::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.scroll-box::-webkit-scrollbar-track {
+  background: var(--surface-sunken);
+}
+
+.scroll-box::-webkit-scrollbar-thumb {
+  border: 3px solid var(--surface-sunken);
+  border-radius: 6px;
+  background: var(--border-strong);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-box {
+    scrollbar-color: var(--border-strong) var(--surface-sunken);
+  }
+}
+
 .mono {
   font-family: var(--font-mono);
   font-size: 12.5px;

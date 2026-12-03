@@ -14,7 +14,38 @@
 }
 
 .app-header--project .app-header__end {
+  flex: none;
+  flex-wrap: nowrap;
   gap: 8px 12px;
+}
+
+/*
+ * One row, whatever the names are: they are cut with an ellipsis, and the controls beside them keep their
+ * size. The full names are in the link's title and in the title button's text.
+ */
+.app-header--project {
+  flex-wrap: nowrap;
+}
+
+.app-header--project > :not(.app-header__names) {
+  flex: none;
+}
+
+.app-header--project .app-header__names {
+  flex: 0 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.app-header--project .app-header__project-link,
+.app-header--project .app-header__article-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-header--project .app-header__article-title .article-title {
+  display: block;
+  max-width: 100%;
 }
 
 .app-header__brand {

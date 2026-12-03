@@ -7,7 +7,7 @@ import { useCopy } from '../shared/useCopy';
 /** Text in a box that wraps and scrolls inside itself, so that a long one does not stretch the page. */
 export function TextBox({ text }: { text: string }) {
   return (
-    <pre className="payload__text" tabIndex={0}>
+    <pre className="payload__text scroll-box" tabIndex={0}>
       {text}
     </pre>
   );

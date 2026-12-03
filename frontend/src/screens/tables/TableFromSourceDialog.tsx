@@ -156,6 +156,7 @@ export function TableFromSourceDialog({ projectId, sources, initial, onInsert, o
       title="Table from a source"
       description="Choose which columns and rows of the source go in the table. The values are copied as they are, and the table remembers where they came from."
       width={920}
+      scrollBody
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

@@ -57,7 +57,7 @@ export function ColumnChoices({ columns, onChange }: ColumnChoicesProps) {
       <p className="table-choices__summary">
         {`${chosen} of ${columns.length} chosen. A table holds up to ${MAX_TABLE_COLUMNS}. The table has them in this order.`}
       </p>
-      <ul className="table-columns">
+      <ul className="table-columns scroll-box">
         {columns.map((column, index) => (
           <li key={column.name} className="table-columns__item">
             <Checkbox label={column.name} checked={column.chosen} onChange={(event) => change(index, { chosen: event.target.checked })} />

@@ -33,8 +33,7 @@
   margin: 0;
   padding: 4px 12px;
   list-style: none;
-  max-height: 280px;
-  overflow-y: auto;
+  max-height: 24rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
