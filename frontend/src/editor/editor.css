@@ -276,11 +276,11 @@
 }
 
 /*
- * Where the rail and the side column leave the toolbar too little room, it is one row that scrolls
- * sideways instead of wrapping into three. The edges of the row fade where more is hidden, drawn by
- * the same background that scrolls with it.
+ * A phone: controls the size of a fingertip, comments as an icon, and the sheet is the page. The
+ * toolbar is one row that scrolls sideways; the edges of the row fade where more is hidden, drawn by
+ * the same background that scrolls with it. Wider than a phone it wraps, so that no control is cut off.
  */
-@media (max-width: 1439px) {
+@media (max-width: 640px) {
   .editor-toolbar__items {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -311,10 +311,7 @@
   .editor-link {
     left: 12px;
   }
-}
 
-/* A phone: controls the size of a fingertip, comments as an icon, and the sheet is the page. */
-@media (max-width: 640px) {
   .editor-toolbar__items {
     gap: 4px;
     padding: 4px 12px;
