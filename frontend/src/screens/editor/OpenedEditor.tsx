@@ -274,6 +274,7 @@ export function OpenedEditor({ userId, opened, recovery: found }: OpenedEditorPr
           older={recovery.older}
           onOpen={openCopy}
           onDiscard={discard}
+          onKeep={dismiss}
           onDeleteCopy={deleteCopy}
         />
         <SaveProblems saving={saving} onLoadNewer={loadNewer} />
