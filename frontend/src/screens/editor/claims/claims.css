@@ -216,6 +216,8 @@
   flex: 0 0 348px;
   min-height: 0;
   overflow-y: auto;
+  /* Holds what is hidden from sight inside it: placed by the page instead, it would make the page as tall as this list. */
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--surface);
