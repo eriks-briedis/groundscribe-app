@@ -42,6 +42,8 @@
   flex: 0 0 232px;
   padding: 20px 14px;
   overflow-y: auto;
+  /* Holds what is hidden from sight inside it: placed by the page instead, it would make the page as tall as this list. */
+  position: relative;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;

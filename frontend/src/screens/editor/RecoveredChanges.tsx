@@ -18,6 +18,8 @@ interface RecoveredChangesProps {
   onOpen: (copy: Backup) => void;
   /** Throws the candidate away. Rejects when that could not be done. */
   onDiscard: () => Promise<void>;
+  /** Keeps the recovered text in the editor and takes the notice about it away. */
+  onKeep: () => void;
   onDeleteCopy: (copy: Backup) => void;
 }
 
@@ -26,7 +28,7 @@ function versions(count: number): string {
 }
 
 /** What to say, above the sheet, about text this browser kept from an earlier visit; only the person's choice removes it. */
-export function RecoveredChanges({ candidate, older, onOpen, onDiscard, onDeleteCopy }: RecoveredChangesProps) {
+export function RecoveredChanges({ candidate, older, onOpen, onDiscard, onKeep, onDeleteCopy }: RecoveredChangesProps) {
   const [confirming, setConfirming] = useState(false);
   const [listing, setListing] = useState(false);
 
@@ -53,6 +55,7 @@ export function RecoveredChanges({ candidate, older, onOpen, onDiscard, onDelete
         <Banner
           tone="info"
           className="save-problem"
+          onDismiss={onKeep}
           actions={
             <>
               {show}

@@ -112,6 +112,22 @@ describe('opening an article with text that was edited from the version the serv
     expect(screen.getByText(BROUGHT_BACK)).toBeInTheDocument();
   });
 
+  it('takes the notice away when it is dismissed, and keeps the text and saves it', async () => {
+    keep();
+    const backend = articleBackend();
+    await openEditor();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    const banner = screen.getByText(BROUGHT_BACK).closest('[role="status"]') as HTMLElement;
+    await user.click(within(banner).getByRole('button', { name: 'Dismiss' }));
+
+    expect(screen.queryByText(BROUGHT_BACK)).not.toBeInTheDocument();
+    expect(body()).toHaveTextContent('Typed before the visit ended.');
+    await pause();
+    await waitFor(() => expect(status()).toHaveTextContent('Saved, revision 4'));
+    expect(saves(backend)[0]?.body).toMatchObject({ document: KEPT });
+  });
+
   it('asks first, and then goes back to the saved version and sends nothing', async () => {
     keep();
     const backend = articleBackend();
