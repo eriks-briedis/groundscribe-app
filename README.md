@@ -21,9 +21,45 @@ person's projects, sources and model key are private to their account.
 A link to a source and an automated check help you inspect a draft. They are
 not a guarantee that it is true.
 
+![The editor with factual sentences underlined by state and, beside it, the Evidence panel quoting the source lines that support the selected claim](docs/images/claims-evidence.png)
+
 **Status:** early, version 0.1. It is complete enough for daily writing, and
 it will change: back up the data directory before an upgrade, and read the
 [changelog](CHANGELOG.md) for what a release needs.
+
+## Quick start
+
+### With Docker
+
+Requires Docker with the Compose plugin.
+
+```sh
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
+cd groundscribe
+docker compose up -d
+```
+
+The first start downloads the image. Open <http://localhost:8000>. If port 8000 is taken, start it with
+`GROUNDSCRIBE_PORT=8080 docker compose up -d` and open that port instead.
+
+### Without Docker
+
+Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22 or newer.
+
+```sh
+git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
+cd groundscribe
+uv sync
+npm --prefix frontend ci
+npm --prefix frontend run build
+uv run groundscribe serve
+```
+
+Open <http://127.0.0.1:8000>. `--port` and `--data-dir` change the port and
+where data is kept (`var/` in the checkout by default).
+
+By default only the machine it runs on can reach it. To open it from other
+devices, see [From other devices](docs/installation.md#5-from-other-devices-local-network-and-tailscale).
 
 ## What it does
 
@@ -88,71 +124,16 @@ never any other.
 Taken from the running application, with a demo project of invented material and a scripted
 stand-in for the model ([how they are made](docs/development.md#readme-screenshots)).
 
-![A project page listing three articles with their word counts, open comments and claim findings, and a Sources card with three sources](docs/images/project.png)
-
-*A project holds the sources its articles share, and the articles themselves.*
-
-![The Sources screen: three files, each read and addressable by line or row, with the text of eval-run-notes.md open beside the list with its line numbers](docs/images/sources.png)
-
-*Sources are kept as they came, and every passage keeps its place in them.*
-
-![The draft brief: what the article should say, the writer's own reactions, reader, length and voice, with the sources to draw on ticked](docs/images/draft-brief.png)
-
-*A draft starts from a short brief: pointers, your own reactions, a reader, a length, a voice, and the sources to draw on.*
-
-![The editor with factual sentences underlined by state and, beside it, the Evidence panel quoting the source lines that support the selected claim](docs/images/claims-evidence.png)
-
-*Factual sentences are marked by state. Select one to see the passage of your sources that supports or contradicts it.*
-
-![The editor with two comments beside the text, each with an edit proposed by the model drawn inline in the article, and the Comments panel with Accept, Reject and Retry buttons](docs/images/comments-edits.png)
-
-*Comment on a passage and ask for a fix. The proposal appears in the text, and nothing changes until you accept it.*
-
-![The editorial review: a verdict of nearly ready, a short summary, and notes grouped as To settle before publishing and Optional, each with Accept, Adjust and Discard](docs/images/editorial-review.png)
-
-*The editor's review: a verdict, a summary, and notes to settle before publishing or to leave. An accepted note becomes a comment.*
-
-![The Table from a source dialog: three of six columns of results.csv ticked and renamed, rows chosen by the words in a column, and a preview of the two rows that result](docs/images/table-from-source.png)
-
-*A table built from a source: choose columns and rows, see the preview, and the table stays linked to its file.*
-
-![A model call opened: the settings it was made under, the messages sent to the model word for word, and what the model answered](docs/images/model-calls.png)
-
-*Every call to a model is kept: what was sent, word for word, and what came back.*
-
-## Quick start
-
-### With Docker
-
-Requires Docker with the Compose plugin.
-
-```sh
-git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
-cd groundscribe
-docker compose up -d
-```
-
-The first start downloads the image. Open <http://localhost:8000>. If port 8000 is taken, start it with
-`GROUNDSCRIBE_PORT=8080 docker compose up -d` and open that port instead.
-
-### Without Docker
-
-Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Node 22 or newer.
-
-```sh
-git clone https://github.com/eriks-briedis/groundscribe-app.git groundscribe
-cd groundscribe
-uv sync
-npm --prefix frontend ci
-npm --prefix frontend run build
-uv run groundscribe serve
-```
-
-Open <http://127.0.0.1:8000>. `--port` and `--data-dir` change the port and
-where data is kept (`var/` in the checkout by default).
-
-By default only the machine it runs on can reach it. To open it from other
-devices, see [From other devices](docs/installation.md#5-from-other-devices-local-network-and-tailscale).
+<table>
+  <tr>
+    <td width="50%"><a href="docs/images/draft-brief.png"><img src="docs/images/draft-brief.png" alt="The draft brief: what the article should say, the writer's own reactions, reader, length and voice, with the sources to draw on ticked"></a><br><em>A draft starts from a short brief and the sources to draw on.</em></td>
+    <td width="50%"><a href="docs/images/comments-edits.png"><img src="docs/images/comments-edits.png" alt="The editor with two comments beside the text, each with an edit proposed by the model drawn inline in the article, and the Comments panel with Accept, Reject and Retry buttons"></a><br><em>Comment on a passage and ask for a fix. Nothing changes until you accept it.</em></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/images/editorial-review.png"><img src="docs/images/editorial-review.png" alt="The editorial review: a verdict of nearly ready, a short summary, and notes grouped as To settle before publishing and Optional, each with Accept, Adjust and Discard"></a><br><em>The editor's review: a verdict, and notes to settle or to leave.</em></td>
+    <td width="50%"><a href="docs/images/table-from-source.png"><img src="docs/images/table-from-source.png" alt="The Table from a source dialog: three of six columns of results.csv ticked and renamed, rows chosen by the words in a column, and a preview of the two rows that result"></a><br><em>A table built from a source stays linked to its file.</em></td>
+  </tr>
+</table>
 
 ## First run
 
